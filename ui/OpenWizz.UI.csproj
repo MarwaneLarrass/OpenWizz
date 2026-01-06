@@ -1,0 +1,90 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.1</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>OpenWizz.UI</AssemblyName>
+    <RootNamespace>OpenWizz.UI</RootNamespace>
+    <Version>2.0.0</Version>
+    <Authors>Sartome</Authors>
+    <Company>Sartome</Company>
+    <Product>OpenWizz</Product>
+    <Description>Professional Windows Profile Migration Tool with modern UI</Description>
+    <Copyright>Copyright © 2026 OpenWizz</Copyright>
+    <ApplicationIcon>..\OWizz.ico</ApplicationIcon>
+    <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
+    <PackageIcon>OWizz.png</PackageIcon>
+  </PropertyGroup>
+
+  <!-- Application icon - only include if file exists -->
+  <PropertyGroup Condition="Exists('..\app.ico')">
+    <ApplicationIcon>..\app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\OWizz.png">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
+  </ItemGroup>
+
+  <!-- Include the app icon as a resource if it exists -->
+  <ItemGroup Condition="Exists('..\app.ico')">
+    <Resource Include="..\app.ico" />
+  </ItemGroup>
+
+  <!-- Include the app icon as a resource -->
+  <ItemGroup>
+    <Resource Include="..\OWizz.ico" Link="OWizz.ico" />
+  </ItemGroup>
+
+  <!-- Post-build event to copy native DLL -->
+  <Target Name="CopyNativeDLL" AfterTargets="Build">
+    <PropertyGroup>
+      <!-- Try multiple locations for OpenWizz.dll -->
+      <DllProjectOutput>$(SolutionDir)dll\x64\$(Configuration)\OpenWizz.dll</DllProjectOutput>
+      <X64Output>$(SolutionDir)x64\$(Configuration)\OpenWizz.dll</X64Output>
+      <DllAltLocation>$(SolutionDir)dll\$(Configuration)\OpenWizz.dll</DllAltLocation>
+      <NativeDllDest>$(OutDir)OpenWizz.dll</NativeDllDest>
+    </PropertyGroup>
+    
+    <Message Text="[OpenWizz] Looking for OpenWizz.dll in multiple locations..." Importance="high" />
+    <Message Text="[OpenWizz] Checking: $(DllProjectOutput)" Importance="high" />
+    <Message Text="[OpenWizz] Checking: $(X64Output)" Importance="high" />
+    <Message Text="[OpenWizz] Checking: $(DllAltLocation)" Importance="high" />
+    <Message Text="[OpenWizz] Output directory: $(OutDir)" Importance="high" />
+    
+    <!-- Copy from DLL project if exists -->
+    <Copy SourceFiles="$(DllProjectOutput)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="Exists('$(DllProjectOutput)')">
+      <Output TaskParameter="CopiedFiles" ItemName="CopiedDll" />
+    </Copy>
+    <Message Text="Copied OpenWizz.dll from: $(DllProjectOutput)" Importance="high" Condition="'@(CopiedDll)' != ''" />
+    
+    <!-- Fallback to x64 folder -->
+    <Copy SourceFiles="$(X64Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="!Exists('$(DllProjectOutput)') AND Exists('$(X64Output)')">
+      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllX64" />
+    </Copy>
+    <Message Text="Copied OpenWizz.dll from: $(X64Output)" Importance="high" Condition="'@(CopiedDllX64)' != ''" />
+    
+    <!-- Alternative location -->
+    <Copy SourceFiles="$(DllAltLocation)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="!Exists('$(DllProjectOutput)') AND !Exists('$(X64Output)') AND Exists('$(DllAltLocation)')">
+      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllAlt" />
+    </Copy>
+    <Message Text="Copied OpenWizz.dll from: $(DllAltLocation)" Importance="high" Condition="'@(CopiedDllAlt)' != ''" />
+    
+    <!-- Check if copy was successful -->
+    <Message Text="OpenWizz.dll successfully copied to output directory" Importance="high" Condition="Exists('$(NativeDllDest)')" />
+    
+    <!-- Warning if none found (changed from Error to allow build) -->
+    <Warning Text="OpenWizz.dll not found in any expected location. Please build the native DLL project first. The application will use mock data at runtime." Condition="!Exists('$(DllProjectOutput)') AND !Exists('$(X64Output)') AND !Exists('$(DllAltLocation)')" />
+  </Target>
+
+</Project>

@@ -1,0 +1,280 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <ProjectGuid>{B281765D-955C-4FB8-BCEC-C5401211592B}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>psapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;ENABLE_PERFORMANCE_MONITORING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>psapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>psapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;ENABLE_PERFORMANCE_MONITORING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>psapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="dll\CoreApiExports.cpp" />
+    <ClCompile Include="dll\CoreApiExportsAdvanced.cpp" />
+    <ClCompile Include="dll\dllmain.cpp" />
+    <ClCompile Include="main\core\CoreApi.cpp" />
+    <ClCompile Include="main\core\OperationCallback.cpp" />
+    <ClCompile Include="main\core\ProfileManager.cpp" />
+    <ClCompile Include="main\core\SessionEnumerator.cpp" />
+    <ClCompile Include="main\interop\CoreApiInterop.cpp" />
+    <ClCompile Include="main\io\Compression.cpp" />
+    <ClCompile Include="main\io\Config.cpp" />
+    <ClCompile Include="main\io\Paths.cpp" />
+    <ClCompile Include="main\main.cpp" />
+    <ClCompile Include="main\system\FileSystemCopier.cpp" />
+    <ClCompile Include="main\system\Privileges.cpp" />
+    <ClCompile Include="main\system\RegistryEngine.cpp" />
+    <ClCompile Include="main\system\SecurityValidator.cpp" />
+    <ClCompile Include="main\system\VssManager.cpp" />
+    <ClCompile Include="main\system\WifiExporter.cpp" />
+    <ClCompile Include="main\ui\UIHelper.cpp" />
+    <ClCompile Include="main\util\ErrorHandling.cpp" />
+    <ClCompile Include="main\util\ForensicMode.cpp" />
+    <ClCompile Include="main\util\Logging.cpp" />
+    <ClCompile Include="main\util\PerformanceMonitor.cpp" />
+    <ClCompile Include="main\util\RegistryExporter.cpp" />
+    <ClCompile Include="main\util\SettingsManager.cpp" />
+    <ClCompile Include="main\util\SmartFilter.cpp" />
+    <ClCompile Include="main\util\StringUtils.cpp" />
+    <ClCompile Include="main\util\SystemEssentials.cpp" />
+    <ClCompile Include="main\util\ValidationUtils.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="dll\framework.h" />
+    <ClInclude Include="dll\pch.h" />
+    <ClInclude Include="main\header\Common.hpp" />
+    <ClInclude Include="main\header\Compression.hpp" />
+    <ClInclude Include="main\header\Config.hpp" />
+    <ClInclude Include="main\header\CoreApi.hpp" />
+    <ClInclude Include="main\header\CoreApiInterop.hpp" />
+    <ClInclude Include="main\header\ErrorHandling.hpp" />
+    <ClInclude Include="main\header\FileSystemCopier.hpp" />
+    <ClInclude Include="main\header\ForensicMode.hpp" />
+    <ClInclude Include="main\header\Logging.hpp" />
+    <ClInclude Include="main\header\OperationCallback.hpp" />
+    <ClInclude Include="main\header\P2PTransfer.hpp" />
+    <ClInclude Include="main\header\Paths.hpp" />
+    <ClInclude Include="main\header\PerformanceMonitor.hpp" />
+    <ClInclude Include="main\header\Privileges.hpp" />
+    <ClInclude Include="main\header\ProfileManager.hpp" />
+    <ClInclude Include="main\header\ProgressCallback.hpp" />
+    <ClInclude Include="main\header\RegistryEngine.hpp" />
+    <ClInclude Include="main\header\RegistryExporter.hpp" />
+    <ClInclude Include="main\header\ScopedHandle.hpp" />
+    <ClInclude Include="main\header\SecurityValidator.hpp" />
+    <ClInclude Include="main\header\SessionEnumerator.hpp" />
+    <ClInclude Include="main\header\SettingsManager.hpp" />
+    <ClInclude Include="main\header\SmartFilter.hpp" />
+    <ClInclude Include="main\header\StringUtils.hpp" />
+    <ClInclude Include="main\header\SystemEssentials.hpp" />
+    <ClInclude Include="main\header\UIHelper.hpp" />
+    <ClInclude Include="main\header\ValidationUtils.hpp" />
+    <ClInclude Include="main\header\VssHelper.hpp" />
+    <ClInclude Include="main\header\WifiExporter.hpp" />
+    <ClInclude Include="main\header\WifiExportResult.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include=".gitignore" />
+    <None Include="ACTION_REQUIRED.md" />
+    <None Include="ADVANCED_FEATURES_FINAL_SUMMARY.md" />
+    <None Include="ADVANCED_FEATURES_ROADMAP.md" />
+    <None Include="ADVANCED_USER.md" />
+    <None Include="APPX_REPAIR_DESIGN.md" />
+    <None Include="build.bat" />
+    <None Include="build.ps1" />
+    <None Include="BUILD_INSTRUCTIONS_v2.3.0.md" />
+    <None Include="BUILD_VERIFICATION.md" />
+    <None Include="COMPLETE_FIX_SUMMARY.md" />
+    <None Include="COMPLETE_PROFILE_ANALYSIS.md" />
+    <None Include="COMPLETE_TRANSFER_TEST_GUIDE.md" />
+    <None Include="docs\OPTIMIZATION_SUMMARY.md" />
+    <None Include="ENTERPRISE_FEATURES_COMPLETE.md" />
+    <None Include="FEATURES.md" />
+    <None Include="FIXES_APPLIED.md" />
+    <None Include="FixSolution.ps1" />
+    <None Include="FIX_SUMMARY.md" />
+    <None Include="FORENSIC_MODE_DESIGN.md" />
+    <None Include="IMPLEMENTATION_COMPLETE_REPORT.md" />
+    <None Include="IMPLEMENTATION_COMPLETE_v2.1.0.md" />
+    <None Include="IntegrateAdvancedFeatures.ps1" />
+    <None Include="main\INDEX.html" />
+    <None Include="MISSING_DATA_ANALYSIS.md" />
+    <None Include="MULTI_SESSION_PASSWORD_FEATURES.md" />
+    <None Include="P2P_TRANSFER_DESIGN.md" />
+    <None Include="PERFORMANCE_OPTIMIZATIONS_v2.3.0.md" />
+    <None Include="PROFESSIONAL_TRANSFER_IMPLEMENTATION.md" />
+    <None Include="QUICKSTART.md" />
+    <None Include="QUICKSTART_ADVANCED_v2.3.0.md" />
+    <None Include="QUICK_REFERENCE_v2.1.0.md" />
+    <None Include="README.md" />
+    <None Include="SetStartupProject.ps1" />
+    <None Include="SetupStartupProject.ps1" />
+    <None Include="SMART_FILTERING_DESIGN.md" />
+    <None Include="STARTUP_FIX_GUIDE.md" />
+    <None Include="SYSTEM_ESSENTIALS_DESIGN.md" />
+    <None Include="Test-ProfileExport.ps1" />
+    <None Include="TRANSWIZZ_MIGRATION_MANIFEST.md" />
+    <None Include="ui\App.xaml.cs" />
+    <None Include="ui\CoreApiInteropOptimized.cs" />
+    <None Include="ui\MainWindow.xaml.cs" />
+    <None Include="ui\OpenWizz.UI.csproj" />
+    <None Include="ui\Services\CoreApiService.cs" />
+    <None Include="ui\Services\DialogService.cs" />
+    <None Include="ui\ViewModels\ExportViewModel.cs" />
+    <None Include="ui\ViewModels\ImportViewModel.cs" />
+    <None Include="ui\ViewModels\MainViewModel.cs" />
+    <None Include="ui\ViewModels\SettingsViewModel.cs" />
+    <None Include="ui\Views\SettingsView.xaml.cs" />
+    <None Include="VERSION_2.2.0_RELEASE_NOTES.md" />
+    <None Include="VERSION_2.2.1_TRANSWIZZ_PARITY.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Include="ui\App.xaml" />
+    <Page Include="ui\MainWindow.xaml" />
+    <Page Include="ui\Views\SettingsView.xaml" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

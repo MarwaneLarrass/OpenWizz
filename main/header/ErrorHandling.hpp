@@ -1,0 +1,95 @@
+// ============================================================================
+// ErrorHandling.hpp - Centralized Error Management
+// OpenWizz Profile Migration Tool
+// ============================================================================
+
+#pragma once
+
+#include <string>
+#include <windows.h>
+
+namespace MigrationTool {
+
+    // =========================================================================
+    // Error Codes
+    // =========================================================================
+
+    enum class OwErrorCode {
+        OK = 0,                        // Success
+        GENERIC_FAILURE,               // Generic failure
+        NOT_ADMIN,                     // Administrator rights required
+        PRIVILEGE_MISSING,             // Required privileges not available
+        VSS_NOT_AVAILABLE,             // VSS service not available
+        VSS_SNAPSHOT_FAILED,           // Failed to create VSS snapshot
+        REGISTRY_LOAD_FAILED,          // Failed to load registry hive
+        REGISTRY_FIXUP_FAILED,         // Failed to fix registry paths
+        FILE_COPY_FAILED,              // File copy operation failed
+        PATH_INVALID,                  // Invalid path specified
+        WIFI_EXPORT_FAILED,            // WiFi profile export failed
+        WIFI_IMPORT_FAILED,            // WiFi profile import failed
+        CONFIG_INVALID,                // Invalid configuration
+        OPERATION_CANCELLED,           // Operation cancelled by user
+        ARCHIVE_FAILED,                // Archive operation failed
+        COMPRESSION_FAILED,            // Compression operation failed
+        EXTRACTION_FAILED,             // Extraction operation failed
+        INTERNAL_EXCEPTION             // Internal exception occurred
+    };
+
+    // =========================================================================
+    // Error Structure
+    // =========================================================================
+
+    struct OwError {
+        OwErrorCode code = OwErrorCode::OK;
+        std::wstring message;
+        std::wstring module;
+        std::wstring context;
+        DWORD winError = 0;
+        HRESULT hResult = S_OK;
+    };
+
+    // =========================================================================
+    // Error Handling Utilities
+    // =========================================================================
+
+    class ErrorHandling {
+    public:
+        ErrorHandling() = delete;
+
+        /// <summary>
+        /// Creates an application error
+        /// </summary>
+        static OwError MakeError(
+            OwErrorCode code,
+            const std::wstring& message,
+            const std::wstring& module = L"");
+
+        /// <summary>
+        /// Creates an error from GetLastError()
+        /// </summary>
+        static OwError FromLastError(
+            OwErrorCode mappedCode,
+            const std::wstring& module = L"",
+            const std::wstring& contextMessage = L"");
+
+        /// <summary>
+        /// Creates an error from HRESULT
+        /// </summary>
+        static OwError FromHResult(
+            OwErrorCode mappedCode,
+            HRESULT hr,
+            const std::wstring& module = L"",
+            const std::wstring& contextMessage = L"");
+
+        /// <summary>
+        /// Logs an error
+        /// </summary>
+        static void LogError(const OwError& err);
+
+        /// <summary>
+        /// Converts error code to string
+        /// </summary>
+        static std::wstring ErrorCodeToString(OwErrorCode code);
+    };
+
+} // namespace MigrationTool
