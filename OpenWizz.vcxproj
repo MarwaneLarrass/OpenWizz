@@ -103,7 +103,7 @@
       <SDLCheck>true</SDLCheck>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp17</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -160,6 +160,7 @@
     <ClCompile Include="main\interop\CoreApiInterop.cpp" />
     <ClCompile Include="main\io\Compression.cpp" />
     <ClCompile Include="main\io\Config.cpp" />
+    <ClCompile Include="main\io\DependencyManager.cpp" />
     <ClCompile Include="main\io\Paths.cpp" />
     <ClCompile Include="main\main.cpp" />
     <ClCompile Include="main\system\FileSystemCopier.cpp" />
@@ -178,6 +179,7 @@
     <ClCompile Include="main\util\SmartFilter.cpp" />
     <ClCompile Include="main\util\StringUtils.cpp" />
     <ClCompile Include="main\util\SystemEssentials.cpp" />
+    <ClCompile Include="main\util\UserAccountManager.cpp" />
     <ClCompile Include="main\util\ValidationUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -188,6 +190,7 @@
     <ClInclude Include="main\header\Config.hpp" />
     <ClInclude Include="main\header\CoreApi.hpp" />
     <ClInclude Include="main\header\CoreApiInterop.hpp" />
+    <ClInclude Include="main\header\DependencyManager.hpp" />
     <ClInclude Include="main\header\ErrorHandling.hpp" />
     <ClInclude Include="main\header\FileSystemCopier.hpp" />
     <ClInclude Include="main\header\ForensicMode.hpp" />
@@ -209,6 +212,7 @@
     <ClInclude Include="main\header\StringUtils.hpp" />
     <ClInclude Include="main\header\SystemEssentials.hpp" />
     <ClInclude Include="main\header\UIHelper.hpp" />
+    <ClInclude Include="main\header\UserAccountManager.hpp" />
     <ClInclude Include="main\header\ValidationUtils.hpp" />
     <ClInclude Include="main\header\VssHelper.hpp" />
     <ClInclude Include="main\header\WifiExporter.hpp" />
@@ -218,11 +222,19 @@
     <None Include=".gitignore" />
     <None Include="build.bat" />
     <None Include="build.ps1" />
+    <None Include="COMBOBOX_IMPROVEMENTS.md" />
     <None Include="COMPLETE_PROFILE_ANALYSIS.md" />
+    <None Include="DARK_THEME_GUIDE.md" />
+    <None Include="DEPENDENCY_MANAGEMENT.md" />
+    <None Include="DiagnoseImportIssue.ps1" />
+    <None Include="Directory.Build.props" />
     <None Include="docs\OPTIMIZATION_SUMMARY.md" />
     <None Include="FEATURES.md" />
+    <None Include="IMPORT_FIX_GUIDE.md" />
     <None Include="main\INDEX.html" />
+    <None Include="MSI_INSTALLER_GUIDE.md" />
     <None Include="README.md" />
+    <None Include="TAR_COMPATIBILITY_FIX.md" />
     <None Include="ui\App.xaml.cs" />
     <None Include="ui\CoreApiInteropOptimized.cs" />
     <None Include="ui\MainWindow.xaml.cs" />

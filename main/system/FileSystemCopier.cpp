@@ -107,15 +107,16 @@ std::wstring FileSystemCopier::GetErrorMessage(DWORD errorCode) {
 
 // ============================================================================
 // Long Path Support: Add \\?\ prefix for paths > 260 characters
+// C++20: Using starts_with for cleaner code
 // ============================================================================
 std::wstring FileSystemCopier::EnsureLongPathPrefix(const std::wstring& path) {
-    // Already has prefix
-    if (path.length() >= 4 && path.substr(0, 4) == L"\\\\?\\") {
+    // C++20: starts_with
+    if (path.starts_with(L"\\\\?\\")) {
         return path;
     }
     
     // UNC path: \\server\share -> \\?\UNC\server\share
-    if (path.length() >= 2 && path.substr(0, 2) == L"\\\\") {
+    if (path.starts_with(L"\\\\")) {
         return L"\\\\?\\UNC\\" + path.substr(2);
     }
     
@@ -208,7 +209,7 @@ bool FileSystemCopier::CopyDirectoryTree(
         L"Desktop.ini"
     };
 
-    auto shouldExclude = [&](const std::wstring& path) {
+    auto shouldExclude = [&](const std::wstring& path) -> bool {
         // Check path patterns
         for (const auto& pattern : excludePatterns) {
             if (path.find(pattern) != std::wstring::npos) {
@@ -216,13 +217,10 @@ bool FileSystemCopier::CopyDirectoryTree(
             }
         }
         
-        // Check file extensions
+        // C++20: Check file extensions using ends_with
         for (const auto& ext : excludeExtensions) {
-            if (path.length() >= ext.length()) {
-                std::wstring pathExt = path.substr(path.length() - ext.length());
-                if (_wcsicmp(pathExt.c_str(), ext.c_str()) == 0) {
-                    return true;
-                }
+            if (path.ends_with(ext)) {
+                return true;
             }
         }
         

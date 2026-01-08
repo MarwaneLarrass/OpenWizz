@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <!-- Global C++ project settings to suppress common warnings -->
+  <PropertyGroup>
+    <TargetName Condition="'$(TargetName)' == ''">$(ProjectName)</TargetName>
+  </PropertyGroup>
+  
+  <!-- Suppress common C++ DLL export warnings -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Suppress: C4251 - needs to have dll-interface -->
+      <!-- Suppress: C4275 - non dll-interface class used as base -->
+      <!-- Suppress: C4099 - PDB was not found with 'object' or 'lib' -->
+      <!-- Suppress: C4100 - unreferenced formal parameter -->
+      <!-- Suppress: C4189 - local variable is initialized but not referenced -->
+      <DisableSpecificWarnings>4251;4275;4099;4100;4189;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

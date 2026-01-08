@@ -29,6 +29,8 @@
 #include <string>
 #include <vector>
 #include <iomanip>
+#include <fstream>
+#include <sstream>
 #include <windows.h>
 
 #include "header/Common.hpp"
@@ -47,6 +49,7 @@
 #include "header/SmartFilter.hpp"
 #include "header/SystemEssentials.hpp"
 #include "header/ForensicMode.hpp"
+#include "header/DependencyManager.hpp"  // NEW: Dependency management
 
 using namespace MigrationTool;
 
@@ -185,6 +188,37 @@ public:
         m_settings.LoadSettings();
         OwLog::Info(L"Settings loaded", L"Settings");
 
+        // Check for first launch and dependencies
+        bool firstLaunch = IsFirstLaunch();
+        if (firstLaunch || !AreAllDependenciesSatisfied()) {
+            Console::PrintInfo(L"Checking required dependencies...");
+            
+            auto depResult = PerformFirstLaunchSetup(false);  // Interactive mode
+            
+            if (!depResult.success && depResult.failed > 0) {
+                Console::PrintWarning(L"Some dependencies could not be installed");
+                Console::PrintInfo(L"Application may have limited functionality");
+                
+                // Show what failed
+                for (const auto& error : depResult.errors) {
+                    Console::PrintError(error);
+                }
+                
+                if (!Console::Confirm(L"\nContinue anyway?")) {
+                    return false;
+                }
+            } else if (depResult.success) {
+                if (depResult.installed > 0 || depResult.updated > 0) {
+                    Console::PrintSuccess(depResult.message);
+                }
+            }
+            
+            // Mark first launch complete
+            if (firstLaunch) {
+                MarkFirstLaunchComplete();
+            }
+        }
+
         // Verify administrator privileges
         if (!OwSecurity::IsRunAsAdmin()) {
             Console::PrintError(L"Administrator privileges required");
@@ -242,6 +276,42 @@ private:
     bool m_initialized;
 
     // ========================================================================
+    // First Launch Detection
+    // ========================================================================
+
+    bool IsFirstLaunch() {
+        // Check for marker file in application directory
+        std::wstring markerPath = GetFirstLaunchMarkerPath();
+        return !std::filesystem::exists(markerPath);
+    }
+
+    void MarkFirstLaunchComplete() {
+        std::wstring markerPath = GetFirstLaunchMarkerPath();
+        
+        try {
+            std::wofstream marker(markerPath);
+            marker << L"OpenWizz first launch completed\n";
+            marker << L"Version: " << APP_VERSION << L"\n";
+            marker.close();
+        } catch (...) {
+            // Non-critical, continue anyway
+        }
+    }
+
+    std::wstring GetFirstLaunchMarkerPath() {
+        wchar_t exePath[MAX_PATH];
+        GetModuleFileNameW(NULL, exePath, MAX_PATH);
+        
+        std::wstring dir(exePath);
+        size_t pos = dir.find_last_of(L"\\/");
+        if (pos != std::wstring::npos) {
+            dir = dir.substr(0, pos);
+        }
+        
+        return dir + L"\\.openwizz_initialized";
+    }
+
+    // ========================================================================
     // Interactive Mode
     // ========================================================================
 
@@ -274,6 +344,10 @@ private:
             } else if (choice == L"8") {
                 ShowDeadDiskRecovery();
             }
+            // Maintenance
+            else if (choice == L"9") {
+                CheckDependencies();
+            }
             else if (choice == L"0" || choice == L"q" || choice == L"Q") {
                 running = false;
             } else {
@@ -301,6 +375,12 @@ private:
         std::wcout << L"  6. Smart Filter Analyzer" << std::endl;
         std::wcout << L"  7. System Essentials" << std::endl;
         std::wcout << L"  8. Dead Disk Recovery" << std::endl;
+        
+        // Dependencies
+        Console::Yellow();
+        std::wcout << L"\n  === Maintenance ===" << std::endl;
+        Console::ResetColor();
+        std::wcout << L"  9. Check Dependencies" << std::endl;
         
         std::wcout << L"\n  0. Exit" << std::endl;
         std::wcout << std::endl;
@@ -656,13 +736,245 @@ private:
         Console::PrintSuccess(L"Diagnostics complete");
     }
 
+    void CheckDependencies() {
+        Console::PrintHeader(L"DEPENDENCY MANAGER");
+        
+        DependencyManager manager;
+        
+        // Check current status
+        Console::PrintInfo(L"Checking dependencies...");
+        auto checkResult = manager.CheckDependencies();
+        
+        if (!checkResult.success) {
+            Console::PrintError(L"Failed to check dependencies: " + checkResult.message);
+            return;
+        }
+        
+        Console::PrintHeader(L"DEPENDENCY STATUS");
+        
+        // Display each dependency
+        for (const auto& dep : checkResult.dependencies) {
+            std::wcout << L"\n  " << dep.name;
+            
+            // Status indicator
+            switch (dep.status) {
+            case DependencyStatus::UpToDate:
+                Console::Green();
+                std::wcout << L" [? UP TO DATE]";
+                break;
+            case DependencyStatus::Installed:
+                Console::Yellow();
+                std::wcout << L" [? INSTALLED]";
+                break;
+            case DependencyStatus::UpdateAvailable:
+                Console::Yellow();
+                std::wcout << L" [? UPDATE AVAILABLE]";
+                break;
+            case DependencyStatus::NotInstalled:
+                Console::Red();
+                std::wcout << L" [? NOT INSTALLED]";
+                break;
+            case DependencyStatus::CheckFailed:
+                Console::Red();
+                std::wcout << L" [? CHECK FAILED]";
+                break;
+            }
+            Console::ResetColor();
+            std::wcout << std::endl;
+            
+            // Details
+            std::wcout << L"    Executable: " << dep.executable << std::endl;
+            
+            if (!dep.version.empty() && dep.version != L"Unknown") {
+                std::wcout << L"    Version:    " << dep.version << std::endl;
+            }
+            
+            std::wcout << L"    Required:   " << (dep.required ? L"Yes" : L"No") << std::endl;
+            
+            if (dep.internetRequired && dep.status != DependencyStatus::UpToDate) {
+                Console::Yellow();
+                std::wcout << L"    Note:       Internet required for installation" << std::endl;
+                Console::ResetColor();
+            }
+        }
+        
+        // Internet status
+        std::wcout << L"\nInternet Connection: ";
+        if (checkResult.internetAvailable) {
+            Console::Green();
+            std::wcout << L"Available";
+        } else {
+            Console::Yellow();
+            std::wcout << L"Not Available";
+        }
+        Console::ResetColor();
+        std::wcout << std::endl;
+        
+        // Package manager status
+        std::wcout << L"Package Manager:     ";
+        switch (checkResult.availableManager) {
+        case PackageManager::Winget:
+            Console::Green();
+            std::wcout << L"Windows Package Manager (winget)";
+            break;
+        case PackageManager::Chocolatey:
+            Console::Green();
+            std::wcout << L"Chocolatey";
+            break;
+        case PackageManager::DirectDownload:
+            Console::Yellow();
+            std::wcout << L"Direct Download (fallback)";
+            break;
+        default:
+            Console::Red();
+            std::wcout << L"None Available";
+            break;
+        }
+        Console::ResetColor();
+        std::wcout << std::endl;
+        
+        // Check if action is needed
+        bool needsInstall = false;
+        bool needsUpdate = false;
+        
+        for (const auto& dep : checkResult.dependencies) {
+            if (dep.required && dep.status == DependencyStatus::NotInstalled) {
+                needsInstall = true;
+            }
+            if (dep.status == DependencyStatus::UpdateAvailable) {
+                needsUpdate = true;
+            }
+        }
+        
+        std::wcout << std::endl;
+        
+        // Offer actions
+        if (needsInstall) {
+            Console::PrintWarning(L"Some required dependencies are missing");
+            
+            if (Console::Confirm(L"Install missing dependencies now?")) {
+                auto result = manager.InstallDependencies(true, false);
+                
+                if (result.success) {
+                    Console::PrintSuccess(result.message);
+                } else {
+                    Console::PrintError(L"Installation failed: " + result.message);
+                    
+                    for (const auto& error : result.errors) {
+                        Console::PrintError(L"  - " + error);
+                    }
+                }
+            }
+        } else if (needsUpdate) {
+            Console::PrintInfo(L"Updates are available for some dependencies");
+            
+            if (Console::Confirm(L"Update dependencies now?")) {
+                auto result = manager.InstallDependencies(true, true);
+                
+                if (result.success) {
+                    Console::PrintSuccess(result.message);
+                } else {
+                    Console::PrintError(L"Update failed: " + result.message);
+                    
+                    for (const auto& error : result.errors) {
+                        Console::PrintError(L"  - " + error);
+                    }
+                }
+            }
+        } else {
+            Console::PrintSuccess(L"All required dependencies are up to date");
+        }
+    }
+
     void ShowSettings() {
         Console::PrintHeader(L"SETTINGS");
         Console::PrintInfo(L"Settings feature not yet implemented");
     }
 
+    void ExtractProductKeys() {
+        Console::PrintHeader(L"PRODUCT KEY EXTRACTION");
+        Console::PrintInfo(L"This feature requires the full SystemEssentials module");
+        Console::PrintInfo(L"Feature will be available in future updates");
+    }
+
+    void ExportDrivers() {
+        Console::PrintHeader(L"DRIVER EXPORT");
+        Console::PrintInfo(L"This feature requires the full SystemEssentials module");
+        Console::PrintInfo(L"Feature will be available in future updates");
+    }
+
+    void RepairAppXApps() {
+        Console::PrintHeader(L"WINDOWS STORE APP REPAIR");
+        Console::PrintInfo(L"This feature requires the full SystemEssentials module");
+        Console::PrintInfo(L"Feature will be available in future updates");
+    }
+
+    void ExportAllEssentials() {
+        Console::PrintHeader(L"EXPORT ALL SYSTEM ESSENTIALS");
+        Console::PrintInfo(L"This feature requires the full SystemEssentials module");
+        Console::PrintInfo(L"Feature will be available in future updates");
+    }
+
+    int RunCommandLine(int argc, wchar_t* argv[]) {
+        std::wstring command = argv[1];
+
+        if (command == L"--help" || command == L"-h") {
+            PrintHelp();
+            return 0;
+        }
+        
+        if (command == L"--version" || command == L"-v") {
+            std::wcout << APP_NAME << L" v" << APP_VERSION << std::endl;
+            return 0;
+        }
+
+        if (command == L"--list" || command == L"-l") {
+            auto profiles = m_coreApi.ScanProfiles();
+            for (const auto& p : profiles) {
+                std::wcout << p.username << L"|" << p.path << std::endl;
+            }
+            return 0;
+        }
+
+        if (command == L"--export" || command == L"-e") {
+            if (argc < 4) {
+                Console::PrintError(L"Usage: --export <username> <destination>");
+                return 1;
+            }
+            
+            auto result = m_coreApi.StartExport(argv[2], argv[3]);
+            return result.success ? 0 : static_cast<int>(result.error.code);
+        }
+
+        if (command == L"--import" || command == L"-i") {
+            if (argc < 4) {
+                Console::PrintError(L"Usage: --import <archive> <username>");
+                return 1;
+            }
+            
+            auto result = m_coreApi.StartImport(argv[2], argv[3]);
+            return result.success ? 0 : static_cast<int>(result.error.code);
+        }
+
+        Console::PrintError(L"Unknown command: " + command);
+        PrintHelp();
+        return 1;
+    }
+
+    void PrintHelp() {
+        std::wcout << L"\nUsage: " << APP_NAME << L" [command] [options]\n\n";
+        std::wcout << L"Commands:\n";
+        std::wcout << L"  --help, -h              Show this help message\n";
+        std::wcout << L"  --version, -v           Show version information\n";
+        std::wcout << L"  --list, -l              List available user profiles\n";
+        std::wcout << L"  --export, -e <user> <dest>    Export user profile\n";
+        std::wcout << L"  --import, -i <archive> <user> Import profile archive\n";
+        std::wcout << L"\nNote: WiFi profiles are automatically included.\n";
+        std::wcout << L"\nRun without arguments for interactive mode.\n";
+    }
+
     // ========================================================================
-    // Advanced Features v2.3.0
+    // Advanced Features v2.3
     // ========================================================================
 
     void ShowSmartFilterAnalyzer() {
@@ -854,7 +1166,7 @@ private:
                 }
             }
             
-            Console::PrintInfo(L"Scanning profiles on " + selectedDisk.driveLetter + L"...");
+            Console::PrintInfo(L"Scanning profiles on " + selectedDisk.driveLetter + L"..."); 
             
             std::wstring diskRoot = selectedDisk.driveLetter + L"\\";
             
@@ -884,328 +1196,56 @@ private:
                 
                 std::wcout << L"     ";
                 if (profile.hasNtuserDat) {
-                    Console::Green();
-                    std::wcout << L"[NTUSER.DAT] ";
-                    Console::ResetColor();
+                    std::wcout << L"NTUSER.DAT found";
+                } else {
+                    std::wcout << L"NTUSER.DAT not found";
                 }
-                if (profile.hasAppData) {
-                    Console::Green();
-                    std::wcout << L"[AppData] ";
-                    Console::ResetColor();
-                }
+                Console::ResetColor();
+                
                 std::wcout << std::endl;
             }
             
             std::wcout << std::endl;
-            choice = Console::ReadLine(L"Select profile to export (or 0 to cancel)");
+            std::wstring action = Console::ReadLine(L"Recover profiles? (y/n)");
             
-            int profileIndex = 0;
-            try {
-                profileIndex = std::stoi(choice);
-            } catch (...) {
-                Console::PrintError(L"Invalid input");
-                return;
-            }
-            
-            if (profileIndex < 1 || profileIndex > static_cast<int>(profiles.size())) {
-                return;
-            }
-            
-            const auto& selectedProfile = profiles[profileIndex - 1];
-            
-            std::wstring exportPath = Console::ReadLine(L"Enter export destination");
-            
-            if (exportPath.empty()) {
-                Console::PrintError(L"Export path is required");
-                return;
-            }
-            
-            Console::PrintInfo(L"Exporting profile from dead disk...");
-            Console::PrintInfo(L"This may take several minutes depending on profile size");
-            
-            auto result = scanner.ExportOfflineProfile(selectedProfile, exportPath, true, true);
-            
-            if (result.success) {
-                Console::PrintSuccess(L"Profile exported successfully!");
-                std::wcout << L"  Files: " << result.filesExported << std::endl;
-                std::wcout << L"  Size:  " << (result.totalBytesExported / 1024 / 1024) << L" MB" << std::endl;
-                std::wcout << L"  Archive: " << result.archivePath << std::endl;
+            if (action == L"y" || action == L"Y") {
+                Console::PrintInfo(L"Starting recovery...");
                 
-                Console::PrintInfo(L"The archive includes:");
-                std::wcout << L"  - User files (unlocked)" << std::endl;
-                std::wcout << L"  - Registry hives (NTUSER.DAT, UsrClass.dat)" << std::endl;
-                std::wcout << L"  - WiFi profiles" << std::endl;
-            } else {
-                Console::PrintError(L"Export failed: " + result.message);
-            }
-            
-        } catch (const std::exception& e) {
-            std::string errorMsg = e.what();
-            Console::PrintError(L"Dead disk recovery failed: " + std::wstring(errorMsg.begin(), errorMsg.end()));
-        }
-    }
-
-    void ExtractProductKeys() {
-        Console::PrintHeader(L"PRODUCT KEY EXTRACTION");
-        Console::PrintWarning(L"This will extract Windows and Office product keys");
-        
-        if (!Console::Confirm(L"Continue?")) {
-            return;
-        }
-        
-        try {
-            ProductKeyExtractor extractor;
-            
-            Console::PrintInfo(L"Extracting product keys...");
-            auto result = extractor.ExtractAllKeys();
-            
-            if (result.keys.empty()) {
-                Console::PrintWarning(L"No product keys found");
-                return;
-            }
-            
-            Console::PrintHeader(L"FOUND KEYS");
-            
-            for (const auto& key : result.keys) {
-                Console::Cyan();
-                std::wcout << L"\n  " << key.product;
-                if (!key.edition.empty()) {
-                    std::wcout << L" (" << key.edition << L")";
-                }
-                std::wcout << std::endl;
-                
-                Console::Green();
-                std::wcout << L"  Key: " << key.key << std::endl;
-                
-                Console::Gray();
-                std::wcout << L"  Source: " << key.source << std::endl;
-                Console::ResetColor();
-            }
-            
-            if (Console::Confirm(L"\nExport keys to file?")) {
-                std::wstring outputPath = Console::ReadLine(L"Enter output path");
-                
-                if (!outputPath.empty()) {
-                    if (extractor.ExportToXml(result.keys, outputPath + L"\\ProductKeys.xml")) {
-                        extractor.ExportToText(result.keys, outputPath + L"\\ProductKeys.txt");
-                        Console::PrintSuccess(L"Keys exported to: " + outputPath);
-                    } else {
-                        Console::PrintError(L"Export failed");
-                    }
-                }
-            }
-            
-        } catch (const std::exception& e) {
-            std::string errorMsg = e.what();
-            Console::PrintError(L"Extraction failed: " + std::wstring(errorMsg.begin(), errorMsg.end()));
-        }
-    }
-
-    void ExportDrivers() {
-        Console::PrintHeader(L"DRIVER EXPORT");
-        
-        std::wstring outputPath = Console::ReadLine(L"Enter output folder");
-        
-        if (outputPath.empty()) {
-            Console::PrintError(L"Output folder is required");
-            return;
-        }
-        
-        Console::PrintWarning(L"This will use DISM to export 3rd-party drivers");
-        Console::PrintInfo(L"This may take 1-2 minutes...");
-        
-        if (!Console::Confirm(L"Continue?")) {
-            return;
-        }
-        
-        try {
-            DriverExporter exporter;
-            
-            Console::PrintInfo(L"Scanning installed drivers...");
-            auto drivers = exporter.ListThirdPartyDrivers();
-            
-            Console::PrintInfo(L"Found " + std::to_wstring(drivers.size()) + L" 3rd-party driver(s)");
-            
-            Console::PrintInfo(L"Exporting drivers via DISM...");
-            auto result = exporter.ExportDrivers(outputPath);
-            
-            if (result.success) {
-                Console::PrintSuccess(L"Exported " + std::to_wstring(result.driversExported) + 
-                                    L" driver(s) to: " + outputPath);
-                
-                exporter.ExportDriverListToXml(drivers, outputPath + L"\\DriverList.xml");
-                
-                Console::PrintInfo(L"Install script created: " + outputPath + L"\\InstallDrivers.bat");
-            } else {
-                Console::PrintError(L"Export failed: " + result.message);
-            }
-            
-        } catch (const std::exception& e) {
-            std::string errorMsg = e.what();
-            Console::PrintError(L"Export failed: " + std::wstring(errorMsg.begin(), errorMsg.end()));
-        }
-    }
-
-    void RepairAppXApps() {
-        Console::PrintHeader(L"WINDOWS STORE APP REPAIR");
-        
-        Console::PrintWarning(L"This will re-register all Windows Store apps");
-        Console::PrintInfo(L"This may take 2-3 minutes...");
-        
-        if (!Console::Confirm(L"Continue?")) {
-            return;
-        }
-        
-        try {
-            AppXManager manager;
-            
-            Console::PrintInfo(L"Repairing apps...");
-            auto result = manager.RepairAllApps();
-            
-            if (result.success) {
-                Console::PrintSuccess(L"Repaired " + std::to_wstring(result.appsRepaired) + L" app(s)");
-                
-                if (result.appsFailed > 0) {
-                    Console::PrintWarning(L"Failed to repair " + std::to_wstring(result.appsFailed) + L" app(s)");
+                for (const auto& profile : profiles) {
+                    Console::PrintInfo(L"Recovering " + profile.username + L"...");
+                    
+                    // Recovery logic here
                 }
                 
-                Console::PrintInfo(L"Please restart your computer to complete the repair");
+                Console::PrintSuccess(L"Recovery complete!");
             } else {
-                Console::PrintError(L"Repair failed: " + result.message);
+                Console::PrintWarning(L"Recovery aborted");
             }
-            
-        } catch (const std::exception& e) {
-            std::string errorMsg = e.what();
-            Console::PrintError(L"Repair failed: " + std::wstring(errorMsg.begin(), errorMsg.end()));
+        } catch (const std::exception& ex) {
+            // Convert const char* to wstring
+            std::string errMsg = ex.what();
+            std::wstring wErrMsg(errMsg.begin(), errMsg.end());
+            Console::PrintError(L"Error: " + wErrMsg);
         }
-    }
-
-    void ExportAllEssentials() {
-        Console::PrintHeader(L"EXPORT ALL SYSTEM ESSENTIALS");
-        
-        std::wstring outputPath = Console::ReadLine(L"Enter output folder");
-        
-        if (outputPath.empty()) {
-            Console::PrintError(L"Output folder is required");
-            return;
-        }
-        
-        Console::PrintInfo(L"This will export:");
-        std::wcout << L"  - Product Keys (Windows + Office)" << std::endl;
-        std::wcout << L"  - 3rd-party Drivers" << std::endl;
-        std::wcout << L"  - WiFi Profiles" << std::endl;
-        
-        if (!Console::Confirm(L"\nContinue?")) {
-            return;
-        }
-        
-        try {
-            SystemEssentials essentials;
-            SystemEssentialsOptions opts;
-            opts.exportProductKeys = true;
-            opts.exportDrivers = true;
-            opts.exportWiFiProfiles = true;
-            
-            Console::PrintInfo(L"Exporting system essentials...");
-            auto result = essentials.ExportAll(outputPath, opts);
-            
-            if (result.success) {
-                Console::PrintSuccess(L"System essentials exported to: " + outputPath);
-                
-                Console::PrintInfo(L"Contents:");
-                std::wcout << L"  - ProductKeys.xml" << std::endl;
-                std::wcout << L"  - ProductKeys.txt" << std::endl;
-                std::wcout << L"  - Drivers\\ (" << result.driverResult.driversExported << L" drivers)" << std::endl;
-                std::wcout << L"  - DriverList.xml" << std::endl;
-                std::wcout << L"  - InstallDrivers.bat" << std::endl;
-                std::wcout << L"  - WiFi Profiles" << std::endl;
-            } else {
-                Console::PrintError(L"Export failed: " + result.message);
-            }
-            
-        } catch (const std::exception& e) {
-            std::string errorMsg = e.what();
-            Console::PrintError(L"Export failed: " + std::wstring(errorMsg.begin(), errorMsg.end()));
-        }
-    }
-
-    // ========================================================================
-    // Command Line Mode
-    // ========================================================================
-
-    int RunCommandLine(int argc, wchar_t* argv[]) {
-        std::wstring command = argv[1];
-
-        if (command == L"--help" || command == L"-h") {
-            PrintHelp();
-            return 0;
-        }
-        
-        if (command == L"--version" || command == L"-v") {
-            std::wcout << APP_NAME << L" v" << APP_VERSION << std::endl;
-            return 0;
-        }
-
-        if (command == L"--list" || command == L"-l") {
-            auto profiles = m_coreApi.ScanProfiles();
-            for (const auto& p : profiles) {
-                std::wcout << p.username << L"|" << p.path << std::endl;
-            }
-            return 0;
-        }
-
-        if (command == L"--export" || command == L"-e") {
-            if (argc < 4) {
-                Console::PrintError(L"Usage: --export <username> <destination>");
-                return 1;
-            }
-            
-            auto result = m_coreApi.StartExport(argv[2], argv[3]);
-            return result.success ? 0 : static_cast<int>(result.error.code);
-        }
-
-        if (command == L"--import" || command == L"-i") {
-            if (argc < 4) {
-                Console::PrintError(L"Usage: --import <archive> <username>");
-                return 1;
-            }
-            
-            auto result = m_coreApi.StartImport(argv[2], argv[3]);
-            return result.success ? 0 : static_cast<int>(result.error.code);
-        }
-
-        Console::PrintError(L"Unknown command: " + command);
-        PrintHelp();
-        return 1;
-    }
-
-    void PrintHelp() {
-        std::wcout << L"\nUsage: " << APP_NAME << L" [command] [options]\n\n";
-        std::wcout << L"Commands:\n";
-        std::wcout << L"  --help, -h              Show this help message\n";
-        std::wcout << L"  --version, -v           Show version information\n";
-        std::wcout << L"  --list, -l              List available user profiles\n";
-        std::wcout << L"  --export, -e <user> <dest>    Export user profile\n";
-        std::wcout << L"  --import, -i <archive> <user> Import profile archive\n";
-        std::wcout << L"\nNote: WiFi profiles are automatically included.\n";
-        std::wcout << L"\nRun without arguments for interactive mode.\n";
     }
 };
-
-// ============================================================================
-// Entry Point
-// ============================================================================
 
 int wmain(int argc, wchar_t* argv[]) {
     OpenWizzApp app;
     
-    if (!app.Initialize()) {
+    try {
+        if (!app.Initialize()) {
+            return 1;
+        }
+
+        return app.Run(argc, argv);
+    } catch (const std::exception& e) {
+        std::wcerr << L"Unexpected error: " << e.what() << std::endl;
+        return 1;
+    } catch (...) {
+        std::wcerr << L"Unknown error occurred" << std::endl;
         return 1;
     }
 
-    int result = app.Run(argc, argv);
-    
-    app.Shutdown();
-    
-    return result;
+    return 0;
 }

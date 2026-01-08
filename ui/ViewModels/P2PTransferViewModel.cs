@@ -261,11 +261,13 @@ namespace OpenWizz.UI.ViewModels
         [RelayCommand]
         private void BrowseTargetPath()
         {
+            // Use proper folder selection for P2P transfer destination
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Select destination folder for received profile",
-                FileName = "Select Folder",
-                Filter = "Folder Selection|*.folder"
+                FileName = "received_profile.wizz",
+                Filter = ArchiveSettings.FileFilter,
+                AddExtension = true
             };
 
             if (dialog.ShowDialog() == true)

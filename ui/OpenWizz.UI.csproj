@@ -2,22 +2,73 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.26100.1</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>OpenWizz.UI</AssemblyName>
     <RootNamespace>OpenWizz.UI</RootNamespace>
-    <Version>2.0.0</Version>
+    <Version>1.0.0</Version>
     <Authors>Sartome</Authors>
     <Company>Sartome</Company>
     <Product>OpenWizz</Product>
     <Description>Professional Windows Profile Migration Tool with modern UI</Description>
     <Copyright>Copyright © 2026 OpenWizz</Copyright>
-    <ApplicationIcon>..\OWizz.ico</ApplicationIcon>
     <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
     <PackageIcon>OWizz.png</PackageIcon>
+    <!-- Suppress trimming warnings from WPF generated code that cannot be fixed -->
+    <NoWarn>$(NoWarn);IL2026;IL2067;IL2075</NoWarn>
+  </PropertyGroup>
+
+  <!-- .NET 10 Performance Optimizations -->
+  <PropertyGroup>
+    <!-- Enable unsafe code for source-generated P/Invoke -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    
+    <!-- Enable tiered compilation for faster startup -->
+    <TieredCompilation>true</TieredCompilation>
+    <TieredCompilationQuickJit>true</TieredCompilationQuickJit>
+    <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
+    
+    <!-- Enable dynamic PGO for runtime optimization -->
+    <TieredPGO>true</TieredPGO>
+    
+    <!-- Enable source-generated marshalling for P/Invoke (faster than runtime) -->
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    
+    <!-- Trimming and AOT compatibility -->
+    <IsTrimmable>true</IsTrimmable>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <TrimmerRemoveSymbols>false</TrimmerRemoveSymbols>
+    
+    <!-- Single file publishing support -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    
+    <!-- Deterministic builds for reproducibility -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    
+    <!-- Optimize code generation -->
+    <Optimize>true</Optimize>
+    <DebugType>embedded</DebugType>
+    
+    <!-- Enable latest C# features -->
+    <LangVersion>latest</LangVersion>
+    
+    <!-- Improve startup performance -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    
+    <!-- JSON source generation for faster serialization -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <StartupObject>OpenWizz.UI.App</StartupObject>
+  </PropertyGroup>
+
+  <!-- Release-specific optimizations -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugSymbols>false</DebugSymbols>
+    <DebugType>none</DebugType>
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <!-- Application icon - only include if file exists -->
@@ -32,18 +83,26 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
+    <!-- Updated to .NET 10 compatible versions -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="System.DirectoryServices.AccountManagement" Version="10.0.1" />
+  </ItemGroup>
+
+  <!-- Reference to native DLL project (optional - build if available) -->
+  <ItemGroup Condition="'$(MSBuildRuntimeType)' == 'Full' OR '$(BuildingInsideVisualStudio)' == 'true'">
+    <!-- Only reference C++ project when using full MSBuild (Visual Studio) not dotnet CLI -->
+    <ProjectReference Include="..\dll\dll.vcxproj" Condition="Exists('..\dll\dll.vcxproj')">
+      <Project>{98745799-112f-4c70-a599-934f10427172}</Project>
+      <Name>dll</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <BuildInParallel>false</BuildInParallel>
+    </ProjectReference>
   </ItemGroup>
 
   <!-- Include the app icon as a resource if it exists -->
   <ItemGroup Condition="Exists('..\app.ico')">
     <Resource Include="..\app.ico" />
-  </ItemGroup>
-
-  <!-- Include the app icon as a resource -->
-  <ItemGroup>
-    <Resource Include="..\OWizz.ico" Link="OWizz.ico" />
   </ItemGroup>
 
   <!-- Post-build event to copy native DLL -->
@@ -53,38 +112,45 @@
       <DllProjectOutput>$(SolutionDir)dll\x64\$(Configuration)\OpenWizz.dll</DllProjectOutput>
       <X64Output>$(SolutionDir)x64\$(Configuration)\OpenWizz.dll</X64Output>
       <DllAltLocation>$(SolutionDir)dll\$(Configuration)\OpenWizz.dll</DllAltLocation>
+      <UiBinLocation>$(SolutionDir)ui\bin\$(Configuration)\net10.0-windows10.0.17763.0\OpenWizz.dll</UiBinLocation>
       <NativeDllDest>$(OutDir)OpenWizz.dll</NativeDllDest>
     </PropertyGroup>
     
-    <Message Text="[OpenWizz] Looking for OpenWizz.dll in multiple locations..." Importance="high" />
-    <Message Text="[OpenWizz] Checking: $(DllProjectOutput)" Importance="high" />
-    <Message Text="[OpenWizz] Checking: $(X64Output)" Importance="high" />
-    <Message Text="[OpenWizz] Checking: $(DllAltLocation)" Importance="high" />
-    <Message Text="[OpenWizz] Output directory: $(OutDir)" Importance="high" />
+    <!-- Suppress build output messages unless in verbose mode -->
+    <PropertyGroup>
+      <MessageImportance Condition="'$(BuildVerbosity)' == 'detailed' OR '$(BuildVerbosity)' == 'diagnostic'">high</MessageImportance>
+      <MessageImportance Condition="'$(BuildVerbosity)' != 'detailed' AND '$(BuildVerbosity)' != 'diagnostic'">low</MessageImportance>
+    </PropertyGroup>
     
-    <!-- Copy from DLL project if exists -->
+    <!-- Copy from DLL project output if exists -->
     <Copy SourceFiles="$(DllProjectOutput)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="Exists('$(DllProjectOutput)')">
       <Output TaskParameter="CopiedFiles" ItemName="CopiedDll" />
     </Copy>
-    <Message Text="Copied OpenWizz.dll from: $(DllProjectOutput)" Importance="high" Condition="'@(CopiedDll)' != ''" />
+    <Message Text="✓ Copied native OpenWizz.dll from DLL project" Importance="$(MessageImportance)" Condition="'@(CopiedDll)' != ''" />
     
     <!-- Fallback to x64 folder -->
     <Copy SourceFiles="$(X64Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="!Exists('$(DllProjectOutput)') AND Exists('$(X64Output)')">
       <Output TaskParameter="CopiedFiles" ItemName="CopiedDllX64" />
     </Copy>
-    <Message Text="Copied OpenWizz.dll from: $(X64Output)" Importance="high" Condition="'@(CopiedDllX64)' != ''" />
+    <Message Text="✓ Copied native OpenWizz.dll from x64 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllX64)' != ''" />
     
-    <!-- Alternative location -->
+    <!-- Alternative DLL location -->
     <Copy SourceFiles="$(DllAltLocation)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="!Exists('$(DllProjectOutput)') AND !Exists('$(X64Output)') AND Exists('$(DllAltLocation)')">
       <Output TaskParameter="CopiedFiles" ItemName="CopiedDllAlt" />
     </Copy>
-    <Message Text="Copied OpenWizz.dll from: $(DllAltLocation)" Importance="high" Condition="'@(CopiedDllAlt)' != ''" />
+    <Message Text="✓ Copied native OpenWizz.dll from alternate location" Importance="$(MessageImportance)" Condition="'@(CopiedDllAlt)' != ''" />
     
-    <!-- Check if copy was successful -->
-    <Message Text="OpenWizz.dll successfully copied to output directory" Importance="high" Condition="Exists('$(NativeDllDest)')" />
+    <!-- UI bin location (DLL project configured output) -->
+    <Copy SourceFiles="$(UiBinLocation)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="!Exists('$(DllProjectOutput)') AND !Exists('$(X64Output)') AND !Exists('$(DllAltLocation)') AND Exists('$(UiBinLocation)')">
+      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllBin" />
+    </Copy>
+    <Message Text="✓ Copied native OpenWizz.dll from UI bin folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllBin)' != ''" />
     
-    <!-- Warning if none found (changed from Error to allow build) -->
-    <Warning Text="OpenWizz.dll not found in any expected location. Please build the native DLL project first. The application will use mock data at runtime." Condition="!Exists('$(DllProjectOutput)') AND !Exists('$(X64Output)') AND !Exists('$(DllAltLocation)')" />
+    <!-- Success message when DLL is found -->
+    <Message Text="✓ Native library ready" Importance="low" Condition="Exists('$(NativeDllDest)')" />
+    
+    <!-- Only show info message (not warning) if none found - changed from Warning to Message -->
+    <Message Text="ℹ Native OpenWizz.dll not found - UI will use mock data. To build native library: Open solution in Visual Studio and build 'dll' project (C++)" Importance="low" Condition="!Exists('$(DllProjectOutput)') AND !Exists('$(X64Output)') AND !Exists('$(DllAltLocation)') AND !Exists('$(UiBinLocation)')" />
   </Target>
 
 </Project>

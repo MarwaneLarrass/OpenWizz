@@ -25,6 +25,7 @@ namespace MigrationTool {
         REGISTRY_FIXUP_FAILED,         // Failed to fix registry paths
         FILE_COPY_FAILED,              // File copy operation failed
         PATH_INVALID,                  // Invalid path specified
+        USER_NOT_FOUND,                // Target user account not found
         WIFI_EXPORT_FAILED,            // WiFi profile export failed
         WIFI_IMPORT_FAILED,            // WiFi profile import failed
         CONFIG_INVALID,                // Invalid configuration
@@ -32,7 +33,13 @@ namespace MigrationTool {
         ARCHIVE_FAILED,                // Archive operation failed
         COMPRESSION_FAILED,            // Compression operation failed
         EXTRACTION_FAILED,             // Extraction operation failed
-        INTERNAL_EXCEPTION             // Internal exception occurred
+        DIRECTORY_CREATE_FAILED,       // Directory creation failed
+        INTERNAL_EXCEPTION,            // Internal exception occurred
+        SYSTEM_ERROR,                  // System error occurred
+        OPERATION_NOT_SUPPORTED,       // Operation not supported
+        OPERATION_TIMEOUT,             // Operation timeout
+        EXTERNAL_TOOL_ERROR,           // External tool error
+        INVALID_PARAMETER              // Invalid parameter
     };
 
     // =========================================================================
@@ -46,6 +53,15 @@ namespace MigrationTool {
         std::wstring context;
         DWORD winError = 0;
         HRESULT hResult = S_OK;
+    };
+
+    // =========================================================================
+    // Result Structure
+    // =========================================================================
+
+    struct OwResult {
+        bool success = false;
+        OwError error;
     };
 
     // =========================================================================

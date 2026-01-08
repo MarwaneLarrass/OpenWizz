@@ -56,6 +56,7 @@ namespace MigrationTool {
         case OwErrorCode::REGISTRY_FIXUP_FAILED:return L"REGISTRY_FIXUP_FAILED";
         case OwErrorCode::FILE_COPY_FAILED:     return L"FILE_COPY_FAILED";
         case OwErrorCode::PATH_INVALID:         return L"PATH_INVALID";
+        case OwErrorCode::USER_NOT_FOUND:       return L"USER_NOT_FOUND";
         case OwErrorCode::WIFI_EXPORT_FAILED:   return L"WIFI_EXPORT_FAILED";
         case OwErrorCode::WIFI_IMPORT_FAILED:   return L"WIFI_IMPORT_FAILED";
         case OwErrorCode::CONFIG_INVALID:       return L"CONFIG_INVALID";
@@ -63,6 +64,7 @@ namespace MigrationTool {
         case OwErrorCode::ARCHIVE_FAILED:       return L"ARCHIVE_FAILED";
         case OwErrorCode::COMPRESSION_FAILED:   return L"COMPRESSION_FAILED";
         case OwErrorCode::EXTRACTION_FAILED:    return L"EXTRACTION_FAILED";
+        case OwErrorCode::DIRECTORY_CREATE_FAILED: return L"DIRECTORY_CREATE_FAILED";
         case OwErrorCode::INTERNAL_EXCEPTION:   return L"INTERNAL_EXCEPTION";
         default:                                return L"UNKNOWN";
         }

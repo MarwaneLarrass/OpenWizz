@@ -173,11 +173,20 @@ namespace OpenWizz.UI.ViewModels
         [RelayCommand]
         private void BrowseDestination()
         {
+            // Generate proper default filename for dead disk recovery
+            string defaultFileName = "recovery.wizz";
+            if (SelectedProfile != null && !string.IsNullOrEmpty(SelectedProfile.Username))
+            {
+                defaultFileName = ArchiveSettings.GetExportFileName(SelectedProfile.Username);
+            }
+
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Title = _localization["DeadDisk.SelectDestination"],
-                FileName = "Select Folder",
-                Filter = "Folder Selection|*.folder"
+                FileName = defaultFileName,
+                Filter = ArchiveSettings.FileFilter,
+                AddExtension = true,
+                OverwritePrompt = true
             };
 
             if (dialog.ShowDialog() == true)

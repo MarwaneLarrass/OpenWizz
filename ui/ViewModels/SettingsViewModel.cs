@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -90,6 +91,7 @@ namespace OpenWizz.UI.ViewModels
         }
 
         [RelayCommand]
+        [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "SettingsData is a simple POCO with all properties preserved")]
         private void Save()
         {
             try
@@ -189,6 +191,7 @@ namespace OpenWizz.UI.ViewModels
             }
         }
 
+        [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "SettingsData is a simple POCO with all properties preserved")]
         private void LoadSettings()
         {
             try

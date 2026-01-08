@@ -1,6 +1,6 @@
 // ============================================================================
 // CoreApiService.cs
-// Service for interacting with OpenWizz native library
+// Service for interacting with OpenWizz native library with performance optimizations
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -20,6 +20,7 @@
 // ============================================================================
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -27,9 +28,13 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Threading;
 
 namespace OpenWizz.UI.Services
 {
+    /// <summary>
+    /// Profile status enumeration
+    /// </summary>
     public enum ProfileStatus
     {
         Active,
@@ -42,7 +47,10 @@ namespace OpenWizz.UI.Services
         Disabled
     }
 
-    public class UserProfile : INotifyPropertyChanged
+    /// <summary>
+    /// Represents a user profile with optimized property change notifications
+    /// </summary>
+    public sealed class UserProfile : INotifyPropertyChanged
     {
         private long _profileSize;
         private bool _isSizeCalculating;
@@ -87,186 +95,407 @@ namespace OpenWizz.UI.Services
         }
 
         /// <summary>
-        /// Formatted size with proper units (KB, MB, GB)
+        /// Formatted size with proper units (KB, MB, GB) using efficient formatting
         /// </summary>
         public string FormattedSize
         {
             get
             {
-                if (IsSizeCalculating) return "Calculating...";
-                if (ProfileSize <= 0) return "Unknown";
+                if (IsSizeCalculating) return LocalizationService.Instance["Status.Calculating"];
+                if (ProfileSize <= 0) return LocalizationService.Instance["Status.Unknown"];
                 
-                const long KB = 1024;
-                const long MB = KB * 1024;
-                const long GB = MB * 1024;
-                
-                if (ProfileSize >= GB)
-                    return $"{ProfileSize / (double)GB:F1} GB";
-                if (ProfileSize >= MB)
-                    return $"{ProfileSize / (double)MB:F0} MB";
-                if (ProfileSize >= KB)
-                    return $"{ProfileSize / (double)KB:F0} KB";
-                return $"{ProfileSize} B";
+                return FormatFileSize(ProfileSize);
             }
         }
 
         /// <summary>
-        /// Display text for profile status (no '?' prefix)
+        /// Efficient file size formatting using stack allocation
         /// </summary>
-        public string StatusText => Status switch
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static string FormatFileSize(long bytes)
         {
-            ProfileStatus.Active => "Active",
-            ProfileStatus.Inactive => "Inactive",
-            ProfileStatus.Domain => "Domain",
-            ProfileStatus.DomainCached => "Domain (Cached)",
-            ProfileStatus.NeverOpened => "Never Opened",
-            ProfileStatus.Orphaned => "Orphaned",
-            ProfileStatus.Special => "System",
-            ProfileStatus.Disabled => "Disabled",
-            _ => "Unknown"
-        };
+            const long KB = 1024;
+            const long MB = KB * 1024;
+            const long GB = MB * 1024;
+            const long TB = GB * 1024;
+
+            return bytes switch
+            {
+                >= TB => $"{bytes / (double)TB:F1} TB",
+                >= GB => $"{bytes / (double)GB:F1} GB",
+                >= MB => $"{bytes / (double)MB:F0} MB",
+                >= KB => $"{bytes / (double)KB:F0} KB",
+                _ => $"{bytes} B"
+            };
+        }
 
         /// <summary>
-        /// Status icon for display - using simple text symbols that work in all fonts
+        /// Display text for profile status - uses localization
+        /// Status meanings:
+        /// - Active: Profile is currently logged in or recently used
+        /// - Inactive: Profile exists but not recently used
+        /// - Not Built: Profile directory doesn't exist (NeverOpened)
+        /// - Open: Profile is currently loaded/logged in (IsLoaded = true)
+        /// </summary>
+        public string StatusText
+        {
+            get
+            {
+                var loc = LocalizationService.Instance;
+                
+                // If profile is currently loaded (user logged in), show "Open"
+                if (IsLoaded)
+                    return loc["ProfileStatus.Open"];
+                
+                // If profile is disabled
+                if (IsDisabled)
+                    return loc["ProfileStatus.Disabled"];
+                
+                return Status switch
+                {
+                    ProfileStatus.Active => loc["ProfileStatus.Active"],
+                    ProfileStatus.Inactive => loc["ProfileStatus.Inactive"],
+                    ProfileStatus.Domain => loc["ProfileStatus.Domain"],
+                    ProfileStatus.DomainCached => loc["ProfileStatus.DomainCached"],
+                    ProfileStatus.NeverOpened => loc["ProfileStatus.NotBuilt"],
+                    ProfileStatus.Orphaned => loc["ProfileStatus.Orphaned"],
+                    ProfileStatus.Special => loc["ProfileStatus.System"],
+                    ProfileStatus.Disabled => loc["ProfileStatus.Disabled"],
+                    _ => loc["ProfileStatus.Unknown"]
+                };
+            }
+        }
+
+        /// <summary>
+        /// Status icon using simple text symbols
         /// </summary>
         public string StatusIcon => Status switch
         {
-            ProfileStatus.Active => "[+]",      // Active
-            ProfileStatus.Inactive => "[-]",     // Inactive
-            ProfileStatus.Domain => "[D]",       // Domain
-            ProfileStatus.DomainCached => "[D]", // Domain cached
-            ProfileStatus.NeverOpened => "[N]",  // Never opened
-            ProfileStatus.Orphaned => "[!]",     // Warning
-            ProfileStatus.Special => "[S]",      // System
-            ProfileStatus.Disabled => "[X]",     // Disabled
-            _ => "[?]"                           // Unknown
+            ProfileStatus.Active => "?",
+            ProfileStatus.Inactive => "?",
+            ProfileStatus.Domain => "?",
+            ProfileStatus.DomainCached => "?",
+            ProfileStatus.NeverOpened => "?",
+            ProfileStatus.Orphaned => "?",
+            ProfileStatus.Special => "?",
+            ProfileStatus.Disabled => "?",
+            _ => "?"
         };
 
         /// <summary>
-        /// Combined status display with icon
+        /// Combined status display - shows actual profile status
         /// </summary>
-        public string StatusDisplay => $"{StatusIcon} {StatusText}";
+        public string StatusDisplay => StatusText;
 
         /// <summary>
-        /// Type text with domain name if applicable
+        /// Type text with domain name - shows account type using localization
         /// </summary>
         public string TypeText
         {
             get
             {
-                if (IsDomain)
-                {
-                    return string.IsNullOrEmpty(DomainName) || DomainName == "Local" 
-                        ? "Domain" 
-                        : $"Domain \\ {DomainName}";
-                }
-                return "Local";
+                var loc = LocalizationService.Instance;
+                return IsDomain
+                    ? string.IsNullOrEmpty(DomainName) || DomainName == "Local"
+                        ? loc["ProfileType.Domain"]
+                        : $"{loc["ProfileType.Domain"]} \\ {DomainName}"
+                    : loc["ProfileType.Local"];
             }
         }
 
         /// <summary>
-        /// Last login date formatted (separate from size)
+        /// Last login formatted text with localization
         /// </summary>
         public string LastLoginText
         {
             get
             {
-                if (LastUseTime <= 0) return "Never";
+                var loc = LocalizationService.Instance;
+                
+                if (LastUseTime <= 0) return loc["Time.Never"];
                 try
                 {
                     var dateTime = DateTime.FromFileTime(LastUseTime);
                     
-                    // Sanity check for valid dates
                     if (dateTime < new DateTime(2000, 1, 1) || dateTime > DateTime.Now.AddDays(1))
-                        return "Unknown";
+                        return loc["Time.Unknown"];
                     
                     var daysDiff = (DateTime.Now - dateTime).TotalDays;
                     
-                    if (daysDiff < 0) return "Unknown";
-                    if (daysDiff < 1) return "Today";
-                    if (daysDiff < 2) return "Yesterday";
-                    if (daysDiff < 7) return $"{(int)daysDiff} days ago";
-                    if (daysDiff < 30) return $"{(int)(daysDiff / 7)} weeks ago";
-                    if (daysDiff < 365) return $"{(int)(daysDiff / 30)} months ago";
-                    return dateTime.ToString("MMM yyyy");
+                    return daysDiff switch
+                    {
+                        < 0 => loc["Time.Unknown"],
+                        < 1 => loc["Time.Today"],
+                        < 2 => loc["Time.Yesterday"],
+                        < 7 => loc.GetString("Time.DaysAgo", (int)daysDiff),
+                        < 30 => loc.GetString("Time.WeeksAgo", (int)(daysDiff / 7)),
+                        < 365 => loc.GetString("Time.MonthsAgo", (int)(daysDiff / 30)),
+                        _ => dateTime.ToString("MMM yyyy")
+                    };
                 }
                 catch
                 {
-                    return "Unknown";
+                    return loc["Time.Unknown"];
                 }
             }
         }
 
-        /// <summary>
-        /// Determines if profile is considered active based on status and last use
-        /// </summary>
         public bool IsActive => Status == ProfileStatus.Active || Status == ProfileStatus.DomainCached;
-
-        /// <summary>
-        /// Determines if profile can be exported
-        /// </summary>
-        public bool CanExport => !IsDisabled && (Status != ProfileStatus.Special);
+        public bool CanExport => !IsDisabled && Status != ProfileStatus.Special;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
     }
 
-    public class OperationResult
+    /// <summary>
+    /// Error codes matching C++ ErrorHandling.hpp OwErrorCode enum
+    /// Provides detailed error classification for better error handling
+    /// </summary>
+    public enum ErrorCode
     {
-        public bool Success { get; set; }
-        public string ErrorMessage { get; set; } = string.Empty;
-        public int ErrorCode { get; set; }
+        SUCCESS = 0,
+        
+        // Profile errors (1-10)
+        PROFILE_NOT_FOUND = 1,
+        PROFILE_IN_USE = 2,
+        PROFILE_CORRUPTED = 3,
+        PROFILE_ACCESS_DENIED = 4,
+        
+        // File system errors (11-20)
+        FILE_NOT_FOUND = 11,
+        FILE_ACCESS_DENIED = 12,
+        FILE_IO_ERROR = 13,
+        DIRECTORY_NOT_FOUND = 14,
+        DIRECTORY_CREATE_FAILED = 15,
+        INSUFFICIENT_DISK_SPACE = 16,
+        
+        // Archive errors (21-30)
+        ARCHIVE_CREATE_FAILED = 21,
+        ARCHIVE_EXTRACT_FAILED = 22,
+        ARCHIVE_CORRUPTED = 23,
+        ARCHIVE_FORMAT_UNSUPPORTED = 24,
+        ARCHIVE_PASSWORD_REQUIRED = 25,
+        
+        // Registry errors (31-40)
+        REGISTRY_ACCESS_DENIED = 31,
+        REGISTRY_KEY_NOT_FOUND = 32,
+        REGISTRY_VALUE_NOT_FOUND = 33,
+        REGISTRY_OPERATION_FAILED = 34,
+        REGISTRY_HIVE_LOAD_FAILED = 35,
+        
+        // Permission errors (41-50)
+        INSUFFICIENT_PRIVILEGES = 41,
+        PRIVILEGE_NOT_HELD = 42,
+        ACCESS_DENIED = 43,
+        
+        // VSS errors (51-60)
+        VSS_NOT_AVAILABLE = 51,
+        VSS_SNAPSHOT_FAILED = 52,
+        VSS_NOT_SUPPORTED = 53,
+        
+        // Generic errors (90-99)
+        GENERIC_FAILURE = 90,
+        NOT_IMPLEMENTED = 91,
+        INVALID_PARAMETER = 92,
+        OUT_OF_MEMORY = 93,
+        OPERATION_CANCELLED = 94,
+        TIMEOUT = 95
     }
 
     /// <summary>
-    /// Archive extension used for profile exports
+    /// Operation result with detailed error information
+    /// </summary>
+    public class OperationResult
+    {
+        public bool Success { get; init; }
+        public string ErrorMessage { get; init; } = string.Empty;
+        public int ErrorCode { get; init; }
+        
+        /// <summary>
+        /// Typed error code for easier error handling
+        /// </summary>
+        public ErrorCode ErrorCodeTyped => (ErrorCode)ErrorCode;
+        
+        /// <summary>
+        /// Check if error is related to file system
+        /// </summary>
+        public bool IsFileSystemError => ErrorCode >= 11 && ErrorCode <= 20;
+        
+        /// <summary>
+        /// Check if error is related to permissions
+        /// </summary>
+        public bool IsPermissionError => ErrorCode >= 41 && ErrorCode <= 50 || ErrorCode == 4 || ErrorCode == 12 || ErrorCode == 31;
+        
+        /// <summary>
+        /// Check if error is related to archive operations
+        /// </summary>
+        public bool IsArchiveError => ErrorCode >= 21 && ErrorCode <= 30;
+        
+        /// <summary>
+        /// Check if error is related to registry operations
+        /// </summary>
+        public bool IsRegistryError => ErrorCode >= 31 && ErrorCode <= 40;
+        
+        /// <summary>
+        /// Get user-friendly error message with context
+        /// </summary>
+        public string GetUserFriendlyMessage()
+        {
+            if (Success)
+                return "Operation completed successfully";
+            
+            return ErrorCodeTyped switch
+            {
+                Services.ErrorCode.PROFILE_NOT_FOUND => "Profile not found. Please verify the username is correct.",
+                Services.ErrorCode.PROFILE_IN_USE => "Profile is currently in use. Please log out the user and try again.",
+                Services.ErrorCode.PROFILE_ACCESS_DENIED => "Access denied to profile. Please run as Administrator.",
+                Services.ErrorCode.FILE_NOT_FOUND => "File not found: " + ErrorMessage,
+                Services.ErrorCode.FILE_ACCESS_DENIED => "Access denied to file. Please check permissions.",
+                Services.ErrorCode.INSUFFICIENT_DISK_SPACE => "Insufficient disk space. Please free up space and try again.",
+                Services.ErrorCode.ARCHIVE_CORRUPTED => "Archive file is corrupted. Please try a different backup.",
+                Services.ErrorCode.REGISTRY_ACCESS_DENIED => "Access denied to registry. Please run as Administrator.",
+                Services.ErrorCode.INSUFFICIENT_PRIVILEGES => "Insufficient privileges. Please run as Administrator.",
+                Services.ErrorCode.VSS_NOT_AVAILABLE => "Volume Shadow Copy Service is not available.",
+                _ => ErrorMessage
+            };
+        }
+        
+        public static OperationResult Succeeded() => new() { Success = true };
+        public static OperationResult Failed(string message, int code = -1) => 
+            new() { Success = false, ErrorMessage = message, ErrorCode = code };
+    }
+
+    /// <summary>
+    /// Archive settings and utilities
     /// </summary>
     public static class ArchiveSettings
     {
-        /// <summary>
-        /// Default extension for OpenWizz profile archives
-        /// </summary>
-        public const string Extension = ".wizz";
+        public const string Extension = ".wizz.zip";
+        public const string FileFilter = "OpenWizz Archives (*.wizz.zip;*.wizz)|*.wizz.zip;*.wizz|ZIP Archives (*.zip)|*.zip|7-Zip Archives (*.wizz.7z;*.7z)|*.wizz.7z;*.7z|All Files (*.*)|*.*";
         
-        /// <summary>
-        /// File filter for open/save dialogs
-        /// </summary>
-        public const string FileFilter = "OpenWizz Archives (*.wizz)|*.wizz|ZIP Archives (*.zip)|*.zip|All Files (*.*)|*.*";
+        private static readonly HashSet<string> ValidExtensions = new(StringComparer.OrdinalIgnoreCase) 
+        { 
+            ".wizz.zip", ".wizz", ".zip", ".7z", ".wizz.7z" 
+        };
+
+        public static string GetExportFileName(string username) => $"{username}.wizz.zip";
         
-        /// <summary>
-        /// Gets the full filename for an export
-        /// </summary>
-        public static string GetExportFileName(string username)
+        public static bool IsValidArchive(string filePath)
         {
-            return $"{username}_backup_{DateTime.Now:yyyyMMdd}{Extension}";
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+                return false;
+            
+            var fileName = System.IO.Path.GetFileName(filePath);
+            
+            return fileName.EndsWith(".wizz.zip", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.EndsWith(".wizz.7z", StringComparison.OrdinalIgnoreCase) ||
+                   ValidExtensions.Contains(System.IO.Path.GetExtension(filePath));
         }
     }
 
+    /// <summary>
+    /// Interface for core API service
+    /// </summary>
     public interface ICoreApiService : IDisposable
     {
         bool Initialize();
         bool IsAvailable { get; }
         string DllStatus { get; }
         List<UserProfile> GetProfiles();
-        Task CalculateProfileSizesAsync(IEnumerable<UserProfile> profiles, IProgress<UserProfile>? progress = null);
+        void RefreshProfiles();
+        Task CalculateProfileSizesAsync(IEnumerable<UserProfile> profiles, IProgress<UserProfile>? progress = null, CancellationToken cancellationToken = default);
         OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null);
         OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null);
         string GetVersion();
+        
+        /// <summary>
+        /// Check if a profile exists for the given username (for merge detection)
+        /// </summary>
+        ProfileConflictInfo? CheckProfileExists(string username);
     }
 
+    /// <summary>
+    /// Profile conflict information for merge detection
+    /// </summary>
+    public class ProfileConflictInfo
+    {
+        public bool ProfileExists { get; set; }
+        public string ExistingProfilePath { get; set; } = string.Empty;
+        public long ExistingProfileSize { get; set; }
+        public DateTime? LastModified { get; set; }
+        public bool IsProfileLoaded { get; set; }
+        public string Username { get; set; } = string.Empty;
+        
+        /// <summary>
+        /// Get formatted profile size
+        /// </summary>
+        public string FormattedSize
+        {
+            get
+            {
+                if (ExistingProfileSize == 0) return "Unknown";
+                
+                double sizeMB = ExistingProfileSize / (1024.0 * 1024.0);
+                return sizeMB < 1024 
+                    ? $"{sizeMB:F1} MB" 
+                    : $"{sizeMB / 1024:F1} GB";
+            }
+        }
+        
+        /// <summary>
+        /// Get last modified as friendly text
+        /// </summary>
+        public string LastModifiedText
+        {
+            get
+            {
+                if (!LastModified.HasValue) return "Unknown";
+                
+                var daysDiff = (DateTime.Now - LastModified.Value).TotalDays;
+                
+                return daysDiff switch
+                {
+                    < 1 => "Today",
+                    < 2 => "Yesterday",
+                    < 7 => $"{(int)daysDiff} days ago",
+                    < 30 => $"{(int)(daysDiff / 7)} weeks ago",
+                    < 365 => $"{(int)(daysDiff / 30)} months ago",
+                    _ => LastModified.Value.ToString("MMM yyyy")
+                };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Core API service with performance optimizations and proper resource management
+    /// Note: Not sealed to allow MockAdvancedCoreApiService inheritance
+    /// C# only handles UI interface - ALL technical work delegated to C++ DLL
+    /// </summary>
     public class CoreApiService : ICoreApiService
     {
         private ManagedCoreApi? _coreApi;
         private bool _disposed;
         private bool _isAvailable;
         private string _dllStatus = "Not initialized";
+        
+        // Performance: Cache last profile scan to avoid redundant C++ calls
+        private List<UserProfile>? _cachedProfiles;
+        private DateTime _cacheTimestamp = DateTime.MinValue;
+        private static readonly TimeSpan CacheExpiration = TimeSpan.FromSeconds(30);
+        
+        // Performance: Singleton instance for version string
+        private static readonly Lazy<string> _cachedVersion = new(() =>
+        {
+            try { return ManagedCoreApi.GetVersion(); }
+            catch { return "Unknown"; }
+        });
 
-        public bool IsAvailable => _isAvailable;
-        public string DllStatus => _dllStatus;
+        public virtual bool IsAvailable => _isAvailable;
+        public virtual string DllStatus => _dllStatus;
 
         public CoreApiService()
         {
@@ -300,38 +529,52 @@ namespace OpenWizz.UI.Services
                 _isAvailable = false;
             }
         }
-
-        private string? FindDllPath()
+        
+        // Protected constructor for derived classes
+        protected CoreApiService(bool skipInitialization)
         {
-            var possiblePaths = new[]
-            {
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OpenWizz.dll"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "x64", "Release", "OpenWizz.dll"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "x64", "Debug", "OpenWizz.dll"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "x64", "Release", "OpenWizz.dll"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "x64", "Debug", "OpenWizz.dll"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "x64", "Release", "OpenWizz.dll"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "x64", "Debug", "OpenWizz.dll"),
-            };
+            _isAvailable = true;
+            _dllStatus = "Mock service";
+        }
+
+        private static string? FindDllPath()
+        {
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            
+            // Primary location
+            var dllPath = Path.Combine(baseDir, "OpenWizz.dll");
+            if (File.Exists(dllPath))
+                return dllPath;
+
+            // Development paths
+            string[] possiblePaths = [
+                Path.Combine(baseDir, "..", "..", "..", "dll", "x64", "Release", "OpenWizz.dll"),
+                Path.Combine(baseDir, "..", "..", "..", "dll", "x64", "Debug", "OpenWizz.dll"),
+                Path.Combine(baseDir, "..", "..", "..", "x64", "Release", "OpenWizz.dll"),
+                Path.Combine(baseDir, "..", "..", "..", "x64", "Debug", "OpenWizz.dll"),
+            ];
 
             foreach (var path in possiblePaths)
             {
-                var fullPath = Path.GetFullPath(path);
-                if (File.Exists(fullPath))
+                try
                 {
-                    return fullPath;
+                    var fullPath = Path.GetFullPath(path);
+                    if (File.Exists(fullPath))
+                        return fullPath;
+                }
+                catch
+                {
+                    // Continue to next path
                 }
             }
 
             return null;
         }
 
-        public bool Initialize()
+        public virtual bool Initialize()
         {
             if (!_isAvailable || _coreApi == null)
-            {
                 return false;
-            }
 
             try
             {
@@ -344,397 +587,137 @@ namespace OpenWizz.UI.Services
             }
         }
 
-        public List<UserProfile> GetProfiles()
+        /// <summary>
+        /// Get profiles with smart caching to avoid redundant C++ calls
+        /// Cache expires after 30 seconds to ensure fresh data
+        /// </summary>
+        public virtual List<UserProfile> GetProfiles()
         {
-            var profiles = new List<UserProfile>();
-
             if (!_isAvailable || _coreApi == null)
             {
-                return GetMockProfiles();
+                return new List<UserProfile>(); // Return empty list if DLL not available
+            }
+
+            // Check cache validity
+            if (_cachedProfiles != null && (DateTime.Now - _cacheTimestamp) < CacheExpiration)
+            {
+                System.Diagnostics.Debug.WriteLine("Returning cached profiles (performance optimization)");
+                return _cachedProfiles;
             }
 
             try
             {
+                // C++ does ALL the work: registry scanning, size calculation, status detection
                 var nativeProfiles = _coreApi.GetProfiles();
+                var profiles = new List<UserProfile>(nativeProfiles?.Length ?? 0);
 
-                foreach (var np in nativeProfiles)
+                if (nativeProfiles != null)
                 {
-                    var profile = new UserProfile
+                    foreach (var np in nativeProfiles)
                     {
-                        Username = np.Username ?? string.Empty,
-                        Path = np.Path ?? string.Empty,
-                        Sid = np.Sid ?? string.Empty,
-                        Status = (ProfileStatus)np.Status,
-                        IsDomain = np.IsDomain,
-                        HasLocalProfile = np.HasLocalProfile,
-                        IsLoaded = np.IsLoaded,
-                        ProfileSize = np.ProfileSize,
-                        DomainName = np.DomainName ?? string.Empty,
-                        LastUseTime = np.LastUseTime,
-                        IsSizeCalculating = np.ProfileSize <= 0
-                    };
-
-                    profiles.Add(profile);
+                        profiles.Add(new UserProfile
+                        {
+                            Username = np.Username ?? string.Empty,
+                            Path = np.Path ?? string.Empty,
+                            Sid = np.Sid ?? string.Empty,
+                            Status = (ProfileStatus)np.Status,
+                            IsDomain = np.IsDomain,
+                            HasLocalProfile = np.HasLocalProfile,
+                            IsLoaded = np.IsLoaded,
+                            ProfileSize = np.ProfileSize,  // Already calculated by C++!
+                            DomainName = np.DomainName ?? string.Empty,
+                            LastUseTime = np.LastUseTime,
+                            IsSizeCalculating = false // C++ already calculated it
+                        });
+                    }
                 }
-            }
-            catch (Exception)
-            {
-                return GetMockProfiles();
-            }
 
-            return profiles;
+                // Update cache
+                _cachedProfiles = profiles;
+                _cacheTimestamp = DateTime.Now;
+
+                return profiles;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error getting profiles from C++: {ex.Message}");
+                return _cachedProfiles ?? new List<UserProfile>();
+            }
         }
 
         /// <summary>
-        /// Asynchronously calculate profile sizes in background
+        /// Refresh profiles by invalidating cache and forcing new scan
         /// </summary>
-        public async Task CalculateProfileSizesAsync(IEnumerable<UserProfile> profiles, IProgress<UserProfile>? progress = null)
+        public virtual void RefreshProfiles()
         {
-            var profilesToCalculate = profiles.Where(p => p.ProfileSize <= 0 || p.IsSizeCalculating).ToList();
+            _cachedProfiles = null;
+            _cacheTimestamp = DateTime.MinValue;
             
-            foreach (var profile in profilesToCalculate)
+            if (_coreApi != null)
             {
-                profile.IsSizeCalculating = true;
+                try
+                {
+                    _coreApi.RefreshProfiles();
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Older DLL version doesn't have RefreshProfiles
+                }
             }
+        }
 
+        /// <summary>
+        /// Calculate profile sizes - C++ handles the heavy lifting
+        /// This is now a no-op since C++ calculates sizes during scan
+        /// </summary>
+        public virtual async Task CalculateProfileSizesAsync(
+            IEnumerable<UserProfile> profiles, 
+            IProgress<UserProfile>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            // C++ already calculated sizes during GetProfiles()
+            // Just report progress for profiles that already have sizes
             await Task.Run(() =>
             {
-                foreach (var profile in profilesToCalculate)
+                foreach (var profile in profiles)
                 {
-                    try
-                    {
-                        if (!string.IsNullOrEmpty(profile.Path) && Directory.Exists(profile.Path))
-                        {
-                            var size = CalculateDirectorySizeFull(profile.Path);
-                            profile.ProfileSize = size;
-                        }
-                    }
-                    catch
-                    {
-                        // Ignore errors, keep size at 0
-                    }
-                    finally
-                    {
-                        profile.IsSizeCalculating = false;
-                        progress?.Report(profile);
-                    }
+                    if (cancellationToken.IsCancellationRequested)
+                        break;
+                    
+                    profile.IsSizeCalculating = false;
+                    progress?.Report(profile);
                 }
-            });
+            }, cancellationToken);
         }
 
-        private List<UserProfile> GetMockProfiles()
+        public virtual OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null)
         {
-            var currentUser = Environment.UserName;
-            var usersPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var userDir = Path.GetDirectoryName(usersPath) ?? @"C:\Users";
+            ArgumentException.ThrowIfNullOrWhiteSpace(username, nameof(username));
+            ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath, nameof(destinationPath));
             
-            // Get the actual folder name for current user (not Environment.UserName which may be different)
-            var currentUserFolderName = Path.GetFileName(usersPath);
-            
-            // Detect if this machine is domain-joined
-            bool isDomainJoined = !string.IsNullOrEmpty(Environment.UserDomainName) && 
-                                  !Environment.UserDomainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase);
-            string domainName = isDomainJoined ? Environment.UserDomainName.ToUpper() : string.Empty;
-
-            var profiles = new List<UserProfile>();
-
-            // Add current user as active - use the folder name as username
-            profiles.Add(new UserProfile
-            {
-                Username = currentUserFolderName, // Use folder name, not Environment.UserName
-                Path = usersPath,
-                Status = ProfileStatus.Active,
-                IsDomain = isDomainJoined,
-                IsLoaded = true,
-                ProfileSize = 0, // Will be calculated async
-                IsSizeCalculating = true,
-                DomainName = domainName,
-                LastUseTime = DateTime.Now.ToFileTime()
-            });
-
-            // Add other profiles from Users directory
-            try
-            {
-                foreach (var dir in Directory.GetDirectories(userDir))
-                {
-                    var folderName = Path.GetFileName(dir);
-                    
-                    // Skip system folders
-                    if (IsSystemProfile(folderName))
-                        continue;
-
-                    // Skip current user's folder (already added above)
-                    if (folderName.Equals(currentUserFolderName, StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    // Determine if profile is domain-based
-                    var (isProfileDomain, profileDomain) = DetectDomainProfile(folderName, domainName, isDomainJoined);
-                    
-                    // Determine status based on profile characteristics
-                    ProfileStatus status = DetermineProfileStatus(dir, isProfileDomain);
-                    
-                    profiles.Add(new UserProfile
-                    {
-                        Username = folderName, // Always use the actual folder name
-                        Path = dir,
-                        Status = status,
-                        IsDomain = isProfileDomain,
-                        HasLocalProfile = File.Exists(Path.Combine(dir, "NTUSER.DAT")) || 
-                                         Directory.Exists(Path.Combine(dir, "AppData")),
-                        ProfileSize = 0, // Will be calculated async
-                        IsSizeCalculating = true,
-                        DomainName = profileDomain,
-                        LastUseTime = GetProfileLastUseTime(dir)
-                    });
-                }
-            }
-            catch
-            {
-                // Ignore errors reading directories
-            }
-
-            return profiles;
-        }
-
-        private bool IsSystemProfile(string username)
-        {
-            var systemProfiles = new[] 
-            { 
-                "Default", "Default User", "Public", "All Users", 
-                "DefaultAppPool", "SYSTEM", "LocalService", "NetworkService"
-            };
-            return Array.Exists(systemProfiles, p => p.Equals(username, StringComparison.OrdinalIgnoreCase));
-        }
-
-        /// <summary>
-        /// Detect if a profile folder represents a domain account
-        /// </summary>
-        private (bool IsDomain, string DomainName) DetectDomainProfile(string folderName, string defaultDomain, bool machineDomainJoined)
-        {
-            // Format 1: username.DOMAIN (e.g., "john.CONTOSO")
-            if (folderName.Contains('.'))
-            {
-                var lastDot = folderName.LastIndexOf('.');
-                if (lastDot > 0 && lastDot < folderName.Length - 1)
-                {
-                    var potentialDomain = folderName.Substring(lastDot + 1);
-                    
-                    // Check if suffix looks like a domain (uppercase, no spaces, reasonable length)
-                    if (potentialDomain.Length >= 2 && 
-                        potentialDomain.Length <= 15 && 
-                        !potentialDomain.Contains(' ') &&
-                        potentialDomain.All(c => char.IsLetterOrDigit(c) || c == '-'))
-                    {
-                        return (true, potentialDomain.ToUpper());
-                    }
-                }
-            }
-
-            // Format 2: username.DOMAIN.000 (conflict resolution)
-            var conflictMatch = System.Text.RegularExpressions.Regex.Match(folderName, @"^.+?\.([A-Z0-9-]+)\.\d{3}$");
-            if (conflictMatch.Success)
-            {
-                return (true, conflictMatch.Groups[1].Value.ToUpper());
-            }
-
-            // If machine is domain-joined and folder has typical domain username patterns
-            if (machineDomainJoined && !string.IsNullOrEmpty(defaultDomain))
-            {
-                // Usernames with dashes often indicate domain accounts (e.g., "T2-adm-melarrass")
-                if (folderName.Count(c => c == '-') >= 1)
-                {
-                    return (true, defaultDomain);
-                }
-            }
-
-            return (false, string.Empty);
-        }
-
-        private ProfileStatus DetermineProfileStatus(string profilePath, bool isDomain)
-        {
-            try
-            {
-                // Check if profile has NTUSER.DAT (indicates it's been used)
-                var ntuserPath = Path.Combine(profilePath, "NTUSER.DAT");
-                if (!File.Exists(ntuserPath))
-                {
-                    return ProfileStatus.NeverOpened;
-                }
-
-                // Check last access time
-                var lastWrite = Directory.GetLastWriteTime(profilePath);
-                var daysSinceUse = (DateTime.Now - lastWrite).TotalDays;
-
-                if (daysSinceUse > 365)
-                    return ProfileStatus.Inactive;
-                
-                if (daysSinceUse > 90)
-                    return isDomain ? ProfileStatus.DomainCached : ProfileStatus.Inactive;
-
-                return isDomain ? ProfileStatus.DomainCached : ProfileStatus.Active;
-            }
-            catch
-            {
-                return ProfileStatus.Inactive;
-            }
-        }
-
-        private long GetProfileLastUseTime(string profilePath)
-        {
-            try
-            {
-                // Try multiple methods to get the most recent access time
-                long ntuserTime = 0;
-                long dirTime = 0;
-                
-                // Try NTUSER.DAT first as it's most accurate
-                var ntuserPath = Path.Combine(profilePath, "NTUSER.DAT");
-                if (File.Exists(ntuserPath))
-                {
-                    var ntuserFile = new FileInfo(ntuserPath);
-                    // Use the latest of LastWrite or LastAccess
-                    var lastWrite = ntuserFile.LastWriteTime;
-                    var lastAccess = ntuserFile.LastAccessTime;
-                    var latest = lastWrite > lastAccess ? lastWrite : lastAccess;
-                    ntuserTime = latest.ToFileTime();
-                }
-                
-                // Also check directory time
-                var dirInfo = new DirectoryInfo(profilePath);
-                var dirLastWrite = dirInfo.LastWriteTime;
-                var dirLastAccess = dirInfo.LastAccessTime;
-                var dirLatest = dirLastWrite > dirLastAccess ? dirLastWrite : dirLastAccess;
-                dirTime = dirLatest.ToFileTime();
-                
-                // Return the most recent time
-                return Math.Max(ntuserTime, dirTime);
-            }
-            catch
-            {
-                // If all fails, try just the directory
-                try
-                {
-                    return Directory.GetLastWriteTime(profilePath).ToFileTime();
-                }
-                catch
-                {
-                    return 0;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Full directory size calculation (recursive)
-        /// </summary>
-        private long CalculateDirectorySizeFull(string path)
-        {
-            try
-            {
-                if (!Directory.Exists(path))
-                    return 0;
-
-                long size = 0;
-                var dirInfo = new DirectoryInfo(path);
-
-                // Get files in current directory
-                try
-                {
-                    foreach (var file in dirInfo.EnumerateFiles())
-                    {
-                        try { size += file.Length; } catch { }
-                    }
-                }
-                catch { }
-
-                // Recursively process subdirectories
-                try
-                {
-                    foreach (var subDir in dirInfo.EnumerateDirectories())
-                    {
-                        try
-                        {
-                            // Skip junctions, reparse points, and system-protected folders
-                            if ((subDir.Attributes & FileAttributes.ReparsePoint) != 0)
-                                continue;
-                            
-                            // Skip certain system folders to avoid access issues
-                            if (subDir.Name.Equals("AppData", StringComparison.OrdinalIgnoreCase))
-                            {
-                                // Only count AppData\Roaming and AppData\Local (not LocalLow)
-                                var roamingPath = Path.Combine(subDir.FullName, "Roaming");
-                                var localPath = Path.Combine(subDir.FullName, "Local");
-                                
-                                if (Directory.Exists(roamingPath))
-                                    size += CalculateDirectorySizeWithDepthLimit(roamingPath, 3);
-                                if (Directory.Exists(localPath))
-                                    size += CalculateDirectorySizeWithDepthLimit(localPath, 3);
-                            }
-                            else
-                            {
-                                size += CalculateDirectorySizeFull(subDir.FullName);
-                            }
-                        }
-                        catch { }
-                    }
-                }
-                catch { }
-
-                return size;
-            }
-            catch
-            {
-                return 0;
-            }
-        }
-
-        private long CalculateDirectorySizeWithDepthLimit(string path, int maxDepth)
-        {
-            if (maxDepth <= 0 || !Directory.Exists(path)) return 0;
-            
-            try
-            {
-                long size = 0;
-                var dirInfo = new DirectoryInfo(path);
-
-                foreach (var file in dirInfo.EnumerateFiles())
-                {
-                    try { size += file.Length; } catch { }
-                }
-
-                foreach (var subDir in dirInfo.EnumerateDirectories())
-                {
-                    try
-                    {
-                        if ((subDir.Attributes & FileAttributes.ReparsePoint) != 0)
-                            continue;
-                        size += CalculateDirectorySizeWithDepthLimit(subDir.FullName, maxDepth - 1);
-                    }
-                    catch { }
-                }
-
-                return size;
-            }
-            catch
-            {
-                return 0;
-            }
-        }
-
-        public OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null)
-        {
             if (!_isAvailable || _coreApi == null)
             {
-                return new OperationResult
-                {
-                    Success = false,
-                    ErrorMessage = "Core API not available. " + _dllStatus,
-                    ErrorCode = -1
-                };
+                return OperationResult.Failed($"Core API not available. {_dllStatus}");
             }
 
             try
             {
-                var result = _coreApi.ExportProfile(username, destinationPath);
+                NativeResult result;
+                
+                if (progress != null)
+                {
+                    // Use C++ progress callback for real-time updates
+                    result = _coreApi.ExportProfileWithProgress(username, destinationPath, 
+                        (status, percent) =>
+                        {
+                            progress.Report(percent);
+                        });
+                }
+                else
+                {
+                    // C++ handles ALL export logic: VSS, compression, file copying
+                    result = _coreApi.ExportProfile(username, destinationPath);
+                }
                 
                 return new OperationResult
                 {
@@ -745,30 +728,51 @@ namespace OpenWizz.UI.Services
             }
             catch (Exception ex)
             {
-                return new OperationResult
-                {
-                    Success = false,
-                    ErrorMessage = ex.Message,
-                    ErrorCode = -1
-                };
+                return OperationResult.Failed(ex.Message);
             }
         }
 
-        public OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null)
+        public virtual OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null)
         {
+            ArgumentException.ThrowIfNullOrWhiteSpace(archivePath, nameof(archivePath));
+            ArgumentException.ThrowIfNullOrWhiteSpace(destinationUser, nameof(destinationUser));
+            
+            if (!File.Exists(archivePath))
+            {
+                return OperationResult.Failed($"Archive file not found: {archivePath}");
+            }
+            
+            if (!ArchiveSettings.IsValidArchive(archivePath))
+            {
+                return OperationResult.Failed($"Invalid archive format: {archivePath}");
+            }
+            
+            // C++ HANDLES ACCOUNT CREATION - Don't validate account existence here!
+            // The import process will create the account automatically
+            
             if (!_isAvailable || _coreApi == null)
             {
-                return new OperationResult
-                {
-                    Success = false,
-                    ErrorMessage = "Core API not available. " + _dllStatus,
-                    ErrorCode = -1
-                };
+                return OperationResult.Failed($"Core API not available. {_dllStatus}");
             }
 
             try
             {
-                var result = _coreApi.ImportProfile(archivePath, destinationUser);
+                NativeResult result;
+                
+                if (progress != null)
+                {
+                    // Use C++ progress callback for real-time updates
+                    result = _coreApi.ImportProfileWithProgress(archivePath, destinationUser, 
+                        (status, percent) =>
+                        {
+                            progress.Report(percent);
+                        });
+                }
+                else
+                {
+                    // C++ handles ALL import logic: decompression, registry merge, file copying
+                    result = _coreApi.ImportProfile(archivePath, destinationUser);
+                }
                 
                 return new OperationResult
                 {
@@ -779,37 +783,55 @@ namespace OpenWizz.UI.Services
             }
             catch (Exception ex)
             {
-                return new OperationResult
-                {
-                    Success = false,
-                    ErrorMessage = ex.Message,
-                    ErrorCode = -1
-                };
+                return OperationResult.Failed(ex.Message);
             }
         }
 
-        public string GetVersion()
+        public virtual string GetVersion()
         {
             if (!_isAvailable)
-            {
                 return "N/A (DLL not loaded)";
-            }
+
+            // Use cached version (thread-safe lazy initialization)
+            return _cachedVersion.Value;
+        }
+
+        public virtual ProfileConflictInfo? CheckProfileExists(string username)
+        {
+            if (!_isAvailable || _coreApi == null)
+                return null;
 
             try
             {
-                return ManagedCoreApi.GetVersion();
+                var conflictInfo = _coreApi.CheckProfileExists(username);
+                if (!conflictInfo.HasValue)
+                    return null;
+
+                var info = conflictInfo.Value;
+                return new ProfileConflictInfo
+                {
+                    ProfileExists = info.ProfileExists,
+                    ExistingProfilePath = info.ExistingProfilePath ?? string.Empty,
+                    ExistingProfileSize = (long)info.ExistingProfileSize,
+                    LastModified = info.LastModifiedDate,
+                    IsProfileLoaded = info.IsProfileLoaded,
+                    Username = info.Username ?? string.Empty
+                };
             }
-            catch
+            catch (Exception ex)
             {
-                return "Unknown";
+                System.Diagnostics.Debug.WriteLine($"Error checking profile exists: {ex.Message}");
+                return null;
             }
         }
 
-        public void Dispose()
+        public virtual void Dispose()
         {
             if (!_disposed)
             {
                 _coreApi?.Dispose();
+                _cachedProfiles?.Clear();
+                _cachedProfiles = null;
                 _disposed = true;
             }
         }

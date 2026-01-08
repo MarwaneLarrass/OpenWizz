@@ -35,6 +35,7 @@ namespace OpenWizz.UI.Views
     {
         private QueueManager? _queueManager;
         private DateTime _operationStartTime;
+        private System.Windows.Threading.DispatcherTimer? _progressTimer;
 
         public QueuePanel()
         {
@@ -67,6 +68,11 @@ namespace OpenWizz.UI.Views
                     if (_queueManager?.IsProcessing == true)
                     {
                         _operationStartTime = DateTime.Now;
+                        StartProgressTimer();
+                    }
+                    else
+                    {
+                        StopProgressTimer();
                     }
                 }
                 else if (e.PropertyName == nameof(QueueManager.CompletedOperations) ||
@@ -77,6 +83,62 @@ namespace OpenWizz.UI.Views
                 
                 UpdateUI();
             });
+        }
+
+        private void StartProgressTimer()
+        {
+            // Update progress UI every 500ms to show live time elapsed and estimated time remaining
+            _progressTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(500)
+            };
+            _progressTimer.Tick += ProgressTimer_Tick;
+            _progressTimer.Start();
+        }
+
+        private void StopProgressTimer()
+        {
+            if (_progressTimer != null)
+            {
+                _progressTimer.Stop();
+                _progressTimer.Tick -= ProgressTimer_Tick;
+                _progressTimer = null;
+            }
+        }
+
+        private void ProgressTimer_Tick(object? sender, EventArgs e)
+        {
+            if (_queueManager == null || !_queueManager.IsProcessing) return;
+
+            var elapsed = DateTime.Now - _operationStartTime;
+            var progress = _queueManager.OverallProgress;
+
+            // Calculate estimated time remaining
+            string timeInfo;
+            if (progress > 0 && progress < 100)
+            {
+                var estimatedTotal = elapsed.TotalSeconds / (progress / 100.0);
+                var remaining = estimatedTotal - elapsed.TotalSeconds;
+                timeInfo = $"Elapsed: {FormatTimeRemaining(elapsed.TotalSeconds)} • Remaining: ~{FormatTimeRemaining(remaining)}";
+            }
+            else
+            {
+                timeInfo = $"Elapsed: {FormatTimeRemaining(elapsed.TotalSeconds)}";
+            }
+
+            // Update status with time info
+            if (!StatusText.Text.Contains("Failed") && !StatusText.Text.Contains("Completed"))
+            {
+                var currentOp = _queueManager.Queue.FirstOrDefault(op => op.Status == OperationStatus.InProgress);
+                if (currentOp != null)
+                {
+                    StatusText.Text = $"Processing: {currentOp.Description} • {timeInfo}";
+                }
+                else
+                {
+                    StatusText.Text = $"Processing queue... • {timeInfo}";
+                }
+            }
         }
 
         private void Queue_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -176,9 +238,21 @@ namespace OpenWizz.UI.Views
 
         private string FormatTimeRemaining(double seconds)
         {
+            if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0)
+                return "calculating...";
+
+            if (seconds < 1) return "<1s";
             if (seconds < 60) return $"{(int)seconds}s";
-            if (seconds < 3600) return $"{(int)(seconds / 60)}m {(int)(seconds % 60)}s";
-            return $"{(int)(seconds / 3600)}h {(int)((seconds % 3600) / 60)}m";
+            if (seconds < 3600) 
+            {
+                int minutes = (int)(seconds / 60);
+                int remainingSecs = (int)(seconds % 60);
+                return remainingSecs > 0 ? $"{minutes}m {remainingSecs}s" : $"{minutes}m";
+            }
+            
+            int hours = (int)(seconds / 3600);
+            int remainingMins = (int)((seconds % 3600) / 60);
+            return remainingMins > 0 ? $"{hours}h {remainingMins}m" : $"{hours}h";
         }
 
         private async void StartQueueButton_Click(object sender, RoutedEventArgs e)
@@ -190,12 +264,16 @@ namespace OpenWizz.UI.Views
                 // Callback to ask for destination if needed
                 string? GetDestination(ExportOperation exportOp)
                 {
+                    // Generate proper default filename for the export
+                    string defaultFileName = ArchiveSettings.GetExportFileName(exportOp.Username);
+                    
                     var dialog = new Microsoft.Win32.SaveFileDialog
                     {
                         Title = $"Select destination for '{exportOp.Username}'",
-                        FileName = "Select Folder",
-                        Filter = "Folder Selection|*.folder",
-                        CheckPathExists = true
+                        FileName = defaultFileName,
+                        Filter = ArchiveSettings.FileFilter,
+                        AddExtension = true,
+                        OverwritePrompt = true
                     };
 
                     if (dialog.ShowDialog() == true)

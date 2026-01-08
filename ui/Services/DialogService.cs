@@ -1,65 +1,107 @@
 using System.Windows;
+using OpenWizz.UI.Views;
+using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.Services
 {
+    /// <summary>
+    /// Merge options for profile import
+    /// </summary>
+    public enum ProfileMergeOption
+    {
+        /// <summary>Replace entire existing profile</summary>
+        Overwrite,
+        /// <summary>Merge files (keep newer)</summary>
+        MergeKeepNewer,
+        /// <summary>Skip files that exist</summary>
+        SkipExisting,
+        /// <summary>Cancel operation</summary>
+        Cancel
+    }
+
+    /// <summary>
+    /// Result from merge detection dialog
+    /// </summary>
+    public class MergeDetectionResult
+    {
+        public ProfileMergeOption SelectedOption { get; set; } = ProfileMergeOption.Cancel;
+        public bool RememberChoice { get; set; }
+        public bool Cancelled => SelectedOption == ProfileMergeOption.Cancel;
+    }
+
     public interface IDialogService
     {
-        void ShowError(string message, string title = "Error");
-        void ShowWarning(string message, string title = "Warning");
         void ShowInfo(string message, string title = "Information");
+        void ShowWarning(string message, string title = "Warning");
+        void ShowError(string message, string title = "Error");
         bool ShowConfirmation(string message, string title = "Confirm");
-        string? SelectFolder(string description = "Select folder");
-        string? SelectFile(string filter = "All Files (*.*)|*.*", string title = "Select file");
+        
+        /// <summary>
+        /// Show merge detection dialog when importing to existing profile
+        /// </summary>
+        MergeDetectionResult ShowMergeDetectionDialog(ProfileConflictInfo conflictInfo, string archiveName);
     }
 
     public class DialogService : IDialogService
     {
-        public void ShowError(string message, string title = "Error")
+        public void ShowInfo(string message, string title = "Information")
         {
-            MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBoxWindow.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         public void ShowWarning(string message, string title = "Warning")
         {
-            MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageBoxWindow.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        public void ShowInfo(string message, string title = "Information")
+        public void ShowError(string message, string title = "Error")
         {
-            MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageBoxWindow.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
         public bool ShowConfirmation(string message, string title = "Confirm")
         {
-            return MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            var result = ThemedMessageBoxWindow.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
+            return result == MessageBoxResult.Yes;
         }
 
-        public string? SelectFolder(string description = "Select folder")
+        public MergeDetectionResult ShowMergeDetectionDialog(ProfileConflictInfo conflictInfo, string archiveName)
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Title = description,
-                FileName = "Select Folder",
-                Filter = "Folder|*.none",
-                CheckFileExists = false
-            };
+            // Build the dialog message
+            string message = $"A profile for user '{conflictInfo.Username}' already exists.\n\n" +
+                            $"Existing Profile:\n" +
+                            $"  • Path: {conflictInfo.ExistingProfilePath}\n" +
+                            $"  • Size: {conflictInfo.FormattedSize}\n" +
+                            $"  • Last Modified: {conflictInfo.LastModifiedText}\n" +
+                            $"  • Currently Loaded: {(conflictInfo.IsProfileLoaded ? "Yes (logged in)" : "No")}\n\n" +
+                            $"Import Source: {archiveName}\n\n" +
+                            "How would you like to proceed?\n\n" +
+                            "• Yes = Overwrite (replace existing files)\n" +
+                            "• No = Skip (keep existing files)\n" +
+                            "• Cancel = Abort import";
 
-            if (dialog.ShowDialog() == true)
+            // Show warning if profile is currently loaded
+            if (conflictInfo.IsProfileLoaded)
             {
-                return System.IO.Path.GetDirectoryName(dialog.FileName);
+                ShowWarning(
+                    $"Warning: The profile for '{conflictInfo.Username}' is currently in use.\n\n" +
+                    "For best results, please log out the user before importing.",
+                    "Profile In Use");
             }
-            return null;
-        }
 
-        public string? SelectFile(string filter = "All Files (*.*)|*.*", string title = "Select file")
-        {
-            var dialog = new Microsoft.Win32.OpenFileDialog
+            var result = ThemedMessageBoxWindow.Show(message, "Profile Already Exists", 
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+
+            return new MergeDetectionResult
             {
-                Title = title,
-                Filter = filter
+                SelectedOption = result switch
+                {
+                    MessageBoxResult.Yes => ProfileMergeOption.Overwrite,
+                    MessageBoxResult.No => ProfileMergeOption.SkipExisting,
+                    _ => ProfileMergeOption.Cancel
+                },
+                RememberChoice = false
             };
-
-            return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
     }
 }

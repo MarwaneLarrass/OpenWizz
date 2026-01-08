@@ -167,11 +167,13 @@ namespace OpenWizz.UI.ViewModels
         [RelayCommand]
         private void BrowseDriverExportPath()
         {
+            // For driver export, use folder selection (not a .wizz archive)
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Select driver export folder",
-                FileName = "Select Folder",
-                Filter = "Folder Selection|*.folder"
+                FileName = "Drivers",
+                Filter = "Folder|*.none",
+                CheckFileExists = false
             };
 
             if (dialog.ShowDialog() == true)

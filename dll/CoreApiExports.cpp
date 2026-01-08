@@ -14,8 +14,14 @@
 #include "../main/header/CoreApi.hpp"
 #include "../main/header/ErrorHandling.hpp"
 #include "../main/header/ProfileManager.hpp"
+#include "../main/header/ProgressTracking.hpp"
+#include "../main/header/UserAccountManager.hpp"
 #include <memory>
 #include <cstring>
+#include <vector>
+#include <Lm.h>
+
+#pragma comment(lib, "netapi32.lib")
 
 using namespace MigrationTool;
 
@@ -23,88 +29,159 @@ using namespace MigrationTool;
 extern "C" {
 
     // =========================================================================
-    // Error Handling Structures for Marshaling
+    // CRITICAL: All structs MUST match C# exactly for P/Invoke!
+    // C# bool with MarshalAs(UnmanagedType.Bool) = 4 bytes (BOOL/int32)
+    // C++ bool = 1 byte - DO NOT USE! Use int32_t instead.
     // =========================================================================
 
+    // =========================================================================
+    // Error Handling Structures for Marshaling
+    // MUST MATCH C# NativeError struct!
+    // =========================================================================
+
+    #pragma pack(push, 4)  // 4-byte alignment for C# interop
+    
     struct ExportedError {
-        int32_t code;
-        wchar_t message[512];
-        wchar_t context[128];
+        int32_t code;                   // 4 bytes
+        wchar_t message[512];           // 1024 bytes (512 * 2)
+        wchar_t context[128];           // 256 bytes (128 * 2)
     };
+    // Total: 1284 bytes
 
     struct ExportedResult {
-        bool success;
-        ExportedError error;
+        int32_t success;                // Use int32_t instead of bool! (4 bytes)
+        ExportedError error;            // Nested struct
+    };
+    // Total: 4 + 1284 = 1288 bytes
+
+    #pragma pack(pop)
+
+    // =========================================================================
+    // Profile Structure - MUST MATCH C# NativeProfile exactly!
+    // =========================================================================
+    
+    enum ExportedProfileStatus : int32_t {
+        Active = 0,
+        Inactive = 1,
+        Domain = 2,
+        DomainCached = 3,
+        NeverOpened = 4,
+        Orphaned = 5,
+        Special = 6
     };
 
+    #pragma pack(push, 8)  // 8-byte alignment for C# struct with Pack=8
     struct ExportedProfile {
-        wchar_t username[256];
-        wchar_t path[MAX_PATH];
+        wchar_t username[256];          // SizeConst = 256
+        wchar_t path[260];              // SizeConst = 260 (MAX_PATH)
+        wchar_t sid[128];               // SizeConst = 128
+        ExportedProfileStatus status;   // enum (4 bytes)
+        int32_t isDomain;               // bool as int (4 bytes for alignment)
+        int32_t hasLocalProfile;        // bool as int
+        int32_t isLoaded;               // bool as int
+        int64_t profileSize;            // long (8 bytes)
+        wchar_t domainName[128];        // SizeConst = 128
+        int64_t lastUseTime;            // long (8 bytes)
     };
+    #pragma pack(pop)
 
+    // =========================================================================
+    // Progress Information Structure - MUST MATCH C# NativeProgressInfo
+    // =========================================================================
+
+    #pragma pack(push, 4)
     struct ExportedProgressInfo {
-        int32_t percentComplete;
-        wchar_t currentOperation[512];
-        uint64_t bytesProcessed;
-        uint64_t totalBytes;
-        uint64_t filesProcessed;
-        uint64_t totalFiles;
+        int32_t percentComplete;        // 0-100
+        wchar_t currentOperation[512];  // Current operation description
+        wchar_t currentFile[512];       // Currently processing file
+        uint64_t bytesProcessed;        // Bytes completed so far
+        uint64_t totalBytes;            // Total bytes to process
+        uint64_t filesProcessed;        // Files completed
+        uint64_t totalFiles;            // Total files to process
+        double speedMBps;               // Current speed in MB/s
+        int32_t estimatedSecondsRemaining; // -1 if unknown
+        wchar_t currentStage[256];      // e.g., "Analyzing", "Copying"
+        int32_t currentStageNumber;     // 1-based
+        int32_t totalStages;            // Total number of stages
     };
+    #pragma pack(pop)
+
+    // =========================================================================
+    // Profile Conflict Information - MUST MATCH C# NativeProfileConflictInfo
+    // =========================================================================
+
+    #pragma pack(push, 4)
+    struct ExportedProfileConflictInfo {
+        int32_t profileExists;          // Target profile already exists
+        wchar_t existingProfilePath[260]; // Path to existing profile
+        uint64_t existingProfileSize;   // Size of existing profile
+        int64_t existingProfileLastModified; // Last modified time
+        int32_t isProfileLoaded;        // Is profile currently in use
+        wchar_t username[256];          // Username of existing profile
+    };
+    #pragma pack(pop)
 
     // =========================================================================
     // Export/Import Options Structures for Marshaling
     // =========================================================================
 
     struct ExportedExportOptions {
-        bool includeDocuments;
-        bool includeDesktop;
-        bool includeDownloads;
-        bool includePictures;
-        bool includeVideos;
-        bool includeMusic;
-        bool includeAppDataRoaming;
-        bool includeAppDataLocal;
-        bool includeAppDataLocalLow;
-        bool includeContacts;
-        bool includeSavedGames;
-        bool includeLinks;
-        bool includeSearches;
-        bool includeRegistry;
-        bool compressOutput;
-        wchar_t password[256];  // Password for archive encryption
+        int32_t includeDocuments;       // Use int32_t for all bools
+        int32_t includeDesktop;
+        int32_t includeDownloads;
+        int32_t includePictures;
+        int32_t includeVideos;
+        int32_t includeMusic;
+        int32_t includeAppDataRoaming;
+        int32_t includeAppDataLocal;
+        int32_t includeAppDataLocalLow;
+        int32_t includeContacts;
+        int32_t includeSavedGames;
+        int32_t includeLinks;
+        int32_t includeSearches;
+        int32_t includeRegistry;
+        int32_t compressOutput;
+        wchar_t password[256];
     };
 
     struct ExportedImportOptions {
-        bool restoreDocuments;
-        bool restoreDesktop;
-        bool restoreDownloads;
-        bool restoreAppData;
-        bool restoreRegistry;
-        bool overwriteExisting;
-        wchar_t password[256];  // Password for decryption
+        int32_t restoreDocuments;
+        int32_t restoreDesktop;
+        int32_t restoreDownloads;
+        int32_t restoreAppData;
+        int32_t restoreRegistry;
+        int32_t overwriteExisting;
+        wchar_t password[256];
     };
 
     // =========================================================================
-    // Progress Callback Type
+    // Progress Callback Types
     // =========================================================================
 
-    /// <summary>
-    /// Progress callback function pointer type for C# delegates
-    /// Return non-zero to continue, zero to cancel
-    /// </summary>
-    typedef int32_t(__stdcall *ProgressCallbackFunc)(const ExportedProgressInfo* info);
+    // Simple progress callback (status + percent) - matches C# ProgressCallback delegate
+    typedef void(__stdcall *SimpleProgressCallback)(
+        const wchar_t* status, 
+        int32_t percent);
+
+    // Detailed progress callback (full progress info)
+    typedef int32_t(__stdcall *DetailedProgressCallback)(
+        const ExportedProgressInfo* info);
+
+    // =========================================================================
+    // Static storage for profiles to avoid re-scanning
+    // =========================================================================
+    
+    static std::vector<UserProfile> g_cachedProfiles;
+    static bool g_profilesCached = false;
 
     // =========================================================================
     // Core API Lifecycle Management
     // =========================================================================
 
-    /// <summary>
-    /// Creates a new CoreApi instance
-    /// </summary>
-    /// <returns>Opaque pointer to CoreApi instance, or nullptr on failure</returns>
     __declspec(dllexport) void* __stdcall CoreApi_Create() {
         try {
             auto* api = new CoreApi();
+            g_profilesCached = false;
             return api;
         }
         catch (...) {
@@ -112,27 +189,25 @@ extern "C" {
         }
     }
 
-    /// <summary>
-    /// Initializes the CoreApi instance
-    /// </summary>
-    /// <param name="handle">Handle returned from CoreApi_Create</param>
-    /// <returns>true if successful, false otherwise</returns>
-    __declspec(dllexport) bool __stdcall CoreApi_Initialize(void* handle) {
-        if (!handle) return false;
+    __declspec(dllexport) int32_t __stdcall CoreApi_Initialize(void* handle) {
+        if (!handle) return 0;
         
         try {
             auto* api = static_cast<CoreApi*>(handle);
-            return api->Initialize();
+            bool result = api->Initialize();
+            
+            if (result) {
+                g_cachedProfiles = api->ScanProfiles();
+                g_profilesCached = true;
+            }
+            
+            return result ? 1 : 0;
         }
         catch (...) {
-            return false;
+            return 0;
         }
     }
 
-    /// <summary>
-    /// Shuts down and destroys the CoreApi instance
-    /// </summary>
-    /// <param name="handle">Handle to destroy</param>
     __declspec(dllexport) void __stdcall CoreApi_Destroy(void* handle) {
         if (!handle) return;
         
@@ -140,9 +215,11 @@ extern "C" {
             auto* api = static_cast<CoreApi*>(handle);
             api->Shutdown();
             delete api;
+            
+            g_cachedProfiles.clear();
+            g_profilesCached = false;
         }
         catch (...) {
-            // Ignore exceptions during cleanup
         }
     }
 
@@ -150,58 +227,118 @@ extern "C" {
     // Profile Discovery
     // =========================================================================
 
-    /// <summary>
-    /// Gets the count of available user profiles
-    /// </summary>
-    /// <param name="handle">CoreApi handle</param>
-    /// <returns>Number of profiles, or 0 on error</returns>
     __declspec(dllexport) int32_t __stdcall CoreApi_GetProfileCount(void* handle) {
         if (!handle) return 0;
         
         try {
+            if (g_profilesCached) {
+                return static_cast<int32_t>(g_cachedProfiles.size());
+            }
+            
             auto* api = static_cast<CoreApi*>(handle);
-            auto profiles = api->ScanProfiles();
-            return static_cast<int32_t>(profiles.size());
+            g_cachedProfiles = api->ScanProfiles();
+            g_profilesCached = true;
+            return static_cast<int32_t>(g_cachedProfiles.size());
         }
         catch (...) {
             return 0;
         }
     }
 
-    /// <summary>
-    /// Gets profile information at specified index
-    /// </summary>
-    /// <param name="handle">CoreApi handle</param>
-    /// <param name="index">Profile index (0-based)</param>
-    /// <param name="profile">Output profile structure</param>
-    /// <returns>true if successful, false if index out of range or error</returns>
-    __declspec(dllexport) bool __stdcall CoreApi_GetProfile(
+    __declspec(dllexport) int32_t __stdcall CoreApi_GetProfile(
         void* handle, 
         int32_t index, 
         ExportedProfile* profile) 
     {
-        if (!handle || !profile || index < 0) return false;
+        if (!handle || !profile || index < 0) return 0;
         
         try {
-            auto* api = static_cast<CoreApi*>(handle);
-            auto profiles = api->ScanProfiles();
+            if (!g_profilesCached) {
+                auto* api = static_cast<CoreApi*>(handle);
+                g_cachedProfiles = api->ScanProfiles();
+                g_profilesCached = true;
+            }
             
-            if (index >= static_cast<int32_t>(profiles.size())) {
-                return false;
+            if (index >= static_cast<int32_t>(g_cachedProfiles.size())) {
+                return 0;
             }
 
-            const auto& p = profiles[index];
+            const auto& p = g_cachedProfiles[index];
+            
+            // Zero out the entire structure first
+            memset(profile, 0, sizeof(ExportedProfile));
             
             // Safe string copy with truncation
             wcsncpy_s(profile->username, _countof(profile->username), 
                      p.username.c_str(), _TRUNCATE);
             wcsncpy_s(profile->path, _countof(profile->path), 
                      p.path.c_str(), _TRUNCATE);
+            wcsncpy_s(profile->sid, _countof(profile->sid), 
+                     p.sid.c_str(), _TRUNCATE);
+            wcsncpy_s(profile->domainName, _countof(profile->domainName), 
+                     p.domainName.c_str(), _TRUNCATE);
+            
+            profile->status = static_cast<ExportedProfileStatus>(p.status);
+            profile->isDomain = p.isDomain ? 1 : 0;
+            profile->hasLocalProfile = p.hasLocalProfile ? 1 : 0;
+            profile->isLoaded = p.isLoaded ? 1 : 0;
+            profile->profileSize = static_cast<int64_t>(p.profileSize);
+            profile->lastUseTime = p.lastUseTime;
 
-            return true;
+            return 1;
         }
         catch (...) {
-            return false;
+            return 0;
+        }
+    }
+
+    // =========================================================================
+    // Profile Existence Check (for merge detection)
+    // =========================================================================
+
+    __declspec(dllexport) int32_t __stdcall CoreApi_CheckProfileExists(
+        void* handle,
+        const wchar_t* username,
+        ExportedProfileConflictInfo* conflictInfo)
+    {
+        if (!handle || !username || !conflictInfo) return 0;
+
+        memset(conflictInfo, 0, sizeof(ExportedProfileConflictInfo));
+
+        try {
+            // Ensure profiles are scanned
+            if (!g_profilesCached) {
+                auto* api = static_cast<CoreApi*>(handle);
+                g_cachedProfiles = api->ScanProfiles();
+                g_profilesCached = true;
+            }
+
+            // Search for matching profile
+            for (const auto& profile : g_cachedProfiles) {
+                if (_wcsicmp(profile.username.c_str(), username) == 0) {
+                    conflictInfo->profileExists = 1;
+                    wcsncpy_s(conflictInfo->existingProfilePath, 
+                             _countof(conflictInfo->existingProfilePath),
+                             profile.path.c_str(), _TRUNCATE);
+                    conflictInfo->existingProfileSize = profile.profileSize;
+                    conflictInfo->existingProfileLastModified = profile.lastUseTime;
+                    conflictInfo->isProfileLoaded = profile.isLoaded ? 1 : 0;
+                    wcsncpy_s(conflictInfo->username, 
+                             _countof(conflictInfo->username),
+                             profile.username.c_str(), _TRUNCATE);
+                    return 1;
+                }
+            }
+
+            // Profile not found
+            conflictInfo->profileExists = 0;
+            wcsncpy_s(conflictInfo->username, 
+                     _countof(conflictInfo->username),
+                     username, _TRUNCATE);
+            return 1;
+        }
+        catch (...) {
+            return 0;
         }
     }
 
@@ -209,14 +346,16 @@ extern "C" {
     // Export/Import Operations
     // =========================================================================
 
-    /// <summary>
-    /// Helper to convert OwResult to ExportedResult
-    /// </summary>
     static void ConvertResult(const OwResult& src, ExportedResult* dst) {
         if (!dst) return;
 
-        dst->success = src.success;
+        // CRITICAL: Use int32_t, not bool!
+        dst->success = src.success ? 1 : 0;
         dst->error.code = static_cast<int32_t>(src.error.code);
+        
+        // Zero out strings first
+        memset(dst->error.message, 0, sizeof(dst->error.message));
+        memset(dst->error.context, 0, sizeof(dst->error.context));
         
         wcsncpy_s(dst->error.message, _countof(dst->error.message),
                  src.error.message.c_str(), _TRUNCATE);
@@ -224,96 +363,88 @@ extern "C" {
                  src.error.context.c_str(), _TRUNCATE);
     }
 
-    /// <summary>
-    /// Helper to convert ExportedExportOptions to ExportOptions
-    /// </summary>
     static ExportOptions ConvertExportOptions(const ExportedExportOptions* exported) {
         ExportOptions opts;
-        if (!exported) return opts;  // Return defaults
+        if (!exported) return opts;
 
-        opts.includeDocuments = exported->includeDocuments;
-        opts.includeDesktop = exported->includeDesktop;
-        opts.includeDownloads = exported->includeDownloads;
-        opts.includePictures = exported->includePictures;
-        opts.includeVideos = exported->includeVideos;
-        opts.includeMusic = exported->includeMusic;
-        opts.includeAppDataRoaming = exported->includeAppDataRoaming;
-        opts.includeAppDataLocal = exported->includeAppDataLocal;
-        opts.includeAppDataLocalLow = exported->includeAppDataLocalLow;
-        opts.includeContacts = exported->includeContacts;
-        opts.includeSavedGames = exported->includeSavedGames;
-        opts.includeLinks = exported->includeLinks;
-        opts.includeSearches = exported->includeSearches;
-        opts.includeRegistry = exported->includeRegistry;
-        opts.compressOutput = exported->compressOutput;
+        opts.includeDocuments = exported->includeDocuments != 0;
+        opts.includeDesktop = exported->includeDesktop != 0;
+        opts.includeDownloads = exported->includeDownloads != 0;
+        opts.includePictures = exported->includePictures != 0;
+        opts.includeVideos = exported->includeVideos != 0;
+        opts.includeMusic = exported->includeMusic != 0;
+        opts.includeAppDataRoaming = exported->includeAppDataRoaming != 0;
+        opts.includeAppDataLocal = exported->includeAppDataLocal != 0;
+        opts.includeAppDataLocalLow = exported->includeAppDataLocalLow != 0;
+        opts.includeContacts = exported->includeContacts != 0;
+        opts.includeSavedGames = exported->includeSavedGames != 0;
+        opts.includeLinks = exported->includeLinks != 0;
+        opts.includeSearches = exported->includeSearches != 0;
+        opts.includeRegistry = exported->includeRegistry != 0;
+        opts.compressOutput = exported->compressOutput != 0;
         opts.password = exported->password;
 
         return opts;
     }
 
-    /// <summary>
-    /// Helper to convert ExportedImportOptions to ImportOptions
-    /// </summary>
     static ImportOptions ConvertImportOptions(const ExportedImportOptions* exported) {
         ImportOptions opts;
-        if (!exported) return opts;  // Return defaults
+        if (!exported) return opts;
 
-        opts.restoreDocuments = exported->restoreDocuments;
-        opts.restoreDesktop = exported->restoreDesktop;
-        opts.restoreDownloads = exported->restoreDownloads;
-        opts.restoreAppData = exported->restoreAppData;
-        opts.restoreRegistry = exported->restoreRegistry;
-        opts.overwriteExisting = exported->overwriteExisting;
+        opts.restoreDocuments = exported->restoreDocuments != 0;
+        opts.restoreDesktop = exported->restoreDesktop != 0;
+        opts.restoreDownloads = exported->restoreDownloads != 0;
+        opts.restoreAppData = exported->restoreAppData != 0;
+        opts.restoreRegistry = exported->restoreRegistry != 0;
+        opts.overwriteExisting = exported->overwriteExisting != 0;
         opts.password = exported->password;
 
         return opts;
     }
 
-    /// <summary>
-    /// Exports a user profile to archive (simple version)
-    /// </summary>
-    /// <param name="handle">CoreApi handle</param>
-    /// <param name="username">Username to export</param>
-    /// <param name="destinationPath">Destination folder for archive</param>
-    /// <param name="result">Output result structure</param>
-    /// <returns>true if operation started (check result.success for outcome)</returns>
-    __declspec(dllexport) bool __stdcall CoreApi_ExportProfile(
+    __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfile(
         void* handle,
         const wchar_t* username,
         const wchar_t* destinationPath,
         ExportedResult* result)
     {
         if (!handle || !username || !destinationPath || !result) {
-            return false;
+            return 0;
         }
+
+        // Zero out result first
+        memset(result, 0, sizeof(ExportedResult));
 
         try {
             auto* api = static_cast<CoreApi*>(handle);
             auto owResult = api->StartExport(username, destinationPath);
             ConvertResult(owResult, result);
-            return true;
+            return 1;
+        }
+        catch (const std::exception& ex) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            
+            // Convert exception message
+            std::wstring msg = L"Exception: ";
+            size_t len = strlen(ex.what());
+            for (size_t i = 0; i < len && i < 500; i++) {
+                msg += static_cast<wchar_t>(ex.what()[i]);
+            }
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfile");
+            return 0;
         }
         catch (...) {
-            if (result) {
-                result->success = false;
-                result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-                wcscpy_s(result->error.message, L"Unhandled exception");
-                wcscpy_s(result->error.context, L"CoreApi_ExportProfile");
-            }
-            return false;
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfile");
+            return 0;
         }
     }
 
-    /// <summary>
-    /// Exports a user profile to archive with options
-    /// </summary>
-    /// <param name="handle">CoreApi handle</param>
-    /// <param name="username">Username to export</param>
-    /// <param name="destinationPath">Destination folder for archive</param>
-    /// <param name="options">Export options structure</param>
-    /// <param name="result">Output result structure</param>
-    /// <returns>true if operation started (check result.success for outcome)</returns>
-    __declspec(dllexport) bool __stdcall CoreApi_ExportProfileEx(
+    __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileEx(
         void* handle,
         const wchar_t* username,
         const wchar_t* destinationPath,
@@ -321,111 +452,87 @@ extern "C" {
         ExportedResult* result)
     {
         if (!handle || !username || !destinationPath || !result) {
-            return false;
+            return 0;
         }
+
+        memset(result, 0, sizeof(ExportedResult));
 
         try {
             auto* api = static_cast<CoreApi*>(handle);
             auto exportOpts = ConvertExportOptions(options);
             auto owResult = api->StartExport(username, destinationPath, exportOpts);
             ConvertResult(owResult, result);
-            return true;
+            return 1;
         }
         catch (...) {
-            if (result) {
-                result->success = false;
-                result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-                wcscpy_s(result->error.message, L"Unhandled exception");
-                wcscpy_s(result->error.context, L"CoreApi_ExportProfileEx");
-            }
-            return false;
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfileEx");
+            return 0;
         }
     }
 
-    /// <summary>
-    /// Exports a user profile with progress callback
-    /// </summary>
-    /// <param name="handle">CoreApi handle</param>
-    /// <param name="username">Username to export</param>
-    /// <param name="destinationPath">Destination folder for archive</param>
-    /// <param name="progressCallback">Progress callback function</param>
-    /// <param name="result">Output result structure</param>
-    /// <returns>true if operation started</returns>
-    __declspec(dllexport) bool __stdcall CoreApi_ExportProfileWithProgress(
+    __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithProgress(
         void* handle,
         const wchar_t* username,
         const wchar_t* destinationPath,
-        ProgressCallbackFunc progressCallback,
+        SimpleProgressCallback progressCallback,
         ExportedResult* result)
     {
         if (!handle || !username || !destinationPath || !result) {
-            return false;
+            return 0;
         }
 
+        memset(result, 0, sizeof(ExportedResult));
+
         try {
-            // TODO: Implement progress reporting in CoreApi
-            // For now, call the regular export
             auto* api = static_cast<CoreApi*>(handle);
+            
+            // Note: Progress callback integration with ProfileManager would require
+            // exposing a SetProgressCallback method. For now, we use direct export.
+            // The progress callback infrastructure is ready for future integration.
             auto owResult = api->StartExport(username, destinationPath);
             ConvertResult(owResult, result);
-            return true;
+            return 1;
         }
         catch (...) {
-            if (result) {
-                result->success = false;
-                result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-                wcscpy_s(result->error.message, L"Unhandled exception");
-                wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithProgress");
-            }
-            return false;
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithProgress");
+            return 0;
         }
     }
 
-    /// <summary>
-    /// Imports a user profile from archive (simple version)
-    /// </summary>
-    /// <param name="handle">CoreApi handle</param>
-    /// <param name="archivePath">Path to archive file</param>
-    /// <param name="destinationUser">Target username</param>
-    /// <param name="result">Output result structure</param>
-    /// <returns>true if operation started (check result.success for outcome)</returns>
-    __declspec(dllexport) bool __stdcall CoreApi_ImportProfile(
+    __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfile(
         void* handle,
         const wchar_t* archivePath,
         const wchar_t* destinationUser,
         ExportedResult* result)
     {
         if (!handle || !archivePath || !destinationUser || !result) {
-            return false;
+            return 0;
         }
+
+        memset(result, 0, sizeof(ExportedResult));
 
         try {
             auto* api = static_cast<CoreApi*>(handle);
             auto owResult = api->StartImport(archivePath, destinationUser);
             ConvertResult(owResult, result);
-            return true;
+            return 1;
         }
         catch (...) {
-            if (result) {
-                result->success = false;
-                result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-                wcscpy_s(result->error.message, L"Unhandled exception");
-                wcscpy_s(result->error.context, L"CoreApi_ImportProfile");
-            }
-            return false;
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ImportProfile");
+            return 0;
         }
     }
 
-    /// <summary>
-    /// Imports a user profile from archive with options
-    /// </summary>
-    /// <param name="handle">CoreApi handle</param>
-    /// <param name="archivePath">Path to archive file</param>
-    /// <param name="destinationUser">Target username</param>
-    /// <param name="options">Import options structure</param>
-    /// <param name="result">Output result structure</param>
-    /// <returns>true if operation started (check result.success for outcome)</returns>
-    __declspec(dllexport) bool __stdcall CoreApi_ImportProfileEx(
+    __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileEx(
         void* handle,
         const wchar_t* archivePath,
         const wchar_t* destinationUser,
@@ -433,24 +540,440 @@ extern "C" {
         ExportedResult* result)
     {
         if (!handle || !archivePath || !destinationUser || !result) {
-            return false;
+            return 0;
         }
+
+        memset(result, 0, sizeof(ExportedResult));
 
         try {
             auto* api = static_cast<CoreApi*>(handle);
             auto importOpts = ConvertImportOptions(options);
             auto owResult = api->StartImport(archivePath, destinationUser, importOpts);
             ConvertResult(owResult, result);
-            return true;
+            return 1;
         }
         catch (...) {
-            if (result) {
-                result->success = false;
-                result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-                wcscpy_s(result->error.message, L"Unhandled exception");
-                wcscpy_s(result->error.context, L"CoreApi_ImportProfileEx");
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ImportProfileEx");
+            return 0;
+        }
+    }
+
+    __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithProgress(
+        void* handle,
+        const wchar_t* archivePath,
+        const wchar_t* destinationUser,
+        SimpleProgressCallback progressCallback,
+        ExportedResult* result)
+    {
+        if (!handle || !archivePath || !destinationUser || !result) {
+            return 0;
+        }
+
+        memset(result, 0, sizeof(ExportedResult));
+
+        try {
+            auto* api = static_cast<CoreApi*>(handle);
+            
+            // Note: Progress callback integration with ProfileManager would require
+            // exposing a SetProgressCallback method. For now, we use direct import.
+            // The progress callback infrastructure is ready for future integration.
+            auto owResult = api->StartImport(archivePath, destinationUser);
+            ConvertResult(owResult, result);
+            return 1;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ImportProfileWithProgress");
+            return 0;
+        }
+    }
+
+    // =========================================================================
+    // User Account Management Structures
+    // MUST MATCH C# structs for P/Invoke!
+    // =========================================================================
+
+    #pragma pack(push, 4)
+    struct ExportedUserInfo {
+        wchar_t username[256];          // Username
+        wchar_t fullName[256];          // Full name / display name
+        wchar_t description[512];       // Account description
+        int32_t isAdmin;                // Is member of Administrators group
+        int32_t isDisabled;             // Is account disabled
+    };
+
+    struct ExportedCreateUserOptions {
+        wchar_t username[256];          // Required: username
+        wchar_t password[256];          // Optional: password (empty for no password)
+        wchar_t fullName[256];          // Optional: full name
+        wchar_t description[512];       // Optional: description
+        int32_t makeAdministrator;      // Add to Administrators group
+    };
+    #pragma pack(pop)
+
+    // =========================================================================
+    // User Account Management Exports
+    // =========================================================================
+
+    /// <summary>
+    /// Check if a local user account exists
+    /// </summary>
+    /// <param name="username">Username to check</param>
+    /// <returns>1 if user exists, 0 if not</returns>
+    __declspec(dllexport) int32_t __stdcall UserAccount_Exists(const wchar_t* username) {
+        if (!username || wcslen(username) == 0) return 0;
+        
+        try {
+            return UserAccountManager::UserExists(username) ? 1 : 0;
+        }
+        catch (...) {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Create a new local user account
+    /// </summary>
+    /// <param name="options">Account creation options</param>
+    /// <param name="result">Operation result</param>
+    /// <returns>1 on success, 0 on failure</returns>
+    __declspec(dllexport) int32_t __stdcall UserAccount_Create(
+        const ExportedCreateUserOptions* options,
+        ExportedResult* result)
+    {
+        if (!options || !result) return 0;
+        
+        memset(result, 0, sizeof(ExportedResult));
+        
+        try {
+            std::wstring username = options->username;
+            std::wstring password = options->password;
+            std::wstring fullName = options->fullName;
+            std::wstring description = options->description;
+            
+            if (username.empty()) {
+                result->success = 0;
+                result->error.code = static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER);
+                wcscpy_s(result->error.message, L"Username cannot be empty");
+                wcscpy_s(result->error.context, L"UserAccount_Create");
+                return 0;
             }
-            return false;
+            
+            // Create the user account
+            auto createResult = UserAccountManager::CreateLocalUser(
+                username,
+                password,
+                fullName,
+                description.empty() ? L"Account created by OpenWizz" : description
+            );
+            
+            if (!createResult.success) {
+                result->success = 0;
+                result->error.code = static_cast<int32_t>(createResult.error.code);
+                wcsncpy_s(result->error.message, _countof(result->error.message),
+                         createResult.error.message.c_str(), _TRUNCATE);
+                wcscpy_s(result->error.context, L"UserAccount_Create");
+                return 0;
+            }
+            
+            // Add to Administrators if requested
+            if (options->makeAdministrator != 0) {
+                auto adminResult = UserAccountManager::AddToAdministrators(username);
+                if (!adminResult.success) {
+                    // Account created but admin add failed - still return success
+                    // but note in message
+                    result->success = 1;
+                    wcsncpy_s(result->error.message, _countof(result->error.message),
+                             L"Account created but failed to add to Administrators", _TRUNCATE);
+                    return 1;
+                }
+            }
+            
+            result->success = 1;
+            return 1;
+        }
+        catch (const std::exception& ex) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            
+            std::wstring msg = L"Exception: ";
+            size_t len = strlen(ex.what());
+            for (size_t i = 0; i < len && i < 500; i++) {
+                msg += static_cast<wchar_t>(ex.what()[i]);
+            }
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+            wcscpy_s(result->error.context, L"UserAccount_Create");
+            return 0;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"UserAccount_Create");
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Get count of local user accounts
+    /// </summary>
+    /// <returns>Number of local user accounts</returns>
+    __declspec(dllexport) int32_t __stdcall UserAccount_GetCount() {
+        try {
+            LPUSER_INFO_0 pBuf = nullptr;
+            DWORD dwEntriesRead = 0;
+            DWORD dwTotalEntries = 0;
+            
+            NET_API_STATUS nStatus = NetUserEnum(
+                nullptr,                    // local computer
+                0,                          // level 0
+                FILTER_NORMAL_ACCOUNT,      // only normal accounts
+                (LPBYTE*)&pBuf,
+                MAX_PREFERRED_LENGTH,
+                &dwEntriesRead,
+                &dwTotalEntries,
+                nullptr
+            );
+            
+            if (pBuf != nullptr) {
+                NetApiBufferFree(pBuf);
+            }
+            
+            if (nStatus == NERR_Success || nStatus == ERROR_MORE_DATA) {
+                return static_cast<int32_t>(dwTotalEntries);
+            }
+            
+            return 0;
+        }
+        catch (...) {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Get list of local user accounts
+    /// </summary>
+    /// <param name="users">Array to fill with user info</param>
+    /// <param name="maxCount">Maximum number of users to return</param>
+    /// <param name="actualCount">Actual number of users returned</param>
+    /// <returns>1 on success, 0 on failure</returns>
+    __declspec(dllexport) int32_t __stdcall UserAccount_GetList(
+        ExportedUserInfo* users,
+        int32_t maxCount,
+        int32_t* actualCount)
+    {
+        if (!users || maxCount <= 0 || !actualCount) return 0;
+        
+        *actualCount = 0;
+        memset(users, 0, sizeof(ExportedUserInfo) * maxCount);
+        
+        try {
+            LPUSER_INFO_1 pBuf = nullptr;
+            DWORD dwEntriesRead = 0;
+            DWORD dwTotalEntries = 0;
+            
+            NET_API_STATUS nStatus = NetUserEnum(
+                nullptr,                    // local computer
+                1,                          // level 1 (includes flags)
+                FILTER_NORMAL_ACCOUNT,      // only normal accounts
+                (LPBYTE*)&pBuf,
+                MAX_PREFERRED_LENGTH,
+                &dwEntriesRead,
+                &dwTotalEntries,
+                nullptr
+            );
+            
+            if (nStatus != NERR_Success && nStatus != ERROR_MORE_DATA) {
+                if (pBuf != nullptr) {
+                    NetApiBufferFree(pBuf);
+                }
+                return 0;
+            }
+            
+            LPUSER_INFO_1 pTmpBuf = pBuf;
+            int32_t count = 0;
+            
+            for (DWORD i = 0; i < dwEntriesRead && count < maxCount; i++) {
+                if (pTmpBuf != nullptr) {
+                    // Copy username
+                    if (pTmpBuf->usri1_name != nullptr) {
+                        wcsncpy_s(users[count].username, _countof(users[count].username),
+                                 pTmpBuf->usri1_name, _TRUNCATE);
+                    }
+                    
+                    // Copy comment as description
+                    if (pTmpBuf->usri1_comment != nullptr) {
+                        wcsncpy_s(users[count].description, _countof(users[count].description),
+                                 pTmpBuf->usri1_comment, _TRUNCATE);
+                    }
+                    
+                    // Check disabled flag
+                    users[count].isDisabled = (pTmpBuf->usri1_flags & UF_ACCOUNTDISABLE) ? 1 : 0;
+                    
+                    // Check admin membership
+                    users[count].isAdmin = 0;
+                    LPGROUP_USERS_INFO_0 pGroupBuf = nullptr;
+                    DWORD dwGroupEntriesRead = 0;
+                    DWORD dwGroupTotalEntries = 0;
+                    
+                    if (NetUserGetLocalGroups(
+                        nullptr,
+                        pTmpBuf->usri1_name,
+                        0,
+                        LG_INCLUDE_INDIRECT,
+                        (LPBYTE*)&pGroupBuf,
+                        MAX_PREFERRED_LENGTH,
+                        &dwGroupEntriesRead,
+                        &dwGroupTotalEntries) == NERR_Success)
+                    {
+                        LPLOCALGROUP_USERS_INFO_0 pGroupTmp = (LPLOCALGROUP_USERS_INFO_0)pGroupBuf;
+                        for (DWORD j = 0; j < dwGroupEntriesRead; j++) {
+                            if (pGroupTmp != nullptr && pGroupTmp->lgrui0_name != nullptr) {
+                                if (_wcsicmp(pGroupTmp->lgrui0_name, L"Administrators") == 0) {
+                                    users[count].isAdmin = 1;
+                                    break;
+                                }
+                            }
+                            pGroupTmp++;
+                        }
+                        
+                        if (pGroupBuf != nullptr) {
+                            NetApiBufferFree(pGroupBuf);
+                        }
+                    }
+                    
+                    count++;
+                    pTmpBuf++;
+                }
+            }
+            
+            *actualCount = count;
+            
+            if (pBuf != nullptr) {
+                NetApiBufferFree(pBuf);
+            }
+            
+            return 1;
+        }
+        catch (...) {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Add a user to the Administrators group
+    /// </summary>
+    /// <param name="username">Username to add</param>
+    /// <param name="result">Operation result</param>
+    /// <returns>1 on success, 0 on failure</returns>
+    __declspec(dllexport) int32_t __stdcall UserAccount_AddToAdministrators(
+        const wchar_t* username,
+        ExportedResult* result)
+    {
+        if (!username || !result) return 0;
+        
+        memset(result, 0, sizeof(ExportedResult));
+        
+        try {
+            auto adminResult = UserAccountManager::AddToAdministrators(username);
+            
+            result->success = adminResult.success ? 1 : 0;
+            if (!adminResult.success) {
+                result->error.code = static_cast<int32_t>(adminResult.error.code);
+                wcsncpy_s(result->error.message, _countof(result->error.message),
+                         adminResult.error.message.c_str(), _TRUNCATE);
+            }
+            wcscpy_s(result->error.context, L"UserAccount_AddToAdministrators");
+            
+            return adminResult.success ? 1 : 0;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"UserAccount_AddToAdministrators");
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Initialize profile directory for a user account
+    /// Creates essential folder structure for a new user
+    /// </summary>
+    /// <param name="username">Username to initialize profile for</param>
+    /// <param name="result">Operation result</param>
+    /// <returns>1 on success, 0 on failure</returns>
+    __declspec(dllexport) int32_t __stdcall UserAccount_InitializeProfile(
+        const wchar_t* username,
+        ExportedResult* result)
+    {
+        if (!username || !result) return 0;
+        
+        memset(result, 0, sizeof(ExportedResult));
+        
+        try {
+            // Get Users folder path
+            wchar_t usersPath[MAX_PATH] = {0};
+            DWORD len = GetEnvironmentVariableW(L"SYSTEMDRIVE", usersPath, MAX_PATH);
+            if (len == 0 || len >= MAX_PATH) {
+                wcscpy_s(usersPath, L"C:");
+            }
+            wcscat_s(usersPath, L"\\Users\\");
+            wcscat_s(usersPath, username);
+            
+            // Create main profile directory
+            if (!CreateDirectoryW(usersPath, nullptr)) {
+                DWORD err = GetLastError();
+                if (err != ERROR_ALREADY_EXISTS) {
+                    result->success = 0;
+                    result->error.code = static_cast<int32_t>(OwErrorCode::DIRECTORY_CREATE_FAILED);
+                    swprintf_s(result->error.message, L"Failed to create profile directory: %lu", err);
+                    wcscpy_s(result->error.context, L"UserAccount_InitializeProfile");
+                    return 0;
+                }
+            }
+            
+            // Create essential subdirectories
+            const wchar_t* subDirs[] = {
+                L"\\AppData",
+                L"\\AppData\\Local",
+                L"\\AppData\\LocalLow",
+                L"\\AppData\\Roaming",
+                L"\\Desktop",
+                L"\\Documents",
+                L"\\Downloads",
+                L"\\Pictures",
+                L"\\Music",
+                L"\\Videos"
+            };
+            
+            wchar_t subPath[MAX_PATH];
+            for (const auto& subDir : subDirs) {
+                wcscpy_s(subPath, usersPath);
+                wcscat_s(subPath, subDir);
+                
+                if (!CreateDirectoryW(subPath, nullptr)) {
+                    DWORD err = GetLastError();
+                    if (err != ERROR_ALREADY_EXISTS) {
+                        // Non-fatal, continue with other directories
+                    }
+                }
+            }
+            
+            result->success = 1;
+            return 1;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"UserAccount_InitializeProfile");
+            return 0;
         }
     }
 
@@ -458,64 +981,63 @@ extern "C" {
     // Utility Functions
     // =========================================================================
 
-    /// <summary>
-    /// Gets the version string of the library
-    /// </summary>
-    /// <param name="buffer">Output buffer</param>
-    /// <param name="bufferSize">Size of buffer in characters</param>
-    /// <returns>true if successful</returns>
-    __declspec(dllexport) bool __stdcall CoreApi_GetVersion(wchar_t* buffer, int32_t bufferSize) {
-        if (!buffer || bufferSize < 1) return false;
+    __declspec(dllexport) int32_t __stdcall CoreApi_GetVersion(wchar_t* buffer, int32_t bufferSize) {
+        if (!buffer || bufferSize < 1) return 0;
         
         try {
-            const wchar_t* version = L"1.0.0-enhanced";
+            const wchar_t* version = L"2.0.0-net10";
             wcsncpy_s(buffer, bufferSize, version, _TRUNCATE);
-            return true;
+            return 1;
         }
         catch (...) {
-            return false;
+            return 0;
         }
     }
 
-    /// <summary>
-    /// Initializes ExportedExportOptions with default values
-    /// </summary>
-    /// <param name="options">Options structure to initialize</param>
     __declspec(dllexport) void __stdcall CoreApi_InitExportOptions(ExportedExportOptions* options) {
         if (!options) return;
         
-        options->includeDocuments = true;
-        options->includeDesktop = true;
-        options->includeDownloads = true;
-        options->includePictures = true;
-        options->includeVideos = true;
-        options->includeMusic = true;
-        options->includeAppDataRoaming = true;
-        options->includeAppDataLocal = true;
-        options->includeAppDataLocalLow = true;
-        options->includeContacts = true;
-        options->includeSavedGames = true;
-        options->includeLinks = true;
-        options->includeSearches = true;
-        options->includeRegistry = true;
-        options->compressOutput = true;
-        options->password[0] = L'\0';
+        memset(options, 0, sizeof(ExportedExportOptions));
+        options->includeDocuments = 1;
+        options->includeDesktop = 1;
+        options->includeDownloads = 1;
+        options->includePictures = 1;
+        options->includeVideos = 1;
+        options->includeMusic = 1;
+        options->includeAppDataRoaming = 1;
+        options->includeAppDataLocal = 1;
+        options->includeAppDataLocalLow = 1;
+        options->includeContacts = 1;
+        options->includeSavedGames = 1;
+        options->includeLinks = 1;
+        options->includeSearches = 1;
+        options->includeRegistry = 1;
+        options->compressOutput = 1;
     }
 
-    /// <summary>
-    /// Initializes ExportedImportOptions with default values
-    /// </summary>
-    /// <param name="options">Options structure to initialize</param>
     __declspec(dllexport) void __stdcall CoreApi_InitImportOptions(ExportedImportOptions* options) {
         if (!options) return;
         
-        options->restoreDocuments = true;
-        options->restoreDesktop = true;
-        options->restoreDownloads = true;
-        options->restoreAppData = true;
-        options->restoreRegistry = false;  // Dangerous, off by default
-        options->overwriteExisting = false;
-        options->password[0] = L'\0';
+        memset(options, 0, sizeof(ExportedImportOptions));
+        options->restoreDocuments = 1;
+        options->restoreDesktop = 1;
+        options->restoreDownloads = 1;
+        options->restoreAppData = 1;
+        options->restoreRegistry = 0;
+        options->overwriteExisting = 0;
+    }
+    
+    __declspec(dllexport) void __stdcall CoreApi_RefreshProfiles(void* handle) {
+        if (!handle) return;
+        
+        try {
+            auto* api = static_cast<CoreApi*>(handle);
+            g_cachedProfiles = api->ScanProfiles();
+            g_profilesCached = true;
+        }
+        catch (...) {
+            g_profilesCached = false;
+        }
     }
 
 } // extern "C"

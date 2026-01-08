@@ -102,6 +102,12 @@
     <ClCompile Include="dll\CoreApiExportsAdvanced.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="main\io\DependencyManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\util\UserAccountManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="dll\framework.h">
@@ -200,6 +206,12 @@
     <ClInclude Include="main\header\P2PTransfer.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="main\header\DependencyManager.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\UserAccountManager.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="main\INDEX.html" />
@@ -223,6 +235,14 @@
     <None Include="README.md" />
     <None Include="FEATURES.md" />
     <None Include="COMPLETE_PROFILE_ANALYSIS.md" />
+    <None Include="MSI_INSTALLER_GUIDE.md" />
+    <None Include="DARK_THEME_GUIDE.md" />
+    <None Include="COMBOBOX_IMPROVEMENTS.md" />
+    <None Include="Directory.Build.props" />
+    <None Include="DiagnoseImportIssue.ps1" />
+    <None Include="IMPORT_FIX_GUIDE.md" />
+    <None Include="TAR_COMPATIBILITY_FIX.md" />
+    <None Include="DEPENDENCY_MANAGEMENT.md" />
   </ItemGroup>
   <ItemGroup>
     <Page Include="ui\App.xaml" />

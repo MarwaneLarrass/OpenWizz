@@ -20,7 +20,9 @@
 // ============================================================================
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Windows.Media;
 
 namespace OpenWizz.UI.Models
@@ -30,7 +32,9 @@ namespace OpenWizz.UI.Models
     /// </summary>
     public enum OperationType
     {
+        /// <summary>Export operation</summary>
         Export,
+        /// <summary>Import operation</summary>
         Import
     }
 
@@ -39,18 +43,37 @@ namespace OpenWizz.UI.Models
     /// </summary>
     public enum OperationStatus
     {
+        /// <summary>Waiting to be processed</summary>
         Pending,
+        /// <summary>Currently being processed</summary>
         InProgress,
+        /// <summary>Successfully completed</summary>
         Completed,
+        /// <summary>Failed with error</summary>
         Failed,
+        /// <summary>Cancelled by user</summary>
         Cancelled
     }
 
     /// <summary>
-    /// Base class for queued operations
+    /// Base class for queued operations with property change notification support
     /// </summary>
     public abstract class QueuedOperation : INotifyPropertyChanged
     {
+        // Pre-frozen brushes for thread safety - created once and reused
+        private static readonly SolidColorBrush PendingBrush = CreateFrozenBrush(Color.FromRgb(100, 116, 139));
+        private static readonly SolidColorBrush InProgressBrush = CreateFrozenBrush(Color.FromRgb(59, 130, 246));
+        private static readonly SolidColorBrush CompletedBrush = CreateFrozenBrush(Color.FromRgb(34, 197, 94));
+        private static readonly SolidColorBrush FailedBrush = CreateFrozenBrush(Color.FromRgb(239, 68, 68));
+        private static readonly SolidColorBrush CancelledBrush = CreateFrozenBrush(Color.FromRgb(251, 191, 36));
+
+        private static SolidColorBrush CreateFrozenBrush(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        }
+
         private OperationStatus _status = OperationStatus.Pending;
         private int _progress;
         private string? _errorMessage;
@@ -58,12 +81,24 @@ namespace OpenWizz.UI.Models
         private DateTime? _startedAt;
         private DateTime? _completedAt;
 
+        /// <summary>
+        /// Unique identifier for this operation
+        /// </summary>
         public Guid Id { get; } = Guid.NewGuid();
         
+        /// <summary>
+        /// Type of operation (Export or Import)
+        /// </summary>
         public abstract OperationType Type { get; }
         
+        /// <summary>
+        /// Human-readable description of the operation
+        /// </summary>
         public abstract string Description { get; }
         
+        /// <summary>
+        /// Current status of the operation
+        /// </summary>
         public OperationStatus Status
         {
             get => _status;
@@ -72,7 +107,7 @@ namespace OpenWizz.UI.Models
                 if (_status != value)
                 {
                     _status = value;
-                    OnPropertyChanged(nameof(Status));
+                    OnPropertyChanged();
                     OnPropertyChanged(nameof(StatusText));
                     OnPropertyChanged(nameof(StatusIcon));
                     OnPropertyChanged(nameof(StatusIconMdl2));
@@ -85,6 +120,9 @@ namespace OpenWizz.UI.Models
             }
         }
 
+        /// <summary>
+        /// Progress percentage (0-100)
+        /// </summary>
         public int Progress
         {
             get => _progress;
@@ -92,12 +130,15 @@ namespace OpenWizz.UI.Models
             {
                 if (_progress != value)
                 {
-                    _progress = value;
-                    OnPropertyChanged(nameof(Progress));
+                    _progress = Math.Clamp(value, 0, 100);
+                    OnPropertyChanged();
                 }
             }
         }
 
+        /// <summary>
+        /// Error message if operation failed
+        /// </summary>
         public string? ErrorMessage
         {
             get => _errorMessage;
@@ -106,55 +147,48 @@ namespace OpenWizz.UI.Models
                 if (_errorMessage != value)
                 {
                     _errorMessage = value;
-                    OnPropertyChanged(nameof(ErrorMessage));
+                    OnPropertyChanged();
                 }
             }
         }
 
+        /// <summary>
+        /// When the operation was added to the queue
+        /// </summary>
         public DateTime QueuedAt
         {
             get => _queuedAt;
-            set
-            {
-                _queuedAt = value;
-                OnPropertyChanged(nameof(QueuedAt));
-            }
+            set { _queuedAt = value; OnPropertyChanged(); }
         }
 
+        /// <summary>
+        /// When the operation started processing
+        /// </summary>
         public DateTime? StartedAt
         {
             get => _startedAt;
             set
             {
                 _startedAt = value;
-                OnPropertyChanged(nameof(StartedAt));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(Duration));
             }
         }
 
+        /// <summary>
+        /// When the operation finished (completed, failed, or cancelled)
+        /// </summary>
         public DateTime? CompletedAt
         {
             get => _completedAt;
             set
             {
                 _completedAt = value;
-                OnPropertyChanged(nameof(CompletedAt));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(Duration));
+                OnPropertyChanged(nameof(DurationText));
             }
         }
-
-        /// <summary>
-        /// Status icon character - using emoji (fallback)
-        /// </summary>
-        public string StatusIcon => Status switch
-        {
-            OperationStatus.Pending => "?",
-            OperationStatus.InProgress => "??",
-            OperationStatus.Completed => "?",
-            OperationStatus.Failed => "?",
-            OperationStatus.Cancelled => "??",
-            _ => "?"
-        };
 
         /// <summary>
         /// Status icon using Segoe MDL2 Assets font
@@ -170,20 +204,33 @@ namespace OpenWizz.UI.Models
         };
 
         /// <summary>
-        /// Status color brush
+        /// Status icon as emoji for fallback display
         /// </summary>
-        public Brush StatusColor => Status switch
+        public string StatusIcon => Status switch
         {
-            OperationStatus.Pending => new SolidColorBrush(Color.FromRgb(100, 116, 139)),    // Gray
-            OperationStatus.InProgress => new SolidColorBrush(Color.FromRgb(59, 130, 246)), // Blue
-            OperationStatus.Completed => new SolidColorBrush(Color.FromRgb(34, 197, 94)),   // Green
-            OperationStatus.Failed => new SolidColorBrush(Color.FromRgb(239, 68, 68)),      // Red
-            OperationStatus.Cancelled => new SolidColorBrush(Color.FromRgb(251, 191, 36)),  // Yellow
-            _ => new SolidColorBrush(Color.FromRgb(100, 116, 139))
+            OperationStatus.Pending => "\u23F3",      // Hourglass
+            OperationStatus.InProgress => "\u231B",   // Hourglass with flowing sand
+            OperationStatus.Completed => "\u2705",    // Check mark
+            OperationStatus.Failed => "\u274C",       // Cross mark
+            OperationStatus.Cancelled => "\u26D4",    // No entry
+            _ => "\u2753"                             // Question mark
         };
 
         /// <summary>
-        /// Status text without icon
+        /// Status color brush - pre-frozen for thread safety
+        /// </summary>
+        public Brush StatusColor => Status switch
+        {
+            OperationStatus.Pending => PendingBrush,
+            OperationStatus.InProgress => InProgressBrush,
+            OperationStatus.Completed => CompletedBrush,
+            OperationStatus.Failed => FailedBrush,
+            OperationStatus.Cancelled => CancelledBrush,
+            _ => PendingBrush
+        };
+
+        /// <summary>
+        /// Human-readable status text
         /// </summary>
         public string StatusText => Status switch
         {
@@ -195,26 +242,44 @@ namespace OpenWizz.UI.Models
             _ => "Unknown"
         };
 
+        /// <summary>
+        /// Whether the operation can be cancelled
+        /// </summary>
         public bool CanCancel => Status == OperationStatus.Pending || Status == OperationStatus.InProgress;
         
+        /// <summary>
+        /// Whether the operation completed successfully
+        /// </summary>
         public bool IsCompleted => Status == OperationStatus.Completed;
         
+        /// <summary>
+        /// Whether the operation failed
+        /// </summary>
         public bool IsFailed => Status == OperationStatus.Failed;
         
-        public bool IsInProgress => Status == OperationStatus.InProgress;
-
         /// <summary>
-        /// Type icon - Export or Import using emoji (fallback)
+        /// Whether the operation is currently running
         /// </summary>
-        public string TypeIcon => Type == OperationType.Export ? "??" : "??";
+        public bool IsInProgress => Status == OperationStatus.InProgress;
 
         /// <summary>
         /// Type icon using Segoe MDL2 Assets font
         /// </summary>
         public string TypeIconMdl2 => Type == OperationType.Export ? "\uE898" : "\uE896";
+
+        /// <summary>
+        /// Type icon as emoji for fallback
+        /// </summary>
+        public string TypeIcon => Type == OperationType.Export ? "\uD83D\uDCE4" : "\uD83D\uDCE5"; // Outbox/Inbox trays
         
+        /// <summary>
+        /// Whether the operation can be moved in the queue
+        /// </summary>
         public bool CanMove => Status == OperationStatus.Pending;
 
+        /// <summary>
+        /// Duration of the operation
+        /// </summary>
         public TimeSpan? Duration
         {
             get
@@ -225,6 +290,9 @@ namespace OpenWizz.UI.Models
             }
         }
 
+        /// <summary>
+        /// Human-readable duration text
+        /// </summary>
         public string DurationText
         {
             get
@@ -232,45 +300,66 @@ namespace OpenWizz.UI.Models
                 var duration = Duration;
                 if (duration == null) return "-";
                 
-                if (duration.Value.TotalSeconds < 60)
-                    return $"{duration.Value.TotalSeconds:F1}s";
-                
-                if (duration.Value.TotalMinutes < 60)
-                    return $"{duration.Value.TotalMinutes:F1}m";
-                
-                return $"{duration.Value.TotalHours:F1}h";
+                return duration.Value.TotalSeconds switch
+                {
+                    < 60 => $"{duration.Value.TotalSeconds:F1}s",
+                    < 3600 => $"{duration.Value.TotalMinutes:F1}m",
+                    _ => $"{duration.Value.TotalHours:F1}h"
+                };
             }
         }
 
+        /// <summary>
+        /// Occurs when a property value changes
+        /// </summary>
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        protected void OnPropertyChanged(string propertyName)
+        /// <summary>
+        /// Raises the PropertyChanged event
+        /// </summary>
+        protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
     }
 
     /// <summary>
-    /// Export operation
+    /// Export operation - exports a user profile to an archive
     /// </summary>
-    public class ExportOperation : QueuedOperation
+    public sealed class ExportOperation : QueuedOperation
     {
+        /// <summary>
+        /// Username of the profile to export
+        /// </summary>
         public string Username { get; set; } = string.Empty;
         
-        // Allow null destination - will be set when queue starts
+        /// <summary>
+        /// Destination path for the export (can be null until queue starts)
+        /// </summary>
         public string? DestinationPath { get; set; }
         
+        /// <summary>
+        /// Size of the profile in bytes
+        /// </summary>
         public long ProfileSize { get; set; }
 
+        /// <inheritdoc/>
         public override OperationType Type => OperationType.Export;
 
+        /// <inheritdoc/>
         public override string Description => 
             string.IsNullOrEmpty(DestinationPath) 
                 ? $"Export '{Username}' (destination not set)" 
                 : $"Export '{Username}' to {System.IO.Path.GetFileName(DestinationPath)}";
 
+        /// <summary>
+        /// Whether a destination path has been set
+        /// </summary>
         public bool HasDestination => !string.IsNullOrEmpty(DestinationPath);
 
+        /// <summary>
+        /// Human-readable profile size text
+        /// </summary>
         public string ProfileSizeText
         {
             get
@@ -278,29 +367,96 @@ namespace OpenWizz.UI.Models
                 if (ProfileSize == 0) return "Unknown";
                 
                 double sizeMB = ProfileSize / (1024.0 * 1024.0);
-                if (sizeMB < 1024)
-                    return $"{sizeMB:F1} MB";
-                return $"{(sizeMB / 1024):F1} GB";
+                return sizeMB < 1024 
+                    ? $"{sizeMB:F1} MB" 
+                    : $"{sizeMB / 1024:F1} GB";
             }
         }
     }
 
     /// <summary>
-    /// Import operation
+    /// Import operation - imports a profile archive to a user account
     /// </summary>
-    public class ImportOperation : QueuedOperation
+    public sealed class ImportOperation : QueuedOperation
     {
+        /// <summary>
+        /// Path to the archive file to import
+        /// </summary>
         public string ArchivePath { get; set; } = string.Empty;
         
+        /// <summary>
+        /// Target username to import to
+        /// </summary>
         public string TargetUsername { get; set; } = string.Empty;
         
+        /// <summary>
+        /// Size of the archive in bytes
+        /// </summary>
         public long ArchiveSize { get; set; }
 
+        // Import options with default values
+        /// <summary>Restore Documents folder</summary>
+        public bool RestoreDocuments { get; set; } = true;
+        /// <summary>Restore Desktop folder</summary>
+        public bool RestoreDesktop { get; set; } = true;
+        /// <summary>Restore Downloads folder</summary>
+        public bool RestoreDownloads { get; set; } = true;
+        /// <summary>Restore Pictures folder</summary>
+        public bool RestorePictures { get; set; } = true;
+        /// <summary>Restore Videos folder</summary>
+        public bool RestoreVideos { get; set; } = true;
+        /// <summary>Restore Music folder</summary>
+        public bool RestoreMusic { get; set; } = true;
+        /// <summary>Restore AppData folders</summary>
+        public bool RestoreAppData { get; set; } = true;
+        /// <summary>Restore user registry hive</summary>
+        public bool RestoreRegistry { get; set; } = false;
+        /// <summary>Restore WiFi network profiles</summary>
+        public bool RestoreWiFiProfiles { get; set; } = true;
+        /// <summary>Overwrite existing files without prompting</summary>
+        public bool OverwriteExisting { get; set; } = false;
+        /// <summary>Create backup before importing</summary>
+        public bool CreateBackup { get; set; } = true;
+
+        /// <inheritdoc/>
         public override OperationType Type => OperationType.Import;
 
+        /// <inheritdoc/>
         public override string Description => 
             $"Import '{System.IO.Path.GetFileName(ArchivePath)}' to '{TargetUsername}'";
 
+        /// <summary>
+        /// Detailed description of what will be restored (text-based, no emojis)
+        /// </summary>
+        public string DetailedDescription
+        {
+            get
+            {
+                var items = new List<string>(12);
+                
+                if (RestoreDocuments) items.Add("Documents");
+                if (RestoreDesktop) items.Add("Desktop");
+                if (RestoreDownloads) items.Add("Downloads");
+                if (RestorePictures) items.Add("Pictures");
+                if (RestoreVideos) items.Add("Videos");
+                if (RestoreMusic) items.Add("Music");
+                if (RestoreAppData) items.Add("Settings");
+                if (RestoreRegistry) items.Add("Registry");
+                if (RestoreWiFiProfiles) items.Add("WiFi");
+                
+                if (items.Count == 0) return "Nothing to restore";
+                
+                var result = string.Join(" • ", items);
+                if (OverwriteExisting) result += " • Overwrite";
+                if (CreateBackup) result += " • Backup";
+                
+                return result;
+            }
+        }
+
+        /// <summary>
+        /// Human-readable archive size text
+        /// </summary>
         public string ArchiveSizeText
         {
             get
@@ -308,9 +464,30 @@ namespace OpenWizz.UI.Models
                 if (ArchiveSize == 0) return "Unknown";
                 
                 double sizeMB = ArchiveSize / (1024.0 * 1024.0);
-                if (sizeMB < 1024)
-                    return $"{sizeMB:F1} MB";
-                return $"{(sizeMB / 1024):F1} GB";
+                return sizeMB < 1024 
+                    ? $"{sizeMB:F1} MB" 
+                    : $"{sizeMB / 1024:F1} GB";
+            }
+        }
+
+        /// <summary>
+        /// Number of items selected for restore
+        /// </summary>
+        public int RestoreItemCount
+        {
+            get
+            {
+                int count = 0;
+                if (RestoreDocuments) count++;
+                if (RestoreDesktop) count++;
+                if (RestoreDownloads) count++;
+                if (RestorePictures) count++;
+                if (RestoreVideos) count++;
+                if (RestoreMusic) count++;
+                if (RestoreAppData) count++;
+                if (RestoreRegistry) count++;
+                if (RestoreWiFiProfiles) count++;
+                return count;
             }
         }
     }

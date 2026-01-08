@@ -31,13 +31,14 @@ namespace OpenWizz.UI.Services
     /// Provides theme management services with system theme detection.
     /// Supports Light, Dark, and System (auto-detect) themes.
     /// </summary>
-    public class ThemeService : IThemeService
+    public sealed class ThemeService : IThemeService, IDisposable
     {
         private static ThemeService? _instance;
         private static readonly object _lock = new();
 
         private AppTheme _currentTheme = AppTheme.System;
         private bool _isSystemDark;
+        private bool _disposed;
 
         /// <summary>
         /// Gets the singleton instance of the theme service
@@ -88,6 +89,8 @@ namespace OpenWizz.UI.Services
         /// <param name="theme">Theme to apply</param>
         public void SetTheme(AppTheme theme)
         {
+            if (_disposed) return;
+            
             _currentTheme = theme;
             ApplyTheme(theme);
             ThemeChanged?.Invoke(this, theme);
@@ -158,68 +161,85 @@ namespace OpenWizz.UI.Services
 
         private void ApplyDarkTheme(ResourceDictionary resources)
         {
-            // Dark theme colors
-            var primaryColor = Color.FromRgb(59, 130, 246);  // Blue
-            var primaryDarkColor = Color.FromRgb(37, 99, 235);
-            var secondaryColor = Color.FromRgb(100, 116, 139);
-            var successColor = Color.FromRgb(34, 197, 94);
-            var warningColor = Color.FromRgb(251, 191, 36);
-            var dangerColor = Color.FromRgb(239, 68, 68);
-            var backgroundColor = Color.FromRgb(15, 23, 42);  // Dark slate
-            var surfaceColor = Color.FromRgb(30, 41, 59);  // Darker slate
-            var borderColor = Color.FromRgb(51, 65, 85);  // Border
-            var textPrimaryColor = Color.FromRgb(248, 250, 252);  // Light text
-            var textSecondaryColor = Color.FromRgb(148, 163, 184);  // Gray text
+            // Dark theme colors - Windows 11 inspired
+            var primaryColor = Color.FromRgb(59, 130, 246);       // #3B82F6 Blue
+            var primaryDarkColor = Color.FromRgb(37, 99, 235);    // #2563EB
+            var primaryLightColor = Color.FromRgb(96, 165, 250);  // #60A5FA Lighter blue for hover
+            var secondaryColor = Color.FromRgb(100, 116, 139);    // #64748B Slate
+            var secondaryDarkColor = Color.FromRgb(71, 85, 105);  // #475569
+            var successColor = Color.FromRgb(34, 197, 94);        // #22C55E Green
+            var successDarkColor = Color.FromRgb(22, 163, 74);    // #16A34A
+            var warningColor = Color.FromRgb(251, 191, 36);       // #FBBF24 Amber
+            var warningDarkColor = Color.FromRgb(217, 119, 6);    // #D97706
+            var dangerColor = Color.FromRgb(239, 68, 68);         // #EF4444 Red
+            var dangerDarkColor = Color.FromRgb(220, 38, 38);     // #DC2626
+            var backgroundColor = Color.FromRgb(15, 23, 42);      // #0F172A Dark slate
+            var surfaceColor = Color.FromRgb(30, 41, 59);         // #1E293B Darker slate
+            var borderColor = Color.FromRgb(51, 65, 85);          // #334155 Border
+            var textPrimaryColor = Color.FromRgb(248, 250, 252);  // #F8FAFC Light text
+            var textSecondaryColor = Color.FromRgb(148, 163, 184);// #94A3B8 Gray text
 
-            // Update Colors
-            resources["PrimaryColor"] = primaryColor;
-            resources["PrimaryDarkColor"] = primaryDarkColor;
-            resources["SecondaryColor"] = secondaryColor;
-            resources["SuccessColor"] = successColor;
-            resources["WarningColor"] = warningColor;
-            resources["DangerColor"] = dangerColor;
-            resources["BackgroundColor"] = backgroundColor;
-            resources["SurfaceColor"] = surfaceColor;
-            resources["BorderColor"] = borderColor;
-            resources["TextPrimaryColor"] = textPrimaryColor;
-            resources["TextSecondaryColor"] = textSecondaryColor;
-
-            // Update Brushes (must be frozen for cross-thread access)
-            resources["PrimaryBrush"] = CreateFrozenBrush(primaryColor);
-            resources["PrimaryDarkBrush"] = CreateFrozenBrush(primaryDarkColor);
-            resources["SecondaryBrush"] = CreateFrozenBrush(secondaryColor);
-            resources["SuccessBrush"] = CreateFrozenBrush(successColor);
-            resources["WarningBrush"] = CreateFrozenBrush(warningColor);
-            resources["DangerBrush"] = CreateFrozenBrush(dangerColor);
-            resources["BackgroundBrush"] = CreateFrozenBrush(backgroundColor);
-            resources["SurfaceBrush"] = CreateFrozenBrush(surfaceColor);
-            resources["BorderBrush"] = CreateFrozenBrush(borderColor);
-            resources["TextPrimaryBrush"] = CreateFrozenBrush(textPrimaryColor);
-            resources["TextSecondaryBrush"] = CreateFrozenBrush(textSecondaryColor);
+            UpdateThemeResources(resources, 
+                primaryColor, primaryDarkColor, primaryLightColor,
+                secondaryColor, secondaryDarkColor,
+                successColor, successDarkColor, 
+                warningColor, warningDarkColor,
+                dangerColor, dangerDarkColor,
+                backgroundColor, surfaceColor, borderColor,
+                textPrimaryColor, textSecondaryColor);
         }
 
         private void ApplyLightTheme(ResourceDictionary resources)
         {
-            // Light theme colors
-            var primaryColor = Color.FromRgb(37, 99, 235);  // Blue
-            var primaryDarkColor = Color.FromRgb(29, 78, 216);
-            var secondaryColor = Color.FromRgb(100, 116, 139);
-            var successColor = Color.FromRgb(16, 185, 129);
-            var warningColor = Color.FromRgb(245, 158, 11);
-            var dangerColor = Color.FromRgb(239, 68, 68);
-            var backgroundColor = Color.FromRgb(248, 250, 252);  // Light gray
-            var surfaceColor = Color.FromRgb(255, 255, 255);  // White
-            var borderColor = Color.FromRgb(226, 232, 240);  // Light border
-            var textPrimaryColor = Color.FromRgb(30, 41, 59);  // Dark text
-            var textSecondaryColor = Color.FromRgb(100, 116, 139);  // Gray text
+            // Light theme colors - Clean and bright
+            var primaryColor = Color.FromRgb(37, 99, 235);        // #2563EB Blue
+            var primaryDarkColor = Color.FromRgb(29, 78, 216);    // #1D4ED8
+            var primaryLightColor = Color.FromRgb(59, 130, 246);  // #3B82F6 Lighter blue for hover
+            var secondaryColor = Color.FromRgb(100, 116, 139);    // #64748B Slate
+            var secondaryDarkColor = Color.FromRgb(71, 85, 105);  // #475569
+            var successColor = Color.FromRgb(16, 185, 129);       // #10B981 Emerald
+            var successDarkColor = Color.FromRgb(5, 150, 105);    // #059669
+            var warningColor = Color.FromRgb(245, 158, 11);       // #F59E0B Amber
+            var warningDarkColor = Color.FromRgb(217, 119, 6);    // #D97706
+            var dangerColor = Color.FromRgb(239, 68, 68);         // #EF4444 Red
+            var dangerDarkColor = Color.FromRgb(220, 38, 38);     // #DC2626
+            var backgroundColor = Color.FromRgb(248, 250, 252);   // #F8FAFC Light gray
+            var surfaceColor = Color.FromRgb(255, 255, 255);      // #FFFFFF White
+            var borderColor = Color.FromRgb(226, 232, 240);       // #E2E8F0 Light border
+            var textPrimaryColor = Color.FromRgb(30, 41, 59);     // #1E293B Dark text
+            var textSecondaryColor = Color.FromRgb(100, 116, 139);// #64748B Gray text
 
+            UpdateThemeResources(resources, 
+                primaryColor, primaryDarkColor, primaryLightColor,
+                secondaryColor, secondaryDarkColor,
+                successColor, successDarkColor, 
+                warningColor, warningDarkColor,
+                dangerColor, dangerDarkColor,
+                backgroundColor, surfaceColor, borderColor,
+                textPrimaryColor, textSecondaryColor);
+        }
+
+        private void UpdateThemeResources(ResourceDictionary resources,
+            Color primaryColor, Color primaryDarkColor, Color primaryLightColor,
+            Color secondaryColor, Color secondaryDarkColor,
+            Color successColor, Color successDarkColor,
+            Color warningColor, Color warningDarkColor,
+            Color dangerColor, Color dangerDarkColor,
+            Color backgroundColor, Color surfaceColor, Color borderColor,
+            Color textPrimaryColor, Color textSecondaryColor)
+        {
             // Update Colors
             resources["PrimaryColor"] = primaryColor;
             resources["PrimaryDarkColor"] = primaryDarkColor;
+            resources["PrimaryLightColor"] = primaryLightColor;
             resources["SecondaryColor"] = secondaryColor;
+            resources["SecondaryDarkColor"] = secondaryDarkColor;
             resources["SuccessColor"] = successColor;
+            resources["SuccessDarkColor"] = successDarkColor;
             resources["WarningColor"] = warningColor;
+            resources["WarningDarkColor"] = warningDarkColor;
             resources["DangerColor"] = dangerColor;
+            resources["DangerDarkColor"] = dangerDarkColor;
             resources["BackgroundColor"] = backgroundColor;
             resources["SurfaceColor"] = surfaceColor;
             resources["BorderColor"] = borderColor;
@@ -229,10 +249,15 @@ namespace OpenWizz.UI.Services
             // Update Brushes (must be frozen for cross-thread access)
             resources["PrimaryBrush"] = CreateFrozenBrush(primaryColor);
             resources["PrimaryDarkBrush"] = CreateFrozenBrush(primaryDarkColor);
+            resources["PrimaryLightBrush"] = CreateFrozenBrush(primaryLightColor);
             resources["SecondaryBrush"] = CreateFrozenBrush(secondaryColor);
+            resources["SecondaryDarkBrush"] = CreateFrozenBrush(secondaryDarkColor);
             resources["SuccessBrush"] = CreateFrozenBrush(successColor);
+            resources["SuccessDarkBrush"] = CreateFrozenBrush(successDarkColor);
             resources["WarningBrush"] = CreateFrozenBrush(warningColor);
+            resources["WarningDarkBrush"] = CreateFrozenBrush(warningDarkColor);
             resources["DangerBrush"] = CreateFrozenBrush(dangerColor);
+            resources["DangerDarkBrush"] = CreateFrozenBrush(dangerDarkColor);
             resources["BackgroundBrush"] = CreateFrozenBrush(backgroundColor);
             resources["SurfaceBrush"] = CreateFrozenBrush(surfaceColor);
             resources["BorderBrush"] = CreateFrozenBrush(borderColor);
@@ -249,6 +274,8 @@ namespace OpenWizz.UI.Services
 
         private void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
         {
+            if (_disposed) return;
+            
             if (e.Category == UserPreferenceCategory.General)
             {
                 var wasSystemDark = _isSystemDark;
@@ -268,7 +295,11 @@ namespace OpenWizz.UI.Services
         /// </summary>
         public void Dispose()
         {
-            SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+            if (!_disposed)
+            {
+                SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+                _disposed = true;
+            }
         }
     }
 

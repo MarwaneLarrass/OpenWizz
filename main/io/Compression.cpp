@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <locale>
 #include <cstring>
+#include <filesystem>
 
 namespace MigrationTool {
 
@@ -491,9 +492,10 @@ namespace MigrationTool {
             }
         }
         else {
-            // Création: tar -a -c -f "archive.zip" -T "listfile.txt" --force-local
+            // Création: tar -a -c -f "archive.zip" -T "listfile.txt"
+            // Removed --force-local flag for compatibility with Windows tar 3.8.2
             cmd << L"tar.exe -a -c -f \"" << EscapePath(archivePath)
-                << L"\" --force-local -T \"" << EscapePath(listFilePath) << L"\"";
+                << L"\" -T \"" << EscapePath(listFilePath) << L"\"";
         }
 
         return cmd.str();
@@ -847,7 +849,34 @@ namespace MigrationTool {
             LogInfoInternal(L"Destination: " + destinationFolder);
 
             // ─────────────────────────────────────────────────────────────
-            // 2. Taille de l'archive
+            // 2. Auto-detect format from extension
+            // ─────────────────────────────────────────────────────────────
+            
+            OwCompressionFormat detectedFormat = options.format;
+            std::wstring lowerArchivePath = archivePath;
+            std::transform(lowerArchivePath.begin(), lowerArchivePath.end(), 
+                          lowerArchivePath.begin(), ::towlower);
+            
+            // Detect format from extension if not explicitly set
+            if (StringEndsWith(lowerArchivePath, L".wizz.zip") || 
+                StringEndsWith(lowerArchivePath, L".wizz") ||
+                StringEndsWith(lowerArchivePath, L".zip")) {
+                detectedFormat = OwCompressionFormat::Zip;
+                LogInfoInternal(L"Detected ZIP format");
+            }
+            else if (StringEndsWith(lowerArchivePath, L".wizz.7z") ||
+                     StringEndsWith(lowerArchivePath, L".7z")) {
+                detectedFormat = OwCompressionFormat::SevenZip;
+                LogInfoInternal(L"Detected 7z format");
+            }
+            else if (StringEndsWith(lowerArchivePath, L".tar.gz") ||
+                     StringEndsWith(lowerArchivePath, L".tgz")) {
+                detectedFormat = OwCompressionFormat::TarGz;
+                LogInfoInternal(L"Detected tar.gz format");
+            }
+
+            // ─────────────────────────────────────────────────────────────
+            // 3. Taille de l'archive
             // ─────────────────────────────────────────────────────────────
 
             if (!options.dryRun) {
@@ -866,7 +895,7 @@ namespace MigrationTool {
             }
 
             // ─────────────────────────────────────────────────────────────
-            // 3. Préparation du répertoire de destination
+            // 4. Préparation du répertoire de destination
             // ─────────────────────────────────────────────────────────────
 
             if (!options.dryRun) {
@@ -884,22 +913,50 @@ namespace MigrationTool {
             }
 
             // ─────────────────────────────────────────────────────────────
-            // 4. Construction de la commande
+            // 5. Construction de la commande
             // ─────────────────────────────────────────────────────────────
 
             std::wstring command;
+            bool requiresPassword = detectedFormat == OwCompressionFormat::SevenZip;
 
-            switch (options.format) {
+            switch (detectedFormat) {
             case OwCompressionFormat::Zip:
             case OwCompressionFormat::TarGz:
-                command = BuildTarCommand(
-                    archivePath, L"", true, destinationFolder);
+                // For ZIP files (including .wizz.zip), tar extracts directly
+                // Removed --force-local flag for compatibility with Windows tar 3.8.2
+                command = L"tar.exe -x -f \"" + EscapePath(archivePath) + L"\"";
+                command += L" -C \"" + EscapePath(destinationFolder) + L"\"";
+                
+                if (!options.password.empty()) {
+                    LogWarningInternal(L"Password provided but ZIP format doesn't support passwords. Ignoring password.");
+                }
                 break;
 
             case OwCompressionFormat::SevenZip:
-                command = Build7zCommand(
-                    archivePath, L"", 0, false, true);
+                // Check if 7z.exe is available
+                {
+                    WCHAR path7z[MAX_PATH];
+                    if (SearchPathW(NULL, L"7z.exe", NULL, MAX_PATH, path7z, NULL) == 0) {
+                        result.message = L"7z.exe not found in PATH. 7-Zip is required for .7z archives.\n\n"
+                                        L"Please install 7-Zip from: https://www.7-zip.org/\n"
+                                        L"After installation, restart the application.";
+                        LogErrorInternal(result.message);
+                        return result;
+                    }
+                }
+                
+                // 7z extraction with password support
+                command = L"7z.exe x \"" + EscapePath(archivePath) + L"\" -y";
                 command += L" -o\"" + EscapePath(destinationFolder) + L"\"";
+                
+                // Add password if provided
+                if (!options.password.empty()) {
+                    command += L" -p\"" + EscapePath(options.password) + L"\"";
+                    LogInfoInternal(L"Using password-protected extraction");
+                } else {
+                    // Try without password first
+                    LogInfoInternal(L"Attempting extraction without password");
+                }
                 break;
 
             default:
@@ -911,7 +968,7 @@ namespace MigrationTool {
             LogVerbose(L"Command: " + command, options.verbose);
 
             // ─────────────────────────────────────────────────────────────
-            // 5. Mode Dry-Run
+            // 6. Mode Dry-Run
             // ─────────────────────────────────────────────────────────────
 
             if (options.dryRun) {
@@ -922,14 +979,14 @@ namespace MigrationTool {
             }
 
             // ─────────────────────────────────────────────────────────────
-            // 6. Exécution de l'extraction
+            // 7. Exécution de l'extraction
             // ─────────────────────────────────────────────────────────────
 
             LogInfoInternal(L"Extracting...");
             DWORD exitCode = ExecuteSilentCommand(command);
 
             // ─────────────────────────────────────────────────────────────
-            // 7. Vérification du résultat
+            // 8. Vérification du résultat
             // ─────────────────────────────────────────────────────────────
 
             if (exitCode == 0) {
@@ -951,8 +1008,45 @@ namespace MigrationTool {
             }
             else {
                 result.success = false;
-                result.message = L"Extraction failed with exit code: " +
-                    std::to_wstring(exitCode);
+                
+                // Provide detailed error message based on exit code and format
+                std::wstring detailedError = L"Extraction failed with exit code: " + std::to_wstring(exitCode);
+                
+                if (exitCode == 1) {
+                    detailedError += L"\n\nMost common causes:\n";
+                    
+                    if (detectedFormat == OwCompressionFormat::SevenZip) {
+                        detailedError += L"1. Wrong password - The password doesn't match the one used during export\n";
+                        detailedError += L"2. No password provided - The archive was created with a password but none was entered\n";
+                        detailedError += L"3. Archive is corrupted\n\n";
+                        detailedError += L"SOLUTION:\n";
+                        detailedError += L"- If you used a password during export, enter the SAME password when importing\n";
+                        detailedError += L"- If you left the password empty during export, leave it empty during import\n";
+                        detailedError += L"- To avoid password issues, re-export WITHOUT a password (leave password field empty)\n";
+                    } else {
+                        detailedError += L"1. Archive file is corrupted or incomplete\n";
+                        detailedError += L"2. Insufficient disk space for extraction\n";
+                        detailedError += L"3. Invalid archive format\n\n";
+                        detailedError += L"SOLUTION:\n";
+                        detailedError += L"- Verify the archive file is complete (check file size)\n";
+                        detailedError += L"- Ensure you have enough free disk space (at least 2x archive size)\n";
+                        detailedError += L"- Try opening the archive in 7-Zip manually to verify it's valid\n";
+                    }
+                } else if (exitCode == 2) {
+                    detailedError += L"\n\nThis usually means:\n";
+                    detailedError += L"- Fatal error during extraction\n";
+                    detailedError += L"- Archive is severely corrupted\n";
+                } else if (exitCode == 7) {
+                    detailedError += L"\n\nCommand line error:\n";
+                    detailedError += L"- Invalid command line syntax (internal error)\n";
+                } else if (exitCode == 8) {
+                    detailedError += L"\n\nNot enough memory to complete extraction\n";
+                    detailedError += L"- Close other applications and try again\n";
+                }
+                
+                detailedError += L"\n\nFor detailed diagnostics, run the DiagnoseImportIssue.ps1 script.";
+                
+                result.message = detailedError;
                 LogErrorInternal(result.message);
             }
 

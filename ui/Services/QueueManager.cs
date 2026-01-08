@@ -26,10 +26,166 @@ using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using OpenWizz.UI.Models;
 
 namespace OpenWizz.UI.Services
 {
+    /// <summary>
+    /// Detailed progress information for operations
+    /// </summary>
+    public class DetailedProgress : INotifyPropertyChanged
+    {
+        private string _currentOperation = string.Empty;
+        private string _currentFile = string.Empty;
+        private long _bytesProcessed;
+        private long _totalBytes;
+        private int _filesProcessed;
+        private int _totalFiles;
+        private double _speedMBps;
+        private int _estimatedSecondsRemaining = -1;
+        private string _currentStage = string.Empty;
+        private int _currentStageNumber;
+        private int _totalStages;
+        
+        public string CurrentOperation
+        {
+            get => _currentOperation;
+            set { _currentOperation = value; OnPropertyChanged(nameof(CurrentOperation)); }
+        }
+        
+        public string CurrentFile
+        {
+            get => _currentFile;
+            set { _currentFile = value; OnPropertyChanged(nameof(CurrentFile)); OnPropertyChanged(nameof(CurrentFileName)); }
+        }
+        
+        public string CurrentFileName => string.IsNullOrEmpty(CurrentFile) 
+            ? string.Empty 
+            : System.IO.Path.GetFileName(CurrentFile);
+        
+        public long BytesProcessed
+        {
+            get => _bytesProcessed;
+            set { _bytesProcessed = value; OnPropertyChanged(nameof(BytesProcessed)); OnPropertyChanged(nameof(BytesProgressText)); }
+        }
+        
+        public long TotalBytes
+        {
+            get => _totalBytes;
+            set { _totalBytes = value; OnPropertyChanged(nameof(TotalBytes)); OnPropertyChanged(nameof(BytesProgressText)); }
+        }
+        
+        public string BytesProgressText
+        {
+            get
+            {
+                if (TotalBytes <= 0) return "Calculating...";
+                return $"{FormatSize(BytesProcessed)} / {FormatSize(TotalBytes)}";
+            }
+        }
+        
+        public int FilesProcessed
+        {
+            get => _filesProcessed;
+            set { _filesProcessed = value; OnPropertyChanged(nameof(FilesProcessed)); OnPropertyChanged(nameof(FilesProgressText)); }
+        }
+        
+        public int TotalFiles
+        {
+            get => _totalFiles;
+            set { _totalFiles = value; OnPropertyChanged(nameof(TotalFiles)); OnPropertyChanged(nameof(FilesProgressText)); }
+        }
+        
+        public string FilesProgressText => TotalFiles > 0 
+            ? $"{FilesProcessed:N0} / {TotalFiles:N0} files" 
+            : "Processing...";
+        
+        public double SpeedMBps
+        {
+            get => _speedMBps;
+            set { _speedMBps = value; OnPropertyChanged(nameof(SpeedMBps)); OnPropertyChanged(nameof(SpeedText)); }
+        }
+        
+        public string SpeedText => SpeedMBps > 0 ? $"{SpeedMBps:F1} MB/s" : string.Empty;
+        
+        public int EstimatedSecondsRemaining
+        {
+            get => _estimatedSecondsRemaining;
+            set { _estimatedSecondsRemaining = value; OnPropertyChanged(nameof(EstimatedSecondsRemaining)); OnPropertyChanged(nameof(TimeRemainingText)); }
+        }
+        
+        public string TimeRemainingText
+        {
+            get
+            {
+                if (EstimatedSecondsRemaining < 0) return string.Empty;
+                if (EstimatedSecondsRemaining < 60) return $"{EstimatedSecondsRemaining}s remaining";
+                if (EstimatedSecondsRemaining < 3600) return $"{EstimatedSecondsRemaining / 60}m remaining";
+                return $"{EstimatedSecondsRemaining / 3600}h {(EstimatedSecondsRemaining % 3600) / 60}m remaining";
+            }
+        }
+        
+        public string CurrentStage
+        {
+            get => _currentStage;
+            set { _currentStage = value; OnPropertyChanged(nameof(CurrentStage)); OnPropertyChanged(nameof(StageText)); }
+        }
+        
+        public int CurrentStageNumber
+        {
+            get => _currentStageNumber;
+            set { _currentStageNumber = value; OnPropertyChanged(nameof(CurrentStageNumber)); OnPropertyChanged(nameof(StageText)); }
+        }
+        
+        public int TotalStages
+        {
+            get => _totalStages;
+            set { _totalStages = value; OnPropertyChanged(nameof(TotalStages)); OnPropertyChanged(nameof(StageText)); }
+        }
+        
+        public string StageText => TotalStages > 0 
+            ? $"Stage {CurrentStageNumber}/{TotalStages}: {CurrentStage}" 
+            : CurrentStage;
+        
+        private static string FormatSize(long bytes)
+        {
+            const long KB = 1024;
+            const long MB = KB * 1024;
+            const long GB = MB * 1024;
+            
+            return bytes switch
+            {
+                >= GB => $"{bytes / (double)GB:F1} GB",
+                >= MB => $"{bytes / (double)MB:F1} MB",
+                >= KB => $"{bytes / (double)KB:F0} KB",
+                _ => $"{bytes} B"
+            };
+        }
+        
+        public void Reset()
+        {
+            CurrentOperation = string.Empty;
+            CurrentFile = string.Empty;
+            BytesProcessed = 0;
+            TotalBytes = 0;
+            FilesProcessed = 0;
+            TotalFiles = 0;
+            SpeedMBps = 0;
+            EstimatedSecondsRemaining = -1;
+            CurrentStage = string.Empty;
+            CurrentStageNumber = 0;
+            TotalStages = 0;
+        }
+        
+        public event PropertyChangedEventHandler? PropertyChanged;
+        
+        protected void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+
     /// <summary>
     /// Manages queues for export and import operations
     /// </summary>
@@ -42,8 +198,14 @@ namespace OpenWizz.UI.Services
         private int _totalOperations;
         private int _completedOperations;
         private int _failedOperations;
+        private readonly DetailedProgress _detailedProgress = new();
 
         public ObservableCollection<QueuedOperation> Queue => _queue;
+
+        /// <summary>
+        /// Detailed progress information for the current operation
+        /// </summary>
+        public DetailedProgress DetailedProgress => _detailedProgress;
 
         public bool IsProcessing
         {
@@ -151,14 +313,21 @@ namespace OpenWizz.UI.Services
         }
 
         /// <summary>
-        /// Add an import operation to the queue
+        /// Add an import operation to the queue with validation
         /// </summary>
-        public void AddImportOperation(string archivePath, string targetUsername, long archiveSize)
+        public void AddImportOperation(string archivePath, string targetUsername, long archiveSize, ImportOperation? existingOperation = null)
         {
             if (!CanAddOperation)
                 throw new InvalidOperationException("Cannot add operations while queue is processing");
+            
+            // Validate archive file exists
+            if (!System.IO.File.Exists(archivePath))
+                throw new InvalidOperationException($"Archive file not found: {archivePath}");
+            
+            // NOTE: User validation removed - accounts will be created automatically if needed
+            // The UI handles account creation before adding to queue
 
-            var operation = new ImportOperation
+            var operation = existingOperation ?? new ImportOperation
             {
                 ArchivePath = archivePath,
                 TargetUsername = targetUsername,
@@ -167,6 +336,40 @@ namespace OpenWizz.UI.Services
 
             _queue.Add(operation);
             OnPropertyChanged(nameof(CanStartQueue));
+        }
+        
+        /// <summary>
+        /// Get list of all local user accounts
+        /// </summary>
+        private List<string> GetLocalUserAccounts()
+        {
+            var users = new List<string>();
+            
+            try
+            {
+                using (var context = new System.DirectoryServices.AccountManagement.PrincipalContext(
+                    System.DirectoryServices.AccountManagement.ContextType.Machine))
+                {
+                    using (var searcher = new System.DirectoryServices.AccountManagement.PrincipalSearcher(
+                        new System.DirectoryServices.AccountManagement.UserPrincipal(context)))
+                    {
+                        foreach (var result in searcher.FindAll())
+                        {
+                            if (result is System.DirectoryServices.AccountManagement.UserPrincipal user && 
+                                !string.IsNullOrEmpty(user.Name))
+                            {
+                                users.Add(user.Name);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Return empty list if we can't enumerate users
+            }
+            
+            return users;
         }
 
         /// <summary>
@@ -248,6 +451,8 @@ namespace OpenWizz.UI.Services
 
         /// <summary>
         /// Start processing the queue
+        /// Note: Operations are processed sequentially to ensure UI thread safety
+        /// with WPF's ObservableCollection bindings
         /// </summary>
         public async Task<bool> StartQueueAsync(Func<ExportOperation, string?>? getDestinationCallback = null)
         {
@@ -256,17 +461,40 @@ namespace OpenWizz.UI.Services
 
             var pendingOperations = _queue.Where(op => op.Status == OperationStatus.Pending).ToList();
             
+            // Check for import operations with non-existent users (log warning but don't fail)
+            var importOperations = pendingOperations.OfType<ImportOperation>().ToList();
+            if (importOperations.Count > 0)
+            {
+                var missingUsers = new List<string>();
+                foreach (var importOp in importOperations)
+                {
+                    if (!UserAccountExists(importOp.TargetUsername))
+                    {
+                        missingUsers.Add(importOp.TargetUsername);
+                        // Just log a warning - accounts should have been created by UI
+                        System.Diagnostics.Debug.WriteLine(
+                            $"Warning: Target user '{importOp.TargetUsername}' may need to be created during import");
+                    }
+                }
+                
+                if (missingUsers.Count > 0)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"Import queue contains operations with missing target users: {string.Join(", ", missingUsers)}");
+                    // Don't fail the operations - let the import process handle account creation
+                }
+            }
+            
             // Check if any export operations are missing destinations
             var exportsWithoutDestination = pendingOperations
                 .OfType<ExportOperation>()
                 .Where(op => string.IsNullOrEmpty(op.DestinationPath))
                 .ToList();
 
-            if (exportsWithoutDestination.Any())
+            if (exportsWithoutDestination.Count != 0)
             {
                 if (getDestinationCallback == null)
                 {
-                    // Mark these operations as failed - missing required destination
                     foreach (var exportOp in exportsWithoutDestination)
                     {
                         exportOp.Status = OperationStatus.Failed;
@@ -275,19 +503,16 @@ namespace OpenWizz.UI.Services
                     return false;
                 }
 
-                // Ask for destinations before starting
                 foreach (var exportOp in exportsWithoutDestination)
                 {
                     var destination = getDestinationCallback(exportOp);
                     if (string.IsNullOrEmpty(destination))
                     {
-                        // User cancelled - mark operation as cancelled and don't start queue
                         exportOp.Status = OperationStatus.Cancelled;
                         exportOp.ErrorMessage = "User cancelled destination selection";
                         return false;
                     }
                     
-                    // Validate destination exists
                     if (!System.IO.Directory.Exists(destination))
                     {
                         try
@@ -305,13 +530,13 @@ namespace OpenWizz.UI.Services
                     exportOp.DestinationPath = destination;
                 }
             }
+            
+            // Refresh pending operations list after validation
+            var operationsToProcess = _queue.Where(op => op.Status == OperationStatus.Pending).ToList();
 
             IsProcessing = true;
             _cancellationTokenSource = new CancellationTokenSource();
 
-            // Re-filter to only process operations that are still pending
-            var operationsToProcess = _queue.Where(op => op.Status == OperationStatus.Pending).ToList();
-            
             TotalOperations = operationsToProcess.Count;
             CompletedOperations = 0;
             FailedOperations = 0;
@@ -324,6 +549,7 @@ namespace OpenWizz.UI.Services
 
             try
             {
+                // Process operations sequentially to maintain UI thread safety
                 foreach (var operation in operationsToProcess)
                 {
                     if (_cancellationTokenSource.Token.IsCancellationRequested)
@@ -337,12 +563,42 @@ namespace OpenWizz.UI.Services
 
                 return true;
             }
+            catch (OperationCanceledException)
+            {
+                foreach (var op in operationsToProcess.Where(o => o.Status == OperationStatus.Pending))
+                {
+                    op.Status = OperationStatus.Cancelled;
+                }
+                return false;
+            }
             finally
             {
                 IsProcessing = false;
                 _cancellationTokenSource?.Dispose();
                 _cancellationTokenSource = null;
                 QueueCompleted?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        
+        /// <summary>
+        /// Check if a Windows user account exists on the system
+        /// </summary>
+        private bool UserAccountExists(string username)
+        {
+            try
+            {
+                using (var context = new System.DirectoryServices.AccountManagement.PrincipalContext(
+                    System.DirectoryServices.AccountManagement.ContextType.Machine))
+                {
+                    var user = System.DirectoryServices.AccountManagement.UserPrincipal.FindByIdentity(
+                        context, username);
+                    return user != null;
+                }
+            }
+            catch
+            {
+                // If we can't check, return false to be safe
+                return false;
             }
         }
 
@@ -354,34 +610,217 @@ namespace OpenWizz.UI.Services
             _cancellationTokenSource?.Cancel();
         }
 
-        private async Task ProcessOperationAsync(QueuedOperation operation, CancellationToken cancellationToken)
+        /// <summary>
+        /// Export a profile immediately - adds to queue and starts processing
+        /// </summary>
+        public async Task<QueueOperationResult> ExportNow(string username, string destinationPath, long profileSize, IProgress<int>? progress = null)
+        {
+            try
+            {
+                // Create export operation
+                var operation = new ExportOperation
+                {
+                    Username = username,
+                    DestinationPath = destinationPath,
+                    ProfileSize = profileSize
+                };
+
+                // Add to queue (on UI thread)
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    _queue.Add(operation);
+                    OnPropertyChanged(nameof(CanStartQueue));
+                });
+
+                // Mark as processing
+                IsProcessing = true;
+                _cancellationTokenSource = new CancellationTokenSource();
+
+                TotalOperations = 1;
+                CompletedOperations = 0;
+                FailedOperations = 0;
+
+                // Process the operation
+                await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress);
+
+                // Return result
+                return new QueueOperationResult
+                {
+                    Success = operation.Status == OperationStatus.Completed,
+                    ErrorMessage = operation.ErrorMessage,
+                    Operation = operation
+                };
+            }
+            catch (Exception ex)
+            {
+                return new QueueOperationResult
+                {
+                    Success = false,
+                    ErrorMessage = ex.Message,
+                    Operation = null
+                };
+            }
+            finally
+            {
+                IsProcessing = false;
+                _cancellationTokenSource?.Dispose();
+                _cancellationTokenSource = null;
+            }
+        }
+
+        /// <summary>
+        /// Import a profile immediately - adds to queue and starts processing
+        /// </summary>
+        public async Task<QueueOperationResult> ImportNow(string archivePath, string targetUsername, long archiveSize, ImportOperation? configuredOperation = null, IProgress<int>? progress = null)
+        {
+            try
+            {
+                // Use provided operation or create new one
+                var operation = configuredOperation ?? new ImportOperation
+                {
+                    ArchivePath = archivePath,
+                    TargetUsername = targetUsername,
+                    ArchiveSize = archiveSize
+                };
+
+                // Add to queue (on UI thread)
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    _queue.Add(operation);
+                    OnPropertyChanged(nameof(CanStartQueue));
+                });
+
+                // Mark as processing
+                IsProcessing = true;
+                _cancellationTokenSource = new CancellationTokenSource();
+
+                TotalOperations = 1;
+                CompletedOperations = 0;
+                FailedOperations = 0;
+
+                // Process the operation
+                await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress);
+
+                // Return result
+                return new QueueOperationResult
+                {
+                    Success = operation.Status == OperationStatus.Completed,
+                    ErrorMessage = operation.ErrorMessage,
+                    Operation = operation
+                };
+            }
+            catch (Exception ex)
+            {
+                return new QueueOperationResult
+                {
+                    Success = false,
+                    ErrorMessage = ex.Message,
+                    Operation = null
+                };
+            }
+            finally
+            {
+                IsProcessing = false;
+                _cancellationTokenSource?.Dispose();
+                _cancellationTokenSource = null;
+            }
+        }
+
+        private async Task ProcessOperationAsync(QueuedOperation operation, CancellationToken cancellationToken, IProgress<int>? externalProgress = null)
         {
             operation.Status = OperationStatus.InProgress;
             operation.StartedAt = DateTime.Now;
             operation.Progress = 0;
 
+            // Reset and initialize detailed progress
+            _detailedProgress.Reset();
+            if (operation is ExportOperation exportOp)
+            {
+                _detailedProgress.CurrentOperation = $"Exporting '{exportOp.Username}'...";
+                _detailedProgress.TotalBytes = exportOp.ProfileSize;
+            }
+            else if (operation is ImportOperation importOp)
+            {
+                _detailedProgress.CurrentOperation = $"Importing to '{importOp.TargetUsername}'...";
+                _detailedProgress.TotalBytes = importOp.ArchiveSize;
+            }
+
             try
             {
-                var progress = new Progress<int>(value => operation.Progress = value);
+                // Progress reporter that updates operation progress in UI-friendly increments
+                var lastReportedProgress = 0;
+                var startTime = DateTime.Now;
+                var progress = new Progress<int>(value =>
+                {
+                    // Only update if progress changed meaningfully (reduces UI updates)
+                    if (Math.Abs(value - lastReportedProgress) >= 1 || value == 100)
+                    {
+                        operation.Progress = value;
+                        lastReportedProgress = value;
+                        
+                        // Update detailed progress
+                        if (_detailedProgress.TotalBytes > 0)
+                        {
+                            _detailedProgress.BytesProcessed = (long)(_detailedProgress.TotalBytes * value / 100.0);
+                            
+                            // Calculate speed and ETA
+                            var elapsed = (DateTime.Now - startTime).TotalSeconds;
+                            if (elapsed > 0 && value > 0)
+                            {
+                                _detailedProgress.SpeedMBps = _detailedProgress.BytesProcessed / (1024.0 * 1024.0) / elapsed;
+                                
+                                if (value < 100)
+                                {
+                                    var remainingBytes = _detailedProgress.TotalBytes - _detailedProgress.BytesProcessed;
+                                    var bytesPerSecond = _detailedProgress.BytesProcessed / elapsed;
+                                    if (bytesPerSecond > 0)
+                                    {
+                                        _detailedProgress.EstimatedSecondsRemaining = (int)(remainingBytes / bytesPerSecond);
+                                    }
+                                }
+                                else
+                                {
+                                    _detailedProgress.EstimatedSecondsRemaining = 0;
+                                }
+                            }
+                        }
+                        
+                        // Update stage based on progress
+                        _detailedProgress.CurrentStage = value switch
+                        {
+                            < 10 => "Preparing",
+                            < 30 => "Scanning",
+                            < 80 => "Copying files",
+                            < 95 => "Compressing",
+                            _ => "Finalizing"
+                        };
+                        
+                        // Report to external progress handler if provided
+                        externalProgress?.Report(value);
+                        
+                        // Also update overall progress
+                        OnPropertyChanged(nameof(OverallProgress));
+                    }
+                });
 
-                OperationResult result;
+                OpenWizz.UI.Services.OperationResult result;
 
-                if (operation is ExportOperation exportOp)
+                if (operation is ExportOperation expOp)
                 {
                     // Ensure destination path is set before export
-                    if (string.IsNullOrEmpty(exportOp.DestinationPath))
+                    if (string.IsNullOrEmpty(expOp.DestinationPath))
                     {
-                        throw new InvalidOperationException($"Export operation for '{exportOp.Username}' has no destination path set");
+                        throw new InvalidOperationException($"Export operation for '{expOp.Username}' has no destination path set");
                     }
                     
                     result = await Task.Run(() => 
-                        _coreApi.ExportProfile(exportOp.Username, exportOp.DestinationPath!, progress),
+                        _coreApi.ExportProfile(expOp.Username, expOp.DestinationPath!, progress),
                         cancellationToken);
                 }
-                else if (operation is ImportOperation importOp)
+                else if (operation is ImportOperation impOp)
                 {
                     result = await Task.Run(() => 
-                        _coreApi.ImportProfile(importOp.ArchivePath, importOp.TargetUsername, progress),
+                        _coreApi.ImportProfile(impOp.ArchivePath, impOp.TargetUsername, progress),
                         cancellationToken);
                 }
                 else
@@ -390,6 +829,8 @@ namespace OpenWizz.UI.Services
                 }
 
                 operation.CompletedAt = DateTime.Now;
+                _detailedProgress.CurrentOperation = result.Success ? "Complete" : "Failed";
+                _detailedProgress.EstimatedSecondsRemaining = 0;
 
                 if (result.Success)
                 {
@@ -410,12 +851,14 @@ namespace OpenWizz.UI.Services
             {
                 operation.Status = OperationStatus.Cancelled;
                 operation.CompletedAt = DateTime.Now;
+                _detailedProgress.CurrentOperation = "Cancelled";
             }
             catch (Exception ex)
             {
                 operation.Status = OperationStatus.Failed;
                 operation.ErrorMessage = ex.Message;
                 operation.CompletedAt = DateTime.Now;
+                _detailedProgress.CurrentOperation = "Failed";
                 FailedOperations++;
                 OperationFailed?.Invoke(this, operation);
             }
@@ -425,5 +868,15 @@ namespace OpenWizz.UI.Services
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
+    }
+    
+    /// <summary>
+    /// Result of a queue operation execution
+    /// </summary>
+    public class QueueOperationResult
+    {
+        public bool Success { get; set; }
+        public string? ErrorMessage { get; set; }
+        public QueuedOperation? Operation { get; set; }
     }
 }

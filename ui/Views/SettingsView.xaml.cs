@@ -122,6 +122,12 @@ namespace OpenWizz.UI.Views
                 
                 try
                 {
+                    // Save settings
+                    var settings = Helpers.AppSettings.Load();
+                    settings.Theme = item.Tag?.ToString() ?? "System";
+                    settings.Save();
+                    
+                    // Apply theme
                     ThemeService.Instance.SetTheme(theme);
                 }
                 catch (Exception ex)
@@ -143,6 +149,12 @@ namespace OpenWizz.UI.Views
                 {
                     try
                     {
+                        // Save settings
+                        var settings = Helpers.AppSettings.Load();
+                        settings.Language = langCode;
+                        settings.Save();
+                        
+                        // Apply language
                         if (langCode == "auto")
                         {
                             LocalizationService.Instance.DetectAndSetSystemLanguage();
@@ -152,9 +164,8 @@ namespace OpenWizz.UI.Views
                             LocalizationService.Instance.SetLanguage(langCode);
                         }
                         
-                        // Show notification that language will be applied
                         MessageBox.Show(
-                            "Language settings have been updated.\n\nSome changes may require restarting the application to take full effect.",
+                            "Language settings saved successfully!\n\nSome interface elements will update immediately, while others may require restarting the application.",
                             "Language Changed",
                             MessageBoxButton.OK,
                             MessageBoxImage.Information);
