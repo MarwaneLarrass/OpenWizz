@@ -188,9 +188,16 @@ public:
         m_settings.LoadSettings();
         OwLog::Info(L"Settings loaded", L"Settings");
 
-        // Check for first launch and dependencies
+        // Check for first launch
         bool firstLaunch = IsFirstLaunch();
-        if (firstLaunch || !AreAllDependenciesSatisfied()) {
+        
+        // Mark first launch complete immediately to avoid repeated prompts
+        if (firstLaunch) {
+            MarkFirstLaunchComplete();
+        }
+        
+        // Check dependencies only on first launch
+        if (firstLaunch) {
             Console::PrintInfo(L"Checking required dependencies...");
             
             auto depResult = PerformFirstLaunchSetup(false);  // Interactive mode
@@ -211,11 +218,6 @@ public:
                 if (depResult.installed > 0 || depResult.updated > 0) {
                     Console::PrintSuccess(depResult.message);
                 }
-            }
-            
-            // Mark first launch complete
-            if (firstLaunch) {
-                MarkFirstLaunchComplete();
             }
         }
 
@@ -853,7 +855,7 @@ private:
             Console::PrintWarning(L"Some required dependencies are missing");
             
             if (Console::Confirm(L"Install missing dependencies now?")) {
-                auto result = manager.InstallDependencies(true, false);
+                auto result = manager.InstallDependencies(false, false);  // Non-interactive since user already confirmed
                 
                 if (result.success) {
                     Console::PrintSuccess(result.message);
@@ -869,7 +871,7 @@ private:
             Console::PrintInfo(L"Updates are available for some dependencies");
             
             if (Console::Confirm(L"Update dependencies now?")) {
-                auto result = manager.InstallDependencies(true, true);
+                auto result = manager.InstallDependencies(false, true);  // Non-interactive since user already confirmed
                 
                 if (result.success) {
                     Console::PrintSuccess(result.message);

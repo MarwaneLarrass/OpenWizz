@@ -55,6 +55,10 @@ namespace OpenWizz.UI
         private string _importArchivePassword = string.Empty;
         private Dictionary<string, string> _archiveMetadata = new();
 
+        // Localization shortcut helper
+        private string L(string key) => _loc.GetString(key);
+        private string L(string key, params object[] args) => _loc.GetString(key, args);
+
         public MainWindow()
         {
             InitializeComponent();
@@ -173,12 +177,12 @@ namespace OpenWizz.UI
         {
             try
             {
-                SetStatus("Scanning profiles...", true);
+                SetStatus(L("Status.Scanning"), true);
 
                 if (_coreApi == null)
                 {
-                    SetStatus("Core API not initialized", false, true);
-                    ShowError("Core API service is not initialized. The native library may not have loaded correctly.");
+                    SetStatus(L("Message.Error"), false, true);
+                    ShowError(L("Message.CoreApiNotInitialized"));
                     return;
                 }
 
@@ -199,8 +203,8 @@ namespace OpenWizz.UI
 
                 if (error != null)
                 {
-                    SetStatus($"Error loading profiles: {error.Message}", false, true);
-                    ShowError($"Failed to load profiles:\n\n{error.Message}");
+                    SetStatus(L("Message.Error") + ": " + error.Message, false, true);
+                    ShowError(L("Message.ExportFailed", error.Message));
                     _allProfiles = new ObservableCollection<UserProfile>();
                     return;
                 }
@@ -209,14 +213,14 @@ namespace OpenWizz.UI
 
                 if (_allProfiles.Count == 0)
                 {
-                    SetStatus("No profiles found", false, true);
+                    SetStatus(L("Message.NoProfiles"), false, true);
                 }
                 else
                 {
                     // Show profiles immediately (sizes will show "Calculating...")
                     UpdateProfileDisplay();
                     UpdateStats();
-                    SetStatus($"Found {_allProfiles.Count} profile(s) - calculating sizes...", true);
+                    SetStatus(L("Status.Found", _allProfiles.Count) + " - " + L("Status.CalculatingSizes"), true);
 
                     // Start background size calculation
                     await CalculateSizesInBackgroundAsync();
@@ -224,8 +228,8 @@ namespace OpenWizz.UI
             }
             catch (Exception ex)
             {
-                SetStatus($"Error: {ex.Message}", false, true);
-                ShowError($"An error occurred while refreshing profiles:\n\n{ex.Message}");
+                SetStatus(L("Message.Error") + ": " + ex.Message, false, true);
+                ShowError(L("Message.Error") + ": " + ex.Message);
                 _allProfiles = new ObservableCollection<UserProfile>();
             }
         }
@@ -406,13 +410,13 @@ namespace OpenWizz.UI
             if (_selectedProfile != null)
             {
                 var typeInfo = _selectedProfile.IsDomain 
-                    ? $" • {_selectedProfile.DomainName}" 
-                    : " • Local";
-                SelectedProfileText.Text = $"Selected: {_selectedProfile.Username}{typeInfo} ({_selectedProfile.FormattedSize})";
+                    ? $" - {_selectedProfile.DomainName}" 
+                    : $" - {L("ProfileType.Local")}";
+                SelectedProfileText.Text = L("Profiles.Selected", _selectedProfile.Username, _selectedProfile.FormattedSize);
             }
             else
             {
-                SelectedProfileText.Text = "Select a profile for quick actions";
+                SelectedProfileText.Text = L("Profiles.NoSelection");
             }
         }
 
@@ -425,8 +429,7 @@ namespace OpenWizz.UI
                 // Check if already in queue
                 if (_queueManager?.IsProfileInQueue(_selectedProfile.Username) == true)
                 {
-                    ShowWarning($"'{_selectedProfile.Username}' is already in the queue.");
-                    // Still redirect to show the queue
+                    ShowWarning(L("Message.AlreadyInQueue", _selectedProfile.Username));
                     MainTabControl.SelectedIndex = 2;
                     return;
                 }
@@ -436,15 +439,12 @@ namespace OpenWizz.UI
                     null,
                     _selectedProfile.ProfileSize);
                 
-                // Redirect to Queue tab immediately
                 MainTabControl.SelectedIndex = 2;
-                
-                // Show non-blocking status message
-                SetStatus($"Added '{_selectedProfile.Username}' to export queue", false);
+                SetStatus(L("Message.AddedToQueue", _selectedProfile.Username), false);
             }
             catch (Exception ex)
             {
-                ShowError($"Could not add to queue: {ex.Message}");
+                ShowError(L("Message.Error") + ": " + ex.Message);
             }
         }
 
@@ -457,7 +457,7 @@ namespace OpenWizz.UI
         {
             var dialog = new OpenFileDialog
             {
-                Title = "Select profile archive",
+                Title = L("Dialog.SelectProfileArchive"),
                 Filter = ArchiveSettings.FileFilter,
                 CheckFileExists = true
             };
@@ -849,7 +849,7 @@ namespace OpenWizz.UI
         {
             var dialog = new OpenFileDialog
             {
-                Title = "Select profile archives for batch import",
+                Title = L("Dialog.SelectArchive"),
                 Filter = ArchiveSettings.FileFilter,
                 Multiselect = true,
                 CheckFileExists = true
@@ -865,11 +865,10 @@ namespace OpenWizz.UI
                     }
                 }
 
-                // Show batch panel if files added
                 if (_batchFiles.Count > 0 && BatchFilesPanel != null)
                 {
                     BatchFilesPanel.Visibility = Visibility.Visible;
-                    SetStatus($"{_batchFiles.Count} file(s) in batch queue", false);
+                    SetStatus(L("Import.BatchFileCount", _batchFiles.Count), false);
                 }
             }
         }
@@ -880,14 +879,13 @@ namespace OpenWizz.UI
             {
                 _batchFiles.Remove(filePath);
 
-                // Hide panel if no files
                 if (_batchFiles.Count == 0 && BatchFilesPanel != null)
                 {
                     BatchFilesPanel.Visibility = Visibility.Collapsed;
                 }
                 else
                 {
-                    SetStatus($"{_batchFiles.Count} file(s) in batch queue", false);
+                    SetStatus(L("Import.BatchFileCount", _batchFiles.Count), false);
                 }
             }
         }
@@ -897,8 +895,8 @@ namespace OpenWizz.UI
             if (_batchFiles.Count > 0)
             {
                 var result = MessageBox.Show(
-                    $"Clear all {_batchFiles.Count} file(s) from batch queue?",
-                    "Confirm Clear",
+                    L("Message.ClearPending", _batchFiles.Count),
+                    L("Message.Confirm"),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Question);
 
@@ -909,7 +907,7 @@ namespace OpenWizz.UI
                     {
                         BatchFilesPanel.Visibility = Visibility.Collapsed;
                     }
-                    SetStatus("Batch queue cleared", false);
+                    SetStatus(L("Queue.Cleared"), false);
                 }
             }
         }
@@ -917,7 +915,7 @@ namespace OpenWizz.UI
         private void RefreshUsersButton_Click(object sender, RoutedEventArgs e)
         {
             LoadImportTargetUsers();
-            SetStatus("User list refreshed", false);
+            SetStatus(L("Status.Ready"), false);
         }
 
         private void ImportArchiveBox_DragOver(object sender, DragEventArgs e)
@@ -1053,7 +1051,7 @@ namespace OpenWizz.UI
             SetCheckBox("ImportRegistryCheck", false);
             SetCheckBox("ImportWiFiCheck", true);
             
-            SetStatus("Applied Essential preset", false);
+            SetStatus(L("Status.PresetApplied", L("Import.Presets.Essential")), false);
         }
 
         private void ApplyQuickPreset_Click(object sender, RoutedEventArgs e)
@@ -1074,7 +1072,7 @@ namespace OpenWizz.UI
             SetCheckBox("ImportRegistryCheck", false);
             SetCheckBox("ImportWiFiCheck", true);
             
-            SetStatus("Applied Quick preset", false);
+            SetStatus(L("Status.PresetApplied", L("Import.Presets.Quick")), false);
         }
 
         private void ApplyCompletePreset_Click(object sender, RoutedEventArgs e)
@@ -1095,7 +1093,7 @@ namespace OpenWizz.UI
             SetCheckBox("ImportRegistryCheck", true);
             SetCheckBox("ImportWiFiCheck", true);
             
-            SetStatus("Applied Complete preset", false);
+            SetStatus(L("Status.PresetApplied", L("Import.Presets.Complete")), false);
         }
 
         private void SetCheckBox(string name, bool isChecked)

@@ -26,5 +26,31 @@
     <ClCompile Include="CoreApiExports.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\main\core\CoreApi.cpp" />
+    <ClCompile Include="..\main\core\ProfileManager.cpp" />
+    <ClCompile Include="..\main\core\UserAccountManager.cpp" />
+    <ClCompile Include="..\main\core\SessionEnumerator.cpp" />
+    <ClCompile Include="..\main\system\FileSystemCopier.cpp" />
+    <ClCompile Include="..\main\system\Privileges.cpp" />
+    <ClCompile Include="..\main\system\RegistryEngine.cpp" />
+    <ClCompile Include="..\main\system\VssManager.cpp" />
+    <ClCompile Include="..\main\system\WifiExporter.cpp" />
+    <ClCompile Include="..\main\io\Compression.cpp" />
+    <ClCompile Include="..\main\io\Paths.cpp" />
+    <ClCompile Include="..\main\io\Config.cpp" />
+    <ClCompile Include="..\main\util\ErrorHandling.cpp" />
+    <ClCompile Include="..\main\util\Logging.cpp" />
+    <ClCompile Include="..\main\util\StringUtils.cpp" />
+    <ClCompile Include="..\main\util\ValidationUtils.cpp" />
+    <ClCompile Include="..\main\util\RegistryExporter.cpp" />
+    <ClCompile Include="CoreApiPerformance.cpp" />
+    <ClCompile Include="MigrationExports.cpp" />
+    <ClCompile Include="LocalizationExports.cpp" />
+    <ClCompile Include="DependencyManagerExports.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="add_migration_files.ps1" />
+    <None Include="add_files.cmd" />
+    <None Include="setup_migration_files.ps1" />
   </ItemGroup>
 </Project>

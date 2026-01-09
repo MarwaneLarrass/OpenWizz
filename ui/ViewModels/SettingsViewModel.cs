@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Services;
 using System;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -14,6 +16,46 @@ namespace OpenWizz.UI.ViewModels
         private static readonly string SettingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "OpenWizz", "settings.json");
+
+        private readonly ILocalizationService _loc = LocalizationService.Instance;
+        private readonly IThemeService _theme = ThemeService.Instance;
+
+        // Language & Theme Settings - manually implemented to avoid source generator conflicts
+        private string _selectedLanguageValue = "en";
+        private string _selectedThemeValue = "System";
+
+        public string SelectedLanguage
+        {
+            get => _selectedLanguageValue;
+            set
+            {
+                if (SetProperty(ref _selectedLanguageValue, value) && !string.IsNullOrEmpty(value))
+                {
+                    _loc.SetLanguage(value);
+                }
+            }
+        }
+
+        public string SelectedTheme
+        {
+            get => _selectedThemeValue;
+            set
+            {
+                if (SetProperty(ref _selectedThemeValue, value) && !string.IsNullOrEmpty(value))
+                {
+                    var theme = value switch
+                    {
+                        "Light" => AppTheme.Light,
+                        "Dark" => AppTheme.Dark,
+                        _ => AppTheme.System
+                    };
+                    _theme.SetTheme(theme);
+                }
+            }
+        }
+
+        public ObservableCollection<LanguageOption> AvailableLanguages { get; } = new();
+        public ObservableCollection<string> AvailableThemes { get; } = new() { "System", "Light", "Dark" };
 
         // Export Settings
         [ObservableProperty]
@@ -43,6 +85,12 @@ namespace OpenWizz.UI.ViewModels
         [ObservableProperty]
         private bool _compressOutput = true;
 
+        [ObservableProperty]
+        private int _compressionLevel = 5;
+
+        [ObservableProperty]
+        private string _defaultExportPath = string.Empty;
+
         // Import Settings
         [ObservableProperty]
         private bool _restoreDocuments = true;
@@ -61,6 +109,26 @@ namespace OpenWizz.UI.ViewModels
 
         [ObservableProperty]
         private bool _overwriteExisting = false;
+
+        // Queue Settings
+        [ObservableProperty]
+        private bool _autoStartQueue = false;
+
+        [ObservableProperty]
+        private int _parallelOperations = 1;
+
+        [ObservableProperty]
+        private bool _notifyOnComplete = true;
+
+        // Advanced Settings
+        [ObservableProperty]
+        private bool _useVss = true;
+
+        [ObservableProperty]
+        private bool _verifyAfterExport = true;
+
+        [ObservableProperty]
+        private bool _keepLogs = true;
 
         // UI Settings
         [ObservableProperty]
@@ -87,6 +155,15 @@ namespace OpenWizz.UI.ViewModels
                 Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "",
                 "openwizz.log");
             
+            // Initialize available languages from LocalizationService
+            foreach (var lang in _loc.AvailableLanguages)
+            {
+                AvailableLanguages.Add(new LanguageOption(lang.Code, lang.NativeName, lang.EnglishName));
+            }
+            
+            _selectedLanguageValue = _loc.CurrentLanguage;
+            _selectedThemeValue = _theme.CurrentTheme.ToString();
+            
             LoadSettings();
         }
 
@@ -104,6 +181,8 @@ namespace OpenWizz.UI.ViewModels
 
                 var settings = new SettingsData
                 {
+                    Language = SelectedLanguage,
+                    Theme = SelectedTheme,
                     IncludeDocuments = IncludeDocuments,
                     IncludeDesktop = IncludeDesktop,
                     IncludeDownloads = IncludeDownloads,
@@ -113,12 +192,20 @@ namespace OpenWizz.UI.ViewModels
                     IncludeAppData = IncludeAppData,
                     IncludeRegistry = IncludeRegistry,
                     CompressOutput = CompressOutput,
+                    CompressionLevel = CompressionLevel,
+                    DefaultExportPath = DefaultExportPath,
                     RestoreDocuments = RestoreDocuments,
                     RestoreDesktop = RestoreDesktop,
                     RestoreDownloads = RestoreDownloads,
                     RestoreAppData = RestoreAppData,
                     RestoreRegistry = RestoreRegistry,
                     OverwriteExisting = OverwriteExisting,
+                    AutoStartQueue = AutoStartQueue,
+                    ParallelOperations = ParallelOperations,
+                    NotifyOnComplete = NotifyOnComplete,
+                    UseVss = UseVss,
+                    VerifyAfterExport = VerifyAfterExport,
+                    KeepLogs = KeepLogs,
                     ShowAdvancedOptions = ShowAdvancedOptions,
                     EnableLogging = EnableLogging,
                     AutoRefreshProfiles = AutoRefreshProfiles,
@@ -129,17 +216,19 @@ namespace OpenWizz.UI.ViewModels
                 File.WriteAllText(SettingsPath, json);
 
                 SettingsSaved?.Invoke();
-                MessageBox.Show("Settings saved successfully!", "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(_loc["Message.Success"], _loc["Settings.Title"], MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Failed to save settings: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"{_loc["Message.Error"]}: {ex.Message}", _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
         [RelayCommand]
         private void Reset()
         {
+            SelectedLanguage = "en";
+            SelectedTheme = "System";
             IncludeDocuments = true;
             IncludeDesktop = true;
             IncludeDownloads = true;
@@ -149,14 +238,20 @@ namespace OpenWizz.UI.ViewModels
             IncludeAppData = true;
             IncludeRegistry = true;
             CompressOutput = true;
-
+            CompressionLevel = 5;
+            DefaultExportPath = string.Empty;
             RestoreDocuments = true;
             RestoreDesktop = true;
             RestoreDownloads = true;
             RestoreAppData = true;
             RestoreRegistry = false;
             OverwriteExisting = false;
-
+            AutoStartQueue = false;
+            ParallelOperations = 1;
+            NotifyOnComplete = true;
+            UseVss = true;
+            VerifyAfterExport = true;
+            KeepLogs = true;
             ShowAdvancedOptions = false;
             EnableLogging = true;
             AutoRefreshProfiles = true;
@@ -187,7 +282,7 @@ namespace OpenWizz.UI.ViewModels
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Could not open log folder: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"{_loc["Message.Error"]}: {ex.Message}", _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -203,6 +298,8 @@ namespace OpenWizz.UI.ViewModels
                     
                     if (settings != null)
                     {
+                        _selectedLanguageValue = settings.Language ?? "en";
+                        _selectedThemeValue = settings.Theme ?? "System";
                         IncludeDocuments = settings.IncludeDocuments;
                         IncludeDesktop = settings.IncludeDesktop;
                         IncludeDownloads = settings.IncludeDownloads;
@@ -212,12 +309,20 @@ namespace OpenWizz.UI.ViewModels
                         IncludeAppData = settings.IncludeAppData;
                         IncludeRegistry = settings.IncludeRegistry;
                         CompressOutput = settings.CompressOutput;
+                        CompressionLevel = settings.CompressionLevel;
+                        DefaultExportPath = settings.DefaultExportPath ?? string.Empty;
                         RestoreDocuments = settings.RestoreDocuments;
                         RestoreDesktop = settings.RestoreDesktop;
                         RestoreDownloads = settings.RestoreDownloads;
                         RestoreAppData = settings.RestoreAppData;
                         RestoreRegistry = settings.RestoreRegistry;
                         OverwriteExisting = settings.OverwriteExisting;
+                        AutoStartQueue = settings.AutoStartQueue;
+                        ParallelOperations = settings.ParallelOperations;
+                        NotifyOnComplete = settings.NotifyOnComplete;
+                        UseVss = settings.UseVss;
+                        VerifyAfterExport = settings.VerifyAfterExport;
+                        KeepLogs = settings.KeepLogs;
                         ShowAdvancedOptions = settings.ShowAdvancedOptions;
                         EnableLogging = settings.EnableLogging;
                         AutoRefreshProfiles = settings.AutoRefreshProfiles;
@@ -233,6 +338,8 @@ namespace OpenWizz.UI.ViewModels
 
         private class SettingsData
         {
+            public string? Language { get; set; } = "en";
+            public string? Theme { get; set; } = "System";
             public bool IncludeDocuments { get; set; } = true;
             public bool IncludeDesktop { get; set; } = true;
             public bool IncludeDownloads { get; set; } = true;
@@ -242,16 +349,32 @@ namespace OpenWizz.UI.ViewModels
             public bool IncludeAppData { get; set; } = true;
             public bool IncludeRegistry { get; set; } = true;
             public bool CompressOutput { get; set; } = true;
+            public int CompressionLevel { get; set; } = 5;
+            public string? DefaultExportPath { get; set; }
             public bool RestoreDocuments { get; set; } = true;
             public bool RestoreDesktop { get; set; } = true;
             public bool RestoreDownloads { get; set; } = true;
             public bool RestoreAppData { get; set; } = true;
             public bool RestoreRegistry { get; set; }
             public bool OverwriteExisting { get; set; }
+            public bool AutoStartQueue { get; set; }
+            public int ParallelOperations { get; set; } = 1;
+            public bool NotifyOnComplete { get; set; } = true;
+            public bool UseVss { get; set; } = true;
+            public bool VerifyAfterExport { get; set; } = true;
+            public bool KeepLogs { get; set; } = true;
             public bool ShowAdvancedOptions { get; set; }
             public bool EnableLogging { get; set; } = true;
             public bool AutoRefreshProfiles { get; set; } = true;
             public bool ShowProgressDetails { get; set; } = true;
         }
+    }
+
+    /// <summary>
+    /// Represents a language option for the settings UI
+    /// </summary>
+    public record LanguageOption(string Code, string NativeName, string EnglishName)
+    {
+        public string DisplayName => $"{NativeName} ({EnglishName})";
     }
 }

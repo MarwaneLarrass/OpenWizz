@@ -1,12 +1,12 @@
 {
-  "_comment": "Deutsch (German) - Optionale Sprachdatei für OpenWizz",
-  "_note": "Diese Datei ist optional. Eingebaute Übersetzungen werden standardmäßig verwendet.",
+  "_comment": "Deutsch (German) - Optionale Sprachdatei fï¿½r OpenWizz",
+  "_note": "Diese Datei ist optional. Eingebaute ï¿½bersetzungen werden standardmï¿½ï¿½ig verwendet.",
   
   "App.Title": "OpenWizz - Profil-Migrationstool",
   "App.Version": "Version {0}",
   
   "Menu.Profiles": "Profile",
-  "Menu.Operations": "Vorgänge",
+  "Menu.Operations": "Vorgï¿½nge",
   "Menu.Queue": "Warteschlange",
   "Menu.Advanced": "Erweitert",
   "Menu.Settings": "Einstellungen",

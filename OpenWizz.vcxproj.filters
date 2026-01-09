@@ -108,6 +108,15 @@
     <ClCompile Include="main\util\UserAccountManager.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="main\system\SidTranslation.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\system\RegistryRemapping.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\system\ShellFolderRedirection.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="dll\framework.h">
@@ -212,6 +221,15 @@
     <ClInclude Include="main\header\UserAccountManager.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="main\header\SidTranslation.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\RegistryRemapping.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ShellFolderRedirection.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="main\INDEX.html" />
@@ -233,7 +251,6 @@
     <None Include="ui\ViewModels\ImportViewModel.cs" />
     <None Include="ui\ViewModels\SettingsViewModel.cs" />
     <None Include="README.md" />
-    <None Include="FEATURES.md" />
     <None Include="COMPLETE_PROFILE_ANALYSIS.md" />
     <None Include="MSI_INSTALLER_GUIDE.md" />
     <None Include="DARK_THEME_GUIDE.md" />
@@ -243,10 +260,27 @@
     <None Include="IMPORT_FIX_GUIDE.md" />
     <None Include="TAR_COMPATIBILITY_FIX.md" />
     <None Include="DEPENDENCY_MANAGEMENT.md" />
+    <None Include="scripts\Cleanup-OpenWizz.ps1" />
+    <None Include="scripts\README-Cleanup.md" />
+    <None Include="ARCHITECTURE_AND_ROADMAP.md" />
+    <None Include="QuickCleanup.ps1" />
+    <None Include="QUICK_START_PASTE_THIS.md" />
+    <None Include="README-CLEANUP-SUMMARY.md" />
+    <None Include="RunCleanup.ps1" />
+    <None Include="CLEANUP_FIX.md" />
+    <None Include="FINAL_SUMMARY.md" />
+    <None Include="INDEX.md" />
   </ItemGroup>
   <ItemGroup>
     <Page Include="ui\App.xaml" />
     <Page Include="ui\Views\SettingsView.xaml" />
     <Page Include="ui\MainWindow.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="PASTE_THIS_IN_POWERSHELL.txt" />
+    <Text Include="RUN_THIS.txt" />
+    <Text Include="START_HERE.txt" />
+    <Text Include="README.txt" />
+    <Text Include="FINAL.txt" />
   </ItemGroup>
 </Project>

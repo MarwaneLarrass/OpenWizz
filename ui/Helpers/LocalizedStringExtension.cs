@@ -1,6 +1,6 @@
 // ============================================================================
 // LocalizedStringExtension.cs
-// XAML markup extension for localized strings with dynamic update support
+// Professional XAML markup extension for localized strings
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -21,6 +21,7 @@
 
 using System;
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
@@ -29,68 +30,215 @@ using OpenWizz.UI.Services;
 namespace OpenWizz.UI.Helpers
 {
     /// <summary>
-    /// Markup extension for localized strings with automatic update on language change
-    /// Usage: Text="{loc:LocalizedString Key=Menu.Profiles}"
+    /// XAML markup extension for localized strings with automatic UI updates on language change.
+    /// 
+    /// Usage:
+    ///   Text="{loc:Loc Key=Menu.Profiles}"
+    ///   Content="{loc:Loc Queue.Title}"
+    ///   ToolTip="{loc:Loc Header.RefreshTooltip}"
+    /// 
+    /// This extension creates a binding to a shared LocalizationBindingSource that
+    /// notifies all bindings when the language changes.
     /// </summary>
-    [MarkupExtensionReturnType(typeof(string))]
+    [MarkupExtensionReturnType(typeof(object))]
     public class LocalizedStringExtension : MarkupExtension
     {
         /// <summary>
-        /// The localization key
+        /// The localization key (e.g., "Menu.Profiles", "Queue.Title").
         /// </summary>
+        [ConstructorArgument("key")]
         public string Key { get; set; } = string.Empty;
 
         /// <summary>
-        /// Optional format parameters
+        /// Creates a new LocalizedStringExtension.
         /// </summary>
-        public object[]? Parameters { get; set; }
-
         public LocalizedStringExtension()
         {
         }
 
+        /// <summary>
+        /// Creates a new LocalizedStringExtension with the specified key.
+        /// </summary>
+        /// <param name="key">The localization key.</param>
         public LocalizedStringExtension(string key)
         {
             Key = key;
         }
 
+        /// <summary>
+        /// Provides the localized value or a binding that updates when language changes.
+        /// </summary>
         public override object ProvideValue(IServiceProvider serviceProvider)
         {
             if (string.IsNullOrWhiteSpace(Key))
                 return string.Empty;
 
-            // Get target object and property
-            if (serviceProvider.GetService(typeof(IProvideValueTarget)) is IProvideValueTarget target)
+            // Get target information
+            var target = serviceProvider?.GetService(typeof(IProvideValueTarget)) as IProvideValueTarget;
+            
+            // For dependency properties on dependency objects, create a binding
+            if (target?.TargetObject is DependencyObject && target.TargetProperty is DependencyProperty)
             {
-                // If we're not in design mode and can bind, create a binding
-                if (target.TargetObject is DependencyObject && target.TargetProperty is DependencyProperty)
-                {
-                    var binding = new Binding
-                    {
-                        Source = LocalizationService.Instance,
-                        Path = new PropertyPath($"[{Key}]"),
-                        Mode = BindingMode.OneWay
-                    };
-
-                    return binding.ProvideValue(serviceProvider);
-                }
+                return CreateBinding().ProvideValue(serviceProvider);
+            }
+            
+            // For Setters in styles/templates, return the binding object itself
+            if (target?.TargetObject is Setter)
+            {
+                return CreateBinding();
             }
 
-            // Fallback: return current value
+            // For templates being processed, return the binding
+            if (target?.TargetObject?.GetType().Name.Contains("SharedDp") == true)
+            {
+                return CreateBinding();
+            }
+
+            // Fallback: return the current translation directly
+            // This handles edge cases where binding isn't possible
             return LocalizationService.Instance.GetString(Key);
+        }
+
+        private Binding CreateBinding()
+        {
+            return new Binding(nameof(LocalizationBindingSource.Version))
+            {
+                Source = LocalizationBindingSource.Instance,
+                Mode = BindingMode.OneWay,
+                Converter = TranslationConverter.Instance,
+                ConverterParameter = Key
+            };
         }
     }
 
     /// <summary>
-    /// Alternative: Binding-based localization (for more complex scenarios)
-    /// Usage: Text="{Binding Source={x:Static loc:LocalizationProxy.Instance}, Path=[Menu.Profiles]}"
+    /// Shorthand alias for LocalizedStringExtension.
+    /// Usage: {loc:Loc Key=Menu.Profiles} or {loc:Loc Menu.Profiles}
     /// </summary>
-    public class LocalizationProxy : INotifyPropertyChanged
+    public class LocExtension : LocalizedStringExtension
     {
-        private static LocalizationProxy? _instance;
-        public static LocalizationProxy Instance => _instance ??= new LocalizationProxy();
+        public LocExtension() : base() { }
+        public LocExtension(string key) : base(key) { }
+    }
 
-        private LocalizationProxy()
+    /// <summary>
+    /// Binding source that tracks language changes and triggers binding updates.
+    /// This is a singleton that all localized bindings observe.
+    /// </summary>
+    public sealed class LocalizationBindingSource : INotifyPropertyChanged
+    {
+        private static LocalizationBindingSource? _instance;
+        private static readonly object _lock = new();
+        
+        private int _version = 1;
+
+        /// <summary>
+        /// Gets the singleton instance.
+        /// </summary>
+        public static LocalizationBindingSource Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    lock (_lock)
+                    {
+                        _instance ??= new LocalizationBindingSource();
+                    }
+                }
+                return _instance;
+            }
+        }
+
+        private LocalizationBindingSource()
+        {
+            // Subscribe to language changes from LocalizationService
+            LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+        }
+
+        private void OnLanguageChanged(object? sender, string newLanguage)
+        {
+            // Increment version to trigger all binding updates
+            _version++;
+            
+            // Notify on UI thread
+            if (Application.Current?.Dispatcher != null && !Application.Current.Dispatcher.CheckAccess())
+            {
+                Application.Current.Dispatcher.BeginInvoke(() => 
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Version))));
+            }
+            else
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Version)));
+            }
+        }
+
+        /// <summary>
+        /// Version number that changes when language changes.
+        /// Bindings observe this to know when to refresh.
+        /// </summary>
+        public int Version => _version;
+
+        /// <summary>
+        /// Raised when version changes (language changed).
+        /// </summary>
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        /// <summary>
+        /// Forces all localized bindings to refresh.
+        /// </summary>
+        public void Refresh()
+        {
+            _version++;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Version)));
+        }
+    }
+
+    /// <summary>
+    /// Converter that returns the localized string for the given key.
+    /// The value parameter is the version (ignored) - it just triggers the conversion.
+    /// </summary>
+    public sealed class TranslationConverter : IValueConverter
+    {
+        /// <summary>
+        /// Singleton instance for performance.
+        /// </summary>
+        public static readonly TranslationConverter Instance = new();
+
+        private TranslationConverter() { }
+
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (parameter is string key && !string.IsNullOrEmpty(key))
+            {
+                return LocalizationService.Instance.GetString(key);
+            }
+            return parameter?.ToString() ?? string.Empty;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException("TranslationConverter does not support ConvertBack");
+        }
+    }
+
+    /// <summary>
+    /// Alternative: Direct binding proxy for localization.
+    /// Usage: Text="{Binding Source={x:Static loc:Translations.Instance}, Path=[Menu.Profiles]}"
+    /// 
+    /// This provides an indexer-based approach for scenarios where markup extensions
+    /// don't work well.
+    /// </summary>
+    public sealed class Translations : INotifyPropertyChanged
+    {
+        private static Translations? _instance;
+        
+        /// <summary>
+        /// Gets the singleton instance.
+        /// </summary>
+        public static Translations Instance => _instance ??= new Translations();
+
+        private Translations()
         {
             LocalizationService.Instance.LanguageChanged += (s, e) =>
             {
@@ -98,8 +246,14 @@ namespace OpenWizz.UI.Helpers
             };
         }
 
+        /// <summary>
+        /// Gets a translated string by key.
+        /// </summary>
         public string this[string key] => LocalizationService.Instance.GetString(key);
 
+        /// <summary>
+        /// Raised when translations change.
+        /// </summary>
         public event PropertyChangedEventHandler? PropertyChanged;
     }
 }

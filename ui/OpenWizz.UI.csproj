@@ -6,17 +6,17 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <PlatformTarget>x64</PlatformTarget>
+    <PlatformTarget>AnyCPU</PlatformTarget>
     <AssemblyName>OpenWizz.UI</AssemblyName>
     <RootNamespace>OpenWizz.UI</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>0.3.0-alpha</Version>
     <Authors>Sartome</Authors>
     <Company>Sartome</Company>
     <Product>OpenWizz</Product>
     <Description>Professional Windows Profile Migration Tool with modern UI</Description>
     <Copyright>Copyright © 2026 OpenWizz</Copyright>
     <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
-    <PackageIcon>OWizz.png</PackageIcon>
+    <PackageIcon>OpenWizz.png</PackageIcon>
     <!-- Suppress trimming warnings from WPF generated code that cannot be fixed -->
     <NoWarn>$(NoWarn);IL2026;IL2067;IL2075</NoWarn>
   </PropertyGroup>
@@ -62,6 +62,11 @@
     <!-- JSON source generation for faster serialization -->
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <StartupObject>OpenWizz.UI.App</StartupObject>
+    <Title>wizz</Title>
+    <NeutralLanguage>aa-ER</NeutralLanguage>
+    <GenerateDocumentationFile>False</GenerateDocumentationFile>
+    <ErrorReport>none</ErrorReport>
+    <ApplicationIcon>OWizz.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- Release-specific optimizations -->
@@ -75,12 +80,9 @@
   <PropertyGroup Condition="Exists('..\app.ico')">
     <ApplicationIcon>..\app.ico</ApplicationIcon>
   </PropertyGroup>
-  <ItemGroup>
-    <None Include="..\OWizz.png">
-      <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
-    </None>
-  </ItemGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <DebugType>none</DebugType>
+  </PropertyGroup>
 
   <ItemGroup>
     <!-- Updated to .NET 10 compatible versions -->
@@ -103,6 +105,60 @@
   <!-- Include the app icon as a resource if it exists -->
   <ItemGroup Condition="Exists('..\app.ico')">
     <Resource Include="..\app.ico" />
+  </ItemGroup>
+
+  <!-- Copy language files to output directory -->
+  <ItemGroup>
+    <Content Include="Languages\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>Languages\%(Filename)%(Extension)</Link>
+    </Content>
+    <Content Include="Languages\README.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>Languages\%(Filename)%(Extension)</Link>
+    </Content>
+    <Content Include="OWizz.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Update="Properties\Settings.Designer.cs">
+      <DesignTimeSharedInput>True</DesignTimeSharedInput>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Settings.settings</DependentUpon>
+    </Compile>
+    <Compile Update="Properties\Resources.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Resources.resx</DependentUpon>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="OpenWizz.png">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+    <None Update="Properties\Settings.settings">
+      <Generator>SettingsSingleFileGenerator</Generator>
+      <LastGenOutput>Settings.Designer.cs</LastGenOutput>
+    </None>
+  </ItemGroup>
+
+  <!-- RESX Resource Files -->
+  <ItemGroup>
+    <EmbeddedResource Update="Properties\Resources.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Properties\Resources.fr.resx">
+      <DependentUpon>Resources.resx</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Properties\Resources.es.resx">
+      <DependentUpon>Resources.resx</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Properties\Resources.de.resx">
+      <DependentUpon>Resources.resx</DependentUpon>
+    </EmbeddedResource>
   </ItemGroup>
 
   <!-- Post-build event to copy native DLL -->

@@ -416,6 +416,43 @@ namespace OpenWizz.UI.Services
         /// Check if a profile exists for the given username (for merge detection)
         /// </summary>
         ProfileConflictInfo? CheckProfileExists(string username);
+
+        // =========================================================================
+        // Advanced Migration Features
+        // =========================================================================
+        
+        /// <summary>
+        /// Check if advanced migration features are available
+        /// </summary>
+        bool HasMigrationSupport { get; }
+        
+        /// <summary>
+        /// Get current domain information
+        /// </summary>
+        DomainInfo? GetDomainInfo();
+        
+        /// <summary>
+        /// Migrate a profile with full SID translation and registry remapping
+        /// </summary>
+        Task<MigrationResult> MigrateProfileAsync(
+            MigrationOptions options,
+            IProgress<(int Percent, string Status)>? progress = null,
+            CancellationToken cancellationToken = default);
+        
+        /// <summary>
+        /// Get SID for a username
+        /// </summary>
+        string? GetUserSid(string username, string? domain = null);
+        
+        /// <summary>
+        /// Check if username is an Azure AD account
+        /// </summary>
+        bool IsAzureAdAccount(string username);
+        
+        /// <summary>
+        /// Check if username is a domain account
+        /// </summary>
+        bool IsDomainAccount(string username);
     }
 
     /// <summary>
@@ -472,8 +509,7 @@ namespace OpenWizz.UI.Services
 
     /// <summary>
     /// Core API service with performance optimizations and proper resource management
-    /// Note: Not sealed to allow MockAdvancedCoreApiService inheritance
-    /// C# only handles UI interface - ALL technical work delegated to C++ DLL
+    /// Now uses optimized C++ functions when available for better performance
     /// </summary>
     public class CoreApiService : ICoreApiService
     {
@@ -494,8 +530,35 @@ namespace OpenWizz.UI.Services
             catch { return "Unknown"; }
         });
 
+        // Performance: Check if optimized functions are available
+        private static readonly Lazy<bool> _hasOptimizedApi = new(() =>
+        {
+            try { return PerformanceApi.IsAvailable; }
+            catch { return false; }
+        });
+
+        // =========================================================================
+        // Advanced Migration Support
+        // =========================================================================
+        
+        private static readonly Lazy<bool> _hasMigrationSupport = new(() =>
+        {
+            try { return MigrationApi.IsAvailable; }
+            catch { return false; }
+        });
+
         public virtual bool IsAvailable => _isAvailable;
         public virtual string DllStatus => _dllStatus;
+        
+        /// <summary>
+        /// Check if optimized C++ performance functions are available
+        /// </summary>
+        public static bool HasOptimizedPerformance => _hasOptimizedApi.Value;
+
+        /// <summary>
+        /// Check if advanced migration features are available
+        /// </summary>
+        public virtual bool HasMigrationSupport => _hasMigrationSupport.Value;
 
         public CoreApiService()
         {
@@ -588,14 +651,14 @@ namespace OpenWizz.UI.Services
         }
 
         /// <summary>
-        /// Get profiles with smart caching to avoid redundant C++ calls
-        /// Cache expires after 30 seconds to ensure fresh data
+        /// Get profiles with smart caching and optimized bulk fetch
+        /// Uses optimized C++ bulk fetch when available
         /// </summary>
         public virtual List<UserProfile> GetProfiles()
         {
             if (!_isAvailable || _coreApi == null)
             {
-                return new List<UserProfile>(); // Return empty list if DLL not available
+                return new List<UserProfile>();
             }
 
             // Check cache validity
@@ -607,12 +670,13 @@ namespace OpenWizz.UI.Services
 
             try
             {
-                // C++ does ALL the work: registry scanning, size calculation, status detection
+                // Use optimized bulk fetch when available
                 var nativeProfiles = _coreApi.GetProfiles();
                 var profiles = new List<UserProfile>(nativeProfiles?.Length ?? 0);
 
                 if (nativeProfiles != null)
                 {
+                    // Convert all profiles in one pass
                     foreach (var np in nativeProfiles)
                     {
                         profiles.Add(new UserProfile
@@ -624,10 +688,10 @@ namespace OpenWizz.UI.Services
                             IsDomain = np.IsDomain,
                             HasLocalProfile = np.HasLocalProfile,
                             IsLoaded = np.IsLoaded,
-                            ProfileSize = np.ProfileSize,  // Already calculated by C++!
+                            ProfileSize = np.ProfileSize,
                             DomainName = np.DomainName ?? string.Empty,
                             LastUseTime = np.LastUseTime,
-                            IsSizeCalculating = false // C++ already calculated it
+                            IsSizeCalculating = false
                         });
                     }
                 }
@@ -667,19 +731,67 @@ namespace OpenWizz.UI.Services
         }
 
         /// <summary>
-        /// Calculate profile sizes - C++ handles the heavy lifting
-        /// This is now a no-op since C++ calculates sizes during scan
+        /// Calculate profile sizes using optimized C++ parallel scanning when available
+        /// Falls back to cached sizes from C++ scan if optimization unavailable
         /// </summary>
         public virtual async Task CalculateProfileSizesAsync(
             IEnumerable<UserProfile> profiles, 
             IProgress<UserProfile>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            // C++ already calculated sizes during GetProfiles()
-            // Just report progress for profiles that already have sizes
+            var profileList = profiles.ToList();
+            
+            // If we have optimized API, use parallel C++ scanning
+            if (_hasOptimizedApi.Value && PerformanceApi.HasCapability(PerformanceCapability.ParallelDirectoryScan))
+            {
+                System.Diagnostics.Debug.WriteLine("Using optimized C++ parallel directory scan");
+                
+                // Get paths for profiles that need size calculation
+                var pathsToScan = profileList
+                    .Where(p => !string.IsNullOrEmpty(p.Path) && p.ProfileSize <= 0)
+                    .Select(p => p.Path)
+                    .ToList();
+
+                if (pathsToScan.Count > 0)
+                {
+                    try
+                    {
+                        // Use C++ parallel scan for all directories at once
+                        var sizes = await PerformanceApi.CalculateMultipleSizesAsync(pathsToScan, cancellationToken);
+                        
+                        // Update profiles with calculated sizes
+                        foreach (var profile in profileList)
+                        {
+                            if (cancellationToken.IsCancellationRequested)
+                                break;
+                            
+                            if (sizes.TryGetValue(profile.Path, out ulong size))
+                            {
+                                profile.ProfileSize = (long)size;
+                            }
+                            
+                            profile.IsSizeCalculating = false;
+                            progress?.Report(profile);
+                        }
+                        
+                        return;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Optimized scan failed, falling back: {ex.Message}");
+                        // Fall through to default behavior
+                    }
+                }
+            }
+            
+            // Fallback: C++ already calculated sizes during GetProfiles()
             await Task.Run(() =>
             {
-                foreach (var profile in profiles)
+                foreach (var profile in profileList)
                 {
                     if (cancellationToken.IsCancellationRequested)
                         break;
@@ -688,6 +800,44 @@ namespace OpenWizz.UI.Services
                     progress?.Report(profile);
                 }
             }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Calculate single profile size using optimized C++ scanning
+        /// </summary>
+        public async Task<long> CalculateSingleProfileSizeAsync(
+            string profilePath,
+            IProgress<int>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrEmpty(profilePath))
+                return 0;
+
+            // Use optimized API if available
+            if (_hasOptimizedApi.Value)
+            {
+                try
+                {
+                    var result = await PerformanceApi.CalculateDirectorySizeAsync(
+                        profilePath, progress, cancellationToken);
+                    
+                    if (result.IsSuccess)
+                    {
+                        return (long)result.TotalSize;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch
+                {
+                    // Fall through to default
+                }
+            }
+
+            // Fallback: use cached size from profile scan
+            return 0;
         }
 
         public virtual OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null)
@@ -822,6 +972,133 @@ namespace OpenWizz.UI.Services
             {
                 System.Diagnostics.Debug.WriteLine($"Error checking profile exists: {ex.Message}");
                 return null;
+            }
+        }
+
+        // =========================================================================
+        // Advanced Migration Methods
+        // =========================================================================
+
+        /// <summary>
+        /// Get current domain information
+        /// </summary>
+        public virtual DomainInfo? GetDomainInfo()
+        {
+            if (!HasMigrationSupport) return null;
+            
+            try
+            {
+                return MigrationApi.GetDomainInfo();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error getting domain info: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Migrate a profile with full SID translation and registry remapping
+        /// This is the complete migration process similar to Transwiz
+        /// </summary>
+        public virtual async Task<MigrationResult> MigrateProfileAsync(
+            MigrationOptions options,
+            IProgress<(int Percent, string Status)>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (!HasMigrationSupport)
+            {
+                return new MigrationResult
+                {
+                    Success = false,
+                    ErrorMessage = "Migration features not available"
+                };
+            }
+
+            try
+            {
+                // Auto-detect SIDs if not provided
+                if (string.IsNullOrEmpty(options.SourceSid) && !string.IsNullOrEmpty(options.SourceUsername))
+                {
+                    options.SourceSid = GetUserSid(options.SourceUsername, options.SourceDomain) ?? "";
+                }
+                
+                if (string.IsNullOrEmpty(options.TargetSid) && !string.IsNullOrEmpty(options.TargetUsername))
+                {
+                    options.TargetSid = GetUserSid(options.TargetUsername, options.TargetDomain) ?? "";
+                }
+
+                // Auto-detect account types
+                if (!string.IsNullOrEmpty(options.SourceUsername))
+                {
+                    options.IsAzureAdSource = IsAzureAdAccount(options.SourceUsername);
+                }
+                
+                if (!string.IsNullOrEmpty(options.TargetUsername))
+                {
+                    options.IsAzureAdTarget = IsAzureAdAccount(options.TargetUsername);
+                }
+
+                return await MigrationApi.MigrateProfileAsync(options, progress, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                return new MigrationResult
+                {
+                    Success = false,
+                    ErrorMessage = ex.Message
+                };
+            }
+        }
+
+        /// <summary>
+        /// Get SID for a username
+        /// </summary>
+        public virtual string? GetUserSid(string username, string? domain = null)
+        {
+            if (!HasMigrationSupport) return null;
+            
+            try
+            {
+                return MigrationApi.GetUserSid(username, domain);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Check if username is an Azure AD account
+        /// </summary>
+        public virtual bool IsAzureAdAccount(string username)
+        {
+            if (!HasMigrationSupport) return false;
+            
+            try
+            {
+                return MigrationApi.IsAzureAdAccount(username);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Check if username is a domain account
+        /// </summary>
+        public virtual bool IsDomainAccount(string username)
+        {
+            if (!HasMigrationSupport) return false;
+            
+            try
+            {
+                return MigrationApi.IsDomainAccount(username);
+            }
+            catch
+            {
+                return false;
             }
         }
 

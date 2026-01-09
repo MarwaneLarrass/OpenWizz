@@ -123,7 +123,7 @@ This file is part of OpenWizz.
                            FontWeight="Bold" 
                            Foreground="White"
                            HorizontalAlignment="Center"/>
-                <TextBlock Text="Profile Migration Tool v2.3.0" 
+                <TextBlock Text="Profile Migration Tool alpha 0.3" 
                            FontSize="14" 
                            Foreground="#94A3B8"
                            HorizontalAlignment="Center"

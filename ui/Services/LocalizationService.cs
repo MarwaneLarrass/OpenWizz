@@ -1,6 +1,6 @@
 // ============================================================================
 // LocalizationService.cs
-// Provides localization services for the application with caching and async support
+// Professional localization service with robust initialization and system language detection
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -20,179 +20,277 @@
 // ============================================================================
 
 using System;
-using System.Buffers;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
-using System.Threading.Tasks;
+using System.Windows;
 
 namespace OpenWizz.UI.Services
 {
     /// <summary>
-    /// Provides localization services for the application.
-    /// Supports dynamic language switching and system language detection.
-    /// Uses .NET 10 FrozenDictionary for optimized read performance.
-    /// Language files are loaded from Languages/ folder (en.json, fr.json, es.json)
+    /// Professional localization service for WPF applications.
+    /// Features:
+    /// - Synchronous initialization before any UI
+    /// - System language detection via Windows APIs
+    /// - JSON-based translation files
+    /// - Dynamic language switching with INotifyPropertyChanged
+    /// - Thread-safe singleton pattern
+    /// - FrozenDictionary for optimized read performance
     /// </summary>
-    public sealed class LocalizationService : ILocalizationService
+    public sealed class LocalizationService : ILocalizationService, INotifyPropertyChanged
     {
-        private static LocalizationService? _instance;
-        private static readonly object _lock = new();
+        #region Singleton
+        
+        private static readonly Lazy<LocalizationService> _lazyInstance = new(
+            () => new LocalizationService(), 
+            LazyThreadSafetyMode.ExecutionAndPublication);
 
-        private readonly Dictionary<string, FrozenDictionary<string, string>> _translations = new();
+        /// <summary>
+        /// Gets the singleton instance of the localization service.
+        /// Thread-safe and guaranteed to be initialized before use.
+        /// </summary>
+        public static LocalizationService Instance => _lazyInstance.Value;
+        
+        #endregion
+
+        #region Fields
+        
+        private readonly Dictionary<string, FrozenDictionary<string, string>> _allTranslations = new();
+        private FrozenDictionary<string, string> _currentTranslations;
+        private FrozenDictionary<string, string> _fallbackTranslations;
         private string _currentLanguage = "en";
-        private readonly string _localizationFolder;
-        private FrozenDictionary<string, string>? _currentTranslations;
-        private FrozenDictionary<string, string>? _fallbackTranslations;
+        private readonly string _languagesFolder;
+        private bool _isInitialized;
+        
+        #endregion
 
+        #region Properties
+        
         /// <summary>
-        /// Gets the singleton instance of the localization service
+        /// Gets whether the service has been successfully initialized with translations.
         /// </summary>
-        public static LocalizationService Instance
-        {
-            get
-            {
-                if (_instance == null)
-                {
-                    lock (_lock)
-                    {
-                        _instance ??= new LocalizationService();
-                    }
-                }
-                return _instance;
-            }
-        }
+        public bool IsInitialized => _isInitialized;
 
         /// <summary>
-        /// Event raised when language changes
-        /// </summary>
-        public event EventHandler<string>? LanguageChanged;
-
-        /// <summary>
-        /// Gets the current language code
+        /// Gets the current language code (e.g., "en", "fr", "de", "es").
         /// </summary>
         public string CurrentLanguage => _currentLanguage;
 
         /// <summary>
-        /// Gets available languages (English, French, Spanish)
+        /// Gets the list of available languages.
         /// </summary>
         public IReadOnlyList<LanguageInfo> AvailableLanguages { get; } = new List<LanguageInfo>
         {
             new("en", "English", "English"),
             new("fr", "Français", "French"),
-            new("es", "Español", "Spanish")
-        };
+            new("es", "Español", "Spanish"),
+            new("de", "Deutsch", "German")
+        }.AsReadOnly();
 
-        private LocalizationService()
-        {
-            var appDir = AppDomain.CurrentDomain.BaseDirectory;
-            _localizationFolder = Path.Combine(appDir, "Languages");
-            
-            // Load language files from Languages/ folder
-            LoadLanguageFiles();
-            
-            // Set initial language based on system
-            DetectAndSetSystemLanguage();
-        }
+        #endregion
+
+        #region Events
+        
+        /// <summary>
+        /// Raised when the language changes. Subscribe to update UI elements.
+        /// </summary>
+        public event EventHandler<string>? LanguageChanged;
 
         /// <summary>
-        /// Detects system language and sets it as current
+        /// Raised when any property changes. Used for data binding.
         /// </summary>
-        public void DetectAndSetSystemLanguage()
+        public event PropertyChangedEventHandler? PropertyChanged;
+        
+        #endregion
+
+        #region Constructor
+        
+        private LocalizationService()
         {
-            var systemCulture = CultureInfo.CurrentUICulture;
-            var languageCode = systemCulture.TwoLetterISOLanguageName.ToLowerInvariant();
+            // Determine the languages folder path
+            var appDir = AppDomain.CurrentDomain.BaseDirectory;
+            _languagesFolder = Path.Combine(appDir, "Languages");
             
-            // Check if we support this language
-            if (_translations.ContainsKey(languageCode))
+            Debug($"Languages folder: {_languagesFolder}");
+            
+            // Load all translation files synchronously
+            LoadAllTranslations();
+            
+            // Initialize with fallback (English) translations
+            if (_allTranslations.TryGetValue("en", out var english))
             {
-                SetLanguage(languageCode);
+                _currentTranslations = english;
+                _fallbackTranslations = english;
+                _isInitialized = true;
+                Debug($"Initialized with English ({english.Count} keys)");
             }
             else
             {
-                SetLanguage("en"); // Default to English
+                // Use built-in defaults if no files found
+                LoadBuiltInDefaults();
+                _currentTranslations = _fallbackTranslations = _allTranslations["en"];
+                _isInitialized = true;
+                Debug("Using built-in default translations");
             }
+        }
+        
+        #endregion
+
+        #region Public Methods
+        
+        /// <summary>
+        /// Detects the system's preferred language and sets it as current.
+        /// Uses Windows UI culture settings.
+        /// </summary>
+        /// <returns>The detected language code.</returns>
+        public string DetectSystemLanguage()
+        {
+            try
+            {
+                // Try multiple methods to detect system language
+                var candidates = new[]
+                {
+                    CultureInfo.CurrentUICulture,
+                    CultureInfo.CurrentCulture,
+                    CultureInfo.InstalledUICulture
+                };
+
+                foreach (var culture in candidates)
+                {
+                    var langCode = culture.TwoLetterISOLanguageName.ToLowerInvariant();
+                    Debug($"Checking culture: {culture.Name} -> {langCode}");
+                    
+                    if (_allTranslations.ContainsKey(langCode))
+                    {
+                        Debug($"System language detected: {langCode}");
+                        return langCode;
+                    }
+                    
+                    // Also try parent culture for variants like "en-US" -> "en"
+                    if (!culture.IsNeutralCulture && culture.Parent != null)
+                    {
+                        var parentCode = culture.Parent.TwoLetterISOLanguageName.ToLowerInvariant();
+                        if (_allTranslations.ContainsKey(parentCode))
+                        {
+                            Debug($"System language (parent): {parentCode}");
+                            return parentCode;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug($"Error detecting system language: {ex.Message}");
+            }
+
+            Debug("Defaulting to English");
+            return "en";
         }
 
         /// <summary>
-        /// Sets the current language
+        /// Detects system language and applies it.
         /// </summary>
-        /// <param name="languageCode">Two-letter language code (e.g., "en", "fr", "es")</param>
+        public void DetectAndSetSystemLanguage()
+        {
+            var systemLang = DetectSystemLanguage();
+            SetLanguage(systemLang);
+        }
+
+        /// <summary>
+        /// Sets the current application language.
+        /// </summary>
+        /// <param name="languageCode">Two-letter language code (e.g., "en", "fr").</param>
         public void SetLanguage(string languageCode)
         {
             if (string.IsNullOrWhiteSpace(languageCode))
+            {
+                Debug("SetLanguage called with empty code, ignoring");
                 return;
+            }
 
-            languageCode = languageCode.ToLowerInvariant();
+            languageCode = languageCode.ToLowerInvariant().Trim();
+            Debug($"SetLanguage: {languageCode}");
+
+            // Get translations for requested language
+            if (!_allTranslations.TryGetValue(languageCode, out var translations))
+            {
+                Debug($"Language '{languageCode}' not found, falling back to English");
+                languageCode = "en";
+                _allTranslations.TryGetValue(languageCode, out translations);
+            }
+
+            if (translations == null)
+            {
+                Debug("ERROR: No translations available!");
+                return;
+            }
+
+            var languageActuallyChanged = _currentLanguage != languageCode;
             
-            if (!_translations.TryGetValue(languageCode, out var translations))
+            _currentLanguage = languageCode;
+            _currentTranslations = translations;
+            
+            // Set fallback to English if current isn't English
+            _fallbackTranslations = languageCode != "en" && _allTranslations.TryGetValue("en", out var fallback)
+                ? fallback
+                : translations;
+
+            Debug($"Language set to: {languageCode} ({translations.Count} keys)");
+
+            // Update thread culture for proper date/number formatting
+            try
             {
-                languageCode = "en"; // Fallback to English
-                _translations.TryGetValue(languageCode, out translations);
+                var culture = new CultureInfo(languageCode);
+                Thread.CurrentThread.CurrentUICulture = culture;
+                Thread.CurrentThread.CurrentCulture = culture;
+            }
+            catch (Exception ex)
+            {
+                Debug($"Could not set thread culture: {ex.Message}");
             }
 
-            if (_currentLanguage != languageCode)
-            {
-                _currentLanguage = languageCode;
-                _currentTranslations = translations;
-                _fallbackTranslations = languageCode != "en" && _translations.TryGetValue("en", out var fallback) 
-                    ? fallback 
-                    : null;
-                
-                // Update thread culture for proper formatting
-                try
-                {
-                    var culture = new CultureInfo(languageCode);
-                    Thread.CurrentThread.CurrentUICulture = culture;
-                }
-                catch
-                {
-                    // Ignore culture errors for unsupported locales
-                }
-                
-                LanguageChanged?.Invoke(this, languageCode);
-            }
+            // Always notify - this ensures bindings refresh even on initial load
+            NotifyLanguageChanged(languageCode);
         }
 
         /// <summary>
-        /// Gets a localized string by key (optimized with FrozenDictionary)
+        /// Gets a localized string by key.
         /// </summary>
-        /// <param name="key">The translation key</param>
-        /// <returns>Localized string or the key if not found</returns>
+        /// <param name="key">The translation key (e.g., "Menu.Profiles").</param>
+        /// <returns>The translated string, or the key itself if not found.</returns>
         public string GetString(string key)
         {
             if (string.IsNullOrWhiteSpace(key))
                 return string.Empty;
 
-            // Try current language (optimized with FrozenDictionary)
-            if (_currentTranslations?.TryGetValue(key, out var translation) == true)
-            {
+            // Try current language
+            if (_currentTranslations.TryGetValue(key, out var translation))
                 return translation;
-            }
 
-            // Fallback to English
-            if (_fallbackTranslations?.TryGetValue(key, out var englishTranslation) == true)
-            {
-                return englishTranslation;
-            }
+            // Try fallback (English)
+            if (_fallbackTranslations.TryGetValue(key, out var fallback))
+                return fallback;
 
-            // Return key as fallback
+            // Return key as fallback - helps identify missing translations
+            Debug($"Missing translation: {key}");
             return key;
         }
 
         /// <summary>
-        /// Gets a localized string with format parameters
+        /// Gets a localized string with format parameters.
         /// </summary>
         public string GetString(string key, params object[] args)
         {
             var format = GetString(key);
             try
             {
-                return string.Format(format, args);
+                return string.Format(CultureInfo.CurrentCulture, format, args);
             }
             catch
             {
@@ -201,75 +299,258 @@ namespace OpenWizz.UI.Services
         }
 
         /// <summary>
-        /// Shorthand indexer for getting strings
+        /// Indexer for getting localized strings. Enables binding syntax.
         /// </summary>
         public string this[string key] => GetString(key);
 
-        [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "Dictionary<string, string> is a simple type with all properties preserved")]
-        private void LoadLanguageFiles()
+        /// <summary>
+        /// Forces a refresh of all localized bindings.
+        /// Call this if translations have been updated externally.
+        /// </summary>
+        public void RefreshAllBindings()
         {
-            if (!Directory.Exists(_localizationFolder))
+            NotifyLanguageChanged(_currentLanguage);
+        }
+        
+        #endregion
+
+        #region Private Methods
+        
+        private void LoadAllTranslations()
+        {
+            if (!Directory.Exists(_languagesFolder))
             {
-                System.Diagnostics.Debug.WriteLine($"Languages folder not found at: {_localizationFolder}");
+                Debug($"Languages folder not found: {_languagesFolder}");
+                
+                // Try alternate location (for development scenarios)
+                var altFolder = Path.Combine(
+                    Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "",
+                    "Languages");
+                
+                if (Directory.Exists(altFolder))
+                {
+                    Debug($"Using alternate folder: {altFolder}");
+                    LoadFromFolder(altFolder);
+                }
+                else
+                {
+                    Debug("No Languages folder found, using built-in defaults");
+                    LoadBuiltInDefaults();
+                }
                 return;
             }
 
-            try
-            {
-                // Supported languages
-                var supportedLanguages = new[] { "en", "fr", "es" };
+            LoadFromFolder(_languagesFolder);
+        }
 
-                foreach (var langCode in supportedLanguages)
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Dictionary<string, string> is preserved")]
+        private void LoadFromFolder(string folder)
+        {
+            var languageCodes = new[] { "en", "fr", "es", "de" };
+
+            foreach (var langCode in languageCodes)
+            {
+                var filePath = Path.Combine(folder, $"{langCode}.json");
+                
+                if (!File.Exists(filePath))
                 {
-                    var filePath = Path.Combine(_localizationFolder, $"{langCode}.json");
+                    Debug($"Language file not found: {filePath}");
+                    continue;
+                }
+
+                try
+                {
+                    var json = File.ReadAllText(filePath, System.Text.Encoding.UTF8);
+                    var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
                     
-                    if (!File.Exists(filePath))
+                    if (dict != null && dict.Count > 0)
                     {
-                        System.Diagnostics.Debug.WriteLine($"Language file not found: {filePath}");
-                        continue;
-                    }
-                    
-                    try
-                    {
-                        var json = File.ReadAllText(filePath, System.Text.Encoding.UTF8);
-                        var translations = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
-                        
-                        if (translations != null)
-                        {
-                            _translations[langCode] = translations.ToFrozenDictionary();
-                            System.Diagnostics.Debug.WriteLine($"Loaded language: {langCode} ({translations.Count} keys)");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"Error loading language file {langCode}: {ex.Message}");
+                        _allTranslations[langCode] = dict.ToFrozenDictionary();
+                        Debug($"Loaded {langCode}: {dict.Count} keys");
                     }
                 }
+                catch (Exception ex)
+                {
+                    Debug($"Error loading {langCode}.json: {ex.Message}");
+                }
+            }
+
+            if (_allTranslations.Count == 0)
+            {
+                Debug("No translation files loaded, using defaults");
+                LoadBuiltInDefaults();
+            }
+        }
+
+        private void LoadBuiltInDefaults()
+        {
+            var defaults = new Dictionary<string, string>
+            {
+                // App
+                ["App.Title"] = "OpenWizz",
+                ["App.TitleFull"] = "OpenWizz - Profile Migration Tool",
+                ["App.Name"] = "OpenWizz",
+                ["App.Subtitle"] = "Profile Migration Tool - Alpha 0.3",
+                
+                // Common
+                ["Common.Loading"] = "Loading...",
+                ["Common.Ready"] = "Ready",
+                ["Common.Error"] = "Error",
+                ["Common.Success"] = "Success",
+                ["Common.Warning"] = "Warning",
+                ["Common.OK"] = "OK",
+                ["Common.Cancel"] = "Cancel",
+                ["Common.Yes"] = "Yes",
+                ["Common.No"] = "No",
+                ["Common.Stop"] = "Stop",
+                
+                // Menu
+                ["Menu.Profiles"] = "Profiles",
+                ["Menu.Export"] = "Export",
+                ["Menu.Import"] = "Import",
+                ["Menu.Queue"] = "Queue",
+                ["Menu.Advanced"] = "Advanced",
+                ["Menu.Settings"] = "Settings",
+                
+                // Header
+                ["Header.Refresh"] = "Refresh",
+                ["Header.Settings"] = "Settings",
+                ["Header.RefreshTooltip"] = "Refresh profile list (F5)",
+                ["Header.SettingsTooltip"] = "Open settings (Ctrl+S)",
+                
+                // Profiles
+                ["Profiles.Title"] = "User Profiles",
+                ["Profiles.TotalProfiles"] = "Total Profiles",
+                ["Profiles.Active"] = "Active",
+                ["Profiles.Domain"] = "Domain",
+                ["Profiles.TotalSize"] = "Total Size",
+                ["Profiles.Search"] = "Search profiles...",
+                ["Profiles.Filter.All"] = "All Profiles",
+                ["Profiles.Filter.Active"] = "Active Only",
+                ["Profiles.Filter.Inactive"] = "Inactive Only",
+                ["Profiles.Filter.Domain"] = "Domain Only",
+                ["Profiles.Filter.Local"] = "Local Only",
+                ["Profiles.Filter.Disabled"] = "Disabled Only",
+                ["Profiles.Column.Username"] = "Username",
+                ["Profiles.Column.Status"] = "Status",
+                ["Profiles.Column.Type"] = "Type",
+                ["Profiles.Column.Size"] = "Size",
+                ["Profiles.Column.Path"] = "Path",
+                ["Profiles.Column.LastLogin"] = "Last Login",
+                ["Profiles.NoSelection"] = "Select a profile for quick actions",
+                ["Profiles.AddToExportQueue"] = "Add to Export Queue",
+                ["Profiles.ConfigureImport"] = "Configure Import",
+                
+                // Queue
+                ["Queue.Title"] = "Operation Queue",
+                ["Queue.Empty"] = "No operations in queue",
+                ["Queue.EmptyHint"] = "Add profiles from the Profiles tab to start exporting",
+                ["Queue.Start"] = "Start Queue",
+                ["Queue.ClearCompleted"] = "Clear Completed",
+                ["Queue.ClearPending"] = "Clear Pending",
+                
+                // Status
+                ["Status.Ready"] = "Ready",
+                ["Status.Calculating"] = "Calculating...",
+                
+                // Settings
+                ["Settings.Title"] = "Settings",
+                ["Settings.Appearance"] = "Appearance",
+                ["Settings.Theme"] = "Theme",
+                ["Settings.Theme.System"] = "System Default",
+                ["Settings.Theme.SystemDesc"] = "Follow Windows theme settings",
+                ["Settings.Theme.Light"] = "Light",
+                ["Settings.Theme.LightDesc"] = "Bright theme for daytime use",
+                ["Settings.Theme.Dark"] = "Dark",
+                ["Settings.Theme.DarkDesc"] = "Dark theme for low-light conditions",
+                ["Settings.Language"] = "Language",
+                ["Settings.Language.Auto"] = "Auto-detect",
+                ["Settings.Language.AutoDesc"] = "Use system language settings",
+                ["Settings.Save"] = "Save Settings",
+                ["Settings.Reset"] = "Reset to Defaults",
+                
+                // Splash
+                ["Splash.ConfiguringServices"] = "Configuring services...",
+                ["Splash.SettingUpDI"] = "Setting up dependency injection",
+                ["Splash.LoadingTheme"] = "Loading theme...",
+                ["Splash.DetectingTheme"] = "Detecting system theme preferences",
+                ["Splash.LoadingLocalization"] = "Loading localization...",
+                ["Splash.DetectingLanguage"] = "Detecting system language",
+                ["Splash.InitializingCore"] = "Initializing core engine...",
+                ["Splash.ConnectingLibrary"] = "Connecting to native migration library",
+                ["Splash.LoadingInterface"] = "Loading interface...",
+                ["Splash.PreparingWindow"] = "Preparing main window",
+                ["Splash.Finalizing"] = "Finalizing...",
+                ["Splash.AlmostReady"] = "Almost ready!",
+                ["Splash.Ready"] = "Ready!",
+                ["Splash.StartupFailed"] = "Startup failed",
+                
+                // Messages
+                ["Message.Error"] = "Error",
+                ["Message.LanguageChanged"] = "Language changed successfully!\n\nSome elements have updated automatically. For all changes to take effect, please restart the application.\n\nWould you like to restart now?",
+                ["Message.RestartRequired"] = "Restart Required",
+            };
+
+            _allTranslations["en"] = defaults.ToFrozenDictionary();
+        }
+
+        private void NotifyLanguageChanged(string languageCode)
+        {
+            // Raise events on UI thread if possible
+            if (Application.Current?.Dispatcher != null && !Application.Current.Dispatcher.CheckAccess())
+            {
+                Application.Current.Dispatcher.BeginInvoke(() => RaiseEvents(languageCode));
+            }
+            else
+            {
+                RaiseEvents(languageCode);
+            }
+        }
+
+        private void RaiseEvents(string languageCode)
+        {
+            try
+            {
+                LanguageChanged?.Invoke(this, languageCode);
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLanguage)));
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error loading language files: {ex.Message}");
+                Debug($"Error raising language changed events: {ex.Message}");
             }
         }
+
+        [System.Diagnostics.Conditional("DEBUG")]
+        private static void Debug(string message)
+        {
+            System.Diagnostics.Debug.WriteLine($"[LocalizationService] {message}");
+        }
+        
+        #endregion
     }
 
     /// <summary>
-    /// Interface for localization service
+    /// Interface for the localization service.
     /// </summary>
     public interface ILocalizationService
     {
         string CurrentLanguage { get; }
+        bool IsInitialized { get; }
         IReadOnlyList<LanguageInfo> AvailableLanguages { get; }
+        
         event EventHandler<string>? LanguageChanged;
+        
         void SetLanguage(string languageCode);
         void DetectAndSetSystemLanguage();
+        string DetectSystemLanguage();
         string GetString(string key);
         string GetString(string key, params object[] args);
         string this[string key] { get; }
     }
 
     /// <summary>
-    /// Represents information about a supported language
+    /// Information about a supported language.
     /// </summary>
-    public record LanguageInfo(string Code, string NativeName, string EnglishName);
+    public sealed record LanguageInfo(string Code, string NativeName, string EnglishName);
 }

@@ -1,6 +1,6 @@
 // ============================================================================
 // SettingsView.xaml.cs
-// Code-behind for Settings view user control
+// Code-behind for Settings view with proper localization handling
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -24,6 +24,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.Views
@@ -31,13 +32,12 @@ namespace OpenWizz.UI.Views
     public partial class SettingsView : UserControl
     {
         private bool _isInitializing = true;
-        private string _tempPasswordDisplay = string.Empty;
-        private string _tempPasswordConfirmDisplay = string.Empty;
-
+        
         public SettingsView()
         {
             InitializeComponent();
             Loaded += SettingsView_Loaded;
+            Unloaded += SettingsView_Unloaded;
         }
 
         private void SettingsView_Loaded(object sender, RoutedEventArgs e)
@@ -46,25 +46,30 @@ namespace OpenWizz.UI.Views
             LoadCurrentSettings();
             _isInitializing = false;
             
-            // Subscribe to language and theme changes
+            // Subscribe to service events
             LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
             ThemeService.Instance.ThemeChanged += OnThemeChanged;
         }
 
+        private void SettingsView_Unloaded(object sender, RoutedEventArgs e)
+        {
+            // Unsubscribe to prevent memory leaks
+            LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+            ThemeService.Instance.ThemeChanged -= OnThemeChanged;
+        }
+
         private void OnLanguageChanged(object? sender, string newLanguage)
         {
-            // Update UI elements that depend on localization
             Dispatcher.Invoke(() =>
             {
-                // The page would need to be refreshed to show new translations
-                // For now, we just log the change
-                System.Diagnostics.Debug.WriteLine($"Language changed to: {newLanguage}");
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Language changed to: {newLanguage}");
+                // UI will update automatically through bindings
             });
         }
 
         private void OnThemeChanged(object? sender, AppTheme newTheme)
         {
-            System.Diagnostics.Debug.WriteLine($"Theme changed to: {newTheme}");
+            System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme changed to: {newTheme}");
         }
 
         private void LoadCurrentSettings()
@@ -81,29 +86,40 @@ namespace OpenWizz.UI.Views
                     _ => 0
                 };
 
-                // Load language setting
-                var currentLang = LocalizationService.Instance.CurrentLanguage;
+                // Load language setting from saved preferences
+                var settings = AppSettings.Load();
+                var savedLang = settings.Language;
+                
+                // Default to "auto" if not set
+                if (string.IsNullOrEmpty(savedLang))
+                    savedLang = "auto";
+                
+                // Find and select the matching language in ComboBox
                 for (int i = 0; i < LanguageCombo.Items.Count; i++)
                 {
-                    var item = LanguageCombo.Items[i] as ComboBoxItem;
-                    if (item?.Tag?.ToString() == currentLang)
+                    if (LanguageCombo.Items[i] is ComboBoxItem item && 
+                        item.Tag?.ToString() == savedLang)
                     {
                         LanguageCombo.SelectedIndex = i;
                         break;
                     }
                 }
+                
+                // Fallback to first item (auto) if not found
                 if (LanguageCombo.SelectedIndex < 0)
                     LanguageCombo.SelectedIndex = 0;
 
-                // Set log path
+                // Set log path display
                 var logPath = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "OpenWizz", "logs");
                 LogPathText.Text = logPath;
+                
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Loaded settings - Theme: {currentTheme}, Language: {savedLang}");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Settings load error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Settings load error: {ex.Message}");
             }
         }
 
@@ -113,7 +129,8 @@ namespace OpenWizz.UI.Views
             
             if (ThemeCombo.SelectedItem is ComboBoxItem item)
             {
-                var theme = item.Tag?.ToString() switch
+                var themeTag = item.Tag?.ToString() ?? "System";
+                var theme = themeTag switch
                 {
                     "Light" => AppTheme.Light,
                     "Dark" => AppTheme.Dark,
@@ -122,18 +139,23 @@ namespace OpenWizz.UI.Views
                 
                 try
                 {
-                    // Save settings
-                    var settings = Helpers.AppSettings.Load();
-                    settings.Theme = item.Tag?.ToString() ?? "System";
+                    // Save to settings
+                    var settings = AppSettings.Load();
+                    settings.Theme = themeTag;
                     settings.Save();
                     
-                    // Apply theme
+                    // Apply theme immediately
                     ThemeService.Instance.SetTheme(theme);
+                    
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme changed to: {themeTag}");
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Failed to change theme: {ex.Message}", "Error", 
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(
+                        L("Message.ThemeChangeFailed", ex.Message), 
+                        L("Message.Error"), 
+                        MessageBoxButton.OK, 
+                        MessageBoxImage.Warning);
                 }
             }
         }
@@ -145,37 +167,66 @@ namespace OpenWizz.UI.Views
             if (LanguageCombo.SelectedItem is ComboBoxItem item)
             {
                 var langCode = item.Tag?.ToString();
-                if (!string.IsNullOrEmpty(langCode))
+                if (string.IsNullOrEmpty(langCode)) return;
+
+                try
                 {
-                    try
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Language selection changed to: {langCode}");
+                    
+                    // Save to settings
+                    var settings = AppSettings.Load();
+                    settings.Language = langCode;
+                    settings.Save();
+                    
+                    // Apply language
+                    if (langCode == "auto")
                     {
-                        // Save settings
-                        var settings = Helpers.AppSettings.Load();
-                        settings.Language = langCode;
-                        settings.Save();
-                        
-                        // Apply language
-                        if (langCode == "auto")
-                        {
-                            LocalizationService.Instance.DetectAndSetSystemLanguage();
-                        }
-                        else
-                        {
-                            LocalizationService.Instance.SetLanguage(langCode);
-                        }
-                        
-                        MessageBox.Show(
-                            "Language settings saved successfully!\n\nSome interface elements will update immediately, while others may require restarting the application.",
-                            "Language Changed",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
+                        LocalizationService.Instance.DetectAndSetSystemLanguage();
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        MessageBox.Show($"Failed to change language: {ex.Message}", "Error", 
-                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                        LocalizationService.Instance.SetLanguage(langCode);
+                    }
+                    
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Language applied: {LocalizationService.Instance.CurrentLanguage}");
+                    
+                    // Ask user if they want to restart for complete effect
+                    var result = MessageBox.Show(
+                        L("Message.LanguageChanged"),
+                        L("Message.RestartRequired"),
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+                    
+                    if (result == MessageBoxResult.Yes)
+                    {
+                        RestartApplication();
                     }
                 }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        L("Message.LanguageChangeFailed", ex.Message), 
+                        L("Message.Error"), 
+                        MessageBoxButton.OK, 
+                        MessageBoxImage.Warning);
+                }
+            }
+        }
+
+        private void RestartApplication()
+        {
+            try
+            {
+                var exePath = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exePath))
+                {
+                    System.Diagnostics.Process.Start(exePath);
+                    Application.Current.Shutdown();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Failed to restart: {ex.Message}");
             }
         }
 
@@ -229,68 +280,42 @@ namespace OpenWizz.UI.Views
 
             if (password == confirmPassword)
             {
-                PasswordMatchText.Text = "? Passwords match";
+                PasswordMatchText.Text = "? " + L("Settings.PasswordsMatch");
                 PasswordMatchText.Foreground = new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Color.FromRgb(34, 197, 94));  // Green
+                    System.Windows.Media.Color.FromRgb(34, 197, 94));
                 PasswordMatchText.Visibility = Visibility.Visible;
             }
             else
             {
-                PasswordMatchText.Text = "? Passwords do not match";
+                PasswordMatchText.Text = "? " + L("Settings.PasswordsNoMatch");
                 PasswordMatchText.Foreground = new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Color.FromRgb(239, 68, 68));  // Red
+                    System.Windows.Media.Color.FromRgb(239, 68, 68));
                 PasswordMatchText.Visibility = Visibility.Visible;
             }
         }
 
         private void PasswordPreviewDown(object sender, MouseButtonEventArgs e)
         {
-            if (ArchivePasswordBox != null)
-            {
-                _tempPasswordDisplay = ArchivePasswordBox.Password;
-                var button = sender as Button;
-                if (button != null)
-                {
-                    button.Content = "??";
-                }
-            }
+            if (sender is Button button)
+                button.Content = "??";
         }
 
         private void PasswordPreviewUp(object sender, MouseButtonEventArgs e)
         {
-            if (ArchivePasswordBox != null)
-            {
-                var button = sender as Button;
-                if (button != null)
-                {
-                    button.Content = "??";
-                }
-            }
+            if (sender is Button button)
+                button.Content = "??";
         }
 
         private void PasswordConfirmPreviewDown(object sender, MouseButtonEventArgs e)
         {
-            if (ArchivePasswordConfirmBox != null)
-            {
-                _tempPasswordConfirmDisplay = ArchivePasswordConfirmBox.Password;
-                var button = sender as Button;
-                if (button != null)
-                {
-                    button.Content = "??";
-                }
-            }
+            if (sender is Button button)
+                button.Content = "??";
         }
 
         private void PasswordConfirmPreviewUp(object sender, MouseButtonEventArgs e)
         {
-            if (ArchivePasswordConfirmBox != null)
-            {
-                var button = sender as Button;
-                if (button != null)
-                {
-                    button.Content = "??";
-                }
-            }
+            if (sender is Button button)
+                button.Content = "??";
         }
 
         private void SaveSettings_Click(object sender, RoutedEventArgs e)
@@ -305,34 +330,46 @@ namespace OpenWizz.UI.Views
                     
                     if (string.IsNullOrEmpty(password))
                     {
-                        MessageBox.Show("Please enter a password for archive protection.", "Validation", 
-                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(
+                            L("Settings.EnterPassword"), 
+                            L("Message.Validation"), 
+                            MessageBoxButton.OK, 
+                            MessageBoxImage.Warning);
                         return;
                     }
                     
                     if (password != confirmPassword)
                     {
-                        MessageBox.Show("Passwords do not match. Please verify and try again.", "Validation", 
-                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(
+                            L("Settings.PasswordsNoMatch"), 
+                            L("Message.Validation"), 
+                            MessageBoxButton.OK, 
+                            MessageBoxImage.Warning);
                         return;
                     }
                 }
 
-                MessageBox.Show("Settings saved successfully!", "Settings", 
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(
+                    L("Settings.SavedSuccessfully"), 
+                    L("Settings.Title"), 
+                    MessageBoxButton.OK, 
+                    MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Failed to save settings: {ex.Message}", "Error", 
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(
+                    L("Settings.SaveFailed", ex.Message), 
+                    L("Message.Error"), 
+                    MessageBoxButton.OK, 
+                    MessageBoxImage.Error);
             }
         }
 
         private void ResetSettings_Click(object sender, RoutedEventArgs e)
         {
             var result = MessageBox.Show(
-                "Reset all settings to default values?",
-                "Reset Settings",
+                L("Settings.ResetConfirm"),
+                L("Settings.Reset"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
 
@@ -342,27 +379,50 @@ namespace OpenWizz.UI.Views
                 {
                     _isInitializing = true;
                     
+                    // Reset theme
                     ThemeService.Instance.SetTheme(AppTheme.System);
                     ThemeCombo.SelectedIndex = 0;
 
+                    // Reset language to auto-detect
                     LocalizationService.Instance.DetectAndSetSystemLanguage();
                     LanguageCombo.SelectedIndex = 0;
 
-                    CompressionCombo.SelectedIndex = 1;
+                    // Reset other settings
+                    CompressionCombo.SelectedIndex = 2; // Normal
                     PasswordProtectCheck.IsChecked = false;
+
+                    // Save default settings
+                    var settings = new AppSettings();
+                    settings.Save();
 
                     _isInitializing = false;
                     
-                    MessageBox.Show("Settings reset to defaults.", "Settings", 
-                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(
+                        L("Settings.ResetComplete"), 
+                        L("Settings.Title"), 
+                        MessageBoxButton.OK, 
+                        MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
                     _isInitializing = false;
-                    MessageBox.Show($"Failed to reset settings: {ex.Message}", "Error", 
-                        MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(
+                        L("Settings.ResetFailed", ex.Message), 
+                        L("Message.Error"), 
+                        MessageBoxButton.OK, 
+                        MessageBoxImage.Error);
                 }
             }
         }
+
+        /// <summary>
+        /// Helper method to get localized strings.
+        /// </summary>
+        private static string L(string key) => LocalizationService.Instance.GetString(key);
+        
+        /// <summary>
+        /// Helper method to get localized strings with parameters.
+        /// </summary>
+        private static string L(string key, params object[] args) => LocalizationService.Instance.GetString(key, args);
     }
 }

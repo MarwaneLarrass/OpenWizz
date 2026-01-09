@@ -1,6 +1,6 @@
 // ============================================================================
 // App.xaml.cs
-// Application entry point and dependency injection configuration
+// Application entry point with proper localization initialization
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -23,6 +23,7 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
+using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Services;
 using OpenWizz.UI.ViewModels;
 using OpenWizz.UI.Views;
@@ -30,25 +31,88 @@ using OpenWizz.UI.Views;
 namespace OpenWizz.UI
 {
     /// <summary>
-    /// Application entry point and dependency injection configuration
+    /// Application entry point with proper initialization sequence.
     /// </summary>
     public partial class App : System.Windows.Application
     {
         private IServiceProvider? _serviceProvider;
         private SplashScreenWindow? _splashScreen;
 
+        /// <summary>
+        /// Static constructor - ensures localization is initialized before ANY XAML is parsed.
+        /// This is critical for proper localization.
+        /// </summary>
+        static App()
+        {
+            InitializeLocalizationBeforeXaml();
+        }
+
         public App()
         {
-            // Configuration will happen during startup
+            // Constructor runs after static constructor and XAML initialization
+            Debug("App constructor called");
         }
 
         /// <summary>
-        /// Gets the current localization service instance
+        /// Initialize localization BEFORE any XAML parsing occurs.
+        /// This ensures all {loc:LocalizedString} extensions have translations available.
+        /// </summary>
+        private static void InitializeLocalizationBeforeXaml()
+        {
+            try
+            {
+                Debug("=== Initializing Localization (Before XAML) ===");
+                
+                // Force initialization of LocalizationService singleton
+                var service = LocalizationService.Instance;
+                Debug($"Service initialized: {service.IsInitialized}");
+                
+                // Load saved language preference from settings
+                var settings = AppSettings.Load();
+                Debug($"Saved language setting: '{settings.Language}'");
+                
+                // Apply language
+                if (string.IsNullOrEmpty(settings.Language) || settings.Language == "auto")
+                {
+                    // Detect and apply system language
+                    var systemLang = service.DetectSystemLanguage();
+                    Debug($"Detected system language: {systemLang}");
+                    service.SetLanguage(systemLang);
+                }
+                else
+                {
+                    // Apply saved language
+                    Debug($"Applying saved language: {settings.Language}");
+                    service.SetLanguage(settings.Language);
+                }
+                
+                // Verify translation is working
+                var testKey = "App.Name";
+                var testValue = service.GetString(testKey);
+                Debug($"Translation test: '{testKey}' = '{testValue}'");
+                
+                if (testValue == testKey)
+                {
+                    Debug("WARNING: Translation returned key - translations may not be loading!");
+                }
+                
+                Debug($"Current language: {service.CurrentLanguage}");
+                Debug("=== Localization Initialization Complete ===");
+            }
+            catch (Exception ex)
+            {
+                Debug($"ERROR initializing localization: {ex.Message}");
+                Debug(ex.StackTrace ?? "");
+            }
+        }
+
+        /// <summary>
+        /// Gets the current localization service instance.
         /// </summary>
         public static ILocalizationService Localization => LocalizationService.Instance;
 
         /// <summary>
-        /// Gets the current theme service instance
+        /// Gets the current theme service instance.
         /// </summary>
         public static IThemeService Theme => ThemeService.Instance;
 
@@ -56,6 +120,8 @@ namespace OpenWizz.UI
         {
             base.OnStartup(e);
 
+            Debug("OnStartup - showing splash screen");
+            
             // Show splash screen immediately
             _splashScreen = new SplashScreenWindow();
             _splashScreen.Show();
@@ -69,14 +135,16 @@ namespace OpenWizz.UI
                 }
                 catch (Exception ex)
                 {
-                    // Show error on splash screen
-                    _splashScreen?.SetError("Startup failed", ex.Message);
-                    await Task.Delay(3000); // Show error for 3 seconds
+                    Debug($"Startup error: {ex.Message}");
                     
-                    Dispatcher.Invoke(() =>
+                    // Show error on splash screen
+                    _splashScreen?.SetError(L("Splash.StartupFailed"), ex.Message);
+                    await Task.Delay(3000);
+                    
+                    await Dispatcher.InvokeAsync(() =>
                     {
                         MessageBox.Show(
-                            $"Startup error: {ex.Message}\n\nDetails: {ex.InnerException?.Message}",
+                            $"{L("Common.Error")}: {ex.Message}\n\n{ex.InnerException?.Message}",
                             "OpenWizz Error",
                             MessageBoxButton.OK,
                             MessageBoxImage.Error);
@@ -89,58 +157,42 @@ namespace OpenWizz.UI
         private async Task InitializeApplicationAsync()
         {
             // Step 1: Configure Dependency Injection (10%)
-            _splashScreen?.UpdateProgress(10, "Configuring services...", "Setting up dependency injection");
-            await Task.Delay(300);
+            _splashScreen?.UpdateProgress(10, L("Splash.ConfiguringServices"), L("Splash.SettingUpDI"));
+            await Task.Delay(200);
             ConfigureServices();
 
             // Step 2: Initialize Theme Service (25%)
-            _splashScreen?.UpdateProgress(25, "Loading theme...", "Detecting system theme preferences");
-            await Task.Delay(300);
-            var theme = ThemeService.Instance;
+            _splashScreen?.UpdateProgress(25, L("Splash.LoadingTheme"), L("Splash.DetectingTheme"));
+            await Task.Delay(200);
             
-            // Step 3: Initialize Localization (40%)
-            _splashScreen?.UpdateProgress(40, "Loading localization...", "Detecting system language");
-            await Task.Delay(300);
-            var localization = LocalizationService.Instance;
-            
-            // Load saved preferences (theme and language)
-            var settings = Helpers.AppSettings.Load();
-            
-            // Apply saved theme
+            // Load and apply theme from settings
+            var settings = AppSettings.Load();
             var savedTheme = settings.Theme switch
             {
                 "Light" => AppTheme.Light,
                 "Dark" => AppTheme.Dark,
                 _ => AppTheme.System
             };
-            theme.SetTheme(savedTheme);
-            
-            // Apply saved language
-            if (settings.Language != "auto")
-            {
-                localization.SetLanguage(settings.Language);
-            }
-            else
-            {
-                localization.DetectAndSetSystemLanguage();
-            }
+            ThemeService.Instance.SetTheme(savedTheme);
+
+            // Step 3: Localization already initialized in static constructor (40%)
+            _splashScreen?.UpdateProgress(40, L("Splash.LoadingLocalization"), L("Splash.DetectingLanguage"));
+            await Task.Delay(200);
+            // Language was already set in InitializeLocalizationBeforeXaml()
 
             // Step 4: Initialize Core API (60%)
-            _splashScreen?.UpdateProgress(60, "Initializing core engine...", "Connecting to native migration library");
-            await Task.Delay(500);
+            _splashScreen?.UpdateProgress(60, L("Splash.InitializingCore"), L("Splash.ConnectingLibrary"));
+            await Task.Delay(300);
             var coreApi = _serviceProvider?.GetRequiredService<ICoreApiService>();
-            if (coreApi != null)
-            {
-                coreApi.Initialize();
-            }
+            coreApi?.Initialize();
 
             // Step 5: Loading UI Resources (80%)
-            _splashScreen?.UpdateProgress(80, "Loading interface...", "Preparing main window");
-            await Task.Delay(300);
+            _splashScreen?.UpdateProgress(80, L("Splash.LoadingInterface"), L("Splash.PreparingWindow"));
+            await Task.Delay(200);
 
             // Step 6: Create Main Window (95%)
-            _splashScreen?.UpdateProgress(95, "Finalizing...", "Almost ready!");
-            await Task.Delay(200);
+            _splashScreen?.UpdateProgress(95, L("Splash.Finalizing"), L("Splash.AlmostReady"));
+            await Task.Delay(150);
 
             MainWindow? mainWindow = null;
             await Dispatcher.InvokeAsync(() =>
@@ -156,8 +208,8 @@ namespace OpenWizz.UI
             });
 
             // Step 7: Complete (100%)
-            _splashScreen?.SetSuccess("Ready!");
-            await Task.Delay(500);
+            _splashScreen?.SetSuccess(L("Splash.Ready"));
+            await Task.Delay(400);
 
             // Show main window and close splash screen
             await Dispatcher.InvokeAsync(async () =>
@@ -166,7 +218,6 @@ namespace OpenWizz.UI
                 {
                     mainWindow.Show();
                     
-                    // Fade out splash screen
                     if (_splashScreen != null)
                     {
                         await _splashScreen.CloseWithAnimation();
@@ -195,7 +246,7 @@ namespace OpenWizz.UI
             services.AddSingleton<IThemeService>(ThemeService.Instance);
             services.AddSingleton<ILocalizationService>(LocalizationService.Instance);
 
-            // Register ViewModels with QueueManager injection
+            // Register ViewModels
             services.AddTransient<MainViewModel>();
             services.AddTransient<ExportViewModel>(sp => 
                 new ExportViewModel(
@@ -215,13 +266,11 @@ namespace OpenWizz.UI
 
         protected override void OnExit(ExitEventArgs e)
         {
-            // Dispose services
             if (_serviceProvider is IDisposable disposable)
             {
                 disposable.Dispose();
             }
 
-            // Cleanup theme service
             if (ThemeService.Instance is IDisposable themeDisposable)
             {
                 themeDisposable.Dispose();
@@ -231,13 +280,19 @@ namespace OpenWizz.UI
         }
 
         /// <summary>
-        /// Gets a localized string by key (shorthand accessor)
+        /// Gets a localized string by key (shorthand).
         /// </summary>
         public static string L(string key) => Localization.GetString(key);
 
         /// <summary>
-        /// Gets a localized string with format parameters
+        /// Gets a localized string with format parameters.
         /// </summary>
         public static string L(string key, params object[] args) => Localization.GetString(key, args);
+
+        [System.Diagnostics.Conditional("DEBUG")]
+        private static void Debug(string message)
+        {
+            System.Diagnostics.Debug.WriteLine($"[App] {message}");
+        }
     }
 }

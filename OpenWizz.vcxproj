@@ -166,7 +166,10 @@
     <ClCompile Include="main\system\FileSystemCopier.cpp" />
     <ClCompile Include="main\system\Privileges.cpp" />
     <ClCompile Include="main\system\RegistryEngine.cpp" />
+    <ClCompile Include="main\system\RegistryRemapping.cpp" />
     <ClCompile Include="main\system\SecurityValidator.cpp" />
+    <ClCompile Include="main\system\ShellFolderRedirection.cpp" />
+    <ClCompile Include="main\system\SidTranslation.cpp" />
     <ClCompile Include="main\system\VssManager.cpp" />
     <ClCompile Include="main\system\WifiExporter.cpp" />
     <ClCompile Include="main\ui\UIHelper.cpp" />
@@ -204,10 +207,13 @@
     <ClInclude Include="main\header\ProgressCallback.hpp" />
     <ClInclude Include="main\header\RegistryEngine.hpp" />
     <ClInclude Include="main\header\RegistryExporter.hpp" />
+    <ClInclude Include="main\header\RegistryRemapping.hpp" />
     <ClInclude Include="main\header\ScopedHandle.hpp" />
     <ClInclude Include="main\header\SecurityValidator.hpp" />
     <ClInclude Include="main\header\SessionEnumerator.hpp" />
     <ClInclude Include="main\header\SettingsManager.hpp" />
+    <ClInclude Include="main\header\ShellFolderRedirection.hpp" />
+    <ClInclude Include="main\header\SidTranslation.hpp" />
     <ClInclude Include="main\header\SmartFilter.hpp" />
     <ClInclude Include="main\header\StringUtils.hpp" />
     <ClInclude Include="main\header\SystemEssentials.hpp" />
@@ -220,8 +226,10 @@
   </ItemGroup>
   <ItemGroup>
     <None Include=".gitignore" />
+    <None Include="ARCHITECTURE_AND_ROADMAP.md" />
     <None Include="build.bat" />
     <None Include="build.ps1" />
+    <None Include="CLEANUP_FIX.md" />
     <None Include="COMBOBOX_IMPROVEMENTS.md" />
     <None Include="COMPLETE_PROFILE_ANALYSIS.md" />
     <None Include="DARK_THEME_GUIDE.md" />
@@ -229,11 +237,18 @@
     <None Include="DiagnoseImportIssue.ps1" />
     <None Include="Directory.Build.props" />
     <None Include="docs\OPTIMIZATION_SUMMARY.md" />
-    <None Include="FEATURES.md" />
+    <None Include="FINAL_SUMMARY.md" />
     <None Include="IMPORT_FIX_GUIDE.md" />
+    <None Include="INDEX.md" />
     <None Include="main\INDEX.html" />
     <None Include="MSI_INSTALLER_GUIDE.md" />
+    <None Include="QuickCleanup.ps1" />
+    <None Include="QUICK_START_PASTE_THIS.md" />
+    <None Include="README-CLEANUP-SUMMARY.md" />
     <None Include="README.md" />
+    <None Include="RunCleanup.ps1" />
+    <None Include="scripts\Cleanup-OpenWizz.ps1" />
+    <None Include="scripts\README-Cleanup.md" />
     <None Include="TAR_COMPATIBILITY_FIX.md" />
     <None Include="ui\App.xaml.cs" />
     <None Include="ui\CoreApiInteropOptimized.cs" />
@@ -251,6 +266,13 @@
     <Page Include="ui\App.xaml" />
     <Page Include="ui\MainWindow.xaml" />
     <Page Include="ui\Views\SettingsView.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="FINAL.txt" />
+    <Text Include="PASTE_THIS_IN_POWERSHELL.txt" />
+    <Text Include="README.txt" />
+    <Text Include="RUN_THIS.txt" />
+    <Text Include="START_HERE.txt" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

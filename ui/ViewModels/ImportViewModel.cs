@@ -54,10 +54,7 @@ namespace OpenWizz.UI.ViewModels
         [ObservableProperty]
         private bool _canImport = true;
 
-        // New properties for enhanced functionality
-        [ObservableProperty]
-        private bool _isCreatingNewAccount;
-
+        // Properties for enhanced functionality
         [ObservableProperty]
         private string _newAccountName = string.Empty;
 
@@ -86,7 +83,7 @@ namespace OpenWizz.UI.ViewModels
         private string _selectedExistingUser = string.Empty;
         
         [ObservableProperty]
-        private bool _useExistingUser = false;  // CHANGED: Default to Create New
+        private bool _useExistingUser = false;  // false = Create New Account mode
 
         public ImportViewModel(ICoreApiService coreApi, QueueManager? queueManager = null)
         {
@@ -98,8 +95,7 @@ namespace OpenWizz.UI.ViewModels
             LoadAvailableUsers();
             
             // Default to "Create New User Account" mode
-            IsCreatingNewAccount = false;  // This is NOT used, will be removed
-            UseExistingUser = false;       // Create new is the default
+            UseExistingUser = false;
         }
         
         /// <summary>
@@ -555,13 +551,13 @@ namespace OpenWizz.UI.ViewModels
                 return;
             }
 
-            if (!IsCreatingNewAccount && string.IsNullOrWhiteSpace(TargetUser) && !UseExistingUser)
+            if (UseExistingUser && string.IsNullOrWhiteSpace(SelectedExistingUser))
             {
-                _dialogService.ShowWarning("Please select a target user or enable 'Create New Account'.");
+                _dialogService.ShowWarning("Please select a target user.");
                 return;
             }
 
-            if (IsCreatingNewAccount && string.IsNullOrWhiteSpace(NewAccountName))
+            if (!UseExistingUser && string.IsNullOrWhiteSpace(NewAccountName))
             {
                 _dialogService.ShowWarning("Please enter a name for the new account.");
                 return;
@@ -679,10 +675,10 @@ namespace OpenWizz.UI.ViewModels
             }
 
             StatusText = "Starting import...";
-            string targetUserName = TargetUser;
+            string targetUserName = UseExistingUser ? SelectedExistingUser : NewAccountName;
 
             // Create new account if requested
-            if (IsCreatingNewAccount)
+            if (!UseExistingUser)
             {
                 StatusText = $"Creating new account: {NewAccountName}...";
                 bool accountCreated = await CreateNewUserAccount(NewAccountName, SelectedDomain);

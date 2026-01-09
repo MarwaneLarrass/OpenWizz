@@ -1,0 +1,118 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="App_Title" xml:space="preserve">
+    <value>OpenWizz - Profil-Migrationstool</value>
+  </data>
+  <data name="App_Version" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="Menu_Profiles" xml:space="preserve">
+    <value>Profile</value>
+  </data>
+  <data name="Menu_Operations" xml:space="preserve">
+    <value>Vorgï¿½nge</value>
+  </data>
+  <data name="Menu_Queue" xml:space="preserve">
+    <value>Warteschlange</value>
+  </data>
+  <data name="Menu_Advanced" xml:space="preserve">
+    <value>Erweitert</value>
+  </data>
+  <data name="Menu_Settings" xml:space="preserve">
+    <value>Einstellungen</value>
+  </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Benutzerprofile</value>
+  </data>
+  <data name="Profiles_Search" xml:space="preserve">
+    <value>Profile durchsuchen...</value>
+  </data>
+  <data name="Profiles_Refresh" xml:space="preserve">
+    <value>Aktualisieren</value>
+  </data>
+  <data name="Operations_Export" xml:space="preserve">
+    <value>Exportieren</value>
+  </data>
+  <data name="Operations_Import" xml:space="preserve">
+    <value>Importieren</value>
+  </data>
+  <data name="Queue_Title" xml:space="preserve">
+    <value>Vorgangs-Warteschlange</value>
+  </data>
+  <data name="Queue_Start" xml:space="preserve">
+    <value>Warteschlange starten</value>
+  </data>
+  <data name="Status_Ready" xml:space="preserve">
+    <value>Bereit</value>
+  </data>
+  <data name="Status_Working" xml:space="preserve">
+    <value>In Arbeit...</value>
+  </data>
+  <data name="Message_Success" xml:space="preserve">
+    <value>Erfolg</value>
+  </data>
+  <data name="Message_Error" xml:space="preserve">
+    <value>Fehler</value>
+  </data>
+  <data name="Message_Warning" xml:space="preserve">
+    <value>Warnung</value>
+  </data>
+</root>

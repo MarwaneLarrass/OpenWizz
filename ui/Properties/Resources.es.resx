@@ -1,0 +1,929 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Advanced_Tools_Launch" xml:space="preserve">
+    <value>Iniciar</value>
+  </data>
+  <data name="Queue_Processing" xml:space="preserve">
+    <value>Procesando cola...</value>
+  </data>
+  <data name="Export_CompressionNormal" xml:space="preserve">
+    <value>Normal (equilibrado)</value>
+  </data>
+  <data name="Settings_DefaultExportPath" xml:space="preserve">
+    <value>Ruta de exportación predeterminada</value>
+  </data>
+  <data name="Export_SaveSettings" xml:space="preserve">
+    <value>Guardar como predeterminado</value>
+  </data>
+  <data name="Profiles_Filter_Active" xml:space="preserve">
+    <value>Solo activos</value>
+  </data>
+  <data name="Export_PasswordHint" xml:space="preserve">
+    <value>Opcional: Establecer una contraseña para cifrar el archivo</value>
+  </data>
+  <data name="Advanced_Tools_ComingSoon" xml:space="preserve">
+    <value>Próximamente</value>
+  </data>
+  <data name="Profiles_Column_Path" xml:space="preserve">
+    <value>Ruta</value>
+  </data>
+  <data name="Settings_DefaultCompression" xml:space="preserve">
+    <value>Compresión predeterminada</value>
+  </data>
+  <data name="Advanced_OutputReady" xml:space="preserve">
+    <value>Listo. Ingrese un comando arriba y haga clic en Ejecutar.</value>
+  </data>
+  <data name="Settings_Compression_Normal" xml:space="preserve">
+    <value>Normal</value>
+  </data>
+  <data name="Queue_Column_Status" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="Import_OverwriteExisting" xml:space="preserve">
+    <value>Sobrescribir archivos existentes</value>
+  </data>
+  <data name="Settings_ParallelOperations" xml:space="preserve">
+    <value>Operaciones paralelas</value>
+  </data>
+  <data name="ProfileStatus_DomainCached" xml:space="preserve">
+    <value>Dominio (en caché)</value>
+  </data>
+  <data name="Advanced_CommandLineDesc" xml:space="preserve">
+    <value>Ejecutar comandos de migración personalizados</value>
+  </data>
+  <data name="Operation_InProgress" xml:space="preserve">
+    <value>En progreso</value>
+  </data>
+  <data name="Advanced_Tools_SmartFilter" xml:space="preserve">
+    <value>Filtro Inteligente</value>
+  </data>
+  <data name="Button_Browse" xml:space="preserve">
+    <value>Examinar...</value>
+  </data>
+  <data name="Queue_MissingDestination" xml:space="preserve">
+    <value>Inicio de cola cancelado - faltan destinos</value>
+  </data>
+  <data name="Import_ConflictDetection" xml:space="preserve">
+    <value>Detección de conflictos</value>
+  </data>
+  <data name="Queue_Summary" xml:space="preserve">
+    <value>{0} operación(es) • {1} pendiente(s)</value>
+  </data>
+  <data name="Export_PresetCompleteHint" xml:space="preserve">
+    <value>Todo incluyendo registro</value>
+  </data>
+  <data name="Settings_Theme" xml:space="preserve">
+    <value>Tema</value>
+  </data>
+  <data name="Profiles_TotalSize" xml:space="preserve">
+    <value>Tamaño total</value>
+  </data>
+  <data name="Export_Destination" xml:space="preserve">
+    <value>Destino de exportación</value>
+  </data>
+  <data name="ProfileType_Local" xml:space="preserve">
+    <value>Local</value>
+  </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Perfiles de Usuario</value>
+  </data>
+  <data name="Import_BatchQueue" xml:space="preserve">
+    <value>Cola de importación por lotes</value>
+  </data>
+  <data name="Import_ValidateTooltip" xml:space="preserve">
+    <value>Ejecutar verificaciones de pre-importación</value>
+  </data>
+  <data name="Button_Yes" xml:space="preserve">
+    <value>Sí</value>
+  </data>
+  <data name="App_Subtitle" xml:space="preserve">
+    <value>Herramienta de Migración de Perfiles v2.3.0</value>
+  </data>
+  <data name="Profiles_Selected" xml:space="preserve">
+    <value>Seleccionado: {0} ({1})</value>
+  </data>
+  <data name="Settings_NotifyOnCompleteDesc" xml:space="preserve">
+    <value>Mostrar una notificación cuando el procesamiento de la cola termine.</value>
+  </data>
+  <data name="Menu_Advanced" xml:space="preserve">
+    <value>Avanzado</value>
+  </data>
+  <data name="Export_Favorites" xml:space="preserve">
+    <value>Favoritos</value>
+  </data>
+  <data name="Settings_UseVSSDesc" xml:space="preserve">
+    <value>Habilitar VSS para copiar archivos bloqueados. Recomendado para perfiles activos.</value>
+  </data>
+  <data name="Status_Unknown" xml:space="preserve">
+    <value>Desconocido</value>
+  </data>
+  <data name="Import_TargetUser" xml:space="preserve">
+    <value>Usuario destino</value>
+  </data>
+  <data name="Status_Calculating" xml:space="preserve">
+    <value>Calculando...</value>
+  </data>
+  <data name="Message_SelectDestination" xml:space="preserve">
+    <value>Por favor seleccione una carpeta de destino</value>
+  </data>
+  <data name="Queue_ClearPending" xml:space="preserve">
+    <value>Limpiar pendientes</value>
+  </data>
+  <data name="Settings_KeepLogs" xml:space="preserve">
+    <value>Mantener registros de operaciones</value>
+  </data>
+  <data name="Import_CreateNewAccount" xml:space="preserve">
+    <value>Crear nueva cuenta de usuario</value>
+  </data>
+  <data name="Queue_Empty" xml:space="preserve">
+    <value>No hay operaciones en la cola</value>
+  </data>
+  <data name="Import_CreateBackup" xml:space="preserve">
+    <value>Crear copia de seguridad antes de importar</value>
+  </data>
+  <data name="Message_QueueComplete" xml:space="preserve">
+    <value>¡Procesamiento de cola completado!
+
+Completados: {0}
+Fallidos: {1}
+Duración: {2}</value>
+  </data>
+  <data name="Import_ArchiveIntegrity" xml:space="preserve">
+    <value>Integridad del archivo</value>
+  </data>
+  <data name="Export_Password" xml:space="preserve">
+    <value>Protección con contraseña</value>
+  </data>
+  <data name="Export_Registry" xml:space="preserve">
+    <value>Configuración del registro</value>
+  </data>
+  <data name="ProfileStatus_Orphaned" xml:space="preserve">
+    <value>Huérfano</value>
+  </data>
+  <data name="Settings_UseVSS" xml:space="preserve">
+    <value>Usar Volume Shadow Copy</value>
+  </data>
+  <data name="Advanced_Tools_SmartFilterDesc" xml:space="preserve">
+    <value>Analizar contenido del perfil y optimizar tamaño de exportación</value>
+  </data>
+  <data name="Button_Refresh" xml:space="preserve">
+    <value>Actualizar</value>
+  </data>
+  <data name="Export_IncludeFolders" xml:space="preserve">
+    <value>Carpetas a incluir</value>
+  </data>
+  <data name="Settings_License" xml:space="preserve">
+    <value>Licencia Pública General GNU v3.0</value>
+  </data>
+  <data name="Import_BatchMode" xml:space="preserve">
+    <value>Modo por lotes</value>
+  </data>
+  <data name="Advanced_WarningText" xml:space="preserve">
+    <value>El modo avanzado ejecuta comandos directamente sin validación.</value>
+  </data>
+  <data name="Validation_TargetUser" xml:space="preserve">
+    <value>Usuario destino</value>
+  </data>
+  <data name="Export_Videos" xml:space="preserve">
+    <value>Videos</value>
+  </data>
+  <data name="Import_Domain" xml:space="preserve">
+    <value>Dominio</value>
+  </data>
+  <data name="Export_PresetEssential" xml:space="preserve">
+    <value>Esencial</value>
+  </data>
+  <data name="Advanced_Description" xml:space="preserve">
+    <value>Herramientas profesionales para administradores de sistemas</value>
+  </data>
+  <data name="Export_Presets" xml:space="preserve">
+    <value>Preajustes rápidos</value>
+  </data>
+  <data name="Queue_Completed" xml:space="preserve">
+    <value>Cola completada en {0}</value>
+  </data>
+  <data name="ProfileStatus_NeverOpened" xml:space="preserve">
+    <value>No construido</value>
+  </data>
+  <data name="Dialog_SelectArchive" xml:space="preserve">
+    <value>Seleccionar archivo de perfil</value>
+  </data>
+  <data name="Advanced_Tools_ProfileCleanup" xml:space="preserve">
+    <value>Limpieza de Perfil</value>
+  </data>
+  <data name="Import_Ready" xml:space="preserve">
+    <value>Listo</value>
+  </data>
+  <data name="Settings_AutoStartQueueDesc" xml:space="preserve">
+    <value>Iniciar automáticamente el procesamiento cuando se agregan elementos a la cola.</value>
+  </data>
+  <data name="Export_AppDataLocal" xml:space="preserve">
+    <value>AppData (Local)</value>
+  </data>
+  <data name="Profiles_Domain" xml:space="preserve">
+    <value>Dominio</value>
+  </data>
+  <data name="Validation_DiskSpace" xml:space="preserve">
+    <value>Espacio en disco</value>
+  </data>
+  <data name="Status_Ready" xml:space="preserve">
+    <value>Listo</value>
+  </data>
+  <data name="Status_Exporting" xml:space="preserve">
+    <value>Exportando {0}...</value>
+  </data>
+  <data name="Message_ImportFailed" xml:space="preserve">
+    <value>Importación fallida: {0}</value>
+  </data>
+  <data name="Import_Preview" xml:space="preserve">
+    <value>Vista previa</value>
+  </data>
+  <data name="Export_CompressionFast" xml:space="preserve">
+    <value>Rápida (archivos más grandes)</value>
+  </data>
+  <data name="ProfileStatus_Open" xml:space="preserve">
+    <value>Abierto</value>
+  </data>
+  <data name="Status_Importing" xml:space="preserve">
+    <value>Importando a {0}...</value>
+  </data>
+  <data name="Time_Unknown" xml:space="preserve">
+    <value>Desconocido</value>
+  </data>
+  <data name="Message_ProfileNotInStartMenu" xml:space="preserve">
+    <value>Perfil importado, pero puede que no aparezca en el menú Inicio hasta el próximo inicio de sesión.</value>
+  </data>
+  <data name="Export_RegistryHint" xml:space="preserve">
+    <value>Exportar registro de usuario (NTUSER.DAT) - incluye configuración de personalización</value>
+  </data>
+  <data name="Import_Validate" xml:space="preserve">
+    <value>Validar</value>
+  </data>
+  <data name="Operation_Failed" xml:space="preserve">
+    <value>Fallido</value>
+  </data>
+  <data name="Import_DiskSpace" xml:space="preserve">
+    <value>Espacio en disco disponible</value>
+  </data>
+  <data name="Queue_SetDestination" xml:space="preserve">
+    <value>Establecer destino</value>
+  </data>
+  <data name="Validation_ArchiveReadable" xml:space="preserve">
+    <value>Archivo legible</value>
+  </data>
+  <data name="Message_Warning" xml:space="preserve">
+    <value>Advertencia</value>
+  </data>
+  <data name="Advanced_Execute" xml:space="preserve">
+    <value>Ejecutar</value>
+  </data>
+  <data name="Settings_Compression_Fast" xml:space="preserve">
+    <value>Rápida</value>
+  </data>
+  <data name="Profiles_Column_LastLogin" xml:space="preserve">
+    <value>Último acceso</value>
+  </data>
+  <data name="Status_Working" xml:space="preserve">
+    <value>Trabajando...</value>
+  </data>
+  <data name="Settings_Version" xml:space="preserve">
+    <value>Versión</value>
+  </data>
+  <data name="Import_ArchiveFileHint" xml:space="preserve">
+    <value>Formatos soportados: .wizz.zip, .wizz, .zip, .7z</value>
+  </data>
+  <data name="Status_Scanning" xml:space="preserve">
+    <value>Analizando perfiles...</value>
+  </data>
+  <data name="Export_Documents" xml:space="preserve">
+    <value>Documentos</value>
+  </data>
+  <data name="Import_AutoRepairApps" xml:space="preserve">
+    <value>Reparar automáticamente aplicaciones de Windows</value>
+  </data>
+  <data name="Import_Valid" xml:space="preserve">
+    <value>Válido</value>
+  </data>
+  <data name="Import_Type" xml:space="preserve">
+    <value>Tipo</value>
+  </data>
+  <data name="Settings_Theme_System" xml:space="preserve">
+    <value>Sistema predeterminado</value>
+  </data>
+  <data name="Advanced_Tools_SystemEssentials" xml:space="preserve">
+    <value>Esenciales del Sistema</value>
+  </data>
+  <data name="Import_AddToQueue" xml:space="preserve">
+    <value>Agregar a la cola</value>
+  </data>
+  <data name="Import_BatchModeTooltip" xml:space="preserve">
+    <value>Agregar múltiples archivos para importación por lotes</value>
+  </data>
+  <data name="Header_SettingsTooltip" xml:space="preserve">
+    <value>Abrir configuración (Ctrl+S)</value>
+  </data>
+  <data name="Export_Pictures" xml:space="preserve">
+    <value>Imágenes</value>
+  </data>
+  <data name="Message_StopQueue" xml:space="preserve">
+    <value>¿Está seguro de que desea detener el procesamiento?
+
+La operación actual será cancelada.</value>
+  </data>
+  <data name="Profiles_AddToExportQueue" xml:space="preserve">
+    <value>Agregar a cola de exportación</value>
+  </data>
+  <data name="Settings_ParallelOperationsDesc" xml:space="preserve">
+    <value>Número de operaciones simultáneas. Mayor usa más recursos.</value>
+  </data>
+  <data name="Export_Title" xml:space="preserve">
+    <value>Configuración de Exportación</value>
+  </data>
+  <data name="Settings_DefaultExportPathDesc" xml:space="preserve">
+    <value>Carpeta predeterminada para guardar perfiles exportados. Dejar vacío para preguntar cada vez.</value>
+  </data>
+  <data name="ProfileStatus_NotBuilt" xml:space="preserve">
+    <value>No construido</value>
+  </data>
+  <data name="Profiles_Filter_Disabled" xml:space="preserve">
+    <value>Solo deshabilitados</value>
+  </data>
+  <data name="Profiles_Filter_All" xml:space="preserve">
+    <value>Todos los perfiles</value>
+  </data>
+  <data name="Export_WiFi" xml:space="preserve">
+    <value>Redes WiFi</value>
+  </data>
+  <data name="Queue_Start" xml:space="preserve">
+    <value>Iniciar cola</value>
+  </data>
+  <data name="Queue_Cancelled" xml:space="preserve">
+    <value>Cola cancelada</value>
+  </data>
+  <data name="Advanced_Title" xml:space="preserve">
+    <value>Herramientas Avanzadas</value>
+  </data>
+  <data name="Import_PreImportValidation" xml:space="preserve">
+    <value>Validación de pre-importación</value>
+  </data>
+  <data name="Profiles_Column_Size" xml:space="preserve">
+    <value>Tamaño</value>
+  </data>
+  <data name="Operation_Completed" xml:space="preserve">
+    <value>Completado</value>
+  </data>
+  <data name="Settings_Language" xml:space="preserve">
+    <value>Idioma</value>
+  </data>
+  <data name="Menu_Import" xml:space="preserve">
+    <value>Importar</value>
+  </data>
+  <data name="Export_PresetEssentialHint" xml:space="preserve">
+    <value>Solo Documentos, Escritorio, AppData</value>
+  </data>
+  <data name="Menu_Export" xml:space="preserve">
+    <value>Exportar</value>
+  </data>
+  <data name="Button_Close" xml:space="preserve">
+    <value>Cerrar</value>
+  </data>
+  <data name="Status_Found" xml:space="preserve">
+    <value>{0} perfil(es) encontrado(s)</value>
+  </data>
+  <data name="ProfileStatus_Active" xml:space="preserve">
+    <value>Activo</value>
+  </data>
+  <data name="Import_Files" xml:space="preserve">
+    <value>Archivos</value>
+  </data>
+  <data name="Message_Information" xml:space="preserve">
+    <value>Información</value>
+  </data>
+  <data name="Import_Sufficient" xml:space="preserve">
+    <value>Suficiente</value>
+  </data>
+  <data name="Button_Apply" xml:space="preserve">
+    <value>Aplicar</value>
+  </data>
+  <data name="Advanced_Tools_NetworkTransfer" xml:space="preserve">
+    <value>Transferencia de Red</value>
+  </data>
+  <data name="Status_CalculatingSizes" xml:space="preserve">
+    <value>Calculando tamaños...</value>
+  </data>
+  <data name="Operation_Import" xml:space="preserve">
+    <value>Importar</value>
+  </data>
+  <data name="ProfileType_Domain" xml:space="preserve">
+    <value>Dominio</value>
+  </data>
+  <data name="ProfileStatus_Domain" xml:space="preserve">
+    <value>Dominio</value>
+  </data>
+  <data name="Profiles_Active" xml:space="preserve">
+    <value>Activos</value>
+  </data>
+  <data name="Export_PresetComplete" xml:space="preserve">
+    <value>Completo</value>
+  </data>
+  <data name="Queue_Resume" xml:space="preserve">
+    <value>Reanudar</value>
+  </data>
+  <data name="Message_Error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Settings_AutoStartQueue" xml:space="preserve">
+    <value>Inicio automático de cola</value>
+  </data>
+  <data name="Message_AddedToQueue" xml:space="preserve">
+    <value>&apos;{0}&apos; agregado a la cola de exportación</value>
+  </data>
+  <data name="Settings_Compression_Maximum" xml:space="preserve">
+    <value>Máxima</value>
+  </data>
+  <data name="Message_NoProfiles" xml:space="preserve">
+    <value>No se encontraron perfiles</value>
+  </data>
+  <data name="Queue_Column_Actions" xml:space="preserve">
+    <value>Acciones</value>
+  </data>
+  <data name="Message_ExportSuccess" xml:space="preserve">
+    <value>Perfil exportado exitosamente a:
+{0}</value>
+  </data>
+  <data name="Import_MergeProfile" xml:space="preserve">
+    <value>Fusionar con perfil existente (si el nombre existe)</value>
+  </data>
+  <data name="Profiles_ConfigureExport" xml:space="preserve">
+    <value>Configurar exportación</value>
+  </data>
+  <data name="Profiles_Column_Type" xml:space="preserve">
+    <value>Tipo</value>
+  </data>
+  <data name="Time_MonthsAgo" xml:space="preserve">
+    <value>Hace {0} meses</value>
+  </data>
+  <data name="ProfileStatus_Unknown" xml:space="preserve">
+    <value>Desconocido</value>
+  </data>
+  <data name="Header_RefreshTooltip" xml:space="preserve">
+    <value>Actualizar lista de perfiles (F5)</value>
+  </data>
+  <data name="Export_Desktop" xml:space="preserve">
+    <value>Escritorio</value>
+  </data>
+  <data name="Profiles_Column_Username" xml:space="preserve">
+    <value>Usuario</value>
+  </data>
+  <data name="Advanced_Tools_ProfileCleanupDesc" xml:space="preserve">
+    <value>Limpiar archivos temporales y optimizar perfiles</value>
+  </data>
+  <data name="Status_Error" xml:space="preserve">
+    <value>Error ocurrido</value>
+  </data>
+  <data name="Export_Description" xml:space="preserve">
+    <value>Configure las opciones de exportación antes de agregar perfiles a la cola</value>
+  </data>
+  <data name="Import_AutoRepairAppsHint" xml:space="preserve">
+    <value>Reparar automáticamente aplicaciones de Windows Store después de importar</value>
+  </data>
+  <data name="Settings_Title" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="Advanced_Tools_NetworkTransferDesc" xml:space="preserve">
+    <value>Transferir perfiles directamente entre computadoras</value>
+  </data>
+  <data name="Settings_Copyright" xml:space="preserve">
+    <value>Copyright © 2024-2026 OpenWizz Contributors</value>
+  </data>
+  <data name="Button_OK" xml:space="preserve">
+    <value>Aceptar</value>
+  </data>
+  <data name="Import_OverwriteExistingHint" xml:space="preserve">
+    <value>Reemplazar archivos existentes sin preguntar - ¡Usar con precaución!</value>
+  </data>
+  <data name="App_Version" xml:space="preserve">
+    <value>Versión {0}</value>
+  </data>
+  <data name="Import_NoConflicts" xml:space="preserve">
+    <value>Sin conflictos</value>
+  </data>
+  <data name="Message_ClearPending" xml:space="preserve">
+    <value>¿Eliminar {0} operación(es) pendiente(s) de la cola?</value>
+  </data>
+  <data name="Settings_About" xml:space="preserve">
+    <value>Acerca de</value>
+  </data>
+  <data name="Export_Downloads" xml:space="preserve">
+    <value>Descargas</value>
+  </data>
+  <data name="Settings_Reset" xml:space="preserve">
+    <value>Restablecer valores predeterminados</value>
+  </data>
+  <data name="Header_Settings" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="Export_Browse" xml:space="preserve">
+    <value>Examinar...</value>
+  </data>
+  <data name="Export_PresetQuickHint" xml:space="preserve">
+    <value>Carpetas esenciales sin multimedia</value>
+  </data>
+  <data name="Import_Title" xml:space="preserve">
+    <value>Importar Perfil</value>
+  </data>
+  <data name="Export_SystemSettings" xml:space="preserve">
+    <value>Configuración del sistema</value>
+  </data>
+  <data name="Import_Presets_Quick" xml:space="preserve">
+    <value>Rápido</value>
+  </data>
+  <data name="Time_WeeksAgo" xml:space="preserve">
+    <value>Hace {0} semanas</value>
+  </data>
+  <data name="Import_Options" xml:space="preserve">
+    <value>Opciones de importación</value>
+  </data>
+  <data name="Profiles_ConfigureExportTooltip" xml:space="preserve">
+    <value>Ir a configuración de exportación</value>
+  </data>
+  <data name="Header_Refresh" xml:space="preserve">
+    <value>Actualizar</value>
+  </data>
+  <data name="Import_ClearAll" xml:space="preserve">
+    <value>Limpiar todo</value>
+  </data>
+  <data name="Time_Never" xml:space="preserve">
+    <value>Nunca</value>
+  </data>
+  <data name="Profiles_Refresh" xml:space="preserve">
+    <value>Actualizar</value>
+  </data>
+  <data name="Import_AllChecksPassed" xml:space="preserve">
+    <value>Todas las verificaciones pasaron. Listo para importar.</value>
+  </data>
+  <data name="Dialog_SelectDestination" xml:space="preserve">
+    <value>Seleccionar destino de exportación</value>
+  </data>
+  <data name="Operation_Pending" xml:space="preserve">
+    <value>Pendiente</value>
+  </data>
+  <data name="Queue_Pause" xml:space="preserve">
+    <value>Pausar</value>
+  </data>
+  <data name="ProfileStatus_Disabled" xml:space="preserve">
+    <value>Deshabilitado</value>
+  </data>
+  <data name="Advanced_Warning" xml:space="preserve">
+    <value>Advertencia:</value>
+  </data>
+  <data name="Settings_Website" xml:space="preserve">
+    <value>Visitar sitio web</value>
+  </data>
+  <data name="Button_No" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="Export_CompressionMax" xml:space="preserve">
+    <value>Máxima (archivos más pequeños)</value>
+  </data>
+  <data name="Time_Yesterday" xml:space="preserve">
+    <value>Ayer</value>
+  </data>
+  <data name="Settings_NotifyOnComplete" xml:space="preserve">
+    <value>Notificar al completar</value>
+  </data>
+  <data name="Export_WiFiHint" xml:space="preserve">
+    <value>Exportar perfiles de redes WiFi guardados y sus contraseñas</value>
+  </data>
+  <data name="Message_SelectProfile" xml:space="preserve">
+    <value>Por favor seleccione un perfil</value>
+  </data>
+  <data name="Export_AppDataRoaming" xml:space="preserve">
+    <value>AppData (Roaming)</value>
+  </data>
+  <data name="Message_ImportSuccess" xml:space="preserve">
+    <value>Perfil importado exitosamente a &apos;{0}&apos;</value>
+  </data>
+  <data name="Profiles_SelectedCount" xml:space="preserve">
+    <value>{0} perfiles seleccionados</value>
+  </data>
+  <data name="Queue_Column_Progress" xml:space="preserve">
+    <value>Progreso</value>
+  </data>
+  <data name="App_Title" xml:space="preserve">
+    <value>OpenWizz - Herramienta de Migración de Perfiles</value>
+  </data>
+  <data name="Message_AlreadyInQueue" xml:space="preserve">
+    <value>&apos;{0}&apos; ya está en la cola</value>
+  </data>
+  <data name="Advanced_CommandLine" xml:space="preserve">
+    <value>Línea de comandos</value>
+  </data>
+  <data name="Import_ArchiveFile" xml:space="preserve">
+    <value>Archivo de archivo</value>
+  </data>
+  <data name="Advanced_Tools_SystemEssentialsDesc" xml:space="preserve">
+    <value>Exportar claves de producto, controladores e información del sistema</value>
+  </data>
+  <data name="Export_Compression" xml:space="preserve">
+    <value>Compresión</value>
+  </data>
+  <data name="Button_Save" xml:space="preserve">
+    <value>Guardar</value>
+  </data>
+  <data name="ProfileStatus_System" xml:space="preserve">
+    <value>Sistema</value>
+  </data>
+  <data name="Menu_Profiles" xml:space="preserve">
+    <value>Perfiles</value>
+  </data>
+  <data name="Export_Music" xml:space="preserve">
+    <value>Música</value>
+  </data>
+  <data name="Settings_Save" xml:space="preserve">
+    <value>Guardar configuración</value>
+  </data>
+  <data name="Import_ArchiveSize" xml:space="preserve">
+    <value>Tamaño del archivo</value>
+  </data>
+  <data name="Profiles_Filter_Inactive" xml:space="preserve">
+    <value>Solo inactivos</value>
+  </data>
+  <data name="Export_AppDataLocalLow" xml:space="preserve">
+    <value>AppData (LocalLow)</value>
+  </data>
+  <data name="Queue_Remove" xml:space="preserve">
+    <value>Eliminar</value>
+  </data>
+  <data name="Message_Success" xml:space="preserve">
+    <value>Éxito</value>
+  </data>
+  <data name="ProfileStatus_Inactive" xml:space="preserve">
+    <value>Inactivo</value>
+  </data>
+  <data name="Import_Presets_Essential" xml:space="preserve">
+    <value>Esencial</value>
+  </data>
+  <data name="Dialog_FolderSelection" xml:space="preserve">
+    <value>Selección de carpeta</value>
+  </data>
+  <data name="Profiles_Column_Status" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="Validation_Checking" xml:space="preserve">
+    <value>Verificando...</value>
+  </data>
+  <data name="Profiles_AddToExportQueueTooltip" xml:space="preserve">
+    <value>Agregar perfil seleccionado a la cola de exportación</value>
+  </data>
+  <data name="Message_Confirm" xml:space="preserve">
+    <value>Confirmar</value>
+  </data>
+  <data name="Queue_Column_Operation" xml:space="preserve">
+    <value>Operación</value>
+  </data>
+  <data name="Settings_AdvancedOptions" xml:space="preserve">
+    <value>Opciones avanzadas</value>
+  </data>
+  <data name="Advanced_Command" xml:space="preserve">
+    <value>Comando</value>
+  </data>
+  <data name="Settings_KeepLogsDesc" xml:space="preserve">
+    <value>Guardar registros detallados para solución de problemas. Se mantienen por 30 días.</value>
+  </data>
+  <data name="Settings_ThemeDesc" xml:space="preserve">
+    <value>Elija el tema visual. &apos;Sistema&apos; sigue la configuración de Windows.</value>
+  </data>
+  <data name="Import_NewAccount" xml:space="preserve">
+    <value>Nueva cuenta</value>
+  </data>
+  <data name="Status_Complete" xml:space="preserve">
+    <value>Operación completada</value>
+  </data>
+  <data name="Import_Presets_Complete" xml:space="preserve">
+    <value>Completo</value>
+  </data>
+  <data name="Import_Description" xml:space="preserve">
+    <value>Importar un perfil desde un archivo de archivo</value>
+  </data>
+  <data name="Export_DestinationHint" xml:space="preserve">
+    <value>Seleccione dónde guardar los perfiles exportados</value>
+  </data>
+  <data name="Settings_CheckUpdates" xml:space="preserve">
+    <value>Buscar actualizaciones</value>
+  </data>
+  <data name="Import_RefreshUsers" xml:space="preserve">
+    <value>Actualizar lista de usuarios</value>
+  </data>
+  <data name="Advanced_Tools_ScheduledBackupDesc" xml:space="preserve">
+    <value>Configurar copias de seguridad automáticas de perfiles</value>
+  </data>
+  <data name="Operation_Cancelled" xml:space="preserve">
+    <value>Cancelado</value>
+  </data>
+  <data name="Export_PresetQuick" xml:space="preserve">
+    <value>Rápido</value>
+  </data>
+  <data name="Operation_Export" xml:space="preserve">
+    <value>Exportar</value>
+  </data>
+  <data name="Export_PasswordPlaceholder" xml:space="preserve">
+    <value>Ingrese contraseña (vacío = sin cifrado)</value>
+  </data>
+  <data name="Menu_Settings" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="Settings_QueueBehavior" xml:space="preserve">
+    <value>Comportamiento de la Cola</value>
+  </data>
+  <data name="Settings_LanguageDesc" xml:space="preserve">
+    <value>Seleccione el idioma de la aplicación. Los cambios se aplican inmediatamente.</value>
+  </data>
+  <data name="Settings_OpenLogFolder" xml:space="preserve">
+    <value>Abrir carpeta de registros</value>
+  </data>
+  <data name="Import_ArchivePreview" xml:space="preserve">
+    <value>Vista previa del archivo</value>
+  </data>
+  <data name="Import_UserFolders" xml:space="preserve">
+    <value>Carpetas de usuario</value>
+  </data>
+  <data name="Profiles_TotalProfiles" xml:space="preserve">
+    <value>Total de perfiles</value>
+  </data>
+  <data name="Import_Browse" xml:space="preserve">
+    <value>Examinar...</value>
+  </data>
+  <data name="Import_MakeAdmin" xml:space="preserve">
+    <value>Hacer esta cuenta Administrador</value>
+  </data>
+  <data name="Profiles_NoSelection" xml:space="preserve">
+    <value>Seleccione un perfil para acciones rápidas</value>
+  </data>
+  <data name="Time_DaysAgo" xml:space="preserve">
+    <value>Hace {0} días</value>
+  </data>
+  <data name="Advanced_Tools_ScheduledBackup" xml:space="preserve">
+    <value>Copia de Seguridad Programada</value>
+  </data>
+  <data name="Message_SelectArchive" xml:space="preserve">
+    <value>Por favor seleccione un archivo de archivo</value>
+  </data>
+  <data name="Import_Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Import_TargetUserReady" xml:space="preserve">
+    <value>Usuario destino listo</value>
+  </data>
+  <data name="Profiles_Filter_Local" xml:space="preserve">
+    <value>Solo locales</value>
+  </data>
+  <data name="Validation_ProfileData" xml:space="preserve">
+    <value>Datos del perfil</value>
+  </data>
+  <data name="Settings_DefaultCompressionDesc" xml:space="preserve">
+    <value>Nivel de compresión para nuevas exportaciones. Mayor = archivos más pequeños pero más lento.</value>
+  </data>
+  <data name="Import_Username" xml:space="preserve">
+    <value>Nombre de usuario</value>
+  </data>
+  <data name="Settings_VerifyAfterExport" xml:space="preserve">
+    <value>Verificar después de exportar</value>
+  </data>
+  <data name="Import_AppData" xml:space="preserve">
+    <value>Datos de aplicación</value>
+  </data>
+  <data name="Settings_Theme_Light" xml:space="preserve">
+    <value>Claro</value>
+  </data>
+  <data name="Queue_Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Advanced_Tools_DeadDiskRecovery" xml:space="preserve">
+    <value>Recuperación de Disco</value>
+  </data>
+  <data name="Import_AdditionalOptions" xml:space="preserve">
+    <value>Opciones adicionales</value>
+  </data>
+  <data name="Advanced_Clear" xml:space="preserve">
+    <value>Limpiar</value>
+  </data>
+  <data name="Queue_ClearCompleted" xml:space="preserve">
+    <value>Limpiar completados</value>
+  </data>
+  <data name="Settings_General" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="Queue_Title" xml:space="preserve">
+    <value>Cola de operaciones</value>
+  </data>
+  <data name="Advanced_Tools_DeadDiskRecoveryDesc" xml:space="preserve">
+    <value>Recuperar perfiles de discos no arrancables</value>
+  </data>
+  <data name="Time_Today" xml:space="preserve">
+    <value>Hoy</value>
+  </data>
+  <data name="Menu_Queue" xml:space="preserve">
+    <value>Cola</value>
+  </data>
+  <data name="Profiles_Search" xml:space="preserve">
+    <value>Buscar perfiles...</value>
+  </data>
+  <data name="Export_SaveSettingsHint" xml:space="preserve">
+    <value>Guardar esta configuración como predeterminada para futuras exportaciones</value>
+  </data>
+  <data name="Export_CompressionLevel" xml:space="preserve">
+    <value>Nivel de compresión</value>
+  </data>
+  <data name="Profiles_MultiSelectHint" xml:space="preserve">
+    <value>Mantenga Ctrl para seleccionar varios perfiles</value>
+  </data>
+  <data name="Button_Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Settings_ExportDefaults" xml:space="preserve">
+    <value>Valores predeterminados de exportación</value>
+  </data>
+  <data name="Settings_VerifyAfterExportDesc" xml:space="preserve">
+    <value>Verificar automáticamente la integridad del archivo después de exportar.</value>
+  </data>
+  <data name="Profiles_Filter_Domain" xml:space="preserve">
+    <value>Solo dominio</value>
+  </data>
+  <data name="Settings_Description" xml:space="preserve">
+    <value>Configurar preferencias de la aplicación</value>
+  </data>
+  <data name="Message_ExportFailed" xml:space="preserve">
+    <value>Exportación fallida: {0}</value>
+  </data>
+  <data name="Queue_EmptyHint" xml:space="preserve">
+    <value>Agregue perfiles desde la pestaña Perfiles para comenzar a exportar</value>
+  </data>
+  <data name="Import_PreviewTooltip" xml:space="preserve">
+    <value>Vista previa del contenido del archivo</value>
+  </data>
+  <data name="Settings_Theme_Dark" xml:space="preserve">
+    <value>Oscuro</value>
+  </data>
+  <data name="Import_SetDefault" xml:space="preserve">
+    <value>Establecer como perfil predeterminado para este equipo</value>
+  </data>
+</root>
