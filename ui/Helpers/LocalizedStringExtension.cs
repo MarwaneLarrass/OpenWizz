@@ -33,9 +33,9 @@ namespace OpenWizz.UI.Helpers
     /// XAML markup extension for localized strings with automatic UI updates on language change.
     /// 
     /// Usage:
-    ///   Text="{loc:Loc Key=Menu.Profiles}"
-    ///   Content="{loc:Loc Queue.Title}"
-    ///   ToolTip="{loc:Loc Header.RefreshTooltip}"
+    ///   Text="{loc:LocalizedString Key=Menu.Profiles}"
+    ///   Content="{loc:LocalizedString Queue.Title}"
+    ///   ToolTip="{loc:LocalizedString Header.RefreshTooltip}"
     /// 
     /// This extension creates a binding to a shared LocalizationBindingSource that
     /// notifies all bindings when the language changes.
@@ -76,9 +76,10 @@ namespace OpenWizz.UI.Helpers
             // Get target information
             var target = serviceProvider?.GetService(typeof(IProvideValueTarget)) as IProvideValueTarget;
             
-            // For dependency properties on dependency objects, create a binding
-            if (target?.TargetObject is DependencyObject && target.TargetProperty is DependencyProperty)
+            // Check if we're in a context where binding works
+            if (target?.TargetObject is DependencyObject depObj && target.TargetProperty is DependencyProperty)
             {
+                // Direct binding to DependencyProperty - this works best
                 return CreateBinding().ProvideValue(serviceProvider);
             }
             
@@ -88,25 +89,24 @@ namespace OpenWizz.UI.Helpers
                 return CreateBinding();
             }
 
-            // For templates being processed, return the binding
+            // For templates being processed (SharedDp), return the binding
             if (target?.TargetObject?.GetType().Name.Contains("SharedDp") == true)
             {
                 return CreateBinding();
             }
 
-            // Fallback: return the current translation directly
-            // This handles edge cases where binding isn't possible
+            // For DataTemplate contexts - just return the translated string directly
+            // This won't auto-update but at least shows the correct text
             return LocalizationService.Instance.GetString(Key);
         }
 
         private Binding CreateBinding()
         {
-            return new Binding(nameof(LocalizationBindingSource.Version))
+            return new Binding($"[{Key}]")
             {
-                Source = LocalizationBindingSource.Instance,
+                Source = Translations.Instance,
                 Mode = BindingMode.OneWay,
-                Converter = TranslationConverter.Instance,
-                ConverterParameter = Key
+                FallbackValue = Key
             };
         }
     }
@@ -223,26 +223,41 @@ namespace OpenWizz.UI.Helpers
     }
 
     /// <summary>
-    /// Alternative: Direct binding proxy for localization.
+    /// Binding proxy for localization with indexer support.
     /// Usage: Text="{Binding Source={x:Static loc:Translations.Instance}, Path=[Menu.Profiles]}"
     /// 
-    /// This provides an indexer-based approach for scenarios where markup extensions
-    /// don't work well.
+    /// This provides an indexer-based approach that works everywhere including DataTemplates.
     /// </summary>
     public sealed class Translations : INotifyPropertyChanged
     {
         private static Translations? _instance;
+        private static readonly object _lock = new();
         
         /// <summary>
         /// Gets the singleton instance.
         /// </summary>
-        public static Translations Instance => _instance ??= new Translations();
+        public static Translations Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    lock (_lock)
+                    {
+                        _instance ??= new Translations();
+                    }
+                }
+                return _instance;
+            }
+        }
 
         private Translations()
         {
             LocalizationService.Instance.LanguageChanged += (s, e) =>
             {
+                // Notify that all indexed properties have changed
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(Binding.IndexerName));
             };
         }
 
@@ -255,5 +270,14 @@ namespace OpenWizz.UI.Helpers
         /// Raised when translations change.
         /// </summary>
         public event PropertyChangedEventHandler? PropertyChanged;
+        
+        /// <summary>
+        /// Force refresh of all bindings
+        /// </summary>
+        public void Refresh()
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(Binding.IndexerName));
+        }
     }
 }

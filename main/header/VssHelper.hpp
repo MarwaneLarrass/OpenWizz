@@ -1,11 +1,11 @@
 // ============================================================================
 // VssHelper.hpp
-// Classe wrapper pour Volume Shadow Copy Service (VSS)
+// Wrapper class for Volume Shadow Copy Service (VSS)
 //
-// Responsabilités:
-// - Création de snapshots VSS
-// - Conversion de chemins locaux en chemins snapshot
-// - Gestion du cycle de vie des snapshots
+// Responsibilities:
+// - Create VSS snapshots
+// - Convert local paths to snapshot paths
+// - Manage snapshot lifecycle
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -15,7 +15,7 @@
 #include <string>
 #include <wrl/client.h>
 
-// Inclusions VSS
+// VSS includes
 #include <vss.h>
 #include <vswriter.h>
 #include <vsbackup.h>
@@ -23,11 +23,11 @@
 namespace MigrationTool {
 
     // =========================================================================
-    // Exception pour VSS
+    // VSS Exception
     // =========================================================================
 
     /// <summary>
-    /// Exception levée lors d'erreurs VSS
+    /// Exception thrown on VSS errors
     /// </summary>
     class VssException : public std::exception {
     public:
@@ -47,59 +47,59 @@ namespace MigrationTool {
     };
 
     // =========================================================================
-    // Classe VssHelper
+    // VssHelper Class
     // =========================================================================
 
     /// <summary>
-    /// Wrapper pour faciliter l'utilisation du Volume Shadow Copy Service
+    /// Wrapper to simplify use of Volume Shadow Copy Service
     /// </summary>
     class VssHelper {
     public:
         VssHelper();
         ~VssHelper();
 
-        // Non-copiable
+        // Non-copyable
         VssHelper(const VssHelper&) = delete;
         VssHelper& operator=(const VssHelper&) = delete;
 
         /// <summary>
-        /// Initialise COM, configure les privilèges et crée un snapshot
+        /// Initialize COM, configure privileges and create a snapshot
         /// </summary>
-        /// <param name="driveLetter">Lettre du lecteur (ex: "C:" ou "C:\\")</param>
-        /// <throws>VssException en cas d'erreur</throws>
+        /// <param name="driveLetter">Drive letter (e.g., "C:" or "C:\\")</param>
+        /// <throws>VssException on error</throws>
         void InitializeAndSnapshot(const std::wstring& driveLetter);
 
         /// <summary>
-        /// Convertit un chemin local en chemin snapshot
-        /// Exemple: C:\Users\Bob\file.txt -> \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\Users\Bob\file.txt
+        /// Convert a local path to snapshot path
+        /// Example: C:\Users\Bob\file.txt -> \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\Users\Bob\file.txt
         /// </summary>
-        /// <param name="localPath">Chemin local à convertir</param>
-        /// <returns>Chemin snapshot ou chemin original si pas applicable</returns>
+        /// <param name="localPath">Local path to convert</param>
+        /// <returns>Snapshot path or original path if not applicable</returns>
         std::wstring ConvertToSnapshotPath(const std::wstring& localPath);
 
         /// <summary>
-        /// Vérifie si un snapshot est actuellement actif
+        /// Check if a snapshot is currently active
         /// </summary>
-        /// <returns>true si un snapshot est créé et valide</returns>
+        /// <returns>true if a snapshot is created and valid</returns>
         bool IsSnapshotActive() const;
 
         /// <summary>
-        /// Retourne le chemin du snapshot device
+        /// Returns the snapshot device path
         /// </summary>
-        /// <returns>Chemin du device snapshot ou vide si non disponible</returns>
+        /// <returns>Device snapshot path or empty if not available</returns>
         std::wstring GetSnapshotDevice() const;
 
         /// <summary>
-        /// Retourne le volume original (ex: "C:")
+        /// Returns the original volume (e.g., "C:")
         /// </summary>
-        /// <returns>Lettre du volume</returns>
+        /// <returns>Volume letter</returns>
         std::wstring GetOriginalVolume() const;
 
     private:
-        // Composants VSS
+        // VSS components
         Microsoft::WRL::ComPtr<IVssBackupComponents> m_pBackupComponents;
 
-        // État du snapshot
+        // Snapshot state
         VSS_ID m_snapshotSetId;
         VSS_ID m_snapshotId;
         std::wstring m_snapshotDeviceObject; // Ex: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1
@@ -108,7 +108,7 @@ namespace MigrationTool {
         bool m_snapshotCreated = false;
         bool m_comInitialized = false;
 
-        // Helpers privés
+        // Private helpers
         void CheckHRESULT(HRESULT hr, const std::string& message);
         void WaitForAsync(Microsoft::WRL::ComPtr<IVssAsync> async, DWORD timeoutMs = 120000);
     };

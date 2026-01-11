@@ -1,5 +1,5 @@
 #pragma once
 
-#define WIN32_LEAN_AND_MEAN             // Exclure les en-têtes Windows rarement utilisés
+// WIN32_LEAN_AND_MEAN is defined via project settings/command line
 // Fichiers d'en-tête Windows
 #include <windows.h>

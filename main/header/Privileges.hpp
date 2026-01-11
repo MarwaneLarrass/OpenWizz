@@ -1,11 +1,11 @@
 // ============================================================================
 // Privileges.hpp
-// Module de gestion des privilèges Windows
+// Windows privileges management module
 //
-// Responsabilités:
-// - Vérification des droits administrateur
-// - Activation des privilèges système
-// - Diagnostic des privilèges
+// Responsibilities:
+// - Check for administrator rights
+// - Enable system privileges
+// - Privilege diagnostics
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -23,42 +23,42 @@ namespace MigrationTool {
         // =========================================================================
 
         /// <summary>
-        /// État d'un privilège système
+        /// State of a system privilege
         /// </summary>
         struct PrivilegeState {
-            std::wstring name;      // Nom du privilège (ex: "SeBackupPrivilege")
-            bool present = false;   // Le privilège est-il présent dans le token ?
-            bool enabled = false;   // Le privilège est-il activé ?
+            std::wstring name;      // Privilege name (e.g., "SeBackupPrivilege")
+            bool present = false;   // Is the privilege present in the token?
+            bool enabled = false;   // Is the privilege enabled?
         };
 
         // =========================================================================
-        // Fonctions Publiques
+        // Public Functions
         // =========================================================================
 
         /// <summary>
-        /// Vérifie si le processus s'exécute avec des droits administrateur
+        /// Check if the process is running with administrator rights
         /// </summary>
-        /// <returns>true si administrateur, false sinon</returns>
+        /// <returns>true if administrator, false otherwise</returns>
         bool IsRunAsAdmin();
 
         /// <summary>
-        /// Active un privilège système par son nom
+        /// Enable a system privilege by name
         /// </summary>
-        /// <param name="privilegeName">Nom du privilège (ex: SE_BACKUP_NAME)</param>
-        /// <returns>true si activation réussie, false sinon</returns>
+        /// <param name="privilegeName">Privilege name (e.g., SE_BACKUP_NAME)</param>
+        /// <returns>true if activation successful, false otherwise</returns>
         bool EnablePrivilege(const wchar_t* privilegeName);
 
         /// <summary>
-        /// Active les privilèges essentiels pour la migration
-        /// Cible: SE_BACKUP_NAME et SE_RESTORE_NAME
+        /// Enable essential privileges for migration
+        /// Target: SE_BACKUP_NAME and SE_RESTORE_NAME
         /// </summary>
-        /// <returns>true si au moins les privilèges critiques sont activés</returns>
+        /// <returns>true if at least critical privileges are enabled</returns>
         bool EnableCorePrivileges();
 
         /// <summary>
-        /// Récupère l'état des privilèges système clés
+        /// Get the state of key system privileges
         /// </summary>
-        /// <returns>Vecteur contenant l'état de chaque privilège</returns>
+        /// <returns>Vector containing the state of each privilege</returns>
         std::vector<PrivilegeState> GetCorePrivilegesState();
 
     } // namespace OwSecurity

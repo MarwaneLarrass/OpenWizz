@@ -308,7 +308,7 @@
                             <DataGrid x:Name="ProfilesDataGrid" Grid.Row="1"
                                       AutoGenerateColumns="False"
                                       IsReadOnly="True"
-                                      SelectionMode="Single"
+                                      SelectionMode="Extended"
                                       SelectionChanged="ProfilesDataGrid_SelectionChanged"
                                       HeadersVisibility="Column"
                                       CanUserAddRows="False"
@@ -381,6 +381,19 @@
                                    Text="{loc:LocalizedString Key=Profiles.NoSelection}"/>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="DeleteProfileButton" 
+                                    Style="{DynamicResource DangerButton}"
+                                    Margin="0,0,8,0" 
+                                    IsEnabled="False"
+                                    Click="DeleteProfileButton_Click"
+                                    ToolTip="{loc:LocalizedString Key=Profiles.DeleteProfileTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
+                                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{loc:LocalizedString Key=Profiles.DeleteProfile}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            
                             <Button x:Name="AddToExportQueueButton" 
                                     Style="{DynamicResource ModernButton}"
                                     Margin="0,0,8,0" 
@@ -738,7 +751,8 @@
                                                 <TextBlock Text="Account Name" FontSize="12" 
                                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                                 <TextBox x:Name="NewAccountNameBox" Style="{DynamicResource ModernTextBox}"
-                                                         Margin="0,0,0,12"/>
+                                                         Margin="0,0,0,12"
+                                                         TextChanged="NewAccountNameBox_TextChanged"/>
                                                 
                                                 <TextBlock Text="{loc:LocalizedString Key=Import.NewAccountSettings}" FontSize="11" 
                                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
@@ -767,7 +781,8 @@
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
                                                     <ComboBox x:Name="ImportTargetCombo" Grid.Column="0" 
-                                                              Height="40" Margin="0,0,8,0"/>
+                                                              Height="40" Margin="0,0,8,0"
+                                                              SelectionChanged="ImportTargetCombo_SelectionChanged"/>
                                                     <Button x:Name="RefreshUsersButton" Grid.Column="1"
                                                             Style="{DynamicResource SecondaryButton}"
                                                             Click="RefreshUsersButton_Click"
@@ -1103,6 +1118,7 @@
                                          Foreground="{DynamicResource TextPrimaryBrush}"
                                          BorderBrush="{DynamicResource BorderBrush}"
                                          CaretBrush="{DynamicResource TextPrimaryBrush}"
+                                         SelectionBrush="{DynamicResource PrimaryBrush}"
                                          BorderThickness="1"
                                          Padding="12,10"
                                          FontFamily="Consolas"
@@ -1111,6 +1127,7 @@
                                          VerticalContentAlignment="Center">
                                     <TextBox.Style>
                                         <Style TargetType="TextBox">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                                             <Setter Property="Template">
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="TextBox">
@@ -1118,16 +1135,19 @@
                                                                 BorderBrush="{TemplateBinding BorderBrush}"
                                                                 BorderThickness="{TemplateBinding BorderThickness}"
                                                                 CornerRadius="6">
-                                                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                                                            <ScrollViewer x:Name="PART_ContentHost" 
+                                                                          Margin="{TemplateBinding Padding}"
+                                                                          Foreground="{TemplateBinding Foreground}"
+                                                                          VerticalAlignment="Center"/>
                                                         </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsFocused" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
                                                     </ControlTemplate>
                                                 </Setter.Value>
                                             </Setter>
-                                            <Style.Triggers>
-                                                <Trigger Property="IsFocused" Value="True">
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                                                </Trigger>
-                                            </Style.Triggers>
                                         </Style>
                                     </TextBox.Style>
                                 </TextBox>

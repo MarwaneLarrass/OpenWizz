@@ -1,6 +1,6 @@
 // ============================================================================
 // Compression.hpp
-// Module de compression/décompression pour MigrationTool
+// Compression/decompression module for MigrationTool
 // ============================================================================
 
 #pragma once
@@ -12,16 +12,16 @@
 namespace MigrationTool {
 
     // =========================================================================
-    // Énumérations
+    // Enumerations
     // =========================================================================
 
     /// <summary>
-    /// Format d'archive supporté
+    /// Supported archive format
     /// </summary>
     enum class OwCompressionFormat {
-        Zip,        // Format ZIP (via tar.exe)
-        SevenZip,   // Format 7-Zip (extensible)
-        TarGz       // Format TAR.GZ
+        Zip,        // ZIP format (via tar.exe)
+        SevenZip,   // 7-Zip format (extensible)
+        TarGz       // TAR.GZ format
     };
 
     // =========================================================================
@@ -29,27 +29,27 @@ namespace MigrationTool {
     // =========================================================================
 
     /// <summary>
-    /// Résultat d'une opération de compression/décompression
+    /// Result of a compression/decompression operation
     /// </summary>
     struct CompressionResult {
-        bool success;               // Succès de l'opération
-        uint64_t inputBytes;        // Bytes d'entrée (avant compression)
-        uint64_t outputBytes;       // Bytes de sortie (après compression)
-        std::wstring message;       // Message détaillé
+        bool success;               // Operation success
+        uint64_t inputBytes;        // Input bytes (before compression)
+        uint64_t outputBytes;       // Output bytes (after compression)
+        std::wstring message;       // Detailed message
     };
 
     /// <summary>
-    /// Options de compression
+    /// Compression options
     /// </summary>
     struct CompressionOptions {
-        OwCompressionFormat format;  // Format d'archive
-        int level;                   // Niveau de compression (0-9)
-        bool solidArchive;           // Archive solide (7-Zip)
-        bool verbose;                // Mode verbeux
-        bool dryRun;                 // Mode simulation
+        OwCompressionFormat format;  // Archive format
+        int level;                   // Compression level (0-9)
+        bool solidArchive;           // Solid archive (7-Zip)
+        bool verbose;                // Verbose mode
+        bool dryRun;                 // Simulation mode
         std::wstring password;       // Password for archive encryption (empty = no password)
 
-        // Constructeur par défaut
+        // Default constructor
         CompressionOptions()
             : format(OwCompressionFormat::Zip),
               level(6),
@@ -61,28 +61,28 @@ namespace MigrationTool {
     };
 
     // =========================================================================
-    // Fonctions publiques
+    // Public Functions
     // =========================================================================
 
     /// <summary>
-    /// Crée une archive à partir d'une liste de chemins sources
+    /// Create an archive from a list of source paths
     /// </summary>
-    /// <param name="sourcePaths">Liste des chemins sources (fichiers/dossiers)</param>
-    /// <param name="archivePath">Chemin de destination de l'archive</param>
-    /// <param name="options">Options de compression</param>
-    /// <returns>Résultat de l'opération</returns>
+    /// <param name="sourcePaths">List of source paths (files/folders)</param>
+    /// <param name="archivePath">Destination archive path</param>
+    /// <param name="options">Compression options</param>
+    /// <returns>Operation result</returns>
     CompressionResult CreateArchive(
         const std::vector<std::wstring>& sourcePaths,
         const std::wstring& archivePath,
         const CompressionOptions& options);
 
     /// <summary>
-    /// Extrait une archive vers un dossier de destination
+    /// Extract an archive to a destination folder
     /// </summary>
-    /// <param name="archivePath">Chemin de l'archive à extraire</param>
-    /// <param name="destinationFolder">Dossier de destination</param>
-    /// <param name="options">Options d'extraction</param>
-    /// <returns>Résultat de l'opération</returns>
+    /// <param name="archivePath">Archive path to extract</param>
+    /// <param name="destinationFolder">Destination folder</param>
+    /// <param name="options">Extraction options</param>
+    /// <returns>Operation result</returns>
     CompressionResult ExtractArchive(
         const std::wstring& archivePath,
         const std::wstring& destinationFolder,

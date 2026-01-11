@@ -6,6 +6,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include <functional>
 #include "ErrorHandling.hpp"
 #include "CoreApi.hpp"
@@ -77,13 +78,8 @@ namespace MigrationTool {
     };
 
     // =========================================================================
-    // Progress Callback
-    // =========================================================================
-
-    using ProgressCallback = std::function<void(int percent, const std::wstring& status)>;
-
-    // =========================================================================
     // Profile Manager
+    // Note: Uses ProgressCallback from CoreApi.hpp (status, percent)
     // =========================================================================
 
     class ProfileManager {

@@ -26,6 +26,9 @@
     <ClCompile Include="CoreApiExports.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="CrashHandler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\main\core\CoreApi.cpp" />
     <ClCompile Include="..\main\core\ProfileManager.cpp" />
     <ClCompile Include="..\main\core\UserAccountManager.cpp" />

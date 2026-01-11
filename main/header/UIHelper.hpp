@@ -2,11 +2,11 @@
 // UIHelper.hpp
 // Professional Console UI Helpers
 //
-// Rôle:
-// - Formatage cohérent de l'interface console
-// - Gestion des couleurs ANSI
-// - Helpers d'affichage (tables, listes, barres de progression)
-// - Validation d'entrées utilisateur
+// Role:
+// - Consistent console interface formatting
+// - ANSI color management
+// - Display helpers (tables, lists, progress bars)
+// - User input validation
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -100,7 +100,7 @@ namespace MigrationTool {
         // =========================================================================
 
         void ClearScreen();
-        void Pause(const std::wstring& message = L"Appuyez sur une touche pour continuer...");
+        void Pause(const std::wstring& message = L"Press any key to continue...");
 
     } // namespace UIHelper
 } // namespace MigrationTool

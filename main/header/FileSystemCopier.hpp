@@ -1,12 +1,12 @@
 // ============================================================================
 // FileSystemCopier.hpp
-// Module de copie robuste de fichiers/répertoires avec VSS
+// Robust file/directory copy module with VSS support
 //
-// Responsabilités:
-// - Copie d'arborescences complètes
-// - Gestion des fichiers verrouillés via VSS
-// - Fallback Robocopy en dernier recours
-// - Support des chemins longs (> 260 caractères)
+// Responsibilities:
+// - Copy complete directory trees
+// - Handle locked files via VSS
+// - Robocopy fallback as last resort
+// - Support long paths (> 260 characters)
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -25,16 +25,16 @@ namespace MigrationTool {
     class VssHelper;
 
     // =========================================================================
-    // Types et Structures
+    // Types and Structures
     // =========================================================================
 
     /// <summary>
-    /// Callback pour suivi de progression de copie
+    /// Callback for copy progress tracking
     /// </summary>
     using FsProgressCallback = std::function<void(const std::wstring&, uint64_t, uint64_t)>;
 
     /// <summary>
-    /// Options de copie de fichiers
+    /// File copy options
     /// </summary>
     struct FsCopyOptions {
         bool dryRun = false;
@@ -47,7 +47,7 @@ namespace MigrationTool {
     };
 
     /// <summary>
-    /// Statistiques de copie
+    /// Copy statistics
     /// </summary>
     struct FsCopyStats {
         uint64_t filesTotal = 0;
@@ -60,11 +60,11 @@ namespace MigrationTool {
     };
 
     // =========================================================================
-    // Classe FileSystemCopier
+    // FileSystemCopier Class
     // =========================================================================
 
     /// <summary>
-    /// Moteur de copie de fichiers robuste avec support VSS
+    /// Robust file copy engine with VSS support
     /// </summary>
     class FileSystemCopier {
     public:

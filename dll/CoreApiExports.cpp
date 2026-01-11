@@ -25,6 +25,85 @@
 
 using namespace MigrationTool;
 
+// =========================================================================
+// Internal C++ helper functions (outside extern "C" to avoid C4190 warning)
+// These convert between C-compatible structs and C++ objects
+// =========================================================================
+
+// Helper struct definition matching ExportedExportOptions layout
+struct ExportOptionsData {
+    int32_t includeDocuments;
+    int32_t includeDesktop;
+    int32_t includeDownloads;
+    int32_t includePictures;
+    int32_t includeVideos;
+    int32_t includeMusic;
+    int32_t includeAppDataRoaming;
+    int32_t includeAppDataLocal;
+    int32_t includeAppDataLocalLow;
+    int32_t includeContacts;
+    int32_t includeSavedGames;
+    int32_t includeLinks;
+    int32_t includeSearches;
+    int32_t includeRegistry;
+    int32_t compressOutput;
+    wchar_t password[256];
+};
+
+// Helper struct definition matching ExportedImportOptions layout
+struct ImportOptionsData {
+    int32_t restoreDocuments;
+    int32_t restoreDesktop;
+    int32_t restoreDownloads;
+    int32_t restoreAppData;
+    int32_t restoreRegistry;
+    int32_t overwriteExisting;
+    wchar_t password[256];
+};
+
+// Convert from C-compatible export options to C++ ExportOptions
+static ExportOptions ConvertToExportOptions(const void* exported) {
+    ExportOptions opts;
+    if (!exported) return opts;
+
+    const auto* data = static_cast<const ExportOptionsData*>(exported);
+    opts.includeDocuments = data->includeDocuments != 0;
+    opts.includeDesktop = data->includeDesktop != 0;
+    opts.includeDownloads = data->includeDownloads != 0;
+    opts.includePictures = data->includePictures != 0;
+    opts.includeVideos = data->includeVideos != 0;
+    opts.includeMusic = data->includeMusic != 0;
+    opts.includeAppDataRoaming = data->includeAppDataRoaming != 0;
+    opts.includeAppDataLocal = data->includeAppDataLocal != 0;
+    opts.includeAppDataLocalLow = data->includeAppDataLocalLow != 0;
+    opts.includeContacts = data->includeContacts != 0;
+    opts.includeSavedGames = data->includeSavedGames != 0;
+    opts.includeLinks = data->includeLinks != 0;
+    opts.includeSearches = data->includeSearches != 0;
+    opts.includeRegistry = data->includeRegistry != 0;
+    opts.compressOutput = data->compressOutput != 0;
+    opts.password = data->password;
+
+    return opts;
+}
+
+// Convert from C-compatible import options to C++ ImportOptions
+static ImportOptions ConvertToImportOptions(const void* exported) {
+    ImportOptions opts;
+    if (!exported) return opts;
+
+    const auto* data = static_cast<const ImportOptionsData*>(exported);
+    opts.restoreDocuments = data->restoreDocuments != 0;
+    opts.restoreDesktop = data->restoreDesktop != 0;
+    opts.restoreDownloads = data->restoreDownloads != 0;
+    opts.restoreAppData = data->restoreAppData != 0;
+    opts.restoreRegistry = data->restoreRegistry != 0;
+    opts.overwriteExisting = data->overwriteExisting != 0;
+    opts.password = data->password;
+
+    return opts;
+}
+
 // External "C" linkage to prevent name mangling
 extern "C" {
 
@@ -293,6 +372,62 @@ extern "C" {
     }
 
     // =========================================================================
+    // Bulk Profile Fetch (Optimized)
+    // =========================================================================
+    
+    __declspec(dllexport) int32_t __stdcall CoreApi_GetProfiles(
+        void* handle,
+        ExportedProfile* profiles,
+        int32_t maxCount,
+        int32_t* actualCount)
+    {
+        if (!handle || !profiles || maxCount <= 0 || !actualCount) return 0;
+        
+        *actualCount = 0;
+        
+        try {
+            if (!g_profilesCached) {
+                auto* api = static_cast<CoreApi*>(handle);
+                g_cachedProfiles = api->ScanProfiles();
+                g_profilesCached = true;
+            }
+            
+            int32_t count = static_cast<int32_t>(g_cachedProfiles.size());
+            int32_t toCopy = (count < maxCount) ? count : maxCount;
+            
+            for (int32_t i = 0; i < toCopy; i++) {
+                const auto& p = g_cachedProfiles[i];
+                
+                // Zero out the profile
+                memset(&profiles[i], 0, sizeof(ExportedProfile));
+                
+                // Copy data
+                wcsncpy_s(profiles[i].username, _countof(profiles[i].username), 
+                         p.username.c_str(), _TRUNCATE);
+                wcsncpy_s(profiles[i].path, _countof(profiles[i].path), 
+                         p.path.c_str(), _TRUNCATE);
+                wcsncpy_s(profiles[i].sid, _countof(profiles[i].sid), 
+                         p.sid.c_str(), _TRUNCATE);
+                wcsncpy_s(profiles[i].domainName, _countof(profiles[i].domainName), 
+                         p.domainName.c_str(), _TRUNCATE);
+                
+                profiles[i].status = static_cast<ExportedProfileStatus>(p.status);
+                profiles[i].isDomain = p.isDomain ? 1 : 0;
+                profiles[i].hasLocalProfile = p.hasLocalProfile ? 1 : 0;
+                profiles[i].isLoaded = p.isLoaded ? 1 : 0;
+                profiles[i].profileSize = static_cast<int64_t>(p.profileSize);
+                profiles[i].lastUseTime = p.lastUseTime;
+            }
+            
+            *actualCount = toCopy;
+            return 1;
+        }
+        catch (...) {
+            return 0;
+        }
+    }
+
+    // =========================================================================
     // Profile Existence Check (for merge detection)
     // =========================================================================
 
@@ -363,45 +498,6 @@ extern "C" {
                  src.error.context.c_str(), _TRUNCATE);
     }
 
-    static ExportOptions ConvertExportOptions(const ExportedExportOptions* exported) {
-        ExportOptions opts;
-        if (!exported) return opts;
-
-        opts.includeDocuments = exported->includeDocuments != 0;
-        opts.includeDesktop = exported->includeDesktop != 0;
-        opts.includeDownloads = exported->includeDownloads != 0;
-        opts.includePictures = exported->includePictures != 0;
-        opts.includeVideos = exported->includeVideos != 0;
-        opts.includeMusic = exported->includeMusic != 0;
-        opts.includeAppDataRoaming = exported->includeAppDataRoaming != 0;
-        opts.includeAppDataLocal = exported->includeAppDataLocal != 0;
-        opts.includeAppDataLocalLow = exported->includeAppDataLocalLow != 0;
-        opts.includeContacts = exported->includeContacts != 0;
-        opts.includeSavedGames = exported->includeSavedGames != 0;
-        opts.includeLinks = exported->includeLinks != 0;
-        opts.includeSearches = exported->includeSearches != 0;
-        opts.includeRegistry = exported->includeRegistry != 0;
-        opts.compressOutput = exported->compressOutput != 0;
-        opts.password = exported->password;
-
-        return opts;
-    }
-
-    static ImportOptions ConvertImportOptions(const ExportedImportOptions* exported) {
-        ImportOptions opts;
-        if (!exported) return opts;
-
-        opts.restoreDocuments = exported->restoreDocuments != 0;
-        opts.restoreDesktop = exported->restoreDesktop != 0;
-        opts.restoreDownloads = exported->restoreDownloads != 0;
-        opts.restoreAppData = exported->restoreAppData != 0;
-        opts.restoreRegistry = exported->restoreRegistry != 0;
-        opts.overwriteExisting = exported->overwriteExisting != 0;
-        opts.password = exported->password;
-
-        return opts;
-    }
-
     __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfile(
         void* handle,
         const wchar_t* username,
@@ -459,7 +555,7 @@ extern "C" {
 
         try {
             auto* api = static_cast<CoreApi*>(handle);
-            auto exportOpts = ConvertExportOptions(options);
+            auto exportOpts = ConvertToExportOptions(options);
             auto owResult = api->StartExport(username, destinationPath, exportOpts);
             ConvertResult(owResult, result);
             return 1;
@@ -489,12 +585,38 @@ extern "C" {
         try {
             auto* api = static_cast<CoreApi*>(handle);
             
-            // Note: Progress callback integration with ProfileManager would require
-            // exposing a SetProgressCallback method. For now, we use direct export.
-            // The progress callback infrastructure is ready for future integration.
+            // Set up progress callback if provided
+            if (progressCallback != nullptr) {
+                api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                    try {
+                        progressCallback(status.c_str(), percent);
+                    }
+                    catch (...) {
+                        // Swallow exceptions from callback
+                    }
+                });
+            }
+            
             auto owResult = api->StartExport(username, destinationPath);
+            
+            // Clear callback after operation
+            api->SetProgressCallback(nullptr);
+            
             ConvertResult(owResult, result);
             return 1;
+        }
+        catch (const std::exception& ex) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            
+            std::wstring msg = L"Exception: ";
+            size_t len = strlen(ex.what());
+            for (size_t i = 0; i < len && i < 500; i++) {
+                msg += static_cast<wchar_t>(ex.what()[i]);
+            }
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithProgress");
+            return 0;
         }
         catch (...) {
             result->success = 0;
@@ -547,7 +669,7 @@ extern "C" {
 
         try {
             auto* api = static_cast<CoreApi*>(handle);
-            auto importOpts = ConvertImportOptions(options);
+            auto importOpts = ConvertToImportOptions(options);
             auto owResult = api->StartImport(archivePath, destinationUser, importOpts);
             ConvertResult(owResult, result);
             return 1;
@@ -577,12 +699,38 @@ extern "C" {
         try {
             auto* api = static_cast<CoreApi*>(handle);
             
-            // Note: Progress callback integration with ProfileManager would require
-            // exposing a SetProgressCallback method. For now, we use direct import.
-            // The progress callback infrastructure is ready for future integration.
+            // Set up progress callback if provided
+            if (progressCallback != nullptr) {
+                api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                    try {
+                        progressCallback(status.c_str(), percent);
+                    }
+                    catch (...) {
+                        // Swallow exceptions from callback
+                    }
+                });
+            }
+            
             auto owResult = api->StartImport(archivePath, destinationUser);
+            
+            // Clear callback after operation
+            api->SetProgressCallback(nullptr);
+            
             ConvertResult(owResult, result);
             return 1;
+        }
+        catch (const std::exception& ex) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            
+            std::wstring msg = L"Exception: ";
+            size_t len = strlen(ex.what());
+            for (size_t i = 0; i < len && i < 500; i++) {
+                msg += static_cast<wchar_t>(ex.what()[i]);
+            }
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+            wcscpy_s(result->error.context, L"CoreApi_ImportProfileWithProgress");
+            return 0;
         }
         catch (...) {
             result->success = 0;

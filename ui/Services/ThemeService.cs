@@ -169,24 +169,28 @@ namespace OpenWizz.UI.Services
             var secondaryDarkColor = Color.FromRgb(71, 85, 105);  // #475569
             var successColor = Color.FromRgb(34, 197, 94);        // #22C55E Green
             var successDarkColor = Color.FromRgb(22, 163, 74);    // #16A34A
+            var successLightColor = Color.FromRgb(34, 84, 61);    // #22543D Dark green bg for icons
             var warningColor = Color.FromRgb(251, 191, 36);       // #FBBF24 Amber
             var warningDarkColor = Color.FromRgb(217, 119, 6);    // #D97706
+            var warningLightColor = Color.FromRgb(92, 59, 18);    // #5C3B12 Dark amber bg for icons
             var dangerColor = Color.FromRgb(239, 68, 68);         // #EF4444 Red
             var dangerDarkColor = Color.FromRgb(220, 38, 38);     // #DC2626
+            var dangerLightColor = Color.FromRgb(87, 29, 29);     // #571D1D Dark red bg for icons
             var backgroundColor = Color.FromRgb(15, 23, 42);      // #0F172A Dark slate
             var surfaceColor = Color.FromRgb(30, 41, 59);         // #1E293B Darker slate
             var borderColor = Color.FromRgb(51, 65, 85);          // #334155 Border
             var textPrimaryColor = Color.FromRgb(248, 250, 252);  // #F8FAFC Light text
             var textSecondaryColor = Color.FromRgb(148, 163, 184);// #94A3B8 Gray text
+            var shadowColor = Colors.Black;                        // Shadow color
 
             UpdateThemeResources(resources, 
                 primaryColor, primaryDarkColor, primaryLightColor,
                 secondaryColor, secondaryDarkColor,
-                successColor, successDarkColor, 
-                warningColor, warningDarkColor,
-                dangerColor, dangerDarkColor,
+                successColor, successDarkColor, successLightColor,
+                warningColor, warningDarkColor, warningLightColor,
+                dangerColor, dangerDarkColor, dangerLightColor,
                 backgroundColor, surfaceColor, borderColor,
-                textPrimaryColor, textSecondaryColor);
+                textPrimaryColor, textSecondaryColor, shadowColor);
         }
 
         private void ApplyLightTheme(ResourceDictionary resources)
@@ -199,34 +203,38 @@ namespace OpenWizz.UI.Services
             var secondaryDarkColor = Color.FromRgb(71, 85, 105);  // #475569
             var successColor = Color.FromRgb(16, 185, 129);       // #10B981 Emerald
             var successDarkColor = Color.FromRgb(5, 150, 105);    // #059669
+            var successLightColor = Color.FromRgb(209, 250, 229); // #D1FAE5 Light green bg
             var warningColor = Color.FromRgb(245, 158, 11);       // #F59E0B Amber
             var warningDarkColor = Color.FromRgb(217, 119, 6);    // #D97706
+            var warningLightColor = Color.FromRgb(254, 243, 199); // #FEF3C7 Light amber bg
             var dangerColor = Color.FromRgb(239, 68, 68);         // #EF4444 Red
             var dangerDarkColor = Color.FromRgb(220, 38, 38);     // #DC2626
+            var dangerLightColor = Color.FromRgb(254, 226, 226);  // #FEE2E2 Light red bg
             var backgroundColor = Color.FromRgb(248, 250, 252);   // #F8FAFC Light gray
             var surfaceColor = Color.FromRgb(255, 255, 255);      // #FFFFFF White
             var borderColor = Color.FromRgb(226, 232, 240);       // #E2E8F0 Light border
             var textPrimaryColor = Color.FromRgb(30, 41, 59);     // #1E293B Dark text
             var textSecondaryColor = Color.FromRgb(100, 116, 139);// #64748B Gray text
+            var shadowColor = Colors.Black;                        // Shadow color
 
             UpdateThemeResources(resources, 
                 primaryColor, primaryDarkColor, primaryLightColor,
                 secondaryColor, secondaryDarkColor,
-                successColor, successDarkColor, 
-                warningColor, warningDarkColor,
-                dangerColor, dangerDarkColor,
+                successColor, successDarkColor, successLightColor,
+                warningColor, warningDarkColor, warningLightColor,
+                dangerColor, dangerDarkColor, dangerLightColor,
                 backgroundColor, surfaceColor, borderColor,
-                textPrimaryColor, textSecondaryColor);
+                textPrimaryColor, textSecondaryColor, shadowColor);
         }
 
         private void UpdateThemeResources(ResourceDictionary resources,
             Color primaryColor, Color primaryDarkColor, Color primaryLightColor,
             Color secondaryColor, Color secondaryDarkColor,
-            Color successColor, Color successDarkColor,
-            Color warningColor, Color warningDarkColor,
-            Color dangerColor, Color dangerDarkColor,
+            Color successColor, Color successDarkColor, Color successLightColor,
+            Color warningColor, Color warningDarkColor, Color warningLightColor,
+            Color dangerColor, Color dangerDarkColor, Color dangerLightColor,
             Color backgroundColor, Color surfaceColor, Color borderColor,
-            Color textPrimaryColor, Color textSecondaryColor)
+            Color textPrimaryColor, Color textSecondaryColor, Color shadowColor)
         {
             // Update Colors
             resources["PrimaryColor"] = primaryColor;
@@ -236,15 +244,19 @@ namespace OpenWizz.UI.Services
             resources["SecondaryDarkColor"] = secondaryDarkColor;
             resources["SuccessColor"] = successColor;
             resources["SuccessDarkColor"] = successDarkColor;
+            resources["SuccessLightColor"] = successLightColor;
             resources["WarningColor"] = warningColor;
             resources["WarningDarkColor"] = warningDarkColor;
+            resources["WarningLightColor"] = warningLightColor;
             resources["DangerColor"] = dangerColor;
             resources["DangerDarkColor"] = dangerDarkColor;
+            resources["DangerLightColor"] = dangerLightColor;
             resources["BackgroundColor"] = backgroundColor;
             resources["SurfaceColor"] = surfaceColor;
             resources["BorderColor"] = borderColor;
             resources["TextPrimaryColor"] = textPrimaryColor;
             resources["TextSecondaryColor"] = textSecondaryColor;
+            resources["ShadowColor"] = shadowColor;
 
             // Update Brushes (must be frozen for cross-thread access)
             resources["PrimaryBrush"] = CreateFrozenBrush(primaryColor);
@@ -254,10 +266,13 @@ namespace OpenWizz.UI.Services
             resources["SecondaryDarkBrush"] = CreateFrozenBrush(secondaryDarkColor);
             resources["SuccessBrush"] = CreateFrozenBrush(successColor);
             resources["SuccessDarkBrush"] = CreateFrozenBrush(successDarkColor);
+            resources["SuccessLightBrush"] = CreateFrozenBrush(successLightColor);
             resources["WarningBrush"] = CreateFrozenBrush(warningColor);
             resources["WarningDarkBrush"] = CreateFrozenBrush(warningDarkColor);
+            resources["WarningLightBrush"] = CreateFrozenBrush(warningLightColor);
             resources["DangerBrush"] = CreateFrozenBrush(dangerColor);
             resources["DangerDarkBrush"] = CreateFrozenBrush(dangerDarkColor);
+            resources["DangerLightBrush"] = CreateFrozenBrush(dangerLightColor);
             resources["BackgroundBrush"] = CreateFrozenBrush(backgroundColor);
             resources["SurfaceBrush"] = CreateFrozenBrush(surfaceColor);
             resources["BorderBrush"] = CreateFrozenBrush(borderColor);

@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <functional>
 #include "ErrorHandling.hpp"
 
 namespace MigrationTool {
@@ -33,6 +34,16 @@ namespace MigrationTool {
     class ProfileManager;
     struct ExportOptions;
     struct ImportOptions;
+
+    // =========================================================================
+    // Progress Callback Type
+    // =========================================================================
+    
+    /// <summary>
+    /// Progress callback function type
+    /// Parameters: status message, percent complete (0-100)
+    /// </summary>
+    using ProgressCallback = std::function<void(const std::wstring& status, int percent)>;
 
     // =========================================================================
     // Profile Status Enumeration
@@ -101,6 +112,11 @@ namespace MigrationTool {
         /// Enumerates all user profiles with detailed status information
         /// </summary>
         std::vector<UserProfile> ScanProfiles();
+
+        /// <summary>
+        /// Set progress callback for export/import operations
+        /// </summary>
+        void SetProgressCallback(ProgressCallback callback);
 
         /// <summary>
         /// Exports a user profile

@@ -46,10 +46,12 @@ namespace OpenWizz.UI
         private readonly IDialogService _dialogService = new DialogService();
         private ObservableCollection<UserProfile> _allProfiles = new();
         private UserProfile? _selectedProfile;
+        private List<UserProfile> _selectedProfiles = new(); // Multi-selection support
         private bool _isInitialized = false;
         private ObservableCollection<string> _batchFiles = new();
         private bool _newAccountMode = false;
         private List<string> _availableDomains = new();
+        private bool _showSystemProfiles = false;
 
         private string _importArchivePath = string.Empty;
         private string _importArchivePassword = string.Empty;
@@ -86,9 +88,31 @@ namespace OpenWizz.UI
                         UpdateLocalizedStrings();
                     };
                     
+                    // Subscribe to ShowSystemProfiles setting changes
+                    Views.SettingsView.ShowSystemProfilesChanged += OnShowSystemProfilesChanged;
+                    
+                    // Load initial ShowSystemProfiles setting
+                    var settings = Helpers.AppSettings.Load();
+                    _showSystemProfiles = settings.ShowSystemProfiles;
+                    
                     try
                     {
                         QueuePanelControl.Initialize(_queueManager);
+                        
+                        // Subscribe to queue completion to refresh profiles after import
+                        _queueManager.QueueCompleted += async (_, __) =>
+                        {
+                            // Refresh profile list after queue operations complete
+                            // This ensures imported profiles appear in the list
+                            await Dispatcher.InvokeAsync(async () =>
+                            {
+                                _coreApi?.RefreshProfiles();
+                                await RefreshProfilesAsync();
+                                
+                                // Also refresh the import target users list
+                                LoadImportTargetUsers();
+                            });
+                        };
                     }
                     catch (Exception ex)
                     {
@@ -131,6 +155,18 @@ namespace OpenWizz.UI
             {
                 SelectedProfileText.Text = _loc["Profiles.NoSelection"];
             }
+        }
+
+        /// <summary>
+        /// Handle ShowSystemProfiles setting change
+        /// </summary>
+        private void OnShowSystemProfilesChanged(object? sender, bool showSystemProfiles)
+        {
+            _showSystemProfiles = showSystemProfiles;
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] ShowSystemProfiles changed to: {showSystemProfiles}");
+            
+            // Refresh the profile display with new filter
+            UpdateProfileDisplay();
         }
 
         private async Task InitializeAndLoadProfilesAsync()
@@ -272,6 +308,12 @@ namespace OpenWizz.UI
             
             var result = profiles.AsEnumerable();
 
+            // Filter system profiles based on setting
+            if (!_showSystemProfiles)
+            {
+                result = result.Where(p => !p.IsSystemProfile);
+            }
+
             // Apply search filter
             var searchText = SearchBox?.Text?.ToLower() ?? "";
             if (!string.IsNullOrWhiteSpace(searchText))
@@ -400,14 +442,32 @@ namespace OpenWizz.UI
         {
             if (!_isInitialized) return;
             
-            _selectedProfile = ProfilesDataGrid.SelectedItem as UserProfile;
+            // Support multi-selection
+            _selectedProfiles = ProfilesDataGrid.SelectedItems.Cast<UserProfile>().ToList();
+            _selectedProfile = _selectedProfiles.FirstOrDefault();
             
-            bool hasSelection = _selectedProfile != null;
-            bool canExport = hasSelection && (_selectedProfile?.CanExport ?? false);
+            bool hasSelection = _selectedProfiles.Count > 0;
+            bool hasSingleSelection = _selectedProfiles.Count == 1;
+            
+            // For multi-selection: all selected profiles must be exportable
+            bool canExport = hasSelection && _selectedProfiles.All(p => p.CanExport);
+            
+            // Delete only allowed for single selection of non-active, non-current user profiles
+            bool canDelete = hasSingleSelection && 
+                             _selectedProfile != null && 
+                             !_selectedProfile.IsActive && 
+                             !_selectedProfile.IsCurrentUser;
             
             AddToExportQueueButton.IsEnabled = canExport;
+            DeleteProfileButton.IsEnabled = canDelete;
 
-            if (_selectedProfile != null)
+            // Update status text based on selection count
+            if (_selectedProfiles.Count > 1)
+            {
+                var totalSize = _selectedProfiles.Sum(p => p.ProfileSize);
+                SelectedProfileText.Text = L("Profiles.SelectedCount", _selectedProfiles.Count);
+            }
+            else if (_selectedProfile != null)
             {
                 var typeInfo = _selectedProfile.IsDomain 
                     ? $" - {_selectedProfile.DomainName}" 
@@ -422,29 +482,115 @@ namespace OpenWizz.UI
 
         private void AddToExportQueueButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_selectedProfile == null) return;
+            if (_selectedProfiles.Count == 0) return;
 
             try
             {
-                // Check if already in queue
-                if (_queueManager?.IsProfileInQueue(_selectedProfile.Username) == true)
+                int addedCount = 0;
+                int alreadyInQueueCount = 0;
+                
+                foreach (var profile in _selectedProfiles)
                 {
-                    ShowWarning(L("Message.AlreadyInQueue", _selectedProfile.Username));
-                    MainTabControl.SelectedIndex = 2;
-                    return;
-                }
+                    // Check if already in queue
+                    if (_queueManager?.IsProfileInQueue(profile.Username) == true)
+                    {
+                        alreadyInQueueCount++;
+                        continue;
+                    }
 
-                _queueManager?.AddExportOperation(
-                    _selectedProfile.Username, 
-                    null,
-                    _selectedProfile.ProfileSize);
+                    _queueManager?.AddExportOperation(
+                        profile.Username, 
+                        null,
+                        profile.ProfileSize);
+                    addedCount++;
+                }
+                
+                // Show appropriate message
+                if (alreadyInQueueCount > 0 && addedCount == 0)
+                {
+                    ShowWarning(L("Message.AlreadyInQueue", _selectedProfiles.First().Username));
+                }
+                else if (addedCount > 0)
+                {
+                    if (addedCount == 1)
+                    {
+                        SetStatus(L("Message.AddedToQueue", _selectedProfiles.First().Username), false);
+                    }
+                    else
+                    {
+                        SetStatus(L("Message.AddedToQueue", $"{addedCount} profiles"), false);
+                    }
+                }
                 
                 MainTabControl.SelectedIndex = 2;
-                SetStatus(L("Message.AddedToQueue", _selectedProfile.Username), false);
             }
             catch (Exception ex)
             {
                 ShowError(L("Message.Error") + ": " + ex.Message);
+            }
+        }
+
+        private async void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedProfile == null) return;
+
+            var username = _selectedProfile.Username;
+            var profilePath = _selectedProfile.Path;
+            
+            // First confirmation - warning about what will be deleted
+            var firstConfirmResult = ThemedMessageBoxWindow.Show(
+                L("Profiles.DeleteConfirm1", username, _selectedProfile.FormattedSize),
+                L("Profiles.DeleteProfile"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                this);
+            
+            if (firstConfirmResult != MessageBoxResult.Yes)
+            {
+                SetStatus(L("Status.OperationCancelled"), false);
+                return;
+            }
+            
+            // Second confirmation - require typing username
+            var secondConfirmResult = ThemedMessageBoxWindow.Show(
+                L("Profiles.DeleteConfirm2", username),
+                L("Profiles.DeleteProfileFinal"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Stop,
+                this);
+            
+            if (secondConfirmResult != MessageBoxResult.Yes)
+            {
+                SetStatus(L("Status.OperationCancelled"), false);
+                return;
+            }
+            
+            try
+            {
+                SetStatus(L("Profiles.Deleting", username), true);
+                
+                // Delete the profile using CoreApi
+                var result = await Task.Run(() => _coreApi?.DeleteProfile(username));
+                
+                if (result?.Success == true)
+                {
+                    ShowSuccess(L("Profiles.DeleteSuccess", username));
+                    SetStatus(L("Profiles.DeleteSuccess", username), false);
+                    
+                    // Refresh the profile list
+                    await RefreshProfilesAsync();
+                }
+                else
+                {
+                    var errorMsg = result?.ErrorMessage ?? L("Status.Unknown");
+                    ShowError(L("Profiles.DeleteFailed", username, errorMsg));
+                    SetStatus(L("Profiles.DeleteFailed", username, errorMsg), false, true);
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError(L("Profiles.DeleteFailed", username, ex.Message));
+                SetStatus(L("Profiles.DeleteFailed", username, ex.Message), false, true);
             }
         }
 
@@ -606,6 +752,9 @@ namespace OpenWizz.UI
                 // Clear metadata display
                 ClearArchiveMetadata();
             }
+            
+            // Update Add to Queue button state
+            UpdateImportButtonState();
         }
 
         private void ExtractArchiveMetadata(string archivePath)
@@ -680,28 +829,25 @@ namespace OpenWizz.UI
 
         private string GetSelectedImportUser()
         {
-            // Since the UI elements might not exist in XAML, provide fallback logic
-            // Try to find the radio buttons by name (may return null)
-            var createNewRadio = FindName("ImportCreateNewRadio") as RadioButton;
-            var newUsernameBox = FindName("ImportNewUsernameBox") as TextBox;
-            var existingUserCombo = FindName("ImportExistingUserCombo") as ComboBox;
-            
-            // Check if creating new account
-            if (createNewRadio?.IsChecked == true)
+            // Check if creating new account - use correct radio button names from XAML
+            if (CreateNewAccountRadio?.IsChecked == true)
             {
-                return newUsernameBox?.Text?.Trim() ?? string.Empty;
+                return NewAccountNameBox?.Text?.Trim() ?? string.Empty;
             }
             
             // Using existing account
-            if (existingUserCombo?.SelectedItem is string selectedUser)
+            if (UseExistingAccountRadio?.IsChecked == true)
             {
-                return selectedUser;
-            }
-            
-            // Try tag if it's a ComboBoxItem
-            if (existingUserCombo?.SelectedItem is ComboBoxItem item && item.Tag is string tagUser)
-            {
-                return tagUser;
+                if (ImportTargetCombo?.SelectedItem is string selectedUser)
+                {
+                    return selectedUser;
+                }
+                
+                // Try tag if it's a ComboBoxItem
+                if (ImportTargetCombo?.SelectedItem is ComboBoxItem item && item.Tag is string tagUser)
+                {
+                    return tagUser;
+                }
             }
             
             return string.Empty;
@@ -916,6 +1062,17 @@ namespace OpenWizz.UI
         {
             LoadImportTargetUsers();
             SetStatus(L("Status.Ready"), false);
+            UpdateImportButtonState();
+        }
+
+        private void NewAccountNameBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            UpdateImportButtonState();
+        }
+
+        private void ImportTargetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateImportButtonState();
         }
 
         private void ImportArchiveBox_DragOver(object sender, DragEventArgs e)
@@ -1347,13 +1504,52 @@ namespace OpenWizz.UI
             if (sender is RadioButton radio)
             {
                 UpdateImportUIState();
+                UpdateImportButtonState();
             }
         }
         
         private void UpdateImportUIState()
         {
             // Update UI based on selected account mode
-            // This should be called when radio buttons change
+            bool isNewAccount = CreateNewAccountRadio?.IsChecked == true;
+            
+            if (NewAccountPanel != null)
+            {
+                NewAccountPanel.Visibility = isNewAccount ? Visibility.Visible : Visibility.Collapsed;
+            }
+            
+            if (ExistingAccountPanel != null)
+            {
+                ExistingAccountPanel.Visibility = isNewAccount ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+        
+        /// <summary>
+        /// Updates the Add to Queue button enabled state based on form validation
+        /// </summary>
+        private void UpdateImportButtonState()
+        {
+            if (AddImportToQueueButton == null) return;
+            
+            // Check if archive is selected and exists
+            var archivePath = ImportArchiveBox?.Text?.Trim();
+            bool hasValidArchive = !string.IsNullOrEmpty(archivePath) && File.Exists(archivePath);
+            
+            // Check if target user is specified
+            bool hasValidUser = false;
+            
+            if (CreateNewAccountRadio?.IsChecked == true)
+            {
+                // For new account, check if account name is provided
+                hasValidUser = !string.IsNullOrWhiteSpace(NewAccountNameBox?.Text);
+            }
+            else if (UseExistingAccountRadio?.IsChecked == true)
+            {
+                // For existing account, check if a user is selected
+                hasValidUser = ImportTargetCombo?.SelectedItem != null;
+            }
+            
+            AddImportToQueueButton.IsEnabled = hasValidArchive && hasValidUser;
         }
 
         private void GoToQueue_Click(object sender, RoutedEventArgs e)

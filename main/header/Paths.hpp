@@ -1,12 +1,12 @@
 // ============================================================================
-// Paths.hpp (OPTIMISÉ)
-// Gestion des chemins du projet - Wrappers inutiles supprimés
+// Paths.hpp (OPTIMIZED)
+// Project path management - Removed unnecessary wrappers
 //
-// Changements:
-// - Suppression de Exists(), IsDirectory(), IsFile() (utiliser std::filesystem directement)
-// - Suppression de Normalize() (utiliser fs::path().make_preferred())
-// - Suppression de StripQuotes(), GetCurrentDirectoryW(), UserHivePath(), IsValidPathString()
-// - Conservation des APIs de construction de chemins métier
+// Changes:
+// - Removed Exists(), IsDirectory(), IsFile() (use std::filesystem directly)
+// - Removed Normalize() (use fs::path().make_preferred())
+// - Removed StripQuotes(), GetCurrentDirectoryW(), UserHivePath(), IsValidPathString()
+// - Kept business path construction APIs
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -18,45 +18,45 @@
 namespace MigrationTool {
     namespace OwPath {
 
-        // Constantes
-        constexpr size_t MAX_PATH_LEN = 32767; // Support Long Paths
+        // Constants
+        constexpr size_t MAX_PATH_LEN = 32767; // Long Path Support
 
         // =========================================================
-        // Normalisation & Transformation
+        // Normalization & Transformation
         // =========================================================
 
         /// <summary>
-        /// Ajoute le préfixe \\?\ si nécessaire pour les chemins longs
-        /// Alternative: utiliser OwCommon::EnsureLongPath()
+        /// Add the \\?\ prefix if necessary for long paths
+        /// Alternative: use OwCommon::EnsureLongPath()
         /// </summary>
         std::wstring ToLongPath(const std::wstring& path);
 
         /// <summary>
-        /// S'assure que le chemin se termine par un backslash (sauf pour C:\)
+        /// Ensure the path ends with a backslash (except for C:\)
         /// </summary>
         std::wstring EnsureTrailingBackslash(const std::wstring& path);
 
         /// <summary>
-        /// Supprime le backslash terminal (sauf pour C:\)
+        /// Remove trailing backslash (except for C:\)
         /// </summary>
         std::wstring RemoveTrailingBackslash(const std::wstring& path);
 
         // =========================================================
-        // Construction de Chemins Métier (Factory)
+        // Business Path Construction (Factory)
         // =========================================================
 
         /// <summary>
-        /// Construit le chemin racine du profil utilisateur
+        /// Build the user profile root path
         /// </summary>
         std::wstring UserProfileRoot(const std::wstring& username, const std::wstring& drive = L"C:");
 
         /// <summary>
-        /// Génère un dossier daté pour backup : D:\Backup\Bob_2025-12-30_140000
+        /// Generate a dated backup folder: D:\Backup\Bob_2025-12-30_140000
         /// </summary>
         std::wstring UserBackupRoot(const std::wstring& backupRoot, const std::wstring& username);
 
         /// <summary>
-        /// Sous-dossiers spécifiques du backup
+        /// Specific backup subfolders
         /// </summary>
         std::wstring WifiConfigFolder(const std::wstring& backupRoot);
         std::wstring FilesFolder(const std::wstring& backupRoot);
@@ -64,7 +64,7 @@ namespace MigrationTool {
         std::wstring MetadataFilePath(const std::wstring& backupRoot);
 
         // =========================================================
-        // Chemins Système
+        // System Paths
         // =========================================================
 
         std::wstring GetTempDirectory();

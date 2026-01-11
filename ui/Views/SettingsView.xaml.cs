@@ -33,6 +33,11 @@ namespace OpenWizz.UI.Views
     {
         private bool _isInitializing = true;
         
+        /// <summary>
+        /// Event raised when ShowSystemProfiles setting changes
+        /// </summary>
+        public static event EventHandler<bool>? ShowSystemProfilesChanged;
+        
         public SettingsView()
         {
             InitializeComponent();
@@ -62,7 +67,7 @@ namespace OpenWizz.UI.Views
         {
             Dispatcher.Invoke(() =>
             {
-                System.Diagnostics.Debug.WriteLine($"[SettingsView] Language changed to: {newLanguage}");
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Language changed event received: {newLanguage}");
                 // UI will update automatically through bindings
             });
         }
@@ -76,6 +81,12 @@ namespace OpenWizz.UI.Views
         {
             try
             {
+                System.Diagnostics.Debug.WriteLine("[SettingsView] Loading current settings...");
+                
+                // Force reload from disk to get latest values
+                AppSettings.InvalidateCache();
+                var settings = AppSettings.Load();
+                
                 // Load theme setting
                 var currentTheme = ThemeService.Instance.CurrentTheme;
                 ThemeCombo.SelectedIndex = currentTheme switch
@@ -85,29 +96,55 @@ namespace OpenWizz.UI.Views
                     AppTheme.Dark => 2,
                     _ => 0
                 };
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme set to index: {ThemeCombo.SelectedIndex} ({currentTheme})");
 
                 // Load language setting from saved preferences
-                var settings = AppSettings.Load();
-                var savedLang = settings.Language;
+                var savedLang = settings.Language?.ToLowerInvariant()?.Trim() ?? "auto";
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Saved language from settings: '{savedLang}'");
                 
-                // Default to "auto" if not set
-                if (string.IsNullOrEmpty(savedLang))
-                    savedLang = "auto";
-                
-                // Find and select the matching language in ComboBox
-                for (int i = 0; i < LanguageCombo.Items.Count; i++)
+                // Map language code to ComboBox index
+                int langIndex = savedLang switch
                 {
-                    if (LanguageCombo.Items[i] is ComboBoxItem item && 
-                        item.Tag?.ToString() == savedLang)
-                    {
-                        LanguageCombo.SelectedIndex = i;
-                        break;
-                    }
+                    "auto" => 0,
+                    "en" => 1,
+                    "fr" => 2,
+                    "de" => 3,
+                    "es" => 4,
+                    _ => 0 // Default to auto
+                };
+                
+                LanguageCombo.SelectedIndex = langIndex;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Language ComboBox set to index: {langIndex}");
+
+                // Load ShowSystemProfiles setting
+                if (ShowSystemProfilesCheck != null)
+                {
+                    ShowSystemProfilesCheck.IsChecked = settings.ShowSystemProfiles;
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles: {settings.ShowSystemProfiles}");
                 }
                 
-                // Fallback to first item (auto) if not found
-                if (LanguageCombo.SelectedIndex < 0)
-                    LanguageCombo.SelectedIndex = 0;
+                // Load compression setting
+                if (CompressionCombo != null)
+                {
+                    var compressionLevel = settings.CompressionLevel?.Trim() ?? "Normal";
+                    int compressionIndex = compressionLevel switch
+                    {
+                        "None" => 0,
+                        "Fast" => 1,
+                        "Normal" => 2,
+                        "Maximum" => 3,
+                        _ => 2 // Default to Normal
+                    };
+                    CompressionCombo.SelectedIndex = compressionIndex;
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] CompressionLevel: {compressionLevel} (index: {compressionIndex})");
+                }
+                
+                // Load create archive setting
+                if (CreateArchiveCheck != null)
+                {
+                    CreateArchiveCheck.IsChecked = settings.CreateArchive;
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive: {settings.CreateArchive}");
+                }
 
                 // Set log path display
                 var logPath = Path.Combine(
@@ -115,7 +152,7 @@ namespace OpenWizz.UI.Views
                     "OpenWizz", "logs");
                 LogPathText.Text = logPath;
                 
-                System.Diagnostics.Debug.WriteLine($"[SettingsView] Loaded settings - Theme: {currentTheme}, Language: {savedLang}");
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Settings loaded - Theme: {currentTheme}, Language: {savedLang}, CurrentServiceLang: {LocalizationService.Instance.CurrentLanguage}");
             }
             catch (Exception ex)
             {
@@ -139,6 +176,8 @@ namespace OpenWizz.UI.Views
                 
                 try
                 {
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme selection changed to: {themeTag}");
+                    
                     // Save to settings
                     var settings = AppSettings.Load();
                     settings.Theme = themeTag;
@@ -147,15 +186,17 @@ namespace OpenWizz.UI.Views
                     // Apply theme immediately
                     ThemeService.Instance.SetTheme(theme);
                     
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme changed to: {themeTag}");
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme saved and applied: {themeTag}");
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme change error: {ex.Message}");
+                    ThemedMessageBoxWindow.Show(
                         L("Message.ThemeChangeFailed", ex.Message), 
                         L("Message.Error"), 
                         MessageBoxButton.OK, 
-                        MessageBoxImage.Warning);
+                        MessageBoxImage.Warning,
+                        Window.GetWindow(this));
                 }
             }
         }
@@ -166,36 +207,54 @@ namespace OpenWizz.UI.Views
             
             if (LanguageCombo.SelectedItem is ComboBoxItem item)
             {
-                var langCode = item.Tag?.ToString();
-                if (string.IsNullOrEmpty(langCode)) return;
+                var langCode = item.Tag?.ToString()?.ToLowerInvariant()?.Trim();
+                if (string.IsNullOrEmpty(langCode)) 
+                {
+                    System.Diagnostics.Debug.WriteLine("[SettingsView] Language selection - empty tag, ignoring");
+                    return;
+                }
 
                 try
                 {
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Language selection changed to: {langCode}");
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Language selection changed to: '{langCode}'");
                     
-                    // Save to settings
+                    // Load current settings, update language, and save
                     var settings = AppSettings.Load();
+                    var previousLang = settings.Language;
                     settings.Language = langCode;
                     settings.Save();
                     
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Language saved: '{previousLang}' -> '{langCode}'");
+                    
+                    // Verify save was successful
+                    AppSettings.InvalidateCache();
+                    var verifySettings = AppSettings.Load();
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Verification - saved language: '{verifySettings.Language}'");
+                    
                     // Apply language
+                    string actualLang;
                     if (langCode == "auto")
                     {
-                        LocalizationService.Instance.DetectAndSetSystemLanguage();
+                        actualLang = LocalizationService.Instance.DetectSystemLanguage();
+                        LocalizationService.Instance.SetLanguage(actualLang);
+                        System.Diagnostics.Debug.WriteLine($"[SettingsView] Auto-detect applied: {actualLang}");
                     }
                     else
                     {
                         LocalizationService.Instance.SetLanguage(langCode);
+                        actualLang = langCode;
+                        System.Diagnostics.Debug.WriteLine($"[SettingsView] Specific language applied: {langCode}");
                     }
                     
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Language applied: {LocalizationService.Instance.CurrentLanguage}");
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Current service language: {LocalizationService.Instance.CurrentLanguage}");
                     
-                    // Ask user if they want to restart for complete effect
-                    var result = MessageBox.Show(
+                    // Ask user if they want to restart for complete effect - use ThemedMessageBoxWindow
+                    var result = ThemedMessageBoxWindow.Show(
                         L("Message.LanguageChanged"),
                         L("Message.RestartRequired"),
                         MessageBoxButton.YesNo,
-                        MessageBoxImage.Question);
+                        MessageBoxImage.Question,
+                        Window.GetWindow(this));
                     
                     if (result == MessageBoxResult.Yes)
                     {
@@ -204,12 +263,39 @@ namespace OpenWizz.UI.Views
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Language change error: {ex.Message}");
+                    ThemedMessageBoxWindow.Show(
                         L("Message.LanguageChangeFailed", ex.Message), 
                         L("Message.Error"), 
                         MessageBoxButton.OK, 
-                        MessageBoxImage.Warning);
+                        MessageBoxImage.Warning,
+                        Window.GetWindow(this));
                 }
+            }
+        }
+
+        private void ShowSystemProfilesCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded) return;
+            
+            try
+            {
+                var showSystemProfiles = ShowSystemProfilesCheck?.IsChecked ?? false;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles changed to: {showSystemProfiles}");
+                
+                // Save to settings
+                var settings = AppSettings.Load();
+                settings.ShowSystemProfiles = showSystemProfiles;
+                settings.Save();
+                
+                // Notify listeners (MainWindow) about the change
+                ShowSystemProfilesChanged?.Invoke(this, showSystemProfiles);
+                
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles saved and event raised");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles change error: {ex.Message}");
             }
         }
 
@@ -220,6 +306,7 @@ namespace OpenWizz.UI.Views
                 var exePath = Environment.ProcessPath;
                 if (!string.IsNullOrEmpty(exePath))
                 {
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Restarting application: {exePath}");
                     System.Diagnostics.Process.Start(exePath);
                     Application.Current.Shutdown();
                 }
@@ -280,6 +367,7 @@ namespace OpenWizz.UI.Views
 
             if (password == confirmPassword)
             {
+                // Use checkmark symbol + text
                 PasswordMatchText.Text = "? " + L("Settings.PasswordsMatch");
                 PasswordMatchText.Foreground = new System.Windows.Media.SolidColorBrush(
                     System.Windows.Media.Color.FromRgb(34, 197, 94));
@@ -287,6 +375,7 @@ namespace OpenWizz.UI.Views
             }
             else
             {
+                // Use X symbol + text
                 PasswordMatchText.Text = "? " + L("Settings.PasswordsNoMatch");
                 PasswordMatchText.Foreground = new System.Windows.Media.SolidColorBrush(
                     System.Windows.Media.Color.FromRgb(239, 68, 68));
@@ -296,26 +385,26 @@ namespace OpenWizz.UI.Views
 
         private void PasswordPreviewDown(object sender, MouseButtonEventArgs e)
         {
-            if (sender is Button button)
-                button.Content = "??";
+            if (PasswordEyeIcon != null)
+                PasswordEyeIcon.Text = "\uE7B4"; // Hide icon
         }
 
         private void PasswordPreviewUp(object sender, MouseButtonEventArgs e)
         {
-            if (sender is Button button)
-                button.Content = "??";
+            if (PasswordEyeIcon != null)
+                PasswordEyeIcon.Text = "\uE7B3"; // RedEye icon (show)
         }
 
         private void PasswordConfirmPreviewDown(object sender, MouseButtonEventArgs e)
         {
-            if (sender is Button button)
-                button.Content = "??";
+            if (PasswordConfirmEyeIcon != null)
+                PasswordConfirmEyeIcon.Text = "\uE7B4"; // Hide icon
         }
 
         private void PasswordConfirmPreviewUp(object sender, MouseButtonEventArgs e)
         {
-            if (sender is Button button)
-                button.Content = "??";
+            if (PasswordConfirmEyeIcon != null)
+                PasswordConfirmEyeIcon.Text = "\uE7B3"; // RedEye icon (show)
         }
 
         private void SaveSettings_Click(object sender, RoutedEventArgs e)
@@ -330,48 +419,72 @@ namespace OpenWizz.UI.Views
                     
                     if (string.IsNullOrEmpty(password))
                     {
-                        MessageBox.Show(
+                        ThemedMessageBoxWindow.Show(
                             L("Settings.EnterPassword"), 
                             L("Message.Validation"), 
                             MessageBoxButton.OK, 
-                            MessageBoxImage.Warning);
+                            MessageBoxImage.Warning,
+                            Window.GetWindow(this));
                         return;
                     }
                     
                     if (password != confirmPassword)
                     {
-                        MessageBox.Show(
+                        ThemedMessageBoxWindow.Show(
                             L("Settings.PasswordsNoMatch"), 
                             L("Message.Validation"), 
                             MessageBoxButton.OK, 
-                            MessageBoxImage.Warning);
+                            MessageBoxImage.Warning,
+                            Window.GetWindow(this));
                         return;
                     }
                 }
+                
+                // Save all settings
+                var settings = AppSettings.Load();
+                
+                // Save compression setting
+                if (CompressionCombo?.SelectedItem is ComboBoxItem compressionItem)
+                {
+                    settings.CompressionLevel = compressionItem.Tag?.ToString() ?? "Normal";
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Saving CompressionLevel: {settings.CompressionLevel}");
+                }
+                
+                // Save create archive setting
+                if (CreateArchiveCheck != null)
+                {
+                    settings.CreateArchive = CreateArchiveCheck.IsChecked ?? true;
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Saving CreateArchive: {settings.CreateArchive}");
+                }
+                
+                settings.Save();
 
-                MessageBox.Show(
+                ThemedMessageBoxWindow.Show(
                     L("Settings.SavedSuccessfully"), 
                     L("Settings.Title"), 
                     MessageBoxButton.OK, 
-                    MessageBoxImage.Information);
+                    MessageBoxImage.Information,
+                    Window.GetWindow(this));
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
+                ThemedMessageBoxWindow.Show(
                     L("Settings.SaveFailed", ex.Message), 
                     L("Message.Error"), 
                     MessageBoxButton.OK, 
-                    MessageBoxImage.Error);
+                    MessageBoxImage.Error,
+                    Window.GetWindow(this));
             }
         }
 
         private void ResetSettings_Click(object sender, RoutedEventArgs e)
         {
-            var result = MessageBox.Show(
+            var result = ThemedMessageBoxWindow.Show(
                 L("Settings.ResetConfirm"),
                 L("Settings.Reset"),
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+                MessageBoxImage.Question,
+                Window.GetWindow(this));
 
             if (result == MessageBoxResult.Yes)
             {
@@ -387,9 +500,27 @@ namespace OpenWizz.UI.Views
                     LocalizationService.Instance.DetectAndSetSystemLanguage();
                     LanguageCombo.SelectedIndex = 0;
 
-                    // Reset other settings
-                    CompressionCombo.SelectedIndex = 2; // Normal
-                    PasswordProtectCheck.IsChecked = false;
+                    // Reset ShowSystemProfiles
+                    if (ShowSystemProfilesCheck != null)
+                    {
+                        ShowSystemProfilesCheck.IsChecked = false;
+                    }
+
+                    // Reset compression settings
+                    if (CompressionCombo != null)
+                    {
+                        CompressionCombo.SelectedIndex = 2; // Normal
+                    }
+                    
+                    if (CreateArchiveCheck != null)
+                    {
+                        CreateArchiveCheck.IsChecked = true;
+                    }
+                    
+                    if (PasswordProtectCheck != null)
+                    {
+                        PasswordProtectCheck.IsChecked = false;
+                    }
 
                     // Save default settings
                     var settings = new AppSettings();
@@ -397,20 +528,25 @@ namespace OpenWizz.UI.Views
 
                     _isInitializing = false;
                     
-                    MessageBox.Show(
+                    // Notify listeners about ShowSystemProfiles reset
+                    ShowSystemProfilesChanged?.Invoke(this, false);
+                    
+                    ThemedMessageBoxWindow.Show(
                         L("Settings.ResetComplete"), 
                         L("Settings.Title"), 
                         MessageBoxButton.OK, 
-                        MessageBoxImage.Information);
+                        MessageBoxImage.Information,
+                        Window.GetWindow(this));
                 }
                 catch (Exception ex)
                 {
                     _isInitializing = false;
-                    MessageBox.Show(
+                    ThemedMessageBoxWindow.Show(
                         L("Settings.ResetFailed", ex.Message), 
                         L("Message.Error"), 
                         MessageBoxButton.OK, 
-                        MessageBoxImage.Error);
+                        MessageBoxImage.Error,
+                        Window.GetWindow(this));
                 }
             }
         }

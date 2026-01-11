@@ -62,6 +62,8 @@ namespace OpenWizz.UI
             try
             {
                 Debug("=== Initializing Localization (Before XAML) ===");
+                Debug($"AppContext.BaseDirectory: {AppContext.BaseDirectory}");
+                Debug($"Settings file path: {AppSettings.SettingsPath}");
                 
                 // Force initialization of LocalizationService singleton
                 var service = LocalizationService.Instance;
@@ -69,34 +71,57 @@ namespace OpenWizz.UI
                 
                 // Load saved language preference from settings
                 var settings = AppSettings.Load();
-                Debug($"Saved language setting: '{settings.Language}'");
+                var savedLanguage = settings.Language?.ToLowerInvariant()?.Trim() ?? "auto";
+                Debug($"Saved language setting: '{savedLanguage}'");
                 
-                // Apply language
-                if (string.IsNullOrEmpty(settings.Language) || settings.Language == "auto")
+                // Determine and apply language
+                string languageToApply;
+                if (string.IsNullOrEmpty(savedLanguage) || savedLanguage == "auto")
                 {
                     // Detect and apply system language
-                    var systemLang = service.DetectSystemLanguage();
-                    Debug($"Detected system language: {systemLang}");
-                    service.SetLanguage(systemLang);
+                    languageToApply = service.DetectSystemLanguage();
+                    Debug($"Auto-detect selected, system language detected: {languageToApply}");
                 }
                 else
                 {
-                    // Apply saved language
-                    Debug($"Applying saved language: {settings.Language}");
-                    service.SetLanguage(settings.Language);
+                    // Use saved specific language
+                    languageToApply = savedLanguage;
+                    Debug($"Using saved specific language: {languageToApply}");
                 }
                 
-                // Verify translation is working
-                var testKey = "App.Name";
-                var testValue = service.GetString(testKey);
-                Debug($"Translation test: '{testKey}' = '{testValue}'");
+                // Apply the language
+                service.SetLanguage(languageToApply);
+                Debug($"Language applied: {service.CurrentLanguage}");
                 
-                if (testValue == testKey)
+                // Verify translations are working with multiple keys
+                var testKeys = new[] { "App.Name", "Import.Header", "ProfileStatus.Open", "Time.Today" };
+                var failedCount = 0;
+                
+                foreach (var testKey in testKeys)
                 {
-                    Debug("WARNING: Translation returned key - translations may not be loading!");
+                    var testValue = service.GetString(testKey);
+                    if (testValue == testKey)
+                    {
+                        Debug($"WARNING: Translation returned key for '{testKey}' - missing translation!");
+                        failedCount++;
+                    }
+                    else
+                    {
+                        Debug($"Translation OK: '{testKey}' = '{testValue}'");
+                    }
                 }
                 
-                Debug($"Current language: {service.CurrentLanguage}");
+                if (failedCount > 0)
+                {
+                    Debug($"WARNING: {failedCount}/{testKeys.Length} translations failed - JSON files may not be loading!");
+                    Debug($"Diagnostics:\n{service.GetDiagnostics()}");
+                }
+                else
+                {
+                    Debug("All test translations passed!");
+                }
+                
+                Debug($"Final language: {service.CurrentLanguage}");
                 Debug("=== Localization Initialization Complete ===");
             }
             catch (Exception ex)
@@ -119,6 +144,20 @@ namespace OpenWizz.UI
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+
+            Debug("OnStartup - initializing crash handler");
+            
+            // Initialize crash handler (without watchdog by default)
+            CrashHandler.Initialize(enableWatchdog: false);
+            
+            // Check for other instances and kill them if needed (for development convenience)
+            if (CrashHandler.IsOtherInstanceRunning())
+            {
+                Debug("Another instance detected - killing it");
+                int killed = CrashHandler.KillOtherInstances();
+                Debug($"Killed {killed} other instance(s)");
+                System.Threading.Thread.Sleep(500); // Wait for handles to be released
+            }
 
             Debug("OnStartup - showing splash screen");
             
@@ -266,6 +305,9 @@ namespace OpenWizz.UI
 
         protected override void OnExit(ExitEventArgs e)
         {
+            // Shutdown crash handler
+            CrashHandler.Shutdown();
+            
             if (_serviceProvider is IDisposable disposable)
             {
                 disposable.Dispose();

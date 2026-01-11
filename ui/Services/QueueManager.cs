@@ -251,6 +251,7 @@ namespace OpenWizz.UI.Services
             {
                 _failedOperations = value;
                 OnPropertyChanged(nameof(FailedOperations));
+                OnPropertyChanged(nameof(OverallProgress)); // Also update progress when failures change
             }
         }
 
@@ -259,7 +260,9 @@ namespace OpenWizz.UI.Services
             get
             {
                 if (TotalOperations == 0) return 0;
-                return (int)((CompletedOperations / (double)TotalOperations) * 100);
+                // Include both completed and failed operations in progress calculation
+                int processedCount = CompletedOperations + FailedOperations;
+                return (int)((processedCount / (double)TotalOperations) * 100);
             }
         }
 
@@ -732,21 +735,32 @@ namespace OpenWizz.UI.Services
             operation.StartedAt = DateTime.Now;
             operation.Progress = 0;
 
-            // Reset and initialize detailed progress
+            // Reset and initialize detailed progress with operation-specific stages
             _detailedProgress.Reset();
-            if (operation is ExportOperation exportOp)
+            
+            bool isExport = operation is ExportOperation;
+            if (isExport)
             {
+                var exportOp = (ExportOperation)operation;
                 _detailedProgress.CurrentOperation = $"Exporting '{exportOp.Username}'...";
                 _detailedProgress.TotalBytes = exportOp.ProfileSize;
+                _detailedProgress.TotalStages = 5;
             }
             else if (operation is ImportOperation importOp)
             {
                 _detailedProgress.CurrentOperation = $"Importing to '{importOp.TargetUsername}'...";
                 _detailedProgress.TotalBytes = importOp.ArchiveSize;
+                _detailedProgress.TotalStages = 5;
             }
+            
+            _detailedProgress.CurrentStageNumber = 1;
+            _detailedProgress.CurrentStage = "Preparing...";
 
             try
             {
+                // Check cancellation before starting
+                cancellationToken.ThrowIfCancellationRequested();
+                
                 // Progress reporter that updates operation progress in UI-friendly increments
                 var lastReportedProgress = 0;
                 var startTime = DateTime.Now;
@@ -785,15 +799,65 @@ namespace OpenWizz.UI.Services
                             }
                         }
                         
-                        // Update stage based on progress
-                        _detailedProgress.CurrentStage = value switch
+                        // Update stage based on progress with operation-specific stages
+                        if (isExport)
                         {
-                            < 10 => "Preparing",
-                            < 30 => "Scanning",
-                            < 80 => "Copying files",
-                            < 95 => "Compressing",
-                            _ => "Finalizing"
-                        };
+                            // Export stages: Preparing -> Scanning -> Copying files -> Compressing -> Finalizing
+                            if (value < 5)
+                            {
+                                _detailedProgress.CurrentStageNumber = 1;
+                                _detailedProgress.CurrentStage = "Preparing export...";
+                            }
+                            else if (value < 15)
+                            {
+                                _detailedProgress.CurrentStageNumber = 2;
+                                _detailedProgress.CurrentStage = "Scanning profile folders...";
+                            }
+                            else if (value < 75)
+                            {
+                                _detailedProgress.CurrentStageNumber = 3;
+                                _detailedProgress.CurrentStage = "Copying files...";
+                            }
+                            else if (value < 95)
+                            {
+                                _detailedProgress.CurrentStageNumber = 4;
+                                _detailedProgress.CurrentStage = "Compressing archive...";
+                            }
+                            else
+                            {
+                                _detailedProgress.CurrentStageNumber = 5;
+                                _detailedProgress.CurrentStage = "Finalizing export...";
+                            }
+                        }
+                        else
+                        {
+                            // Import stages: Preparing -> Extracting -> Copying files -> Applying settings -> Finalizing
+                            if (value < 5)
+                            {
+                                _detailedProgress.CurrentStageNumber = 1;
+                                _detailedProgress.CurrentStage = "Preparing import...";
+                            }
+                            else if (value < 25)
+                            {
+                                _detailedProgress.CurrentStageNumber = 2;
+                                _detailedProgress.CurrentStage = "Extracting archive...";
+                            }
+                            else if (value < 80)
+                            {
+                                _detailedProgress.CurrentStageNumber = 3;
+                                _detailedProgress.CurrentStage = "Copying files to profile...";
+                            }
+                            else if (value < 95)
+                            {
+                                _detailedProgress.CurrentStageNumber = 4;
+                                _detailedProgress.CurrentStage = "Applying settings...";
+                            }
+                            else
+                            {
+                                _detailedProgress.CurrentStageNumber = 5;
+                                _detailedProgress.CurrentStage = "Finalizing import...";
+                            }
+                        }
                         
                         // Report to external progress handler if provided
                         externalProgress?.Report(value);
@@ -828,39 +892,57 @@ namespace OpenWizz.UI.Services
                     throw new NotSupportedException($"Operation type {operation.GetType().Name} is not supported");
                 }
 
-                operation.CompletedAt = DateTime.Now;
-                _detailedProgress.CurrentOperation = result.Success ? "Complete" : "Failed";
-                _detailedProgress.EstimatedSecondsRemaining = 0;
+                // Ensure we're on UI thread for status updates
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    operation.CompletedAt = DateTime.Now;
+                    _detailedProgress.CurrentStageNumber = _detailedProgress.TotalStages;
+                    _detailedProgress.CurrentStage = result.Success ? "Complete!" : "Failed";
+                    _detailedProgress.CurrentOperation = result.Success ? "Complete" : "Failed";
+                    _detailedProgress.EstimatedSecondsRemaining = 0;
 
-                if (result.Success)
-                {
-                    operation.Status = OperationStatus.Completed;
-                    operation.Progress = 100;
-                    CompletedOperations++;
-                    OperationCompleted?.Invoke(this, operation);
-                }
-                else
-                {
-                    operation.Status = OperationStatus.Failed;
-                    operation.ErrorMessage = result.ErrorMessage;
-                    FailedOperations++;
-                    OperationFailed?.Invoke(this, operation);
-                }
+                    if (result.Success)
+                    {
+                        operation.Status = OperationStatus.Completed;
+                        operation.Progress = 100;
+                        CompletedOperations++;
+                        OperationCompleted?.Invoke(this, operation);
+                    }
+                    else
+                    {
+                        operation.Status = OperationStatus.Failed;
+                        operation.ErrorMessage = result.ErrorMessage ?? "Unknown error";
+                        operation.Progress = 0; // Reset progress on failure
+                        FailedOperations++;
+                        OperationFailed?.Invoke(this, operation);
+                    }
+                });
             }
             catch (OperationCanceledException)
             {
-                operation.Status = OperationStatus.Cancelled;
-                operation.CompletedAt = DateTime.Now;
-                _detailedProgress.CurrentOperation = "Cancelled";
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    operation.Status = OperationStatus.Cancelled;
+                    operation.CompletedAt = DateTime.Now;
+                    operation.Progress = 0;
+                    _detailedProgress.CurrentStage = "Cancelled";
+                    _detailedProgress.CurrentOperation = "Cancelled";
+                });
+                throw; // Re-throw to signal cancellation to the caller
             }
             catch (Exception ex)
             {
-                operation.Status = OperationStatus.Failed;
-                operation.ErrorMessage = ex.Message;
-                operation.CompletedAt = DateTime.Now;
-                _detailedProgress.CurrentOperation = "Failed";
-                FailedOperations++;
-                OperationFailed?.Invoke(this, operation);
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    operation.Status = OperationStatus.Failed;
+                    operation.ErrorMessage = ex.Message;
+                    operation.CompletedAt = DateTime.Now;
+                    operation.Progress = 0; // Reset progress on failure
+                    _detailedProgress.CurrentStage = "Failed";
+                    _detailedProgress.CurrentOperation = "Failed";
+                    FailedOperations++;
+                    OperationFailed?.Invoke(this, operation);
+                });
             }
         }
 

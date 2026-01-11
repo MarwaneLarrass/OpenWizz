@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using OpenWizz.UI.Interop;
 
 namespace OpenWizz.UI.Services
 {
@@ -73,7 +76,7 @@ namespace OpenWizz.UI.Services
     }
 
     // =========================================================================
-    // Smart Filter Models
+    // Smart Filter Models (keep for backward compatibility)
     // =========================================================================
 
     public class FolderNode
@@ -163,7 +166,7 @@ namespace OpenWizz.UI.Services
     }
 
     // =========================================================================
-    // Forensic Mode Models
+    // Forensic Mode Models (keep for backward compatibility)
     // =========================================================================
 
     public class DiskInfo
@@ -235,7 +238,7 @@ namespace OpenWizz.UI.Services
     }
 
     // =========================================================================
-    // Extended Core API Service
+    // Extended Core API Service Interface
     // =========================================================================
 
     public interface IAdvancedCoreApiService : ICoreApiService
@@ -269,7 +272,541 @@ namespace OpenWizz.UI.Services
     }
 
     // =========================================================================
-    // Mock Implementation for UI Testing
+    // REAL Implementation using C++ native code
+    // =========================================================================
+
+    /// <summary>
+    /// Real implementation of IAdvancedCoreApiService using native C++ exports
+    /// </summary>
+    public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiService
+    {
+        private ManagedSmartFilter? _smartFilter;
+        private ManagedDeadDiskRecovery? _deadDiskRecovery;
+        private readonly object _filterLock = new();
+        private readonly object _recoveryLock = new();
+        
+        public bool IsP2PServerRunning { get; private set; }
+
+        // =====================================================================
+        // SmartFilter - Real Implementation
+        // =====================================================================
+
+        public FolderNode ScanProfileForFilter(string profilePath)
+        {
+            return ScanProfileForFilterAsync(profilePath, null).GetAwaiter().GetResult();
+        }
+
+        public async Task<FolderNode> ScanProfileForFilterAsync(
+            string profilePath, 
+            IProgress<(string Status, int Percent)>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            lock (_filterLock)
+            {
+                _smartFilter?.Dispose();
+                _smartFilter = new ManagedSmartFilter();
+            }
+
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    int folderCount = _smartFilter.ScanProfile(profilePath, progress);
+                    
+                    if (folderCount < 0)
+                    {
+                        return new FolderNode
+                        {
+                            Name = System.IO.Path.GetFileName(profilePath),
+                            FullPath = profilePath,
+                            IsAccessible = false
+                        };
+                    }
+
+                    // Get root info
+                    var rootInfo = _smartFilter.GetRootInfo();
+                    if (!rootInfo.HasValue)
+                    {
+                        return new FolderNode { Name = "Error", IsAccessible = false };
+                    }
+
+                    var root = ConvertToFolderNode(rootInfo.Value);
+                    
+                    // Get children
+                    var folders = _smartFilter.GetFolders();
+                    foreach (var folder in folders)
+                    {
+                        root.Children.Add(ConvertToFolderNode(folder));
+                    }
+
+                    return root;
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"ScanProfileForFilter error: {ex.Message}");
+                    return new FolderNode
+                    {
+                        Name = System.IO.Path.GetFileName(profilePath),
+                        FullPath = profilePath,
+                        IsAccessible = false
+                    };
+                }
+            }, cancellationToken);
+        }
+
+        private static FolderNode ConvertToFolderNode(NativeFolderInfo info)
+        {
+            return new FolderNode
+            {
+                Name = info.Name ?? string.Empty,
+                FullPath = info.FullPath ?? string.Empty,
+                RelativePath = info.RelativePath ?? string.Empty,
+                SizeBytes = (long)info.SizeBytes,
+                FileCount = (int)info.FileCount,
+                IsSelected = info.IsSelected,
+                IsAccessible = info.IsAccessible,
+                IsJunction = info.IsJunction
+            };
+        }
+
+        public ScanResult CalculateSelectedSize(FolderNode root)
+        {
+            if (_smartFilter == null)
+            {
+                return CalculateSelectedSizeLocal(root);
+            }
+
+            try
+            {
+                var result = _smartFilter.CalculateSize();
+                if (result.HasValue)
+                {
+                    return new ScanResult
+                    {
+                        TotalSizeBytes = (long)result.Value.TotalSizeBytes,
+                        SelectedSizeBytes = (long)result.Value.SelectedSizeBytes,
+                        FileCount = (int)result.Value.FileCount,
+                        SelectedFileCount = (int)result.Value.SelectedFileCount,
+                        FolderCount = (int)result.Value.FolderCount,
+                        ExcludedCount = (int)result.Value.ExcludedCount
+                    };
+                }
+            }
+            catch { }
+
+            return CalculateSelectedSizeLocal(root);
+        }
+
+        private ScanResult CalculateSelectedSizeLocal(FolderNode root)
+        {
+            long totalSize = 0;
+            long selectedSize = 0;
+            int fileCount = 0;
+            int selectedFileCount = 0;
+            int folderCount = 0;
+            int excludedCount = 0;
+
+            void CalculateRecursive(FolderNode node)
+            {
+                folderCount++;
+                totalSize += node.SizeBytes;
+                fileCount += node.FileCount;
+
+                if (node.IsSelected && !node.IsJunction)
+                {
+                    selectedSize += node.SizeBytes;
+                    selectedFileCount += node.FileCount;
+                }
+                else
+                {
+                    excludedCount++;
+                }
+
+                foreach (var child in node.Children)
+                {
+                    CalculateRecursive(child);
+                }
+            }
+
+            CalculateRecursive(root);
+
+            return new ScanResult
+            {
+                TotalSizeBytes = totalSize,
+                SelectedSizeBytes = selectedSize,
+                FileCount = fileCount,
+                SelectedFileCount = selectedFileCount,
+                FolderCount = folderCount,
+                ExcludedCount = excludedCount
+            };
+        }
+
+        /// <summary>
+        /// Apply a filter profile to the current scan
+        /// </summary>
+        public bool ApplyFilterProfile(string profileName)
+        {
+            if (_smartFilter == null) return false;
+            
+            try
+            {
+                return _smartFilter.ApplyProfile(profileName);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Exclude a specific folder
+        /// </summary>
+        public bool ExcludeFolder(string relativePath)
+        {
+            if (_smartFilter == null) return false;
+            
+            try
+            {
+                return _smartFilter.ExcludeFolder(relativePath);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public List<FilterProfile> GetFilterProfiles()
+        {
+            var profiles = new List<FilterProfile>();
+            
+            string[] profileNames = { "Minimal", "Standard", "Complete", "NoCache" };
+            
+            foreach (var name in profileNames)
+            {
+                try
+                {
+                    var native = ManagedSmartFilter.GetFilterProfile(name);
+                    if (native.HasValue)
+                    {
+                        profiles.Add(new FilterProfile
+                        {
+                            Name = native.Value.Name ?? name,
+                            Description = native.Value.Description ?? string.Empty,
+                            MaxFileSizeBytes = (long)native.Value.MaxFileSizeBytes
+                        });
+                    }
+                }
+                catch
+                {
+                    // Use fallback profiles
+                    profiles.Add(name switch
+                    {
+                        "Minimal" => new FilterProfile { Name = "Minimal", Description = "Documents and settings only", MaxFileSizeBytes = 500L * 1024 * 1024 },
+                        "Standard" => new FilterProfile { Name = "Standard", Description = "All documents, no large media", MaxFileSizeBytes = 2L * 1024 * 1024 * 1024 },
+                        "Complete" => new FilterProfile { Name = "Complete", Description = "Everything except games", MaxFileSizeBytes = 0 },
+                        _ => new FilterProfile { Name = "No Cache", Description = "Everything except temp/cache", MaxFileSizeBytes = 0 }
+                    });
+                }
+            }
+
+            return profiles;
+        }
+
+        // =====================================================================
+        // DeadDiskRecovery - Real Implementation
+        // =====================================================================
+
+        public List<DiskInfo> ListAvailableDisks()
+        {
+            return ListAvailableDisksAsync(null).GetAwaiter().GetResult();
+        }
+
+        public async Task<List<DiskInfo>> ListAvailableDisksAsync(
+            IProgress<(string Status, int Percent)>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureDeadDiskRecovery();
+
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    var nativeDisks = _deadDiskRecovery!.ListDisks(progress);
+                    var disks = new List<DiskInfo>(nativeDisks.Count);
+
+                    foreach (var nd in nativeDisks)
+                    {
+                        disks.Add(new DiskInfo
+                        {
+                            DriveLetter = nd.DriveLetter ?? string.Empty,
+                            VolumeLabel = nd.VolumeLabel ?? string.Empty,
+                            FileSystem = nd.FileSystem ?? string.Empty,
+                            TotalSizeBytes = (long)nd.TotalSizeBytes,
+                            FreeSpaceBytes = (long)nd.FreeSpaceBytes,
+                            IsRemovable = nd.IsRemovable,
+                            HasWindowsInstall = nd.HasWindowsInstall,
+                            WindowsVersion = nd.WindowsVersion ?? string.Empty
+                        });
+                    }
+
+                    return disks;
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"ListAvailableDisks error: {ex.Message}");
+                    return FallbackListDisks();
+                }
+            }, cancellationToken);
+        }
+
+        private List<DiskInfo> FallbackListDisks()
+        {
+            var disks = new List<DiskInfo>();
+
+            foreach (var drive in System.IO.DriveInfo.GetDrives())
+            {
+                if (drive.DriveType == System.IO.DriveType.Fixed || drive.DriveType == System.IO.DriveType.Removable)
+                {
+                    try
+                    {
+                        disks.Add(new DiskInfo
+                        {
+                            DriveLetter = drive.Name.TrimEnd('\\'),
+                            VolumeLabel = drive.VolumeLabel,
+                            FileSystem = drive.DriveFormat,
+                            TotalSizeBytes = drive.TotalSize,
+                            FreeSpaceBytes = drive.AvailableFreeSpace,
+                            IsRemovable = drive.DriveType == System.IO.DriveType.Removable,
+                            HasWindowsInstall = System.IO.Directory.Exists(System.IO.Path.Combine(drive.Name, "Windows"))
+                        });
+                    }
+                    catch { }
+                }
+            }
+
+            return disks;
+        }
+
+        public List<OfflineProfile> ScanOfflineProfiles(string diskRoot)
+        {
+            return ScanOfflineProfilesAsync(diskRoot, null).GetAwaiter().GetResult();
+        }
+
+        public async Task<List<OfflineProfile>> ScanOfflineProfilesAsync(
+            string diskRoot,
+            IProgress<(string Status, int Percent)>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureDeadDiskRecovery();
+
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    var nativeProfiles = _deadDiskRecovery!.ScanProfiles(diskRoot, progress);
+                    var profiles = new List<OfflineProfile>(nativeProfiles.Count);
+
+                    foreach (var np in nativeProfiles)
+                    {
+                        profiles.Add(new OfflineProfile
+                        {
+                            Username = np.Username ?? string.Empty,
+                            Sid = np.Sid ?? string.Empty,
+                            ProfilePath = np.ProfilePath ?? string.Empty,
+                            OriginalPath = np.OriginalPath ?? string.Empty,
+                            SizeBytes = (long)np.SizeBytes,
+                            IsAccessible = np.IsAccessible,
+                            HasNtuserDat = np.HasNtuserDat,
+                            HasAppData = np.HasAppData
+                        });
+                    }
+
+                    return profiles;
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"ScanOfflineProfiles error: {ex.Message}");
+                    return FallbackScanProfiles(diskRoot);
+                }
+            }, cancellationToken);
+        }
+
+        private List<OfflineProfile> FallbackScanProfiles(string diskRoot)
+        {
+            var profiles = new List<OfflineProfile>();
+            var usersPath = System.IO.Path.Combine(diskRoot, "Users");
+
+            if (!System.IO.Directory.Exists(usersPath)) return profiles;
+
+            foreach (var dir in System.IO.Directory.GetDirectories(usersPath))
+            {
+                var username = System.IO.Path.GetFileName(dir);
+                if (username == "Public" || username == "Default" || username == "Default User" || username == "All Users")
+                    continue;
+
+                var ntuserPath = System.IO.Path.Combine(dir, "NTUSER.DAT");
+                if (System.IO.File.Exists(ntuserPath))
+                {
+                    profiles.Add(new OfflineProfile
+                    {
+                        Username = username,
+                        ProfilePath = dir,
+                        OriginalPath = $"C:\\Users\\{username}",
+                        HasNtuserDat = true,
+                        HasAppData = System.IO.Directory.Exists(System.IO.Path.Combine(dir, "AppData"))
+                    });
+                }
+            }
+
+            return profiles;
+        }
+
+        public OperationResult ExportOfflineProfile(OfflineProfile profile, string destinationPath)
+        {
+            return ExportOfflineProfileAsync(profile, destinationPath, true, true, null).GetAwaiter().GetResult();
+        }
+
+        public async Task<OperationResult> ExportOfflineProfileAsync(
+            OfflineProfile profile,
+            string destinationPath,
+            bool includeRegistry = true,
+            bool includeWiFi = true,
+            IProgress<(string Status, int Percent)>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureDeadDiskRecovery();
+
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    var result = _deadDiskRecovery!.ExportProfile(
+                        profile.ProfilePath,
+                        destinationPath,
+                        includeRegistry,
+                        includeWiFi,
+                        progress);
+
+                    return new OperationResult
+                    {
+                        Success = result.Success,
+                        ErrorMessage = result.Success ? string.Empty : (result.Message ?? "Export failed")
+                    };
+                }
+                catch (Exception ex)
+                {
+                    return OperationResult.Failed($"Export failed: {ex.Message}");
+                }
+            }, cancellationToken);
+        }
+
+        private void EnsureDeadDiskRecovery()
+        {
+            lock (_recoveryLock)
+            {
+                _deadDiskRecovery ??= new ManagedDeadDiskRecovery();
+            }
+        }
+
+        // =====================================================================
+        // System Essentials - Placeholder (future implementation)
+        // =====================================================================
+
+        public List<ProductKey> ExtractProductKeys()
+        {
+            // TODO: Implement via SystemEssentials C++ module
+            return new List<ProductKey>
+            {
+                new() { Product = "Feature not yet implemented", Key = "N/A", IsValid = false }
+            };
+        }
+
+        public List<DriverInfo> GetInstalledDrivers()
+        {
+            // TODO: Implement via SystemEssentials C++ module
+            return new List<DriverInfo>();
+        }
+
+        public bool ExportDrivers(string outputFolder)
+        {
+            // TODO: Implement via SystemEssentials C++ module
+            return false;
+        }
+
+        public bool RepairAppXApps()
+        {
+            // TODO: Implement via SystemEssentials C++ module
+            return false;
+        }
+
+        public List<AppXInfo> GetInstalledApps()
+        {
+            // TODO: Implement via SystemEssentials C++ module
+            return new List<AppXInfo>();
+        }
+
+        // =====================================================================
+        // P2P Transfer - Placeholder (Phase 2)
+        // =====================================================================
+
+        public bool StartP2PServer(P2PConfig config)
+        {
+            // TODO: Phase 2 implementation
+            IsP2PServerRunning = false;
+            return false;
+        }
+
+        public void StopP2PServer()
+        {
+            IsP2PServerRunning = false;
+        }
+
+        public string GetServerConnectionString()
+        {
+            return "Not implemented";
+        }
+
+        public bool ConnectToP2PServer(string serverIP, int port, string password)
+        {
+            return false;
+        }
+
+        public void DisconnectP2PServer() { }
+
+        public OperationResult SendProfileP2P(string username, string profilePath, IProgress<P2PProgress>? progress = null)
+        {
+            return OperationResult.Failed("P2P not implemented");
+        }
+
+        public OperationResult ReceiveProfileP2P(string targetPath, IProgress<P2PProgress>? progress = null)
+        {
+            return OperationResult.Failed("P2P not implemented");
+        }
+
+        // =====================================================================
+        // Cleanup
+        // =====================================================================
+
+        public override void Dispose()
+        {
+            lock (_filterLock)
+            {
+                _smartFilter?.Dispose();
+                _smartFilter = null;
+            }
+
+            lock (_recoveryLock)
+            {
+                _deadDiskRecovery?.Dispose();
+                _deadDiskRecovery = null;
+            }
+
+            base.Dispose();
+        }
+    }
+
+    // =========================================================================
+    // Mock Implementation for UI Testing (keep for backward compatibility)
     // =========================================================================
 
     public class MockAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiService

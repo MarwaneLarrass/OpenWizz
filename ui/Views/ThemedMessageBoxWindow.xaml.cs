@@ -34,8 +34,10 @@ namespace OpenWizz.UI.Views
                 case MessageBoxImage.Information:
                     IconText.Text = "\uE946"; // Info icon
                     IconText.Foreground = (System.Windows.Media.Brush)FindResource("PrimaryBrush");
-                    IconPanel.Background = (System.Windows.Media.Brush)FindResource("PrimaryBrush");
-                    IconPanel.Background.Opacity = 0.1;
+                    // Create a new brush with transparency instead of modifying the resource brush
+                    var primaryColor = ((System.Windows.Media.SolidColorBrush)FindResource("PrimaryBrush")).Color;
+                    IconPanel.Background = new System.Windows.Media.SolidColorBrush(
+                        System.Windows.Media.Color.FromArgb(25, primaryColor.R, primaryColor.G, primaryColor.B));
                     break;
                 case MessageBoxImage.Question:
                     IconText.Text = "\uE9CE"; // Question icon

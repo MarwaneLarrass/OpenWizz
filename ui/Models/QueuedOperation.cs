@@ -347,15 +347,65 @@ namespace OpenWizz.UI.Models
         public override OperationType Type => OperationType.Export;
 
         /// <inheritdoc/>
-        public override string Description => 
-            string.IsNullOrEmpty(DestinationPath) 
-                ? $"Export '{Username}' (destination not set)" 
-                : $"Export '{Username}' to {System.IO.Path.GetFileName(DestinationPath)}";
+        public override string Description
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(DestinationPath))
+                    return $"Export '{Username}' (destination not set)";
+                
+                // Show the folder name for readability
+                var folderName = System.IO.Path.GetFileName(DestinationPath.TrimEnd('\\', '/'));
+                if (string.IsNullOrEmpty(folderName))
+                {
+                    // It's a root path like "C:\" - show the drive
+                    folderName = DestinationPath;
+                }
+                
+                return $"Export '{Username}' to {folderName}";
+            }
+        }
+
+        /// <summary>
+        /// Full destination path for display in tooltips
+        /// </summary>
+        public string DestinationDisplayPath => DestinationPath ?? "Not set";
 
         /// <summary>
         /// Whether a destination path has been set
         /// </summary>
         public bool HasDestination => !string.IsNullOrEmpty(DestinationPath);
+
+        /// <summary>
+        /// Detailed description for display in queue - matches ImportOperation property
+        /// </summary>
+        public string DetailedDescription
+        {
+            get
+            {
+                var items = new List<string>(4);
+                items.Add("All folders");
+                items.Add("AppData");
+                
+                if (HasDestination)
+                {
+                    items.Add($"? {System.IO.Path.GetFileName(DestinationPath)}");
+                }
+                
+                return string.Join(" • ", items);
+            }
+        }
+
+        /// <summary>
+        /// Human-readable profile size text - matches ImportOperation's ArchiveSizeText
+        /// </summary>
+        public string ArchiveSizeText
+        {
+            get
+            {
+                return ProfileSizeText;
+            }
+        }
 
         /// <summary>
         /// Human-readable profile size text

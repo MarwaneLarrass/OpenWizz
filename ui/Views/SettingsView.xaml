@@ -348,6 +348,13 @@
                               Style="{StaticResource DarkCheckBox}"
                               IsChecked="True"
                               ToolTip="{loc:LocalizedString Key=Settings.ShowProgressTooltip}"/>
+                    
+                    <CheckBox x:Name="ShowSystemProfilesCheck" Content="{loc:LocalizedString Key=Settings.ShowSystemProfiles}" 
+                              Style="{StaticResource DarkCheckBox}"
+                              IsChecked="False"
+                              Checked="ShowSystemProfilesCheck_Changed"
+                              Unchecked="ShowSystemProfilesCheck_Changed"
+                              ToolTip="{loc:LocalizedString Key=Settings.ShowSystemProfilesTooltip}"/>
                 </StackPanel>
             </Border>
 
@@ -551,18 +558,21 @@
                                     </Style>
                                 </PasswordBox.Style>
                             </PasswordBox>
-                            <Button Content="??" 
-                                    Width="32" Height="32"
+                            <Button Width="32" Height="32"
                                     HorizontalAlignment="Left"
                                     Margin="188,0,0,0"
                                     Background="Transparent"
                                     BorderThickness="0"
                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                    FontSize="16"
                                     Cursor="Hand"
                                     ToolTip="{loc:LocalizedString Key=Settings.ShowHidePassword}"
                                     PreviewMouseDown="PasswordPreviewDown"
-                                    PreviewMouseUp="PasswordPreviewUp"/>
+                                    PreviewMouseUp="PasswordPreviewUp">
+                                <TextBlock x:Name="PasswordEyeIcon" 
+                                           Text="&#xE7B3;" 
+                                           FontFamily="Segoe MDL2 Assets" 
+                                           FontSize="14"/>
+                            </Button>
                         </Grid>
                         
                         <TextBlock Text="{loc:LocalizedString Key=Settings.ConfirmPassword}" FontSize="12" Margin="0,0,0,6"
@@ -606,23 +616,27 @@
                                     </Style>
                                 </PasswordBox.Style>
                             </PasswordBox>
-                            <Button Content="??" 
-                                    Width="32" Height="32"
+                            <Button Width="32" Height="32"
                                     HorizontalAlignment="Left"
                                     Margin="188,0,0,0"
                                     Background="Transparent"
                                     BorderThickness="0"
                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                    FontSize="16"
                                     Cursor="Hand"
                                     ToolTip="{loc:LocalizedString Key=Settings.ShowHidePassword}"
                                     PreviewMouseDown="PasswordConfirmPreviewDown"
-                                    PreviewMouseUp="PasswordConfirmPreviewUp"/>
+                                    PreviewMouseUp="PasswordConfirmPreviewUp">
+                                <TextBlock x:Name="PasswordConfirmEyeIcon" 
+                                           Text="&#xE7B3;" 
+                                           FontFamily="Segoe MDL2 Assets" 
+                                           FontSize="14"/>
+                            </Button>
                         </Grid>
                         
                         <TextBlock x:Name="PasswordMatchText" 
                                    Text="" 
                                    FontSize="11" 
+                                   FontFamily="Segoe UI"
                                    Margin="0,4,0,0"
                                    Visibility="Collapsed"/>
                     </StackPanel>

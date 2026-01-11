@@ -459,7 +459,7 @@ bool FileSystemCopier::CopyDirectoryTree(
                     }
                 }
             }
-            catch (const std::exception& e) {
+            catch (const std::exception& /*e*/) {
                 outStats.filesFailed++;
                 LogError(L"Error processing entry: " + entry.path().wstring());
             }

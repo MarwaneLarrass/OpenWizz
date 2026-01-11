@@ -197,6 +197,7 @@ namespace MigrationTool {
         std::unique_ptr<ProfileManager> profileMgr;
         bool isInitialized = false;
         bool vssAvailable = false;
+        ProgressCallback progressCallback;
 
         Impl() 
             : vss(std::make_unique<VssHelper>())
@@ -211,6 +212,13 @@ namespace MigrationTool {
 
     CoreApi::~CoreApi() {
         Shutdown();
+    }
+
+    void CoreApi::SetProgressCallback(ProgressCallback callback) {
+        m_impl->progressCallback = callback;
+        if (m_impl->profileMgr) {
+            m_impl->profileMgr->SetProgressCallback(callback);
+        }
     }
 
     bool CoreApi::Initialize() {
@@ -287,7 +295,7 @@ namespace MigrationTool {
 
             if (RegQueryValueExW(hSubKey.Get(), L"ProfileImagePath", nullptr, &pathType,
                 reinterpret_cast<LPBYTE>(profilePath), &pathLen) == ERROR_SUCCESS 
-                && pathType == REG_EXPAND_SZ || pathType == REG_SZ) {
+                && (pathType == REG_EXPAND_SZ || pathType == REG_SZ)) {
                 
                 // Expand environment variables if needed
                 wchar_t expandedPath[MAX_PATH];

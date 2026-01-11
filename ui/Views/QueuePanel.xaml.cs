@@ -59,8 +59,45 @@ namespace OpenWizz.UI.Views
             _queueManager.OperationCompleted += QueueManager_OperationCompleted;
             _queueManager.OperationFailed += QueueManager_OperationFailed;
             _queueManager.QueueCompleted += QueueManager_QueueCompleted;
+            
+            // Subscribe to detailed progress updates
+            _queueManager.DetailedProgress.PropertyChanged += DetailedProgress_PropertyChanged;
 
             UpdateUI();
+        }
+
+        private void DetailedProgress_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (_queueManager == null) return;
+                
+                var dp = _queueManager.DetailedProgress;
+                
+                // Update detailed progress UI elements based on property changes
+                switch (e.PropertyName)
+                {
+                    case nameof(DetailedProgress.CurrentFileName):
+                        CurrentFileText.Text = string.IsNullOrEmpty(dp.CurrentFileName) ? "-" : dp.CurrentFileName;
+                        break;
+                        
+                    case nameof(DetailedProgress.BytesProgressText):
+                        DataProgressText.Text = dp.BytesProgressText;
+                        break;
+                        
+                    case nameof(DetailedProgress.SpeedText):
+                    case nameof(DetailedProgress.TimeRemainingText):
+                        var speedPart = string.IsNullOrEmpty(dp.SpeedText) ? "-" : dp.SpeedText;
+                        var etaPart = string.IsNullOrEmpty(dp.TimeRemainingText) ? "" : $" / {dp.TimeRemainingText}";
+                        SpeedEtaText.Text = speedPart + etaPart;
+                        break;
+                        
+                    case nameof(DetailedProgress.StageText):
+                    case nameof(DetailedProgress.CurrentStage):
+                        ProgressStageText.Text = dp.StageText;
+                        break;
+                }
+            });
         }
 
         private void QueueManager_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -142,6 +179,9 @@ namespace OpenWizz.UI.Views
                     StatusText.Text = $"{L("Queue.Processing")}... - {timeInfo}";
                 }
             }
+            
+            // Update percentage display
+            ProgressPercentText.Text = $"{progress}%";
         }
 
         private void Queue_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -162,6 +202,12 @@ namespace OpenWizz.UI.Views
             Dispatcher.Invoke(() =>
             {
                 StatusText.Text = $"{L("Operation.Failed")}: {e.Description}";
+                
+                // If this was the last operation, stop the timer immediately
+                if (_queueManager != null && !_queueManager.Queue.Any(op => op.Status == OperationStatus.InProgress || op.Status == OperationStatus.Pending))
+                {
+                    StopProgressTimer();
+                }
             });
         }
 
@@ -216,14 +262,23 @@ namespace OpenWizz.UI.Views
                 StartQueueButton.Visibility = Visibility.Collapsed;
                 CancelQueueButton.Visibility = Visibility.Visible;
                 ProgressPanel.Visibility = Visibility.Visible;
+                DetailedProgressGrid.Visibility = Visibility.Visible;
                 StatusText.Text = L("Queue.Processing") + "...";
                 OverallProgressBar.Value = 0;
+                ProgressPercentText.Text = "0%";
+                
+                // Reset detailed progress display
+                CurrentFileText.Text = "-";
+                DataProgressText.Text = "Calculating...";
+                SpeedEtaText.Text = "-";
+                ProgressStageText.Text = "Preparing...";
             }
             else
             {
                 StartQueueButton.Visibility = Visibility.Visible;
                 CancelQueueButton.Visibility = Visibility.Collapsed;
                 ProgressPanel.Visibility = Visibility.Collapsed;
+                DetailedProgressGrid.Visibility = Visibility.Collapsed;
                 StatusText.Text = L("Status.Ready");
             }
         }
@@ -234,6 +289,7 @@ namespace OpenWizz.UI.Views
 
             ProgressText.Text = $"{_queueManager.CompletedOperations} / {_queueManager.TotalOperations}";
             OverallProgressBar.Value = _queueManager.OverallProgress;
+            ProgressPercentText.Text = $"{_queueManager.OverallProgress}%";
         }
 
         private string FormatTimeRemaining(double seconds)
@@ -278,7 +334,22 @@ namespace OpenWizz.UI.Views
 
                     if (dialog.ShowDialog() == true)
                     {
-                        return System.IO.Path.GetDirectoryName(dialog.FileName);
+                        // Return the full file path, not just the directory
+                        // The C++ backend expects a directory path and will generate the filename
+                        // So we return the directory containing the user's chosen location
+                        var directory = System.IO.Path.GetDirectoryName(dialog.FileName);
+                        
+                        // Store the custom filename if user changed it (for future use)
+                        var customFileName = System.IO.Path.GetFileName(dialog.FileName);
+                        if (!string.IsNullOrEmpty(customFileName) && 
+                            customFileName != defaultFileName)
+                        {
+                            // User provided custom name - store it in the operation for reference
+                            // The backend C++ handles the actual filename generation
+                            System.Diagnostics.Debug.WriteLine($"Custom export filename requested: {customFileName}");
+                        }
+                        
+                        return directory;
                     }
 
                     return null;

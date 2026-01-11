@@ -10,14 +10,21 @@
 #include "../header/RegistryEngine.hpp"
 #include "../header/RegistryExporter.hpp"
 #include "../header/FileSystemCopier.hpp"
+#include "../header/AsyncFileOperations.hpp"
 #include "../header/WifiExporter.hpp"
 #include "../header/Compression.hpp"
 #include "../header/Logging.hpp"
 #include "../header/UserAccountManager.hpp"
+#include "../header/UserManifest.hpp"
+#include "../header/SmartFilter.hpp"
+#include "../header/MigrationReportGenerator.hpp"
 
 #include <memory>
 #include <fstream>
 #include <Windows.h>
+#include <lm.h>
+
+#pragma comment(lib, "netapi32.lib")
 
 namespace MigrationTool {
 
@@ -64,6 +71,45 @@ namespace MigrationTool {
         return path.find(L"..") == std::wstring::npos && path.length() <= MAX_PATH;
     }
 
+    /// <summary>
+    /// Checks if user account exists using NetUserGetInfo (reliable method)
+    /// </summary>
+    static bool CheckUserExistsNetApi(const std::wstring& username) {
+        if (username.empty()) return false;
+        
+        USER_INFO_0* pUserInfo = nullptr;
+        NET_API_STATUS status = NetUserGetInfo(
+            nullptr,                    // Local computer
+            username.c_str(),
+            0,                         // Level 0 = just check existence
+            reinterpret_cast<LPBYTE*>(&pUserInfo)
+        );
+        
+        if (pUserInfo) {
+            NetApiBufferFree(pUserInfo);
+        }
+        
+        return (status == NERR_Success);
+    }
+
+    /// <summary>
+    /// Translates NetAPI error codes to human-readable messages
+    /// </summary>
+    static std::wstring GetNetApiErrorMessage(NET_API_STATUS status) {
+        switch (status) {
+            case NERR_Success: return L"Success";
+            case ERROR_ACCESS_DENIED: return L"Access denied - Administrator privileges required";
+            case NERR_UserExists: return L"User already exists";
+            case NERR_BadUsername: return L"Invalid username format";
+            case NERR_PasswordTooShort: return L"Password does not meet complexity requirements";
+            case NERR_InvalidComputer: return L"Invalid computer name";
+            case NERR_NotPrimary: return L"Operation requires primary domain controller";
+            case NERR_UserNotFound: return L"User not found";
+            case NERR_GroupNotFound: return L"Group not found";
+            default: return L"Unknown error (code: " + std::to_wstring(status) + L")";
+        }
+    }
+
     // ========================================================================
     // ProfileManager Implementation
     // ========================================================================
@@ -76,7 +122,7 @@ namespace MigrationTool {
 
     void ProfileManager::ReportProgress(int percent, const std::wstring& status) {
         if (m_progressCallback) {
-            m_progressCallback(percent, status);
+            m_progressCallback(status, percent);
         }
         OwLog::Info(L"[" + std::to_wstring(percent) + L"%] " + status, L"ProfileManager");
     }
@@ -173,6 +219,47 @@ namespace MigrationTool {
                 OwErrorCode::PATH_INVALID, L"Invalid destination path", L"ProfileManager") };
         }
 
+        ReportProgress(3, L"Gathering user account information...");
+
+        // ================================================================
+        // CRITICAL: Create user manifest FIRST with all account metadata
+        // This ensures the import knows how to recreate the account
+        // ================================================================
+        UserManifest manifest = UserManifestManager::CreateFromUser(username);
+        
+        // Validate the manifest was created successfully
+        auto validateResult = UserManifestManager::ValidateManifest(manifest);
+        if (!validateResult.success) {
+            return { false, ErrorHandling::MakeError(
+                OwErrorCode::GENERIC_FAILURE, 
+                L"Failed to create user manifest: " + validateResult.error.message, 
+                L"ProfileManager") };
+        }
+        
+        // Populate export settings
+        ExportSettings exportSettings;
+        exportSettings.includeDocuments = options.includeDocuments;
+        exportSettings.includeDesktop = options.includeDesktop;
+        exportSettings.includeDownloads = options.includeDownloads;
+        exportSettings.includePictures = options.includePictures;
+        exportSettings.includeVideos = options.includeVideos;
+        exportSettings.includeMusic = options.includeMusic;
+        exportSettings.includeAppDataRoaming = options.includeAppDataRoaming;
+        exportSettings.includeAppDataLocal = options.includeAppDataLocal;
+        exportSettings.includeAppDataLocalLow = options.includeAppDataLocalLow;
+        exportSettings.includeContacts = options.includeContacts;
+        exportSettings.includeSavedGames = options.includeSavedGames;
+        exportSettings.includeLinks = options.includeLinks;
+        exportSettings.includeSearches = options.includeSearches;
+        exportSettings.includeOneDrive = options.includeOneDrive;
+        exportSettings.includeRegistry = options.includeRegistry;
+        exportSettings.includeWiFi = true;
+        manifest.settings = exportSettings;
+        
+        OwLog::Info(L"User manifest created - Admin: " + 
+            std::wstring(manifest.isAdmin ? L"Yes" : L"No") + 
+            L", Groups: " + std::to_wstring(manifest.groups.size()), L"Export");
+
         ReportProgress(5, L"Locating user profile...");
 
         std::wstring profilePath = GetProfilePath(username);
@@ -180,6 +267,9 @@ namespace MigrationTool {
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::PATH_INVALID, L"Profile not found: " + username, L"ProfileManager") };
         }
+        
+        // Store original profile path in manifest
+        manifest.originalProfilePath = profilePath;
 
         // Create staging directory
         DWORD tickCount = GetTickCount();
@@ -195,10 +285,40 @@ namespace MigrationTool {
         try {
             SafeCleanup(stagingDir);
             std::filesystem::create_directories(stagingDir);
+            std::filesystem::create_directories(stagingDir + L"\\Files");
 
-            ReportProgress(10, L"Staging directory created");
+            ReportProgress(8, L"Staging directory created");
 
-            // Step 1: WiFi profiles (always included)
+            // ================================================================
+            // STEP 1: Write user manifest (CRITICAL for import)
+            // ================================================================
+            ReportProgress(10, L"Writing user manifest...");
+            
+            // Update manifest with content flags based on options
+            manifest.hasDocuments = options.includeDocuments;
+            manifest.hasDesktop = options.includeDesktop;
+            manifest.hasDownloads = options.includeDownloads;
+            manifest.hasPictures = options.includePictures;
+            manifest.hasVideos = options.includeVideos;
+            manifest.hasMusic = options.includeMusic;
+            manifest.hasAppData = options.includeAppDataRoaming || options.includeAppDataLocal;
+            manifest.hasRegistry = options.includeRegistry;
+            
+            // Write manifest in both formats for compatibility
+            auto manifestResult = UserManifestManager::WriteManifestINI(manifest, stagingDir);
+            if (!manifestResult.success) {
+                OwLog::Warn(L"Could not write INI manifest: " + manifestResult.error.message, L"Export");
+            }
+            
+            // Also write XML format
+            UserManifestManager::WriteManifestXML(manifest, stagingDir);
+            
+            OwLog::Success(L"User manifest saved (Username: " + manifest.username + 
+                L", Admin: " + (manifest.isAdmin ? L"Yes" : L"No") + L")", L"Export");
+
+            // ================================================================
+            // WiFi profiles
+            // ================================================================
             ReportProgress(15, L"Exporting WiFi profiles...");
             
             WifiExportOptions wifiOpts;
@@ -206,21 +326,44 @@ namespace MigrationTool {
             wifiOpts.dryRun = false;
             
             auto wifiRes = WifiExporter::ExportAllProfiles(stagingDir + L"\\WiFi", wifiOpts);
+            manifest.hasWifiProfiles = wifiRes.success && !wifiRes.exportedFiles.empty();
+            manifest.integrity.wifiProfileCount = wifiRes.exportedFiles.size();
+            
             if (wifiRes.success) {
                 OwLog::Success(L"WiFi: " + std::to_wstring(wifiRes.exportedFiles.size()) + 
                     L" profiles exported", L"Export");
-            } else {
-                OwLog::Warn(L"WiFi export had issues: " + wifiRes.message, L"Export");
             }
 
-            // Step 2: User files
-            ReportProgress(25, L"Copying user files...");
-            
-            FileSystemCopier copier;
-            FsCopyStats stats;
-            FsCopyOptions fsOpts;
-            fsOpts.useVss = (vss != nullptr && vss->IsSnapshotActive());
-            fsOpts.maxRetries = 3;
+            // ================================================================
+            // Copy user files with tracking
+            // ================================================================
+            ReportProgress(15, L"Copying user files...");
+
+            AsyncFileOperations asyncCopier;
+            asyncCopier.SetProgressCallback([this](const FileOperationProgress& prog) {
+                int mappedPercent = 15 + static_cast<int>(prog.overallPercent * 0.50);
+                std::wstringstream status;
+                status << L"Copying: " << prog.currentFile;
+                if (prog.speedMBps > 0.1) {
+                    status << L" (" << std::fixed << std::setprecision(1) 
+                           << prog.speedMBps << L" MB/s)";
+                }
+                ReportProgress(mappedPercent, status.str());
+            });
+
+            AsyncCopyOptions copyOpts;
+            copyOpts.threadCount = 4;
+            copyOpts.verifyChecksums = true;
+            copyOpts.preserveTimestamps = true;
+            copyOpts.bufferSize = 4 * 1024 * 1024;
+            copyOpts.maxRetries = 3;
+            copyOpts.excludePatterns = {
+                L"\\Temp\\", L"\\INetCache\\", L"\\Cache\\", 
+                L"\\CrashDumps\\", L"\\thumbcache"
+            };
+            copyOpts.excludeExtensions = {
+                L".tmp", L".temp", L".log", L".dmp", L".etl"
+            };
 
             const std::vector<std::pair<std::wstring, bool>> folders = {
                 {L"Desktop", options.includeDesktop},
@@ -240,169 +383,86 @@ namespace MigrationTool {
                 {L"OneDrive", options.includeOneDrive}
             };
 
-            // Copy standard folders
-            int folderIndex = 0;
-            for (const auto& [folder, include] : folders) {
-                if (!include) {
-                    folderIndex++;
-                    continue;
-                }
+            uint64_t totalFilesCopied = 0;
+            uint64_t totalBytesCopied = 0;
 
+            for (const auto& [folder, include] : folders) {
+                if (!include) continue;
+                
                 std::wstring src = profilePath + L"\\" + folder;
                 std::wstring dst = stagingDir + L"\\Files\\" + folder;
-
+                
                 if (std::filesystem::exists(src)) {
-                    int progress = 25 + (folderIndex * 40 / static_cast<int>(folders.size()));
-                    ReportProgress(progress, L"Copying " + folder + L"...");
+                    auto result = asyncCopier.CopyDirectoryAsync(src, dst, copyOpts);
+                    totalFilesCopied += result.filesProcessed;
+                    totalBytesCopied += result.bytesProcessed;
                     
-                    try {
-                        copier.CopyDirectoryTree(src, dst, fsOpts, vss, stats, nullptr);
-                    } catch (const std::exception& e) {
-                        OwLog::Warn(L"Failed to copy " + folder + L": " + 
-                            std::wstring(e.what(), e.what() + strlen(e.what())), L"Export");
-                    }
-                }
-                folderIndex++;
-            }
-
-            // Copy source code folders if they exist
-            if (options.includeSource) {
-                const std::vector<std::wstring> sourceFolders = {L"source", L"repos", L"projects", L"dev", L"code"};
-                
-                for (const auto& srcFolder : sourceFolders) {
-                    std::wstring src = profilePath + L"\\" + srcFolder;
-                    std::wstring dst = stagingDir + L"\\Files\\" + srcFolder;
-
-                    if (std::filesystem::exists(src)) {
-                        ReportProgress(50, L"Copying " + srcFolder + L"...");
-                        try {
-                            copier.CopyDirectoryTree(src, dst, fsOpts, vss, stats, nullptr);
-                            OwLog::Info(L"Copied source folder: " + srcFolder, L"Export");
-                        } catch (const std::exception& e) {
-                            OwLog::Warn(L"Failed to copy " + srcFolder, L"Export");
-                        }
+                    if (result.filesFailed > 0) {
+                        OwLog::Warn(L"Some files failed in " + folder + 
+                            L": " + std::to_wstring(result.filesFailed), L"Export");
                     }
                 }
             }
 
-            // Copy hidden folders (dot folders like .cache, .vscode, .docker, etc.)
-            if (options.includeHiddenFolders) {
-                ReportProgress(55, L"Copying hidden folders...");
-                
-                try {
-                    for (const auto& entry : std::filesystem::directory_iterator(profilePath)) {
-                        if (entry.is_directory()) {
-                            std::wstring folderName = entry.path().filename().wstring();
-                            
-                            // Check if it's a hidden folder (starts with dot)
-                            if (folderName.length() > 0 && folderName[0] == L'.') {
-                                std::wstring src = entry.path().wstring();
-                                std::wstring dst = stagingDir + L"\\Files\\" + folderName;
-                                
-                                try {
-                                    copier.CopyDirectoryTree(src, dst, fsOpts, vss, stats, nullptr);
-                                    OwLog::Info(L"Copied hidden folder: " + folderName, L"Export");
-                                } catch (...) {
-                                    OwLog::Warn(L"Failed to copy hidden folder: " + folderName, L"Export");
-                                }
-                            }
-                        }
-                    }
-                } catch (...) {
-                    OwLog::Warn(L"Error scanning for hidden folders", L"Export");
-                }
-            }
+            OwLog::Success(L"Files copied: " + std::to_wstring(totalFilesCopied) + 
+                L" (" + FormatBytes(totalBytesCopied) + L")", L"Export");
 
-            // Copy vendor/manufacturer folders (TOSHIBA, Dell, HP, Lenovo, ASUS, Acer, etc.)
-            if (options.includeVendorFolders) {
-                ReportProgress(58, L"Copying vendor folders...");
-                
-                const std::vector<std::wstring> vendorNames = {
-                    L"TOSHIBA", L"Dell", L"HP", L"Lenovo", L"ASUS", L"Acer", 
-                    L"Samsung", L"Sony", L"Fujitsu", L"MSI", L"Razer"
-                };
-                
-                for (const auto& vendor : vendorNames) {
-                    std::wstring src = profilePath + L"\\" + vendor;
-                    std::wstring dst = stagingDir + L"\\Files\\" + vendor;
-
-                    if (std::filesystem::exists(src)) {
-                        try {
-                            copier.CopyDirectoryTree(src, dst, fsOpts, vss, stats, nullptr);
-                            OwLog::Info(L"Copied vendor folder: " + vendor, L"Export");
-                        } catch (...) {
-                            OwLog::Warn(L"Failed to copy vendor folder: " + vendor, L"Export");
-                        }
-                    }
-                }
-            }
-
-            OwLog::Success(L"Files: " + std::to_wstring(stats.filesCopied) + L" copied", L"Export");
-
-            // Step 3: Create metadata XML for import guidance
-            ReportProgress(68, L"Creating metadata...");
+            // ================================================================
+            // CRITICAL: Calculate integrity BEFORE compression
+            // ================================================================
+            ReportProgress(66, L"Calculating integrity checksums...");
             
-            try {
-                std::wstring metadataPath = stagingDir + L"\\metadata.xml";
-                std::wofstream metadata(metadataPath);
-                
-                if (metadata.is_open()) {
-                    metadata << L"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-                    metadata << L"<OpenWizzExport>\n";
-                    metadata << L"  <Version>2.3.0</Version>\n";
-                    metadata << L"  <ExportDate>" << std::time(nullptr) << L"</ExportDate>\n";
-                    metadata << L"  <SourceUsername>" << username << L"</SourceUsername>\n";
-                    metadata << L"  <ExportType>Profile</ExportType>\n";
-                    metadata << L"  <Instructions>\n";
-                    metadata << L"    <Step1>Extract this archive to view contents</Step1>\n";
-                    metadata << L"    <Step2>Use OpenWizz Import to restore to a Windows account</Step2>\n";
-                    metadata << L"    <Step3>OpenWizz will create the account if it doesn't exist</Step3>\n";
-                    metadata << L"  </Instructions>\n";
-                    metadata << L"  <Folders>\n";
-                    if (options.includeDocuments) metadata << L"    <Folder>Documents</Folder>\n";
-                    if (options.includeDesktop) metadata << L"    <Folder>Desktop</Folder>\n";
-                    if (options.includeDownloads) metadata << L"    <Folder>Downloads</Folder>\n";
-                    if (options.includePictures) metadata << L"    <Folder>Pictures</Folder>\n";
-                    if (options.includeVideos) metadata << L"    <Folder>Videos</Folder>\n";
-                    if (options.includeMusic) metadata << L"    <Folder>Music</Folder>\n";
-                    if (options.includeAppDataRoaming) metadata << L"    <Folder>AppData\\Roaming</Folder>\n";
-                    if (options.includeAppDataLocal) metadata << L"    <Folder>AppData\\Local</Folder>\n";
-                    metadata << L"  </Folders>\n";
-                    metadata << L"  <WiFiProfiles>" << (wifiRes.success ? L"Included" : L"Not Included") << L"</WiFiProfiles>\n";
-                    metadata << L"  <Registry>" << (options.includeRegistry ? L"Included" : L"Not Included") << L"</Registry>\n";
-                    metadata << L"</OpenWizzExport>\n";
-                    metadata.close();
-                    
-                    OwLog::Success(L"Metadata XML created", L"Export");
-                }
-            } catch (...) {
-                OwLog::Warn(L"Could not create metadata.xml", L"Export");
-            }
+            manifest = UserManifestManager::CreateFromUserWithIntegrity(
+                username, stagingDir, exportSettings);
+            
+            // Restore manifest fields that CreateFromUserWithIntegrity doesn't set
+            manifest.hasWifiProfiles = wifiRes.success && !wifiRes.exportedFiles.empty();
+            manifest.integrity.wifiProfileCount = wifiRes.exportedFiles.size();
+            
+            OwLog::Success(L"Integrity calculated: " + 
+                std::to_wstring(manifest.integrity.totalFileCount) + L" files, " +
+                std::to_wstring(manifest.integrity.totalUncompressedSize / 1024 / 1024) + L" MB",
+                L"Export");
 
-            // Step 4: Registry (Full Export)
+            // Update content flags
+            manifest.hasDocuments = options.includeDocuments;
+            manifest.hasDesktop = options.includeDesktop;
+            manifest.hasDownloads = options.includeDownloads;
+            manifest.hasPictures = options.includePictures;
+            manifest.hasVideos = options.includeVideos;
+            manifest.hasMusic = options.includeMusic;
+            manifest.hasAppData = options.includeAppDataRoaming || options.includeAppDataLocal;
+            manifest.hasRegistry = options.includeRegistry;
+
+            // ================================================================
+            // Write manifest files
+            // ================================================================
+            ReportProgress(68, L"Writing manifest files...");
+            
+            UserManifestManager::WriteManifestINI(manifest, stagingDir);
+            UserManifestManager::WriteManifestXML(manifest, stagingDir);
+            UserManifestManager::WriteIntegrityData(manifest.integrity, stagingDir);
+            
+            OwLog::Success(L"Manifest written with integrity data", L"Export");
+
+            // ================================================================
+            // Registry export
+            // ================================================================
             if (options.includeRegistry) {
                 ReportProgress(70, L"Exporting registry...");
                 
                 std::filesystem::create_directories(stagingDir + L"\\Registry");
-
-                // Export full HKCU hive (all branches)
                 RegistryExporter::ExportHKCU(username, stagingDir + L"\\Registry");
-                
-                // Export UsrClass.dat (file associations + COM objects)
                 RegistryExporter::ExportUsrClassDat(profilePath, stagingDir + L"\\Registry");
-                
-                // Export special configurations
                 RegistryExporter::ExportEnvironmentVariables(stagingDir + L"\\Registry\\Environment.xml");
                 RegistryExporter::ExportFileAssociations(stagingDir + L"\\Registry\\FileAssociations.reg");
                 RegistryExporter::ExportNetworkDrives(stagingDir + L"\\Registry\\NetworkDrives.xml");
                 RegistryExporter::ExportPrinters(stagingDir + L"\\Registry\\Printers.xml");
 
-                // Try to copy NTUSER.DAT via VSS if available
                 std::wstring ntuserSrc = profilePath + L"\\NTUSER.DAT";
                 std::wstring ntuserDst = stagingDir + L"\\Registry\\NTUSER.DAT";
 
                 if (std::filesystem::exists(ntuserSrc)) {
-                    // Try VSS first for locked files
                     if (vss && vss->IsSnapshotActive()) {
                         try {
                             std::wstring vssPath = vss->ConvertToSnapshotPath(ntuserSrc);
@@ -410,44 +470,30 @@ namespace MigrationTool {
                                 std::filesystem::copy_options::overwrite_existing);
                             OwLog::Success(L"NTUSER.DAT exported via VSS", L"Export");
                         } catch (...) {
-                            OwLog::Warn(L"VSS copy failed, trying direct copy", L"Export");
                             try {
                                 std::filesystem::copy(ntuserSrc, ntuserDst,
                                     std::filesystem::copy_options::overwrite_existing);
-                                OwLog::Success(L"NTUSER.DAT exported", L"Export");
                             } catch (...) {
-                                OwLog::Warn(L"NTUSER.DAT locked - registry branches exported instead", L"Export");
+                                OwLog::Warn(L"NTUSER.DAT locked", L"Export");
                             }
-                        }
-                    } else {
-                        // Try direct copy if VSS not available
-                        try {
-                            std::filesystem::copy(ntuserSrc, ntuserDst,
-                                std::filesystem::copy_options::overwrite_existing);
-                            OwLog::Success(L"NTUSER.DAT exported", L"Export");
-                        } catch (...) {
-                            OwLog::Warn(L"NTUSER.DAT locked - registry branches exported instead", L"Export");
                         }
                     }
                 }
-
                 OwLog::Success(L"Registry export complete", L"Export");
             }
 
-            // Step 4: Compression
+            // ================================================================
+            // Compression
+            // ================================================================
             if (options.compressOutput) {
-                ReportProgress(80, L"Preparing archive...");
+                ReportProgress(80, L"Creating archive...");
 
                 std::vector<std::wstring> items;
                 for (const auto& entry : std::filesystem::directory_iterator(stagingDir)) {
                     items.push_back(entry.path().wstring());
-                    OwLog::Debug(L"Adding to archive list: " + entry.path().wstring(), L"Export");
                 }
 
-                OwLog::Info(L"Total items to archive: " + std::to_wstring(items.size()), L"Export");
-
                 CompressionOptions zipOpts;
-                // Use 7z if password is provided, otherwise use zip
                 zipOpts.format = options.password.empty() ? OwCompressionFormat::Zip : OwCompressionFormat::SevenZip;
                 zipOpts.level = 6;
                 zipOpts.solidArchive = false;
@@ -461,48 +507,35 @@ namespace MigrationTool {
                     archivePath += L'\\';
                 }
                 
-                // Use .wizz.zip extension for better identification
-                // Format: username.wizz.zip (without password) or username.wizz.7z (with password)
                 std::wstring ext = options.password.empty() ? L".wizz.zip" : L".wizz.7z";
                 archivePath += username + ext;
 
-                if (!options.password.empty()) {
-                    OwLog::Info(L"Using 7z format with password protection", L"Export");
-                    ReportProgress(82, L"Creating encrypted 7-Zip archive...");
-                } else {
-                    ReportProgress(82, L"Creating ZIP archive...");
-                }
-                
-                // Report progress during compression
-                ReportProgress(85, L"Compressing profile data (WiFi, Files, Registry)...");
+                ReportProgress(85, L"Compressing...");
 
                 auto zipRes = CreateArchive(items, archivePath, zipOpts);
                 
                 if (!zipRes.success) {
-                    OwLog::Error(L"Compression error: " + zipRes.message, L"Export");
                     return { false, ErrorHandling::MakeError(
-                        OwErrorCode::GENERIC_FAILURE, zipRes.message, L"Compression") };
+                        OwErrorCode::COMPRESSION_FAILED, zipRes.message, L"Export") };
                 }
 
-                OwLog::Success(L"Archive created: " + archivePath, L"Export");
-                OwLog::Info(L"Archive size: " + std::to_wstring(zipRes.outputBytes / 1024 / 1024) + L" MB", L"Export");
+                // Store compressed size in manifest (for reference)
+                manifest.integrity.totalCompressedSize = zipRes.outputBytes;
+
+                OwLog::Success(L"Archive: " + archivePath + L" (" + 
+                    std::to_wstring(zipRes.outputBytes / 1024 / 1024) + L" MB)", L"Export");
                 
-                double compressionRatio = zipRes.inputBytes > 0 
-                    ? (1.0 - static_cast<double>(zipRes.outputBytes) / zipRes.inputBytes) * 100 
-                    : 0;
-                    
-                std::wstring compressionStats = L"Archive complete (" + 
-                    std::to_wstring(zipRes.outputBytes / 1024 / 1024) + L" MB";
-                    
-                if (compressionRatio > 0) {
-                    compressionStats += L", " + std::to_wstring(static_cast<int>(compressionRatio)) + L"% compressed";
-                }
-                compressionStats += L")";
+                double ratio = zipRes.inputBytes > 0 
+                    ? (1.0 - static_cast<double>(zipRes.outputBytes) / zipRes.inputBytes) * 100 : 0;
                 
-                ReportProgress(99, compressionStats);
+                ReportProgress(99, L"Complete (" + 
+                    std::to_wstring(static_cast<int>(ratio)) + L"% compressed)");
             }
 
-            ReportProgress(100, L"Export complete");
+            ReportProgress(100, L"Export complete - " + 
+                std::to_wstring(manifest.integrity.totalFileCount) + L" files, " +
+                std::to_wstring(manifest.integrity.totalUncompressedSize / 1024 / 1024) + L" MB");
+            
             return { true, {} };
         }
         catch (const std::exception& e) {
@@ -527,66 +560,14 @@ namespace MigrationTool {
                 OwErrorCode::PATH_INVALID, L"Archive not found: " + archivePath, L"ProfileManager") };
         }
 
-        ReportProgress(5, L"Creating target user account...");
+        if (targetUser.empty()) {
+            return { false, ErrorHandling::MakeError(
+                OwErrorCode::PATH_INVALID, L"Target username cannot be empty", L"ProfileManager") };
+        }
 
-        // ALWAYS CREATE NEW ACCOUNT FIRST - Don't check if it exists first
-        // This ensures we have a clean account to import to
-        OwLog::Info(L"Creating new user account: " + targetUser, L"ProfileManager");
-        
-        auto createResult = UserAccountManager::CreateLocalUser(
-            targetUser,
-            L"",  // No password - user will set on first login  
-            L"",  // No full name
-            L"User account created by OpenWizz profile import");
-        
-        if (!createResult.success) {
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::GENERIC_FAILURE,
-                L"Failed to create user account '" + targetUser + L"': " + createResult.error.message,
-                L"ProfileManager") };
-        }
-        
-        OwLog::Success(L"User account created successfully: " + targetUser, L"ProfileManager");
-        ReportProgress(7, L"User account created successfully");
-        
-        // Wait for Windows to create the profile directory structure
-        Sleep(2000);
-        
-        // Now get profile path (should exist now)
-        std::wstring profilePath = GetProfilePath(targetUser);
-        
-        // If profile path still not found, wait a bit more and try again
-        if (profilePath.empty()) {
-            OwLog::Warn(L"Profile directory not immediately available, waiting...", L"ProfileManager");
-            Sleep(3000);
-            profilePath = GetProfilePath(targetUser);
-            
-            if (profilePath.empty()) {
-                // Profile directory still doesn't exist - create it manually
-                std::wstring usersRoot = L"C:\\Users";
-                profilePath = usersRoot + L"\\" + targetUser;
-                
-                OwLog::Info(L"Creating profile directory manually: " + profilePath, L"ProfileManager");
-                
-                try {
-                    std::filesystem::create_directories(profilePath);
-                } catch (const std::exception& ex) {
-                    std::string what = ex.what();
-                    return { false, ErrorHandling::MakeError(
-                        OwErrorCode::DIRECTORY_CREATE_FAILED,
-                        L"Failed to create profile directory: " + profilePath + L" - " + 
-                        std::wstring(what.begin(), what.end()),
-                        L"ProfileManager") };
-                }
-            }
-        }
-        
-        if (!std::filesystem::exists(profilePath)) {
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::PATH_INVALID, 
-                L"Profile directory could not be created: " + profilePath, 
-                L"ProfileManager") };
-        }
+        // Initialize import result for tracking
+        ImportResult importResult;
+        importResult.targetUsername = targetUser;
 
         // Create extraction directory
         DWORD tickCount = GetTickCount();
@@ -600,30 +581,118 @@ namespace MigrationTool {
         try {
             std::filesystem::create_directories(extractDir);
             
-            ReportProgress(10, L"Starting archive extraction...");
+            ReportProgress(5, L"Extracting archive...");
             
-            // Extract archive with progress reporting
             CompressionOptions extractOpts;
             extractOpts.verbose = true;
-            
-            ReportProgress(15, L"Extracting archive (this may take a few minutes)...");
             
             auto extractRes = ExtractArchive(archivePath, extractDir, extractOpts);
             
             if (!extractRes.success) {
                 return { false, ErrorHandling::MakeError(
-                    OwErrorCode::GENERIC_FAILURE, extractRes.message, L"Import") };
+                    OwErrorCode::EXTRACTION_FAILED, extractRes.message, L"Import") };
             }
 
-            ReportProgress(30, L"Extraction complete - " + std::to_wstring(extractRes.outputBytes / 1024 / 1024) + L" MB extracted");
+            ReportProgress(15, L"Extraction complete");
 
-            // Restore user files
+            // ================================================================
+            // STEP 1: Read manifest and integrity data
+            // ================================================================
+            ReportProgress(18, L"Reading manifest...");
+            
+            UserManifest manifest;
+            auto manifestResult = UserManifestManager::ReadManifestAuto(extractDir, manifest);
+            
+            bool hasManifest = manifestResult.success && !manifest.username.empty();
+            
+            // Try to read integrity data
+            std::wstring integrityPath = extractDir + L"\\" + UserManifestManager::INTEGRITY_FILENAME;
+            if (std::filesystem::exists(integrityPath)) {
+                UserManifestManager::ReadIntegrityData(integrityPath, manifest.integrity);
+                OwLog::Info(L"Integrity data loaded: " + 
+                    std::to_wstring(manifest.integrity.totalFileCount) + L" files, " +
+                    std::to_wstring(manifest.integrity.totalUncompressedSize / 1024 / 1024) + L" MB expected",
+                    L"Import");
+            }
+            
+            if (hasManifest) {
+                OwLog::Success(L"Manifest: " + manifest.username + 
+                    L" (Admin: " + (manifest.isAdmin ? L"Yes" : L"No") + L")", L"Import");
+            } else {
+                OwLog::Warn(L"No manifest - using defaults", L"Import");
+                manifest.username = targetUser;
+                manifest.isAdmin = false;
+                manifest.accountType = UserAccountType::Standard;
+            }
+
+            // ================================================================
+            // STEP 2: FORCE CREATE USER (robust)
+            // ================================================================
+            ReportProgress(20, L"Creating user account...");
+            
+            ForceCreateUserResult userResult = ForceCreateUser(
+                targetUser,
+                hasManifest && manifest.isAdmin,
+                L"Created by OpenWizz profile import"
+            );
+            
+            if (!userResult.success) {
+                // ================================================================
+                // CRITICAL: Stop if user creation failed
+                // Don't copy files without a valid account
+                // ================================================================
+                std::wstring error = L"FAILED to create user account: " + userResult.errorMessage +
+                    L"\nNetAPI Status: " + std::to_wstring(userResult.netApiStatus) +
+                    L"\nGetLastError: " + std::to_wstring(userResult.lastError);
+                
+                OwLog::Error(error, L"Import");
+                return { false, ErrorHandling::MakeError(
+                    OwErrorCode::GENERIC_FAILURE, error, L"Import") };
+            }
+            
+            importResult.userCreated = userResult.userCreated;
+            importResult.userExisted = userResult.userExisted;
+            importResult.targetSid = userResult.sid;
+            importResult.profilePath = userResult.profilePath;
+            
+            if (userResult.userCreated) {
+                OwLog::Success(L"User created: " + targetUser + L" (SID: " + userResult.sid + L")", L"Import");
+            } else if (userResult.userExisted) {
+                OwLog::Info(L"User exists: " + targetUser + L" (SID: " + userResult.sid + L")", L"Import");
+            }
+
+            // Wait for profile initialization
+            ReportProgress(25, L"Waiting for profile...");
+            Sleep(2000);
+
+            // ================================================================
+            // STEP 3: Get/Create profile directory
+            // ================================================================
+            std::wstring profilePath = userResult.profilePath;
+            if (profilePath.empty()) {
+                profilePath = GetOrCreateProfilePath(targetUser);
+            }
+            
+            if (profilePath.empty() || !std::filesystem::exists(profilePath)) {
+                profilePath = L"C:\\Users\\" + targetUser;
+                std::filesystem::create_directories(profilePath);
+            }
+            
+            OwLog::Success(L"Profile path: " + profilePath, L"Import");
+
+            // ================================================================
+            // STEP 4: Copy files with tracking
+            // ================================================================
+            ReportProgress(30, L"Restoring files...");
+            
             std::wstring filesDir = extractDir + L"\\Files";
+            uint64_t bytesRestored = 0;
+            uint64_t filesRestored = 0;
+            uint64_t filesFailed = 0;
+            
             if (std::filesystem::exists(filesDir)) {
-                int folderCount = 0;
                 std::vector<std::wstring> folders;
                 
-                // Count folders first for progress
                 for (const auto& entry : std::filesystem::directory_iterator(filesDir)) {
                     if (entry.is_directory()) {
                         folders.push_back(entry.path().filename().wstring());
@@ -631,9 +700,11 @@ namespace MigrationTool {
                 }
                 
                 int currentFolder = 0;
+                int totalFolders = static_cast<int>(folders.size());
+                
                 for (const auto& folderName : folders) {
                     currentFolder++;
-                    int progressPercent = 30 + (currentFolder * 40 / static_cast<int>(folders.size()));
+                    int progressPercent = 30 + (currentFolder * 30 / std::max(totalFolders, 1));
                     
                     ReportProgress(progressPercent, L"Restoring " + folderName + L"...");
 
@@ -641,27 +712,112 @@ namespace MigrationTool {
                     std::wstring destFolder = profilePath + L"\\" + folderName;
                     
                     try {
+                        std::filesystem::create_directories(destFolder);
+                        
+                        // Count files before copy
+                        uint64_t folderFiles = IntegrityVerifier::CountFiles(srcPath);
+                        uint64_t folderSize = IntegrityVerifier::GetDirectorySize(srcPath);
+                        
                         std::filesystem::copy(srcPath, destFolder,
                             std::filesystem::copy_options::recursive |
                             (options.overwriteExisting ? 
                                 std::filesystem::copy_options::overwrite_existing :
                                 std::filesystem::copy_options::skip_existing));
                         
-                        OwLog::Success(L"Restored folder: " + folderName, L"Import");
+                        // Verify copy
+                        uint64_t destFiles = IntegrityVerifier::CountFiles(destFolder);
+                        uint64_t destSize = IntegrityVerifier::GetDirectorySize(destFolder);
+                        
+                        if (destFiles < folderFiles) {
+                            OwLog::Warn(folderName + L": " + 
+                                std::to_wstring(folderFiles - destFiles) + L" files missing", L"Import");
+                            filesFailed += (folderFiles - destFiles);
+                        }
+                        
+                        filesRestored += destFiles;
+                        bytesRestored += destSize;
+                        
+                        OwLog::Success(L"Restored: " + folderName + L" (" + 
+                            std::to_wstring(destFiles) + L" files)", L"Import");
                     } catch (const std::exception& ex) {
                         std::string what = ex.what();
-                        OwLog::Warn(L"Failed to restore " + folderName + L": " + 
+                        OwLog::Warn(L"Failed: " + folderName + L" - " + 
                             std::wstring(what.begin(), what.end()), L"Import");
+                        importResult.failedFiles.push_back(folderName);
                     }
                 }
             }
 
-            ReportProgress(70, L"Files restored successfully");
+            importResult.bytesRestored = bytesRestored;
+            importResult.filesRestored = filesRestored;
+            importResult.filesFailed = filesFailed;
+            
+            OwLog::Success(L"Files restored: " + std::to_wstring(filesRestored) + 
+                L" (" + std::to_wstring(bytesRestored / 1024 / 1024) + L" MB)", L"Import");
 
-            // Always restore WiFi profiles if available
+            ReportProgress(60, L"Files restored");
+
+            // ================================================================
+            // STEP 5: INTEGRITY VERIFICATION (CRITICAL)
+            // ================================================================
+            ReportProgress(65, L"Verifying integrity...");
+            
+            if (manifest.integrity.totalUncompressedSize > 0) {
+                auto verifyResult = UserManifestManager::ValidateIntegrity(
+                    manifest, profilePath, importResult);
+                
+                if (!importResult.integrityPassed) {
+                    // Log detailed size comparison
+                    OwLog::Error(L"INTEGRITY CHECK FAILED!", L"Import");
+                    OwLog::Error(L"Expected: " + std::to_wstring(importResult.expectedSize / 1024 / 1024) + L" MB", L"Import");
+                    OwLog::Error(L"Actual: " + std::to_wstring(importResult.actualSize / 1024 / 1024) + L" MB", L"Import");
+                    OwLog::Error(L"Difference: " + std::to_wstring(importResult.sizeDifference / 1024 / 1024) + L" MB", L"Import");
+                    
+                    for (const auto& warning : importResult.warnings) {
+                        OwLog::Warn(warning, L"Import");
+                    }
+                    
+                    // DON'T return failure - let user decide
+                    ReportProgress(70, L"INTEGRITY WARNING: Size mismatch detected!");
+                } else {
+                    OwLog::Success(L"Integrity verification PASSED", L"Import");
+                    ReportProgress(70, L"Integrity verified");
+                }
+            } else {
+                OwLog::Warn(L"No integrity data - skipping verification", L"Import");
+                ReportProgress(70, L"No integrity data available");
+            }
+
+            // ================================================================
+            // STEP 6: Apply ACLs
+            // ================================================================
+            ReportProgress(75, L"Applying permissions...");
+            
+            ProfileImportOptions aclOptions;
+            aclOptions.takeOwnership = true;
+            aclOptions.setFullControl = true;
+            aclOptions.inheritPermissions = true;
+            aclOptions.addSystemAccess = true;
+            aclOptions.addAdministratorsAccess = true;
+            aclOptions.makeAdministrator = hasManifest && manifest.isAdmin;
+            
+            auto aclResult = UserAccountManager::FinalizeProfileImport(
+                targetUser, profilePath, aclOptions);
+            
+            if (!aclResult.success) {
+                OwLog::Warn(L"ACL issues: " + aclResult.error.message, L"Import");
+            } else {
+                OwLog::Success(L"Permissions applied", L"Import");
+            }
+
+            ReportProgress(80, L"Permissions configured");
+
+            // ================================================================
+            // STEP 7: Restore WiFi
+            // ================================================================
             std::wstring wifiDir = extractDir + L"\\WiFi";
             if (std::filesystem::exists(wifiDir)) {
-                ReportProgress(80, L"Restoring WiFi profiles...");
+                ReportProgress(85, L"Restoring WiFi...");
                 
                 WifiImportOptions wifiOpts;
                 wifiOpts.dryRun = false;
@@ -669,18 +825,92 @@ namespace MigrationTool {
                 auto wifiRes = WifiExporter::ImportProfilesFromFolder(wifiDir, wifiOpts);
                 if (wifiRes.success) {
                     OwLog::Success(L"WiFi: " + std::to_wstring(wifiRes.importedSsids.size()) + 
-                        L" networks restored", L"Import");
-                    ReportProgress(90, L"WiFi profiles restored (" + 
-                        std::to_wstring(wifiRes.importedSsids.size()) + L" networks)");
-                } else {
-                    OwLog::Warn(L"WiFi import had issues: " + wifiRes.message, L"Import");
-                    ReportProgress(90, L"WiFi import completed with warnings");
+                        L" networks", L"Import");
                 }
-            } else {
-                ReportProgress(90, L"No WiFi profiles to restore");
             }
 
+            ReportProgress(90, L"WiFi processed");
+
+            // ================================================================
+            // STEP 8: Final verification
+            // ================================================================
+            ReportProgress(95, L"Final verification...");
+            
+            // Verify user in SAM
+            if (CheckUserExistsNetApi(targetUser)) {
+                OwLog::Success(L"User in SAM: " + targetUser, L"Import");
+            } else {
+                OwLog::Error(L"USER NOT IN SAM - LOGIN MAY FAIL!", L"Import");
+                importResult.warnings.push_back(L"User not found in SAM database");
+            }
+            
+            // Verify profile access
+            if (UserAccountManager::VerifyProfileAccess(targetUser, profilePath)) {
+                OwLog::Success(L"Profile access verified", L"Import");
+            }
+
+            // ================================================================
+            // STEP 9: GENERATE MIGRATION REPORT (NEW)
+            // ================================================================
+            ReportProgress(98, L"Generating migration report...");
+            
+            // Copy password info from user creation result
+            importResult.passwordWasReset = userResult.passwordReset;
+            importResult.defaultPasswordUsed = userResult.passwordUsed;
+            importResult.passwordExpireSet = userResult.mustChangePassword;
+            
+            // Populate skipped data info from manifest
+            importResult.originalProfileSize = manifest.integrity.originalProfileSize;
+            importResult.skippedSize = manifest.integrity.skipped.totalSkippedSize;
+            importResult.skippedExplanation = manifest.integrity.GetSizeDifferenceExplanation();
+            
+            // Generate the report
+            MigrationReport report = MigrationReportGenerator::CreateImportReport(
+                manifest, importResult, profilePath);
+            
+            // Write report to user's Desktop
+            auto reportResult = MigrationReportGenerator::WriteReportToDesktop(report, profilePath);
+            if (reportResult.success) {
+                OwLog::Success(L"Migration report saved to Desktop", L"Import");
+                importResult.reportPath = report.reportPath;
+            } else {
+                OwLog::Warn(L"Could not save migration report: " + reportResult.error.message, L"Import");
+            }
+
+            // ================================================================
+            // FINAL SUMMARY
+            // ================================================================
             ReportProgress(100, L"Import complete");
+            
+            OwLog::Success(L"=== IMPORT SUMMARY ===", L"Import");
+            OwLog::Info(L"Username: " + targetUser, L"Import");
+            OwLog::Info(L"Profile: " + profilePath, L"Import");
+            OwLog::Info(L"SID: " + importResult.targetSid, L"Import");
+            OwLog::Info(L"Files: " + std::to_wstring(filesRestored) + 
+                L" (" + std::to_wstring(bytesRestored / 1024 / 1024) + L" MB)", L"Import");
+            OwLog::Info(L"Admin: " + std::wstring(manifest.isAdmin ? L"Yes" : L"No"), L"Import");
+            
+            if (importResult.integrityPassed) {
+                OwLog::Success(L"Integrity: PASSED", L"Import");
+            } else if (manifest.integrity.totalUncompressedSize > 0) {
+                OwLog::Warn(L"Integrity: FAILED (see warnings)", L"Import");
+            }
+            
+            if (filesFailed > 0) {
+                OwLog::Warn(L"Failed files: " + std::to_wstring(filesFailed), L"Import");
+            }
+            
+            if (importResult.passwordWasReset) {
+                OwLog::Warn(L"Password: Temporary password set - " + importResult.defaultPasswordUsed, L"Import");
+                OwLog::Warn(L"User must change password at first login", L"Import");
+            }
+            
+            if (importResult.skippedSize > 0) {
+                OwLog::Info(L"Note: " + std::to_wstring(importResult.skippedSize / 1024 / 1024) + 
+                    L" MB were intentionally skipped (cache/temp files)", L"Import");
+            }
+            
+            importResult.success = true;
             return { true, {} };
         }
         catch (const std::exception& e) {

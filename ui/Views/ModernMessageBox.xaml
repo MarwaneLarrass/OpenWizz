@@ -1,0 +1,204 @@
+<!--
+ModernMessageBox.xaml
+A modern, theme-aware modal dialog to replace the standard MessageBox
+
+Copyright (C) 2024-2026 OpenWizz Contributors
+This file is part of OpenWizz.
+-->
+<Window x:Class="OpenWizz.UI.Views.ModernMessageBox"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="OpenWizz"
+        Width="420"
+        Height="Auto"
+        SizeToContent="Height"
+        MinHeight="180"
+        MaxWidth="500"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Topmost="False">
+
+    <Window.Resources>
+        <!-- Button Style for Message Box -->
+        <Style x:Key="MessageBoxButton" TargetType="Button">
+            <Setter Property="MinWidth" Value="90"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" 
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Border" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Border" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource MessageBoxButton}">
+            <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource MessageBoxButton}">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        </Style>
+
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource MessageBoxButton}">
+            <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+    </Window.Resources>
+
+    <!-- Main Container with Shadow -->
+    <Border Background="{DynamicResource SurfaceBrush}"
+            CornerRadius="12"
+            Margin="16">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="32" 
+                              ShadowDepth="0" 
+                              Opacity="0.5" 
+                              Color="{DynamicResource ShadowColor}"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header with Title and Close Button -->
+            <Border Grid.Row="0" 
+                    Background="{DynamicResource BackgroundBrush}"
+                    CornerRadius="12,12,0,0"
+                    Padding="20,16"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Icon -->
+                    <Border x:Name="IconBorder"
+                            Grid.Column="0"
+                            Width="40" Height="40"
+                            CornerRadius="20"
+                            Background="{DynamicResource PrimaryLightBrush}"
+                            Margin="0,0,16,0">
+                        <Viewbox Width="20" Height="20">
+                            <!-- Info Icon (default) -->
+                            <Path x:Name="IconPath"
+                                  Fill="{DynamicResource PrimaryBrush}"
+                                  Data="M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,17L12,11L11,11L11,17L12,17M12,9A1,1 0 0,0 13,8A1,1 0 0,0 12,7A1,1 0 0,0 11,8A1,1 0 0,0 12,9Z"/>
+                        </Viewbox>
+                    </Border>
+
+                    <!-- Title -->
+                    <TextBlock x:Name="TitleText"
+                               Grid.Column="1"
+                               Text="Message"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+
+                    <!-- Close Button -->
+                    <Button x:Name="CloseButton"
+                            Grid.Column="2"
+                            Width="32" Height="32"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Cursor="Hand"
+                            Click="CloseButton_Click"
+                            Visibility="Collapsed">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="CloseBorder"
+                                        Background="{TemplateBinding Background}"
+                                        CornerRadius="6">
+                                    <TextBlock Text="&#xE711;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="CloseBorder" Property="Background" 
+                                                Value="{DynamicResource DangerLightBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Content Area -->
+            <Border Grid.Row="1" Padding="20,16">
+                <TextBlock x:Name="MessageText"
+                           Text="Message content goes here."
+                           FontSize="14"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextWrapping="Wrap"
+                           LineHeight="22"
+                           MaxWidth="380"/>
+            </Border>
+
+            <!-- Button Area -->
+            <Border Grid.Row="2" 
+                    Background="{DynamicResource BackgroundBrush}"
+                    CornerRadius="0,0,12,12"
+                    Padding="20,16">
+                <StackPanel x:Name="ButtonPanel"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Right">
+                    <!-- Buttons are added dynamically -->
+                    <Button x:Name="Button3"
+                            Style="{StaticResource SecondaryButton}"
+                            Margin="0,0,8,0"
+                            Visibility="Collapsed"
+                            Click="Button3_Click"/>
+                    <Button x:Name="Button2"
+                            Style="{StaticResource SecondaryButton}"
+                            Margin="0,0,8,0"
+                            Visibility="Collapsed"
+                            Click="Button2_Click"/>
+                    <Button x:Name="Button1"
+                            Style="{StaticResource PrimaryButton}"
+                            Click="Button1_Click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

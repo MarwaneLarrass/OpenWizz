@@ -27,7 +27,7 @@ along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>
             <!-- Converters -->
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
             
-            <!-- Color Palette - Dynamic Themes -->
+            <!-- Color Palette - Dynamic Themes (these colors ARE modified by ThemeService) -->
             <Color x:Key="PrimaryColor">#2563EB</Color>
             <Color x:Key="PrimaryDarkColor">#1D4ED8</Color>
             <Color x:Key="PrimaryLightColor">#3B82F6</Color>
@@ -35,33 +35,41 @@ along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>
             <Color x:Key="SecondaryDarkColor">#475569</Color>
             <Color x:Key="SuccessColor">#10B981</Color>
             <Color x:Key="SuccessDarkColor">#059669</Color>
+            <Color x:Key="SuccessLightColor">#D1FAE5</Color>
             <Color x:Key="WarningColor">#F59E0B</Color>
             <Color x:Key="WarningDarkColor">#D97706</Color>
+            <Color x:Key="WarningLightColor">#FEF3C7</Color>
             <Color x:Key="DangerColor">#EF4444</Color>
             <Color x:Key="DangerDarkColor">#DC2626</Color>
+            <Color x:Key="DangerLightColor">#FEE2E2</Color>
             <Color x:Key="BackgroundColor">#F8FAFC</Color>
             <Color x:Key="SurfaceColor">#FFFFFF</Color>
             <Color x:Key="BorderColor">#E2E8F0</Color>
             <Color x:Key="TextPrimaryColor">#1E293B</Color>
             <Color x:Key="TextSecondaryColor">#64748B</Color>
+            <Color x:Key="ShadowColor">#000000</Color>
             
-            <!-- Brushes - USE DynamicResource to support theme changes -->
-            <SolidColorBrush x:Key="PrimaryBrush" Color="{DynamicResource PrimaryColor}"/>
-            <SolidColorBrush x:Key="PrimaryDarkBrush" Color="{DynamicResource PrimaryDarkColor}"/>
-            <SolidColorBrush x:Key="PrimaryLightBrush" Color="{DynamicResource PrimaryLightColor}"/>
-            <SolidColorBrush x:Key="SecondaryBrush" Color="{DynamicResource SecondaryColor}"/>
-            <SolidColorBrush x:Key="SecondaryDarkBrush" Color="{DynamicResource SecondaryDarkColor}"/>
-            <SolidColorBrush x:Key="SuccessBrush" Color="{DynamicResource SuccessColor}"/>
-            <SolidColorBrush x:Key="SuccessDarkBrush" Color="{DynamicResource SuccessDarkColor}"/>
-            <SolidColorBrush x:Key="WarningBrush" Color="{DynamicResource WarningColor}"/>
-            <SolidColorBrush x:Key="WarningDarkBrush" Color="{DynamicResource WarningDarkColor}"/>
-            <SolidColorBrush x:Key="DangerBrush" Color="{DynamicResource DangerColor}"/>
-            <SolidColorBrush x:Key="DangerDarkBrush" Color="{DynamicResource DangerDarkColor}"/>
-            <SolidColorBrush x:Key="BackgroundBrush" Color="{DynamicResource BackgroundColor}"/>
-            <SolidColorBrush x:Key="SurfaceBrush" Color="{DynamicResource SurfaceColor}"/>
-            <SolidColorBrush x:Key="BorderBrush" Color="{DynamicResource BorderColor}"/>
-            <SolidColorBrush x:Key="TextPrimaryBrush" Color="{DynamicResource TextPrimaryColor}"/>
-            <SolidColorBrush x:Key="TextSecondaryBrush" Color="{DynamicResource TextSecondaryColor}"/>
+            <!-- Brushes - ThemeService will replace these at runtime -->
+            <!-- Using direct colors (not DynamicResource) to avoid frozen brush conflicts -->
+            <SolidColorBrush x:Key="PrimaryBrush" Color="#2563EB"/>
+            <SolidColorBrush x:Key="PrimaryDarkBrush" Color="#1D4ED8"/>
+            <SolidColorBrush x:Key="PrimaryLightBrush" Color="#3B82F6"/>
+            <SolidColorBrush x:Key="SecondaryBrush" Color="#64748B"/>
+            <SolidColorBrush x:Key="SecondaryDarkBrush" Color="#475569"/>
+            <SolidColorBrush x:Key="SuccessBrush" Color="#10B981"/>
+            <SolidColorBrush x:Key="SuccessDarkBrush" Color="#059669"/>
+            <SolidColorBrush x:Key="SuccessLightBrush" Color="#D1FAE5"/>
+            <SolidColorBrush x:Key="WarningBrush" Color="#F59E0B"/>
+            <SolidColorBrush x:Key="WarningDarkBrush" Color="#D97706"/>
+            <SolidColorBrush x:Key="WarningLightBrush" Color="#FEF3C7"/>
+            <SolidColorBrush x:Key="DangerBrush" Color="#EF4444"/>
+            <SolidColorBrush x:Key="DangerDarkBrush" Color="#DC2626"/>
+            <SolidColorBrush x:Key="DangerLightBrush" Color="#FEE2E2"/>
+            <SolidColorBrush x:Key="BackgroundBrush" Color="#F8FAFC"/>
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="BorderBrush" Color="#E2E8F0"/>
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1E293B"/>
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#64748B"/>
 
             <!-- Modern Button Style -->
             <Style x:Key="ModernButton" TargetType="Button">

@@ -1,11 +1,11 @@
 // ============================================================================
 // RegistryEngine.hpp
-// Moteur de correction de chemins dans la registre Windows
+// Windows registry path correction engine
 //
-// Responsabilités:
-// - Chargement des ruches NTUSER.DAT
-// - Correction récursive des chemins utilisateur
-// - Support du mode dry-run
+// Responsibilities:
+// - Load NTUSER.DAT hives
+// - Recursive user path correction
+// - Dry-run mode support
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -22,53 +22,53 @@ namespace MigrationTool {
     // =========================================================================
 
     /// <summary>
-    /// Statistiques de l'opération de correction
+    /// Statistics for the fixup operation
     /// </summary>
     struct RegistryFixupStats {
-        uint64_t keysVisited = 0;      // Nombre de clés visitées
-        uint64_t valuesScanned = 0;    // Nombre de valeurs scannées
-        uint64_t valuesModified = 0;   // Nombre de valeurs modifiées
-        uint64_t errors = 0;           // Nombre d'erreurs rencontrées
+        uint64_t keysVisited = 0;      // Number of keys visited
+        uint64_t valuesScanned = 0;    // Number of values scanned
+        uint64_t valuesModified = 0;   // Number of values modified
+        uint64_t errors = 0;           // Number of errors encountered
     };
 
     // =========================================================================
-    // Classe RegistryEngine
+    // RegistryEngine Class
     // =========================================================================
 
     /// <summary>
-    /// Moteur de correction des chemins dans la registre Windows
+    /// Windows registry path correction engine
     /// </summary>
     class RegistryEngine {
     public:
         RegistryEngine();
         ~RegistryEngine();
 
-        // Non-copiable
+        // Non-copyable
         RegistryEngine(const RegistryEngine&) = delete;
         RegistryEngine& operator=(const RegistryEngine&) = delete;
 
         /// <summary>
-        /// Active le mode simulation (dry-run)
+        /// Enable simulation mode (dry-run)
         /// </summary>
-        /// <param name="enabled">true pour activer, false pour désactiver</param>
+        /// <param name="enabled">true to enable, false to disable</param>
         void SetDryRun(bool enabled);
 
         /// <summary>
-        /// Exécute la correction des chemins utilisateur dans NTUSER.DAT
+        /// Execute user path correction in NTUSER.DAT
         /// </summary>
-        /// <param name="profileDir">Dossier du profil utilisateur (contenant NTUSER.DAT)</param>
-        /// <param name="oldUsername">Ancien nom d'utilisateur</param>
-        /// <param name="newUsername">Nouveau nom d'utilisateur</param>
-        /// <returns>true si succès, false en cas d'erreur</returns>
+        /// <param name="profileDir">User profile folder (containing NTUSER.DAT)</param>
+        /// <param name="oldUsername">Old username</param>
+        /// <param name="newUsername">New username</param>
+        /// <returns>true if successful, false on error</returns>
         bool PerformFixup(
             const std::wstring& profileDir,
             const std::wstring& oldUsername,
             const std::wstring& newUsername);
 
         /// <summary>
-        /// Retourne les statistiques de la dernière opération
+        /// Returns statistics from the last operation
         /// </summary>
-        /// <returns>Structure de statistiques</returns>
+        /// <returns>Statistics structure</returns>
         const RegistryFixupStats& GetStats() const { return m_stats; }
 
     private:
@@ -76,7 +76,7 @@ namespace MigrationTool {
         std::wstring m_tempMountName;
         RegistryFixupStats m_stats;
 
-        // Helpers privés
+        // Private helpers
         void EnablePrivileges();
         std::wstring BuildProfilePath(const std::wstring& username);
         std::wstring ToLower(const std::wstring& str);

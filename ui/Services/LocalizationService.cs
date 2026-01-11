@@ -26,8 +26,8 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Windows;
 
@@ -113,11 +113,38 @@ namespace OpenWizz.UI.Services
         
         private LocalizationService()
         {
-            // Determine the languages folder path
-            var appDir = AppDomain.CurrentDomain.BaseDirectory;
-            _languagesFolder = Path.Combine(appDir, "Languages");
+            // Determine the languages folder path - try multiple locations
+            var candidates = new[]
+            {
+                // Primary: Executable directory
+                Path.Combine(AppContext.BaseDirectory, "Languages"),
+                // Fallback 1: AppDomain base
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Languages"),
+                // Fallback 2: Assembly location
+                Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "", "Languages"),
+                // Fallback 3: Entry assembly location
+                Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetEntryAssembly()?.Location ?? "") ?? "", "Languages")
+            };
+
+            _languagesFolder = string.Empty;
+            foreach (var candidate in candidates)
+            {
+                Debug($"Checking languages folder: {candidate}");
+                if (Directory.Exists(candidate))
+                {
+                    _languagesFolder = candidate;
+                    Debug($"Found languages folder: {candidate}");
+                    break;
+                }
+            }
+
+            if (string.IsNullOrEmpty(_languagesFolder))
+            {
+                Debug("No Languages folder found in any location");
+                _languagesFolder = candidates[0]; // Use primary as default
+            }
             
-            Debug($"Languages folder: {_languagesFolder}");
+            Debug($"Using languages folder: {_languagesFolder}");
             
             // Load all translation files synchronously
             LoadAllTranslations();
@@ -136,7 +163,7 @@ namespace OpenWizz.UI.Services
                 LoadBuiltInDefaults();
                 _currentTranslations = _fallbackTranslations = _allTranslations["en"];
                 _isInitialized = true;
-                Debug("Using built-in default translations");
+                Debug("WARNING: Using built-in default translations - JSON files not loaded!");
             }
         }
         
@@ -153,32 +180,43 @@ namespace OpenWizz.UI.Services
         {
             try
             {
-                // Try multiple methods to detect system language
-                var candidates = new[]
+                // Get the Windows display language (most accurate for UI)
+                var cultures = new[]
                 {
-                    CultureInfo.CurrentUICulture,
-                    CultureInfo.CurrentCulture,
-                    CultureInfo.InstalledUICulture
+                    CultureInfo.CurrentUICulture,      // Current thread UI culture (best for apps)
+                    CultureInfo.CurrentCulture,        // Current thread culture
+                    CultureInfo.InstalledUICulture,    // Windows installation language
                 };
 
-                foreach (var culture in candidates)
+                Debug($"=== Detecting System Language ===");
+                Debug($"CurrentUICulture: {CultureInfo.CurrentUICulture.Name} ({CultureInfo.CurrentUICulture.TwoLetterISOLanguageName})");
+                Debug($"CurrentCulture: {CultureInfo.CurrentCulture.Name} ({CultureInfo.CurrentCulture.TwoLetterISOLanguageName})");
+                Debug($"InstalledUICulture: {CultureInfo.InstalledUICulture.Name} ({CultureInfo.InstalledUICulture.TwoLetterISOLanguageName})");
+                Debug($"Available translations: {string.Join(", ", _allTranslations.Keys)}");
+
+                foreach (var culture in cultures)
                 {
+                    if (culture == null) continue;
+
+                    // Get two-letter code (e.g., "fr" from "fr-FR")
                     var langCode = culture.TwoLetterISOLanguageName.ToLowerInvariant();
-                    Debug($"Checking culture: {culture.Name} -> {langCode}");
+                    Debug($"Checking: {culture.Name} -> '{langCode}'");
                     
                     if (_allTranslations.ContainsKey(langCode))
                     {
-                        Debug($"System language detected: {langCode}");
+                        Debug($"? System language detected: {langCode}");
                         return langCode;
                     }
                     
                     // Also try parent culture for variants like "en-US" -> "en"
-                    if (!culture.IsNeutralCulture && culture.Parent != null)
+                    if (!culture.IsNeutralCulture && culture.Parent != null && !culture.Parent.Equals(CultureInfo.InvariantCulture))
                     {
                         var parentCode = culture.Parent.TwoLetterISOLanguageName.ToLowerInvariant();
+                        Debug($"Checking parent: {culture.Parent.Name} -> '{parentCode}'");
+                        
                         if (_allTranslations.ContainsKey(parentCode))
                         {
-                            Debug($"System language (parent): {parentCode}");
+                            Debug($"? System language (from parent): {parentCode}");
                             return parentCode;
                         }
                     }
@@ -189,7 +227,7 @@ namespace OpenWizz.UI.Services
                 Debug($"Error detecting system language: {ex.Message}");
             }
 
-            Debug("Defaulting to English");
+            Debug("? Defaulting to English (no matching translation found)");
             return "en";
         }
 
@@ -311,6 +349,47 @@ namespace OpenWizz.UI.Services
         {
             NotifyLanguageChanged(_currentLanguage);
         }
+
+        /// <summary>
+        /// Reloads all translation files from disk.
+        /// Useful for debugging or hot-reload scenarios.
+        /// </summary>
+        public void ReloadTranslations()
+        {
+            Debug("ReloadTranslations called");
+            _allTranslations.Clear();
+            LoadAllTranslations();
+            
+            // Re-apply current language
+            SetLanguage(_currentLanguage);
+        }
+
+        /// <summary>
+        /// Gets diagnostic information about the localization service.
+        /// </summary>
+        public string GetDiagnostics()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"IsInitialized: {_isInitialized}");
+            sb.AppendLine($"CurrentLanguage: {_currentLanguage}");
+            sb.AppendLine($"LanguagesFolder: {_languagesFolder}");
+            sb.AppendLine($"FolderExists: {Directory.Exists(_languagesFolder)}");
+            sb.AppendLine($"LoadedLanguages: {string.Join(", ", _allTranslations.Keys)}");
+            sb.AppendLine($"CurrentTranslationCount: {_currentTranslations?.Count ?? 0}");
+            sb.AppendLine($"FallbackTranslationCount: {_fallbackTranslations?.Count ?? 0}");
+            
+            // Test a few critical keys
+            var testKeys = new[] { "App.Name", "Import.Header", "ProfileStatus.Open", "Time.Today" };
+            sb.AppendLine("Key Tests:");
+            foreach (var key in testKeys)
+            {
+                var value = GetString(key);
+                var status = value == key ? "MISSING" : "OK";
+                sb.AppendLine($"  [{status}] {key} = '{value}'");
+            }
+            
+            return sb.ToString();
+        }
         
         #endregion
 
@@ -346,6 +425,14 @@ namespace OpenWizz.UI.Services
         [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Dictionary<string, string> is preserved")]
         private void LoadFromFolder(string folder)
         {
+            Debug($"LoadFromFolder: {folder}");
+            
+            if (!Directory.Exists(folder))
+            {
+                Debug($"Folder does not exist: {folder}");
+                return;
+            }
+            
             var languageCodes = new[] { "en", "fr", "es", "de" };
 
             foreach (var langCode in languageCodes)
@@ -360,21 +447,47 @@ namespace OpenWizz.UI.Services
 
                 try
                 {
+                    Debug($"Loading language file: {filePath}");
                     var json = File.ReadAllText(filePath, System.Text.Encoding.UTF8);
-                    var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                    
+                    if (string.IsNullOrWhiteSpace(json))
+                    {
+                        Debug($"Empty JSON file: {filePath}");
+                        continue;
+                    }
+                    
+                    // Use source-generated serializer for AOT compatibility
+                    var dict = JsonSerializer.Deserialize(json, LocalizationJsonContext.Default.DictionaryStringString);
                     
                     if (dict != null && dict.Count > 0)
                     {
                         _allTranslations[langCode] = dict.ToFrozenDictionary();
-                        Debug($"Loaded {langCode}: {dict.Count} keys");
+                        Debug($"Successfully loaded {langCode}: {dict.Count} keys");
+                        
+                        // Verify a few key translations loaded correctly
+                        if (dict.TryGetValue("App.Title", out var title))
+                        {
+                            Debug($"  - App.Title = '{title}'");
+                        }
+                        if (dict.TryGetValue("Import.Header", out var importHeader))
+                        {
+                            Debug($"  - Import.Header = '{importHeader}'");
+                        }
+                    }
+                    else
+                    {
+                        Debug($"Failed to deserialize or empty dictionary: {filePath}");
                     }
                 }
                 catch (Exception ex)
                 {
                     Debug($"Error loading {langCode}.json: {ex.Message}");
+                    Debug($"  Stack: {ex.StackTrace}");
                 }
             }
 
+            Debug($"Total languages loaded: {_allTranslations.Count}");
+            
             if (_allTranslations.Count == 0)
             {
                 Debug("No translation files loaded, using defaults");
@@ -384,6 +497,8 @@ namespace OpenWizz.UI.Services
 
         private void LoadBuiltInDefaults()
         {
+            Debug("Loading built-in default translations...");
+            
             var defaults = new Dictionary<string, string>
             {
                 // App
@@ -439,7 +554,79 @@ namespace OpenWizz.UI.Services
                 ["Profiles.Column.LastLogin"] = "Last Login",
                 ["Profiles.NoSelection"] = "Select a profile for quick actions",
                 ["Profiles.AddToExportQueue"] = "Add to Export Queue",
+                ["Profiles.AddToExportQueueTooltip"] = "Add selected profile to the export queue",
                 ["Profiles.ConfigureImport"] = "Configure Import",
+                ["Profiles.ConfigureImportTooltip"] = "Open import configuration",
+                ["Profiles.DeleteProfile"] = "Delete Profile",
+                ["Profiles.DeleteProfileTooltip"] = "Permanently delete the selected user profile (requires 2 confirmations)",
+                ["Profiles.DeleteProfileFinal"] = "Final Confirmation",
+                ["Profiles.DeleteConfirm1"] = "Are you sure you want to delete the profile for '{0}'?\n\nThis will permanently remove:\n- All user data ({1})\n- User registry settings\n- Application data\n\nThis action CANNOT be undone!",
+                ["Profiles.DeleteConfirm2"] = "FINAL WARNING: You are about to permanently delete '{0}'.\n\nAll data will be lost forever.\n\nAre you absolutely certain you want to proceed?",
+                ["Profiles.Deleting"] = "Deleting profile '{0}'...",
+                ["Profiles.DeleteSuccess"] = "Profile '{0}' deleted successfully.",
+                ["Profiles.DeleteFailed"] = "Failed to delete profile '{0}': {1}",
+                ["Profiles.Selected"] = "Selected: {0} ({1})",
+                
+                // Profile Status - CRITICAL for data display
+                ["ProfileStatus.Active"] = "Active",
+                ["ProfileStatus.Inactive"] = "Inactive",
+                ["ProfileStatus.Domain"] = "Domain",
+                ["ProfileStatus.DomainCached"] = "Domain (Cached)",
+                ["ProfileStatus.NeverOpened"] = "Not Built",
+                ["ProfileStatus.NotBuilt"] = "Not Built",
+                ["ProfileStatus.Open"] = "Open",
+                ["ProfileStatus.Orphaned"] = "Orphaned",
+                ["ProfileStatus.System"] = "System",
+                ["ProfileStatus.Disabled"] = "Disabled",
+                ["ProfileStatus.Unknown"] = "Unknown",
+                
+                // Profile Type
+                ["ProfileType.Domain"] = "Domain",
+                ["ProfileType.Local"] = "Local",
+                
+                // Time formatting
+                ["Time.Never"] = "Never",
+                ["Time.Unknown"] = "Unknown",
+                ["Time.Today"] = "Today",
+                ["Time.Yesterday"] = "Yesterday",
+                ["Time.DaysAgo"] = "{0} days ago",
+                ["Time.WeeksAgo"] = "{0} weeks ago",
+                ["Time.MonthsAgo"] = "{0} months ago",
+                
+                // Status
+                ["Status.Ready"] = "Ready",
+                ["Status.Calculating"] = "Calculating...",
+                ["Status.Unknown"] = "Unknown",
+                
+                // Import
+                ["Import.Title"] = "Account Transfer / Import Profile",
+                ["Import.Header"] = "Account Transfer / Import Profile",
+                ["Import.Subtitle"] = "Import profiles from backup archives",
+                ["Import.SelectArchive"] = "1. Select Archive",
+                ["Import.SupportedFormats"] = "Supported formats: .wizz.zip, .wizz, .zip, .7z",
+                ["Import.TargetAccount"] = "2. Target Account",
+                ["Import.TargetAccountSubtitle"] = "Choose where to import the profile data",
+                ["Import.CreateNewAccount"] = "Create New Account",
+                ["Import.UseExistingAccount"] = "Use Existing Account",
+                ["Import.NewAccountSettings"] = "Account will be created with these settings:",
+                ["Import.MakeAdministrator"] = "Make this account an Administrator",
+                ["Import.MergeProfile"] = "Merge with existing profile",
+                ["Import.SelectTargetAccount"] = "Select Target Account",
+                ["Import.OverwriteExistingFiles"] = "Overwrite Existing Files",
+                ["Import.ImportOptions"] = "3. Import Options (Advanced)",
+                ["Import.SelectArchiveAndAccount"] = "Select an archive and target account to begin import",
+                ["Import.BatchMode"] = "Batch Mode",
+                ["Import.BatchImportQueue"] = "Batch Import Queue",
+                ["Import.ClearAll"] = "Clear All",
+                
+                // Export
+                ["Export.Documents"] = "Documents",
+                ["Export.Desktop"] = "Desktop",
+                ["Export.Downloads"] = "Downloads",
+                ["Export.Pictures"] = "Pictures",
+                ["Export.Videos"] = "Videos",
+                ["Export.Music"] = "Music",
+                ["Export.AppDataRoaming"] = "AppData (Roaming)",
                 
                 // Queue
                 ["Queue.Title"] = "Operation Queue",
@@ -449,9 +636,13 @@ namespace OpenWizz.UI.Services
                 ["Queue.ClearCompleted"] = "Clear Completed",
                 ["Queue.ClearPending"] = "Clear Pending",
                 
-                // Status
-                ["Status.Ready"] = "Ready",
-                ["Status.Calculating"] = "Calculating...",
+                // Advanced
+                ["Advanced.Header"] = "Advanced Mode - Command Line Execution",
+                ["Advanced.Subtitle"] = "Execute custom migration commands directly. Use with caution!",
+                ["Advanced.Command"] = "Command",
+                ["Advanced.ReadyMessage"] = "Ready. Enter a command above and click Execute.",
+                ["Advanced.Warning"] = "Warning:",
+                ["Advanced.WarningDescription"] = "Advanced mode executes commands directly without validation.",
                 
                 // Settings
                 ["Settings.Title"] = "Settings",
@@ -466,6 +657,39 @@ namespace OpenWizz.UI.Services
                 ["Settings.Language"] = "Language",
                 ["Settings.Language.Auto"] = "Auto-detect",
                 ["Settings.Language.AutoDesc"] = "Use system language settings",
+                ["Settings.ExportSettings"] = "Export Settings",
+                ["Settings.ImportSettings"] = "Import Settings",
+                ["Settings.DefaultFolders"] = "Default Folders:",
+                ["Settings.RestoreDocuments"] = "Restore Documents",
+                ["Settings.RestoreDesktop"] = "Restore Desktop",
+                ["Settings.RestoreDownloads"] = "Restore Downloads",
+                ["Settings.RestoreAppData"] = "Restore AppData",
+                ["Settings.RestoreRegistry"] = "Restore Registry",
+                ["Settings.RegistryNtuser"] = "Registry (NTUSER.DAT)",
+                ["Settings.RegistryWarning"] = "Warning: Importing registry settings can cause compatibility issues.",
+                ["Settings.Compression"] = "Compression",
+                ["Settings.CompressionLevel"] = "Compression Level:",
+                ["Settings.Compression.None"] = "No Compression",
+                ["Settings.Compression.NoneDesc"] = "Fastest - No compression applied",
+                ["Settings.Compression.Fast"] = "Fast",
+                ["Settings.Compression.FastDesc"] = "Quick compression - Larger files",
+                ["Settings.Compression.Normal"] = "Normal",
+                ["Settings.Compression.NormalDesc"] = "Balanced - Good compression/speed ratio",
+                ["Settings.Compression.Maximum"] = "Maximum",
+                ["Settings.Compression.MaximumDesc"] = "Best compression - Smaller files",
+                ["Settings.CreateArchive"] = "Create archive file (.wizz)",
+                ["Settings.PasswordProtect"] = "Password protect archive",
+                ["Settings.Password"] = "Password:",
+                ["Settings.ConfirmPassword"] = "Confirm Password:",
+                ["Settings.PasswordsMatch"] = "Passwords match",
+                ["Settings.PasswordsNoMatch"] = "Passwords do not match",
+                ["Settings.ShowHidePassword"] = "Show/hide password",
+                ["Settings.WiFiIncludedNote"] = "WiFi network profiles are automatically included when available.",
+                ["Settings.AutoRefresh"] = "Auto-refresh profile list",
+                ["Settings.AutoRefreshTooltip"] = "Automatically refresh the profile list periodically",
+                ["Settings.ShowProgress"] = "Show detailed progress",
+                ["Settings.ShowProgressTooltip"] = "Show detailed progress during operations",
+                ["Settings.LogLocation"] = "Log Location:",
                 ["Settings.Save"] = "Save Settings",
                 ["Settings.Reset"] = "Reset to Defaults",
                 
@@ -489,9 +713,12 @@ namespace OpenWizz.UI.Services
                 ["Message.Error"] = "Error",
                 ["Message.LanguageChanged"] = "Language changed successfully!\n\nSome elements have updated automatically. For all changes to take effect, please restart the application.\n\nWould you like to restart now?",
                 ["Message.RestartRequired"] = "Restart Required",
+                ["Message.ThemeChangeFailed"] = "Failed to change theme: {0}",
+                ["Message.LanguageChangeFailed"] = "Failed to change language: {0}",
             };
 
             _allTranslations["en"] = defaults.ToFrozenDictionary();
+            Debug($"Loaded {defaults.Count} built-in default translations");
         }
 
         private void NotifyLanguageChanged(string languageCode)
@@ -511,9 +738,29 @@ namespace OpenWizz.UI.Services
         {
             try
             {
+                // Notify language changed event subscribers
                 LanguageChanged?.Invoke(this, languageCode);
+                
+                // Notify property changed for bindings
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLanguage)));
+                
+                // Also trigger Translations singleton refresh
+                try
+                {
+                    var translationsType = Type.GetType("OpenWizz.UI.Helpers.Translations, OpenWizz.UI");
+                    if (translationsType != null)
+                    {
+                        var instanceProp = translationsType.GetProperty("Instance");
+                        var instance = instanceProp?.GetValue(null);
+                        var refreshMethod = translationsType.GetMethod("Refresh");
+                        refreshMethod?.Invoke(instance, null);
+                    }
+                }
+                catch
+                {
+                    // Ignore - Translations class might not be loaded yet
+                }
             }
             catch (Exception ex)
             {
@@ -552,5 +799,13 @@ namespace OpenWizz.UI.Services
     /// <summary>
     /// Information about a supported language.
     /// </summary>
-    public sealed record LanguageInfo(string Code, string NativeName, string EnglishName);
+    public sealed record LanguageInfo(String Code, String NativeName, String EnglishName);
+
+    /// <summary>
+    /// Source-generated JSON serialization context for localization files (AOT/trimming compatible)
+    /// </summary>
+    [JsonSerializable(typeof(Dictionary<string, string>))]
+    internal partial class LocalizationJsonContext : JsonSerializerContext
+    {
+    }
 }

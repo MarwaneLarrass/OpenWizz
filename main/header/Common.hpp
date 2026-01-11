@@ -1,5 +1,6 @@
 // ============================================================================
 // Common.hpp - Common includes and definitions  
+// Cross-platform compatible (x86/x64)
 // ============================================================================
 
 #pragma once
@@ -21,19 +22,26 @@
 #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
 
 // =========================================================================
-// Step 2: Force C++17/20 mode (this MUST come before STL headers)
+// Step 2: Architecture detection macros
 // =========================================================================
-#if !defined(_MSVC_LANG)
-    #define _MSVC_LANG 202002L
-#elif _MSVC_LANG < 201703L
-    #undef _MSVC_LANG
-    #define _MSVC_LANG 202002L
+#if defined(_M_X64) || defined(__x86_64__) || defined(_WIN64)
+    #define OW_ARCH_64 1
+    #define OW_ARCH_32 0
+    #define OW_POINTER_SIZE 8
+#elif defined(_M_IX86) || defined(__i386__) || defined(_WIN32)
+    #define OW_ARCH_64 0
+    #define OW_ARCH_32 1
+    #define OW_POINTER_SIZE 4
+#else
+    #error "Unsupported architecture"
 #endif
 
-// Note: __cplusplus is a predefined compiler macro and should not be modified.
-// The compiler sets this based on /Zc:__cplusplus flag. Use _MSVC_LANG instead.
+// =========================================================================
+// Step 3: Ensure C++17 mode is recognized
+// Note: The project should be configured with /std:c++17 or /std:c++latest
+// These macros help older STL headers recognize C++17 features
+// =========================================================================
 
-// Force STL to recognize C++17
 #ifndef _HAS_CXX17
 #define _HAS_CXX17 1
 #endif
@@ -43,17 +51,79 @@
 #endif
 
 // =========================================================================
-// Step 3: NOW include C++17/20 features (these MUST work now)
+// Step 4: Include C++17/20 features and standard headers
 // =========================================================================
 #include <filesystem>
 #include <optional>
+#include <cstdint>
+#include <cstddef>
 
 // =========================================================================
-// Step 4: Verify they actually work (this will fail compilation if not)
+// Step 5: Architecture-safe type definitions
+// Use these instead of raw pointers/sizes for interop
+// =========================================================================
+namespace ow {
+
+    // Integer types that match architecture
+    using ptr_t = std::intptr_t;      // Signed pointer-sized integer
+    using uptr_t = std::uintptr_t;    // Unsigned pointer-sized integer
+    using size_type = std::size_t;    // Size type (native)
+    
+    // Fixed-size types for interop (use these in P/Invoke structs)
+    using int32 = std::int32_t;
+    using uint32 = std::uint32_t;
+    using int64 = std::int64_t;
+    using uint64 = std::uint64_t;
+    
+    // File sizes should always be 64-bit even on 32-bit systems
+    using file_size_t = std::uint64_t;
+    
+    // Handle type that's compatible with Windows HANDLE
+    using handle_t = void*;
+    
+    // Helper to safely cast pointer to integer and back
+    template<typename T>
+    inline uptr_t ptr_to_int(T* ptr) noexcept {
+        return reinterpret_cast<uptr_t>(ptr);
+    }
+    
+    template<typename T>
+    inline T* int_to_ptr(uptr_t value) noexcept {
+        return reinterpret_cast<T*>(value);
+    }
+    
+    // Safe size cast with overflow check for 32-bit
+    inline size_type safe_size_cast(uint64 value) noexcept {
+        #if OW_ARCH_32
+            // On 32-bit, clamp to max size_t
+            if (value > static_cast<uint64>(SIZE_MAX)) {
+                return SIZE_MAX;
+            }
+        #endif
+        return static_cast<size_type>(value);
+    }
+    
+    // Architecture check at compile time
+    constexpr bool is_64bit() noexcept {
+        return OW_ARCH_64 == 1;
+    }
+    
+    constexpr bool is_32bit() noexcept {
+        return OW_ARCH_32 == 1;
+    }
+
+} // namespace ow
+
+// =========================================================================
+// Step 6: Verify they actually work (this will fail compilation if not)
 // =========================================================================
 namespace _VerifyFilesystemWorks {
     using Path = std::filesystem::path;
     using Opt = std::optional<int>;
     static_assert(sizeof(Path) > 0, "std::filesystem::path must be available");
     static_assert(sizeof(Opt) > 0, "std::optional must be available");
+    
+    // Verify architecture detection
+    static_assert(OW_POINTER_SIZE == sizeof(void*), "Pointer size mismatch");
+    static_assert(sizeof(ow::ptr_t) == sizeof(void*), "ptr_t size mismatch");
 }

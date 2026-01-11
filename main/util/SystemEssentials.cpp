@@ -274,8 +274,8 @@ std::wstring ProductKeyExtractor::DecodeProductKeyWin8Plus(const BYTE* digitalPr
     
     // Insert 'N' at position for Windows 8+
     if ((digitalProductId[66] >> 3) & 1) {
-        int insertPos = decodedKey.find_first_not_of(keyChars[0]);
-        if (insertPos > 0) {
+        size_t insertPos = decodedKey.find_first_not_of(keyChars[0]);
+        if (insertPos != std::wstring::npos && insertPos > 0) {
             decodedKey.insert(insertPos, 1, L'N');
             decodedKey = decodedKey.substr(0, keyLength);
         }

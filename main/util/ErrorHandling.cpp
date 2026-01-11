@@ -66,6 +66,11 @@ namespace MigrationTool {
         case OwErrorCode::EXTRACTION_FAILED:    return L"EXTRACTION_FAILED";
         case OwErrorCode::DIRECTORY_CREATE_FAILED: return L"DIRECTORY_CREATE_FAILED";
         case OwErrorCode::INTERNAL_EXCEPTION:   return L"INTERNAL_EXCEPTION";
+        case OwErrorCode::SYSTEM_ERROR:         return L"SYSTEM_ERROR";
+        case OwErrorCode::OPERATION_NOT_SUPPORTED: return L"OPERATION_NOT_SUPPORTED";
+        case OwErrorCode::OPERATION_TIMEOUT:    return L"OPERATION_TIMEOUT";
+        case OwErrorCode::EXTERNAL_TOOL_ERROR:  return L"EXTERNAL_TOOL_ERROR";
+        case OwErrorCode::INVALID_PARAMETER:    return L"INVALID_PARAMETER";
         default:                                return L"UNKNOWN";
         }
     }

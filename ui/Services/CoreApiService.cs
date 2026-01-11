@@ -52,6 +52,23 @@ namespace OpenWizz.UI.Services
     /// </summary>
     public sealed class UserProfile : INotifyPropertyChanged
     {
+        // Well-known system account names that should be treated as system profiles
+        private static readonly HashSet<string> SystemAccountNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "LocalService", "NetworkService", "systemprofile", "DefaultAppPool",
+            "SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE", "DefaultAccount",
+            "WDAGUtilityAccount", "Guest"
+        };
+        
+        // Well-known system profile paths
+        private static readonly string[] SystemProfilePaths = new[]
+        {
+            @"C:\WINDOWS\ServiceProfiles",
+            @"C:\WINDOWS\system32\config\systemprofile",
+            @"C:\Windows\ServiceProfiles",
+            @"C:\Windows\system32\config\systemprofile"
+        };
+        
         private long _profileSize;
         private bool _isSizeCalculating;
 
@@ -130,18 +147,64 @@ namespace OpenWizz.UI.Services
         }
 
         /// <summary>
+        /// Whether this is a system/service account profile
+        /// </summary>
+        public bool IsSystemProfile
+        {
+            get
+            {
+                // Check by status first
+                if (Status == ProfileStatus.Special)
+                    return true;
+                
+                // Check by username
+                if (SystemAccountNames.Contains(Username))
+                    return true;
+                
+                // Check by path - service profiles are in Windows\ServiceProfiles
+                if (!string.IsNullOrEmpty(Path))
+                {
+                    foreach (var systemPath in SystemProfilePaths)
+                    {
+                        if (Path.StartsWith(systemPath, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+                
+                // Check by well-known SID prefixes
+                // S-1-5-18 = Local System
+                // S-1-5-19 = Local Service  
+                // S-1-5-20 = Network Service
+                if (!string.IsNullOrEmpty(Sid))
+                {
+                    if (Sid.StartsWith("S-1-5-18") || 
+                        Sid.StartsWith("S-1-5-19") || 
+                        Sid.StartsWith("S-1-5-20"))
+                        return true;
+                }
+                
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Display text for profile status - uses localization
         /// Status meanings:
         /// - Active: Profile is currently logged in or recently used
         /// - Inactive: Profile exists but not recently used
         /// - Not Built: Profile directory doesn't exist (NeverOpened)
         /// - Open: Profile is currently loaded/logged in (IsLoaded = true)
+        /// - System: Service account profiles
         /// </summary>
         public string StatusText
         {
             get
             {
                 var loc = LocalizationService.Instance;
+                
+                // System profiles should always show "System" status
+                if (IsSystemProfile)
+                    return loc["ProfileStatus.System"];
                 
                 // If profile is currently loaded (user logged in), show "Open"
                 if (IsLoaded)
@@ -241,7 +304,19 @@ namespace OpenWizz.UI.Services
         }
 
         public bool IsActive => Status == ProfileStatus.Active || Status == ProfileStatus.DomainCached;
-        public bool CanExport => !IsDisabled && Status != ProfileStatus.Special;
+        public bool CanExport => !IsDisabled && !IsSystemProfile && Status != ProfileStatus.Special;
+        
+        /// <summary>
+        /// Whether this profile belongs to the currently logged-in user
+        /// </summary>
+        public bool IsCurrentUser
+        {
+            get
+            {
+                var currentUser = Environment.UserName;
+                return string.Equals(Username, currentUser, StringComparison.OrdinalIgnoreCase);
+            }
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -416,6 +491,12 @@ namespace OpenWizz.UI.Services
         /// Check if a profile exists for the given username (for merge detection)
         /// </summary>
         ProfileConflictInfo? CheckProfileExists(string username);
+        
+        /// <summary>
+        /// Delete a user profile (profile data only, not the Windows account)
+        /// Requires administrator privileges
+        /// </summary>
+        OperationResult DeleteProfile(string username);
 
         // =========================================================================
         // Advanced Migration Features
@@ -765,11 +846,13 @@ namespace OpenWizz.UI.Services
                             if (cancellationToken.IsCancellationRequested)
                                 break;
                             
+
                             if (sizes.TryGetValue(profile.Path, out ulong size))
                             {
                                 profile.ProfileSize = (long)size;
                             }
                             
+
                             profile.IsSizeCalculating = false;
                             progress?.Report(profile);
                         }
@@ -900,6 +983,7 @@ namespace OpenWizz.UI.Services
             // C++ HANDLES ACCOUNT CREATION - Don't validate account existence here!
             // The import process will create the account automatically
             
+
             if (!_isAvailable || _coreApi == null)
             {
                 return OperationResult.Failed($"Core API not available. {_dllStatus}");
@@ -972,6 +1056,113 @@ namespace OpenWizz.UI.Services
             {
                 System.Diagnostics.Debug.WriteLine($"Error checking profile exists: {ex.Message}");
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Delete a user profile (profile data only, not the Windows user account)
+        /// Requires administrator privileges
+        /// </summary>
+        public virtual OperationResult DeleteProfile(string username)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(username, nameof(username));
+            
+            // Safety check: don't delete current user's profile
+            if (string.Equals(username, Environment.UserName, StringComparison.OrdinalIgnoreCase))
+            {
+                return OperationResult.Failed("Cannot delete the currently logged-in user's profile.", (int)ErrorCode.PROFILE_IN_USE);
+            }
+            
+            try
+            {
+                // Find the profile first
+                var profiles = GetProfiles();
+                var profile = profiles.FirstOrDefault(p => 
+                    string.Equals(p.Username, username, StringComparison.OrdinalIgnoreCase));
+                
+                if (profile == null)
+                {
+                    return OperationResult.Failed($"Profile '{username}' not found.", (int)ErrorCode.PROFILE_NOT_FOUND);
+                }
+                
+                // Check if profile is loaded (user logged in)
+                if (profile.IsLoaded)
+                {
+                    return OperationResult.Failed($"Profile '{username}' is currently loaded. User must log off first.", (int)ErrorCode.PROFILE_IN_USE);
+                }
+                
+                // Check if profile is active (recent use)
+                if (profile.IsActive)
+                {
+                    return OperationResult.Failed($"Profile '{username}' appears to be active. Please verify the user is logged out.", (int)ErrorCode.PROFILE_IN_USE);
+                }
+                
+                // Check if we have a valid path
+                if (string.IsNullOrEmpty(profile.Path) || !Directory.Exists(profile.Path))
+                {
+                    // Profile already doesn't exist, remove from registry only
+                    return RemoveProfileFromRegistry(username, profile.Sid);
+                }
+                
+                // Delete the profile directory
+                try
+                {
+                    Directory.Delete(profile.Path, recursive: true);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return OperationResult.Failed($"Access denied to profile folder. Run as Administrator.", (int)ErrorCode.ACCESS_DENIED);
+                }
+                catch (IOException ex)
+                {
+                    return OperationResult.Failed($"Cannot delete profile folder: {ex.Message}", (int)ErrorCode.FILE_IO_ERROR);
+                }
+                
+                // Remove from registry
+                return RemoveProfileFromRegistry(username, profile.Sid);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error deleting profile: {ex.Message}");
+                return OperationResult.Failed($"Failed to delete profile: {ex.Message}");
+            }
+        }
+        
+        private OperationResult RemoveProfileFromRegistry(string username, string sid)
+        {
+            try
+            {
+                // Remove from ProfileList registry
+                if (!string.IsNullOrEmpty(sid))
+                {
+                    using var profileListKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                        @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList", writable: true);
+                    
+                    if (profileListKey != null)
+                    {
+                        try
+                        {
+                            profileListKey.DeleteSubKeyTree(sid, throwOnMissingSubKey: false);
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            // Registry cleanup failed but folder was deleted
+                            System.Diagnostics.Debug.WriteLine($"Could not remove registry entry for {sid} - access denied");
+                        }
+                    }
+                }
+                
+                // Invalidate cache
+                RefreshProfiles();
+                
+                return OperationResult.Succeeded();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Registry cleanup error: {ex.Message}");
+                // Even if registry cleanup fails, the main folder deletion succeeded
+                RefreshProfiles();
+                return OperationResult.Succeeded();
             }
         }
 

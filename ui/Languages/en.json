@@ -39,6 +39,7 @@
   "Common.Resume": "Resume",
   "Common.Retry": "Retry",
   "Common.Skip": "Skip",
+  "Profiles.DeleteProfile": "Delete Profile",
 
   "Menu.Profiles": "Profiles",
   "Menu.Export": "Export",
@@ -299,6 +300,8 @@
   "Settings.AutoRefreshTooltip": "Automatically refresh the profile list periodically",
   "Settings.ShowProgress": "Show detailed progress",
   "Settings.ShowProgressTooltip": "Show detailed progress during operations",
+  "Settings.ShowSystemProfiles": "Show system profiles",
+  "Settings.ShowSystemProfilesTooltip": "Display system and service account profiles in the list",
   "Settings.ExportSettings": "Export Settings",
   "Settings.DefaultFolders": "Default Folders:",
   "Settings.ImportSettings": "Import Settings",

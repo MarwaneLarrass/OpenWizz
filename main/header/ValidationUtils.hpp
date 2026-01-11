@@ -2,11 +2,11 @@
 // ValidationUtils.hpp
 // Utilities for input validation and path sanitization
 //
-// Rôle:
-// - Validation des chemins Windows
-// - Vérification des permissions d'accès
-// - Sanitisation des noms de fichiers
-// - Validation des profils utilisateur
+// Role:
+// - Windows path validation
+// - Access permission verification
+// - Filename sanitization
+// - User profile validation
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -21,69 +21,69 @@ namespace MigrationTool {
     namespace ValidationUtils {
 
         // =========================================================================
-        // Validation de Chemins
+        // Path Validation
         // =========================================================================
 
         /// <summary>
-        /// Vérifie si un chemin est valide selon les règles Windows
+        /// Check if a path is valid according to Windows rules
         /// </summary>
         bool IsValidPath(const std::wstring& path);
 
         /// <summary>
-        /// Vérifie si un chemin est accessible (read/write)
+        /// Check if a path is accessible (read/write)
         /// </summary>
         bool IsPathAccessible(const std::wstring& path, bool requireWrite = false);
 
         /// <summary>
-        /// Vérifie si un chemin est un dossier existant
+        /// Check if a path is an existing directory
         /// </summary>
         bool IsValidDirectory(const std::wstring& path);
 
         /// <summary>
-        /// Vérifie si un chemin est un fichier existant
+        /// Check if a path is an existing file
         /// </summary>
         bool IsValidFile(const std::wstring& path);
 
         /// <summary>
-        /// Normalise un chemin (supprime les guillemets, uniformise les séparateurs)
+        /// Normalize a path (remove quotes, unify separators)
         /// </summary>
         std::wstring NormalizePath(const std::wstring& path);
 
         // =========================================================================
-        // Validation de Noms
+        // Name Validation
         // =========================================================================
 
         /// <summary>
-        /// Vérifie si un nom de fichier est valide (pas de caractères interdits)
+        /// Check if a filename is valid (no forbidden characters)
         /// </summary>
         bool IsValidFileName(const std::wstring& name);
 
         /// <summary>
-        /// Vérifie si un nom d'utilisateur existe sur le système
+        /// Check if a username exists on the system
         /// </summary>
         bool IsValidUsername(const std::wstring& username);
 
         /// <summary>
-        /// Obtient une liste des utilisateurs locaux du système
+        /// Get a list of local users on the system
         /// </summary>
         std::vector<std::wstring> GetLocalUsers();
 
         // =========================================================================
-        // Validation de Contenu
+        // Content Validation
         // =========================================================================
 
         /// <summary>
-        /// Vérifie si un fichier ZIP/7z est valide
+        /// Check if a ZIP/7z file is valid
         /// </summary>
         bool IsValidArchive(const std::wstring& filePath);
 
         /// <summary>
-        /// Vérifie si une archive contient les fichiers requis pour import
+        /// Check if an archive contains required files for import
         /// </summary>
         bool IsValidBackupArchive(const std::wstring& filePath);
 
         /// <summary>
-        /// Obtient des informations sur un archive
+        /// Get information about an archive
         /// </summary>
         struct ArchiveInfo {
             uint64_t uncompressedSize = 0;
@@ -95,16 +95,16 @@ namespace MigrationTool {
         std::optional<ArchiveInfo> GetArchiveInfo(const std::wstring& filePath);
 
         // =========================================================================
-        // Validation Système
+        // System Validation
         // =========================================================================
 
         /// <summary>
-        /// Vérifie si l'espace disque disponible est suffisant
+        /// Check if available disk space is sufficient
         /// </summary>
         bool HasSufficientDiskSpace(const std::wstring& drivePath, uint64_t requiredBytes);
 
         /// <summary>
-        /// Obtient l'espace disque disponible (en bytes)
+        /// Get available disk space (in bytes)
         /// </summary>
         std::optional<uint64_t> GetAvailableDiskSpace(const std::wstring& drivePath);
 

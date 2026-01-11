@@ -104,17 +104,87 @@ along with OpenWizz.  If not, see https://www.gnu.org/licenses/
                 BorderThickness="0,0,0,1"
                 Visibility="Collapsed">
             <StackPanel>
-                <TextBlock x:Name="ProgressText" 
-                           Text="0 / 0" 
-                           FontSize="12"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           Margin="0,0,0,8"/>
+                <!-- Overall Progress Header -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="ProgressText" 
+                                   Text="0 / 0" 
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock x:Name="ProgressStageText" 
+                                   Text="" 
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Margin="0,2,0,0"/>
+                    </StackPanel>
+                    
+                    <TextBlock x:Name="ProgressPercentText" 
+                               Grid.Column="1"
+                               Text="0%" 
+                               FontSize="18"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource PrimaryBrush}"
+                               VerticalAlignment="Center"/>
+                </Grid>
                 
                 <ProgressBar x:Name="OverallProgressBar"
                              Style="{DynamicResource ModernProgressBar}"
-                             Height="8"
+                             Height="10"
                              Value="0"
                              Maximum="100"/>
+                
+                <!-- Detailed Progress Info -->
+                <Grid x:Name="DetailedProgressGrid" Margin="0,12,0,0" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    
+                    <!-- Current File -->
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock Text="Current File" 
+                                   FontSize="11" 
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock x:Name="CurrentFileText" 
+                                   Text="-" 
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+                    </StackPanel>
+                    
+                    <!-- Data Progress -->
+                    <StackPanel Grid.Column="1" Margin="8,0">
+                        <TextBlock Text="Data Progress" 
+                                   FontSize="11" 
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock x:Name="DataProgressText" 
+                                   Text="-" 
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </StackPanel>
+                    
+                    <!-- Speed & ETA -->
+                    <StackPanel Grid.Column="2" Margin="8,0,0,0">
+                        <TextBlock Text="Speed / ETA" 
+                                   FontSize="11" 
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock x:Name="SpeedEtaText" 
+                                   Text="-" 
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </StackPanel>
+                </Grid>
             </StackPanel>
         </Border>
 

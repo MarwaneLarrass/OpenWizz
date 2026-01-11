@@ -6,7 +6,7 @@
 namespace MigrationTool {
 
     // =========================================================
-    // Structures de Configuration
+    // Configuration Structures
     // =========================================================
 
     struct OwLoggingConfig {
@@ -53,17 +53,17 @@ namespace MigrationTool {
 
     namespace OwConfigManager {
 
-        // Initialise la config (charge fichier ou défaut)
-        // Retourne true si un fichier a été trouvé et chargé, false si défaut utilisé
+        // Initialize config (load file or default)
+        // Returns true if a file was found and loaded, false if default used
         bool Initialize(const std::wstring& configPath);
 
-        // Accès global en lecture seule
+        // Global read-only access
         const OwConfig& Get();
 
-        // Charge les valeurs par défaut (Hardcoded fallback)
+        // Load default values (Hardcoded fallback)
         OwConfig LoadDefault();
 
-        // Sauvegarde la config actuelle dans un fichier (pour générer un template)
+        // Save current config to file (to generate a template)
         bool SaveToFile(const std::wstring& path, const OwConfig& cfg);
     }
 }

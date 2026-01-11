@@ -299,7 +299,7 @@ std::vector<OfflineProfile> DeadDiskRecoveryScanner::ScanProfilesDirect(const st
             }
         }
     }
-    catch (const std::exception& e) {
+    catch (const std::exception& /*e*/) {
         OwLog::Error(L"Error scanning Users folder", L"DeadDiskRecovery");
     }
     

@@ -1,6 +1,6 @@
 // ============================================================================
 // AppSettings.cs
-// Application settings with JSON persistence
+// Application settings with JSON persistence using Source Generators
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -20,9 +20,9 @@
 // ============================================================================
 
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OpenWizz.UI.Helpers
 {
@@ -42,6 +42,21 @@ namespace OpenWizz.UI.Helpers
         public string Theme { get; set; } = "System";
         
         /// <summary>
+        /// Whether to show system profiles in the profiles list
+        /// </summary>
+        public bool ShowSystemProfiles { get; set; } = false;
+        
+        /// <summary>
+        /// Compression level for export archives (None, Fast, Normal, Maximum)
+        /// </summary>
+        public string CompressionLevel { get; set; } = "Normal";
+        
+        /// <summary>
+        /// Whether to create an archive file (.wizz) during export
+        /// </summary>
+        public bool CreateArchive { get; set; } = true;
+        
+        /// <summary>
         /// Last window width
         /// </summary>
         public double WindowWidth { get; set; } = 1200;
@@ -59,36 +74,86 @@ namespace OpenWizz.UI.Helpers
         /// <summary>
         /// Path to settings file
         /// </summary>
-        private static string SettingsPath => Path.Combine(
+        public static string SettingsPath => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "OpenWizz", "settings.json");
 
         /// <summary>
-        /// Load settings from JSON file
+        /// Cached instance to avoid reloading from disk constantly
         /// </summary>
-        [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "AppSettings is a simple POCO with all properties preserved")]
+        private static AppSettings? _cachedInstance;
+        private static DateTime _lastLoadTime = DateTime.MinValue;
+        private static readonly TimeSpan CacheExpiry = TimeSpan.FromSeconds(5);
+
+        /// <summary>
+        /// JSON serializer options using source-generated context
+        /// </summary>
+        private static readonly JsonSerializerOptions _jsonOptions = new()
+        {
+            WriteIndented = true,
+            TypeInfoResolver = AppSettingsJsonContext.Default
+        };
+
+        /// <summary>
+        /// Load settings from JSON file (with caching)
+        /// </summary>
         public static AppSettings Load()
         {
+            // Return cached if still valid
+            if (_cachedInstance != null && DateTime.Now - _lastLoadTime < CacheExpiry)
+            {
+                return _cachedInstance;
+            }
+
             try
             {
+                System.Diagnostics.Debug.WriteLine($"[AppSettings] Loading from: {SettingsPath}");
+                
                 if (File.Exists(SettingsPath))
                 {
                     var json = File.ReadAllText(SettingsPath);
-                    var settings = JsonSerializer.Deserialize<AppSettings>(json);
-                    return settings ?? new AppSettings();
+                    System.Diagnostics.Debug.WriteLine($"[AppSettings] JSON content: {json}");
+                    
+                    var settings = JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings);
+                    if (settings != null)
+                    {
+                        _cachedInstance = settings;
+                        _lastLoadTime = DateTime.Now;
+                        System.Diagnostics.Debug.WriteLine($"[AppSettings] Loaded - Language: {settings.Language}, Theme: {settings.Theme}");
+                        return settings;
+                    }
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[AppSettings] File does not exist, creating default");
                 }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Failed to load settings: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[AppSettings] Failed to load: {ex.Message}");
             }
-            return new AppSettings();
+            
+            // Create and save default settings
+            var defaultSettings = new AppSettings();
+            defaultSettings.Save();
+            _cachedInstance = defaultSettings;
+            _lastLoadTime = DateTime.Now;
+            return defaultSettings;
+        }
+
+        /// <summary>
+        /// Force reload from disk (bypasses cache)
+        /// </summary>
+        public static AppSettings ForceReload()
+        {
+            _cachedInstance = null;
+            _lastLoadTime = DateTime.MinValue;
+            return Load();
         }
 
         /// <summary>
         /// Save settings to JSON file
         /// </summary>
-        [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "AppSettings is a simple POCO with all properties preserved")]
         public void Save()
         {
             try
@@ -97,21 +162,44 @@ namespace OpenWizz.UI.Helpers
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                 {
                     Directory.CreateDirectory(dir);
+                    System.Diagnostics.Debug.WriteLine($"[AppSettings] Created directory: {dir}");
                 }
 
-                var options = new JsonSerializerOptions 
-                { 
-                    WriteIndented = true 
-                };
-                var json = JsonSerializer.Serialize(this, options);
+                var json = JsonSerializer.Serialize(this, AppSettingsJsonContext.Default.AppSettings);
                 File.WriteAllText(SettingsPath, json);
                 
-                System.Diagnostics.Debug.WriteLine($"Settings saved successfully to {SettingsPath}");
+                // Update cache
+                _cachedInstance = this;
+                _lastLoadTime = DateTime.Now;
+                
+                System.Diagnostics.Debug.WriteLine($"[AppSettings] Saved successfully to {SettingsPath}");
+                System.Diagnostics.Debug.WriteLine($"[AppSettings] Saved content: {json}");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Failed to save settings: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[AppSettings] Failed to save: {ex.Message}");
+                throw; // Re-throw so caller knows it failed
             }
         }
+
+        /// <summary>
+        /// Clear cache to force reload on next Load()
+        /// </summary>
+        public static void InvalidateCache()
+        {
+            _cachedInstance = null;
+            _lastLoadTime = DateTime.MinValue;
+        }
+    }
+
+    /// <summary>
+    /// Source-generated JSON serialization context for AOT/trimming compatibility
+    /// </summary>
+    [JsonSourceGenerationOptions(
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+    [JsonSerializable(typeof(AppSettings))]
+    internal partial class AppSettingsJsonContext : JsonSerializerContext
+    {
     }
 }

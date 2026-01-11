@@ -1,12 +1,12 @@
 // ============================================================================
-// CommonHelper.hpp
-// Utilitaires centralisés réutilisables
+// ScopedHandle.hpp
+// Centralized reusable utilities
 //
-// Responsabilités:
-// - RAII réutilisable (ScopedHandle)
-// - Logging centralisé
-// - Helpers de chemins longs
-// - Évite la duplication à travers les modules
+// Responsibilities:
+// - Reusable RAII (ScopedHandle)
+// - Centralized logging
+// - Long path helpers
+// - Avoid duplication across modules
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -20,12 +20,12 @@ namespace MigrationTool {
     namespace OwCommon {
 
         // =========================================================================
-        // RAII - Gestion des Handles Windows
+        // RAII - Windows Handle Management
         // =========================================================================
 
         /// <summary>
-        /// Classe RAII pour fermeture automatique des handles Windows
-        /// Réutilisable partout dans le projet
+        /// RAII class for automatic Windows handle closure
+        /// Reusable throughout the project
         /// </summary>
         class ScopedHandle {
         public:
@@ -38,7 +38,7 @@ namespace MigrationTool {
                 }
             }
 
-            // Non-copiable
+            // Non-copyable
             ScopedHandle(const ScopedHandle&) = delete;
             ScopedHandle& operator=(const ScopedHandle&) = delete;
 
@@ -67,50 +67,50 @@ namespace MigrationTool {
         };
 
         // =========================================================================
-        // Logging Centralisé
+        // Centralized Logging
         // =========================================================================
 
         namespace Logging {
 
             /// <summary>
-            /// Enregistre un message d'information
+            /// Log an information message
             /// </summary>
             void LogInfo(const std::wstring& msg);
 
             /// <summary>
-            /// Enregistre un message d'avertissement
+            /// Log a warning message
             /// </summary>
             void LogWarning(const std::wstring& msg);
 
             /// <summary>
-            /// Enregistre un message d'erreur
+            /// Log an error message
             /// </summary>
             void LogError(const std::wstring& msg);
 
             /// <summary>
-            /// Enregistre un message de verbosité (conditionnel)
+            /// Log a verbose message (conditional)
             /// </summary>
             void LogVerbose(const std::wstring& msg, bool enabled = false);
 
         } // namespace Logging
 
         // =========================================================================
-        // Helpers de Chemins
+        // Path Helpers
         // =========================================================================
 
         /// <summary>
-        /// Ajoute le préfixe \\?\ pour support des chemins longs (> 260 caractères)
-        /// Gère les chemins locaux (C:\...) et UNC (\\server\share)
+        /// Add the \\?\ prefix for long path support (> 260 characters)
+        /// Handles local paths (C:\...) and UNC paths (\\server\share)
         /// </summary>
-        /// <param name="path">Chemin à convertir</param>
-        /// <returns>Chemin avec préfixe long path</returns>
+        /// <param name="path">Path to convert</param>
+        /// <returns>Path with long path prefix</returns>
         std::wstring EnsureLongPath(const std::wstring& path);
 
         /// <summary>
-        /// Obtient le message d'erreur système pour un code d'erreur Windows
+        /// Get the system error message for a Windows error code
         /// </summary>
-        /// <param name="errorCode">Code d'erreur (DWORD ou HRESULT)</param>
-        /// <returns>Message d'erreur formaté</returns>
+        /// <param name="errorCode">Error code (DWORD or HRESULT)</param>
+        /// <returns>Formatted error message</returns>
         std::wstring GetSystemErrorMessage(DWORD errorCode);
 
     } // namespace OwCommon

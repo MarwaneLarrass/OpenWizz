@@ -31,7 +31,10 @@
 #include <iomanip>
 #include <fstream>
 #include <sstream>
+
+// Windows headers - macros already defined via command line, just include
 #include <windows.h>
+#include <winternl.h>  // For NTSTATUS and RTL types
 
 #include "header/Common.hpp"
 #include "header/ErrorHandling.hpp"

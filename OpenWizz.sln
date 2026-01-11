@@ -2,7 +2,7 @@
 # Visual Studio Version 17
 VisualStudioVersion = 17.8.34330.188
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenWizz", "OpenWizz.vcxproj", "{B281765D-955C-4FB8-BCEC-C5401211592B}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenWizz.CLI", "OpenWizz.vcxproj", "{B281765D-955C-4FB8-BCEC-C5401211592B}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenWizz.DLL", "dll\dll.vcxproj", "{98745799-112f-4c70-a599-934f10427172}"
 EndProject
@@ -14,21 +14,35 @@ EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
 		Release|x64 = Release|x64
+		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{B281765D-955C-4FB8-BCEC-C5401211592B}.Debug|x64.ActiveCfg = Debug|x64
 		{B281765D-955C-4FB8-BCEC-C5401211592B}.Debug|x64.Build.0 = Debug|x64
+		{B281765D-955C-4FB8-BCEC-C5401211592B}.Debug|x86.ActiveCfg = Debug|Win32
+		{B281765D-955C-4FB8-BCEC-C5401211592B}.Debug|x86.Build.0 = Debug|Win32
 		{B281765D-955C-4FB8-BCEC-C5401211592B}.Release|x64.ActiveCfg = Release|x64
 		{B281765D-955C-4FB8-BCEC-C5401211592B}.Release|x64.Build.0 = Release|x64
+		{B281765D-955C-4FB8-BCEC-C5401211592B}.Release|x86.ActiveCfg = Release|Win32
+		{B281765D-955C-4FB8-BCEC-C5401211592B}.Release|x86.Build.0 = Release|Win32
 		{98745799-112f-4c70-a599-934f10427172}.Debug|x64.ActiveCfg = Debug|x64
 		{98745799-112f-4c70-a599-934f10427172}.Debug|x64.Build.0 = Debug|x64
+		{98745799-112f-4c70-a599-934f10427172}.Debug|x86.ActiveCfg = Debug|Win32
+		{98745799-112f-4c70-a599-934f10427172}.Debug|x86.Build.0 = Debug|Win32
 		{98745799-112f-4c70-a599-934f10427172}.Release|x64.ActiveCfg = Release|x64
 		{98745799-112f-4c70-a599-934f10427172}.Release|x64.Build.0 = Release|x64
-		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Debug|x64.Build.0 = Debug|Any CPU
-		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Release|x64.ActiveCfg = Release|Any CPU
-		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Release|x64.Build.0 = Release|Any CPU
+		{98745799-112f-4c70-a599-934f10427172}.Release|x86.ActiveCfg = Release|Win32
+		{98745799-112f-4c70-a599-934f10427172}.Release|x86.Build.0 = Release|Win32
+		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Debug|x64.ActiveCfg = Debug|x64
+		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Debug|x64.Build.0 = Debug|x64
+		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Debug|x86.ActiveCfg = Debug|x86
+		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Debug|x86.Build.0 = Debug|x86
+		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Release|x64.ActiveCfg = Release|x64
+		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Release|x64.Build.0 = Release|x64
+		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Release|x86.ActiveCfg = Release|x86
+		{E4A99728-AB8A-48C7-84BA-1FF2CE48373E}.Release|x86.Build.0 = Release|x86
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
