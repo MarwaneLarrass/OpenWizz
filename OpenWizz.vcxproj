@@ -199,6 +199,7 @@
     <ClCompile Include="main\system\VssManager.cpp" />
     <ClCompile Include="main\system\WifiExporter.cpp" />
     <ClCompile Include="main\system\P2PTransfer.cpp" />
+    <ClCompile Include="main\system\MigrationAuditor.cpp" />
     <ClCompile Include="main\io\Compression.cpp" />
     <ClCompile Include="main\io\Config.cpp" />
     <ClCompile Include="main\io\DependencyManager.cpp" />

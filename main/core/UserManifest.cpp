@@ -19,6 +19,7 @@
 #include <codecvt>
 #include <iomanip>
 #include <set>
+#include <functional>
 
 #pragma comment(lib, "netapi32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -27,171 +28,333 @@
 namespace MigrationTool {
 
     // =========================================================================
-    // IntegrityVerifier Implementation
+    // RAII Wrappers for Resource Management
     // =========================================================================
-
-    std::wstring IntegrityVerifier::CalculateFileChecksum(const std::wstring& filePath) {
-        HANDLE hFile = CreateFileW(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ,
-            nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    
+    // RAII wrapper for NetApi buffers
+    template<typename T>
+    class NetApiBuffer {
+    public:
+        NetApiBuffer() : ptr_(nullptr) {}
+        explicit NetApiBuffer(T* ptr) : ptr_(ptr) {}
+        ~NetApiBuffer() { if (ptr_) NetApiBufferFree(ptr_); }
         
-        if (hFile == INVALID_HANDLE_VALUE) {
-            return L"";
+        NetApiBuffer(const NetApiBuffer&) = delete;
+        NetApiBuffer& operator=(const NetApiBuffer&) = delete;
+        NetApiBuffer(NetApiBuffer&& other) noexcept : ptr_(other.ptr_) { other.ptr_ = nullptr; }
+        
+        T* get() const { return ptr_; }
+        T** addressof() { return &ptr_; }
+        T* operator->() const { return ptr_; }
+        explicit operator bool() const { return ptr_ != nullptr; }
+        void reset(T* ptr = nullptr) { if (ptr_) NetApiBufferFree(ptr_); ptr_ = ptr; }
+        
+    private:
+        T* ptr_;
+    };
+    
+    // RAII wrapper for Windows handles
+    class ScopedHandle {
+    public:
+        explicit ScopedHandle(HANDLE h = INVALID_HANDLE_VALUE) : handle_(h) {}
+        ~ScopedHandle() { if (handle_ != INVALID_HANDLE_VALUE && handle_ != nullptr) CloseHandle(handle_); }
+        
+        ScopedHandle(const ScopedHandle&) = delete;
+        ScopedHandle& operator=(const ScopedHandle&) = delete;
+        
+        HANDLE get() const { return handle_; }
+        explicit operator bool() const { return handle_ != INVALID_HANDLE_VALUE && handle_ != nullptr; }
+        void reset(HANDLE h = INVALID_HANDLE_VALUE) { 
+            if (handle_ != INVALID_HANDLE_VALUE && handle_ != nullptr) CloseHandle(handle_);
+            handle_ = h;
         }
-
-        HCRYPTPROV hProv = 0;
-        HCRYPTHASH hHash = 0;
-        std::wstring result;
-
-        if (CryptAcquireContextW(&hProv, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) {
-            if (CryptCreateHash(hProv, CALG_SHA_256, 0, 0, &hHash)) {
-                BYTE buffer[65536];
-                DWORD bytesRead;
-                
-                while (ReadFile(hFile, buffer, sizeof(buffer), &bytesRead, nullptr) && bytesRead > 0) {
-                    CryptHashData(hHash, buffer, bytesRead, 0);
-                }
-
-                BYTE hash[32];
-                DWORD hashLen = 32;
-                if (CryptGetHashParam(hHash, HP_HASHVAL, hash, &hashLen, 0)) {
-                    std::wstringstream ss;
-                    for (DWORD i = 0; i < hashLen; i++) {
-                        ss << std::hex << std::setfill(L'0') << std::setw(2) << hash[i];
-                    }
-                    result = ss.str();
-                }
-                CryptDestroyHash(hHash);
-            }
-            CryptReleaseContext(hProv, 0);
+        HANDLE release() { HANDLE h = handle_; handle_ = INVALID_HANDLE_VALUE; return h; }
+        
+    private:
+        HANDLE handle_;
+    };
+    
+    // RAII wrapper for crypto context
+    class ScopedCryptContext {
+    public:
+        ScopedCryptContext() : hProv_(0), hHash_(0) {}
+        ~ScopedCryptContext() {
+            if (hHash_) CryptDestroyHash(hHash_);
+            if (hProv_) CryptReleaseContext(hProv_, 0);
         }
-
-        CloseHandle(hFile);
-        return result;
-    }
-
-    std::wstring IntegrityVerifier::CalculateDirectoryChecksum(const std::wstring& directoryPath) {
-        if (!std::filesystem::exists(directoryPath)) {
-            return L"";
+        
+        bool acquire() {
+            return CryptAcquireContextW(&hProv_, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) != FALSE;
         }
-
-        HCRYPTPROV hProv = 0;
-        HCRYPTHASH hHash = 0;
-        std::wstring result;
-
-        if (!CryptAcquireContextW(&hProv, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) {
-            return L"";
+        
+        bool createHash() {
+            return hProv_ && CryptCreateHash(hProv_, CALG_SHA_256, 0, 0, &hHash_) != FALSE;
         }
-
-        if (!CryptCreateHash(hProv, CALG_SHA_256, 0, 0, &hHash)) {
-            CryptReleaseContext(hProv, 0);
-            return L"";
+        
+        bool hashData(const BYTE* data, DWORD len) {
+            return hHash_ && CryptHashData(hHash_, data, len, 0) != FALSE;
         }
-
-        try {
-            // Sort files for consistent ordering
-            std::vector<std::filesystem::path> files;
-            for (const auto& entry : std::filesystem::recursive_directory_iterator(
-                directoryPath, std::filesystem::directory_options::skip_permission_denied)) {
-                if (entry.is_regular_file()) {
-                    files.push_back(entry.path());
-                }
-            }
-            std::sort(files.begin(), files.end());
-
-            for (const auto& filePath : files) {
-                // Hash file path (relative)
-                std::wstring relativePath = filePath.wstring().substr(directoryPath.length());
-                CryptHashData(hHash, reinterpret_cast<const BYTE*>(relativePath.c_str()),
-                    static_cast<DWORD>(relativePath.length() * sizeof(wchar_t)), 0);
-
-                // Hash file size
-                auto fileSize = std::filesystem::file_size(filePath);
-                CryptHashData(hHash, reinterpret_cast<const BYTE*>(&fileSize), sizeof(fileSize), 0);
-
-                // Hash file content (first 64KB for speed)
-                HANDLE hFile = CreateFileW(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ,
-                    nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-                if (hFile != INVALID_HANDLE_VALUE) {
-                    BYTE buffer[65536];
-                    DWORD bytesRead;
-                    if (ReadFile(hFile, buffer, sizeof(buffer), &bytesRead, nullptr)) {
-                        CryptHashData(hHash, buffer, bytesRead, 0);
-                    }
-                    CloseHandle(hFile);
-                }
-            }
-
+        
+        std::wstring getHashString() {
+            if (!hHash_) return L"";
+            
             BYTE hash[32];
             DWORD hashLen = 32;
-            if (CryptGetHashParam(hHash, HP_HASHVAL, hash, &hashLen, 0)) {
-                std::wstringstream ss;
-                for (DWORD i = 0; i < hashLen; i++) {
-                    ss << std::hex << std::setfill(L'0') << std::setw(2) << hash[i];
-                }
-                result = ss.str();
+            if (!CryptGetHashParam(hHash_, HP_HASHVAL, hash, &hashLen, 0)) return L"";
+            
+            std::wstringstream ss;
+            for (DWORD i = 0; i < hashLen; i++) {
+                ss << std::hex << std::setfill(L'0') << std::setw(2) << hash[i];
             }
+            return ss.str();
         }
-        catch (...) {
-            // Ignore errors during enumeration
-        }
+        
+    private:
+        HCRYPTPROV hProv_;
+        HCRYPTHASH hHash_;
+    };
 
-        CryptDestroyHash(hHash);
-        CryptReleaseContext(hProv, 0);
-        return result;
+    // =========================================================================
+    // IntegrityVerifier Implementation (OPTIMIZED with native Win32 API)
+    // =========================================================================
+
+    // Fast recursive file count using Win32 API
+    static uint64_t FastCountFiles(const std::wstring& path) {
+        uint64_t count = 0;
+        
+        WIN32_FIND_DATAW findData;
+        std::wstring searchPath = path + L"\\*";
+        
+        HANDLE hFind = FindFirstFileExW(
+            searchPath.c_str(),
+            FindExInfoBasic,
+            &findData,
+            FindExSearchNameMatch,
+            nullptr,
+            FIND_FIRST_EX_LARGE_FETCH);
+        
+        if (hFind == INVALID_HANDLE_VALUE) return 0;
+        
+        std::vector<std::wstring> subdirs;
+        subdirs.reserve(32);
+        
+        do {
+            if (findData.cFileName[0] == L'.') {
+                if (findData.cFileName[1] == L'\0') continue;
+                if (findData.cFileName[1] == L'.' && findData.cFileName[2] == L'\0') continue;
+            }
+            
+            if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                    subdirs.push_back(path + L"\\" + findData.cFileName);
+                }
+            } else {
+                count++;
+            }
+        } while (FindNextFileW(hFind, &findData));
+        
+        FindClose(hFind);
+        
+        for (const auto& subdir : subdirs) {
+            count += FastCountFiles(subdir);
+        }
+        
+        return count;
     }
 
-    uint64_t IntegrityVerifier::GetDirectorySize(const std::wstring& directoryPath) {
-        uint64_t totalSize = 0;
+    // Fast recursive directory count using Win32 API
+    static uint64_t FastCountDirectories(const std::wstring& path) {
+        uint64_t count = 0;
         
-        try {
-            for (const auto& entry : std::filesystem::recursive_directory_iterator(
-                directoryPath, std::filesystem::directory_options::skip_permission_denied)) {
-                if (entry.is_regular_file()) {
-                    totalSize += entry.file_size();
+        WIN32_FIND_DATAW findData;
+        std::wstring searchPath = path + L"\\*";
+        
+        HANDLE hFind = FindFirstFileExW(
+            searchPath.c_str(),
+            FindExInfoBasic,
+            &findData,
+            FindExSearchNameMatch,
+            nullptr,
+            FIND_FIRST_EX_LARGE_FETCH);
+        
+        if (hFind == INVALID_HANDLE_VALUE) return 0;
+        
+        std::vector<std::wstring> subdirs;
+        subdirs.reserve(32);
+        
+        do {
+            if (findData.cFileName[0] == L'.') {
+                if (findData.cFileName[1] == L'\0') continue;
+                if (findData.cFileName[1] == L'.' && findData.cFileName[2] == L'\0') continue;
+            }
+            
+            if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                    count++;
+                    subdirs.push_back(path + L"\\" + findData.cFileName);
                 }
             }
+        } while (FindNextFileW(hFind, &findData));
+        
+        FindClose(hFind);
+        
+        for (const auto& subdir : subdirs) {
+            count += FastCountDirectories(subdir);
         }
-        catch (...) {
-            // Ignore permission errors
+        
+        return count;
+    }
+
+    // Fast recursive directory size using Win32 API
+    static uint64_t FastGetDirectorySize(const std::wstring& path) {
+        uint64_t totalSize = 0;
+        
+        WIN32_FIND_DATAW findData;
+        std::wstring searchPath = path + L"\\*";
+        
+        HANDLE hFind = FindFirstFileExW(
+            searchPath.c_str(),
+            FindExInfoBasic,
+            &findData,
+            FindExSearchNameMatch,
+            nullptr,
+            FIND_FIRST_EX_LARGE_FETCH);
+        
+        if (hFind == INVALID_HANDLE_VALUE) return 0;
+        
+        std::vector<std::wstring> subdirs;
+        subdirs.reserve(32);
+        
+        do {
+            if (findData.cFileName[0] == L'.') {
+                if (findData.cFileName[1] == L'\0') continue;
+                if (findData.cFileName[1] == L'.' && findData.cFileName[2] == L'\0') continue;
+            }
+            
+            if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                    subdirs.push_back(path + L"\\" + findData.cFileName);
+                }
+            } else {
+                totalSize += (static_cast<uint64_t>(findData.nFileSizeHigh) << 32) | 
+                            findData.nFileSizeLow;
+            }
+        } while (FindNextFileW(hFind, &findData));
+        
+        FindClose(hFind);
+        
+        for (const auto& subdir : subdirs) {
+            totalSize += FastGetDirectorySize(subdir);
         }
         
         return totalSize;
     }
 
-    uint64_t IntegrityVerifier::CountFiles(const std::wstring& directoryPath) {
-        uint64_t count = 0;
+    std::wstring IntegrityVerifier::CalculateFileChecksum(const std::wstring& filePath) {
+        ScopedHandle hFile(CreateFileW(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ,
+            nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
         
-        try {
-            for (const auto& entry : std::filesystem::recursive_directory_iterator(
-                directoryPath, std::filesystem::directory_options::skip_permission_denied)) {
-                if (entry.is_regular_file()) {
-                    count++;
+        if (!hFile) return L"";
+
+        ScopedCryptContext crypto;
+        if (!crypto.acquire() || !crypto.createHash()) return L"";
+
+        BYTE buffer[65536];
+        DWORD bytesRead;
+        
+        while (ReadFile(hFile.get(), buffer, sizeof(buffer), &bytesRead, nullptr) && bytesRead > 0) {
+            crypto.hashData(buffer, bytesRead);
+        }
+
+        return crypto.getHashString();
+    }
+
+    std::wstring IntegrityVerifier::CalculateDirectoryChecksum(const std::wstring& directoryPath) {
+        DWORD attrs = GetFileAttributesW(directoryPath.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES) return L"";
+
+        ScopedCryptContext crypto;
+        if (!crypto.acquire() || !crypto.createHash()) return L"";
+
+        // Use native API to collect files
+        std::vector<std::wstring> files;
+        files.reserve(1000);
+        
+        std::function<void(const std::wstring&)> collectFiles = [&](const std::wstring& path) {
+            WIN32_FIND_DATAW findData;
+            HANDLE hFind = FindFirstFileExW((path + L"\\*").c_str(), FindExInfoBasic, &findData,
+                FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+            
+            if (hFind == INVALID_HANDLE_VALUE) return;
+            
+            std::vector<std::wstring> subdirs;
+            
+            do {
+                if (findData.cFileName[0] == L'.') {
+                    if (findData.cFileName[1] == L'\0') continue;
+                    if (findData.cFileName[1] == L'.' && findData.cFileName[2] == L'\0') continue;
+                }
+                
+                std::wstring fullPath = path + L"\\" + findData.cFileName;
+                
+                if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                    if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                        subdirs.push_back(fullPath);
+                    }
+                } else {
+                    files.push_back(fullPath);
+                }
+            } while (FindNextFileW(hFind, &findData));
+            
+            FindClose(hFind);
+            
+            for (const auto& subdir : subdirs) {
+                collectFiles(subdir);
+            }
+        };
+        
+        collectFiles(directoryPath);
+        std::sort(files.begin(), files.end());
+
+        for (const auto& filePath : files) {
+            // Hash relative path
+            std::wstring relativePath = filePath.substr(directoryPath.length());
+            crypto.hashData(reinterpret_cast<const BYTE*>(relativePath.c_str()),
+                static_cast<DWORD>(relativePath.length() * sizeof(wchar_t)));
+
+            // Hash file size using WIN32 API
+            WIN32_FILE_ATTRIBUTE_DATA attrData;
+            if (GetFileAttributesExW(filePath.c_str(), GetFileExInfoStandard, &attrData)) {
+                uint64_t fileSize = (static_cast<uint64_t>(attrData.nFileSizeHigh) << 32) | 
+                                   attrData.nFileSizeLow;
+                crypto.hashData(reinterpret_cast<const BYTE*>(&fileSize), sizeof(fileSize));
+            }
+
+            // Hash first 64KB of content
+            ScopedHandle hFile(CreateFileW(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
+            if (hFile) {
+                BYTE buffer[65536];
+                DWORD bytesRead;
+                if (ReadFile(hFile.get(), buffer, sizeof(buffer), &bytesRead, nullptr)) {
+                    crypto.hashData(buffer, bytesRead);
                 }
             }
         }
-        catch (...) {
-            // Ignore permission errors
-        }
-        
-        return count;
+
+        return crypto.getHashString();
+    }
+
+    uint64_t IntegrityVerifier::GetDirectorySize(const std::wstring& directoryPath) {
+        return FastGetDirectorySize(directoryPath);
+    }
+
+    uint64_t IntegrityVerifier::CountFiles(const std::wstring& directoryPath) {
+        return FastCountFiles(directoryPath);
     }
 
     uint64_t IntegrityVerifier::CountDirectories(const std::wstring& directoryPath) {
-        uint64_t count = 0;
-        
-        try {
-            for (const auto& entry : std::filesystem::recursive_directory_iterator(
-                directoryPath, std::filesystem::directory_options::skip_permission_denied)) {
-                if (entry.is_directory()) {
-                    count++;
-                }
-            }
-        }
-        catch (...) {
-            // Ignore permission errors
-        }
-        
-        return count;
+        return FastCountDirectories(directoryPath);
     }
 
     FolderIntegrityInfo IntegrityVerifier::CalculateFolderIntegrity(
@@ -1079,6 +1242,7 @@ namespace MigrationTool {
         filePath += MANIFEST_FILENAME;
         
         try {
+            // Use standard wofstream - it writes UTF-8 on Windows by default
             std::wofstream file(filePath, std::ios::out | std::ios::trunc);
             if (!file.is_open()) {
                 return { false, ErrorHandling::MakeError(
@@ -1087,8 +1251,8 @@ namespace MigrationTool {
                     L"UserManifest") };
             }
             
-            // Write BOM for Unicode
-            file << L'\xFEFF';
+            // Don't write BOM - wofstream converts to UTF-8 anyway
+            // The BOM we were writing was being converted to UTF-8 BOM (EF BB BF)
             
             // === Header ===
             file << L"; OpenWizz User Profile Manifest\n";
@@ -1223,7 +1387,7 @@ namespace MigrationTool {
         UserManifest& manifest)
     {
         try {
-            // Read entire file
+            // Read file using standard wifstream - matches how wofstream writes
             std::wifstream file(filePath);
             if (!file.is_open()) {
                 return { false, ErrorHandling::MakeError(
@@ -1236,6 +1400,11 @@ namespace MigrationTool {
             buffer << file.rdbuf();
             std::wstring content = buffer.str();
             file.close();
+            
+            // Skip BOM if present (UTF-8 BOM would have been converted to single char)
+            if (!content.empty() && (content[0] == L'\xFEFF' || content[0] == L'\xEF')) {
+                content = content.substr(1);
+            }
             
             // Parse [Identity]
             manifest.username = ReadINIValue(content, L"Identity", L"Username");

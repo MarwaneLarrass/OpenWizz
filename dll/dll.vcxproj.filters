@@ -50,6 +50,15 @@
     <ClCompile Include="MigrationExports.cpp" />
     <ClCompile Include="LocalizationExports.cpp" />
     <ClCompile Include="DependencyManagerExports.cpp" />
+    <ClCompile Include="..\main\io\DependencyManager.cpp" />
+    <ClCompile Include="CoreApiExportsAdvanced.cpp" />
+    <ClCompile Include="..\main\system\P2PTransfer.cpp" />
+    <ClCompile Include="..\main\util\SmartFilter.cpp" />
+    <ClCompile Include="..\main\util\ForensicMode.cpp" />
+    <ClCompile Include="..\main\util\MigrationReportGenerator.cpp" />
+    <ClCompile Include="..\main\io\AsyncFileOperations.cpp" />
+    <ClCompile Include="..\main\core\UserManifest.cpp" />
+    <ClCompile Include="PerformanceBenchmarks.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="add_migration_files.ps1" />

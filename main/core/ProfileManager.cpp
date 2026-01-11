@@ -325,7 +325,8 @@ namespace MigrationTool {
             wifiOpts.includeKeysClear = true;
             wifiOpts.dryRun = false;
             
-            auto wifiRes = WifiExporter::ExportAllProfiles(stagingDir + L"\\WiFi", wifiOpts);
+            WifiExporter wifiExporter;
+            auto wifiRes = wifiExporter.ExportAllProfiles(stagingDir + L"\\WiFi", wifiOpts);
             manifest.hasWifiProfiles = wifiRes.success && !wifiRes.exportedFiles.empty();
             manifest.integrity.wifiProfileCount = wifiRes.exportedFiles.size();
             
@@ -822,7 +823,8 @@ namespace MigrationTool {
                 WifiImportOptions wifiOpts;
                 wifiOpts.dryRun = false;
                 
-                auto wifiRes = WifiExporter::ImportProfilesFromFolder(wifiDir, wifiOpts);
+                WifiExporter wifiImporter;
+                auto wifiRes = wifiImporter.ImportProfilesFromFolder(wifiDir, wifiOpts);
                 if (wifiRes.success) {
                     OwLog::Success(L"WiFi: " + std::to_wstring(wifiRes.importedSsids.size()) + 
                         L" networks", L"Import");

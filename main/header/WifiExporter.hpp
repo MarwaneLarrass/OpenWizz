@@ -49,14 +49,14 @@ namespace MigrationTool {
         /// <summary>
         /// Exports all WiFi profiles to the specified folder
         /// </summary>
-        static WifiExportResult ExportAllProfiles(
+        WifiExportResult ExportAllProfiles(
             const std::wstring& destinationFolder,
             const WifiExportOptions& options = WifiExportOptions());
 
         /// <summary>
         /// Imports WiFi profiles from XML files in the specified folder
         /// </summary>
-        static WifiImportResult ImportProfilesFromFolder(
+        WifiImportResult ImportProfilesFromFolder(
             const std::wstring& sourceFolder,
             const WifiImportOptions& options = WifiImportOptions());
     };

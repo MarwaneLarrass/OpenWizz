@@ -29,6 +29,7 @@
 
 #include <memory>
 #include <algorithm>
+#include <format>
 #include <Windows.h>
 #include <Lm.h>
 
@@ -358,8 +359,8 @@ namespace MigrationTool {
                 profile.profileSize = EstimateProfileSize(profile.path);
             }
 
-            OwLog::Debug(L"Found profile: " + profile.username + L" [" + 
-                ProfileStatusToString(profile.status) + L"]", L"Discovery");
+            OwLog::Debug(std::format(L"Found profile: {} [{}]", profile.username, 
+                ProfileStatusToString(profile.status)), L"Discovery");
             
             profiles.push_back(std::move(profile));
         }
@@ -373,8 +374,7 @@ namespace MigrationTool {
                 return _wcsicmp(a.username.c_str(), b.username.c_str()) < 0;
             });
 
-        OwLog::Success(L"Scan complete: " + std::to_wstring(profiles.size()) + 
-            L" profiles found", L"Discovery");
+        OwLog::Success(std::format(L"Scan complete: {} profiles found", profiles.size()), L"Discovery");
         return profiles;
     }
 
@@ -385,7 +385,7 @@ namespace MigrationTool {
                 OwErrorCode::GENERIC_FAILURE, L"Core not initialized", L"CoreApi") };
         }
 
-        OwLog::Info(L"Starting export: " + username + L" -> " + destinationPath, L"Export");
+        OwLog::Info(std::format(L"Starting export: {} -> {}", username, destinationPath), L"Export");
 
         VssHelper* vss = m_impl->vssAvailable ? m_impl->vss.get() : nullptr;
         return m_impl->profileMgr->ExportProfile(username, destinationPath, vss);
@@ -399,7 +399,7 @@ namespace MigrationTool {
                 OwErrorCode::GENERIC_FAILURE, L"Core not initialized", L"CoreApi") };
         }
 
-        OwLog::Info(L"Starting export: " + username + L" -> " + destinationPath, L"Export");
+        OwLog::Info(std::format(L"Starting export: {} -> {}", username, destinationPath), L"Export");
 
         VssHelper* vss = m_impl->vssAvailable ? m_impl->vss.get() : nullptr;
         return m_impl->profileMgr->ExportProfile(username, destinationPath, vss, options);
@@ -412,7 +412,7 @@ namespace MigrationTool {
                 OwErrorCode::GENERIC_FAILURE, L"Core not initialized", L"CoreApi") };
         }
 
-        OwLog::Info(L"Starting import: " + archivePath + L" -> " + destinationUser, L"Import");
+        OwLog::Info(std::format(L"Starting import: {} -> {}", archivePath, destinationUser), L"Import");
         
         return m_impl->profileMgr->ImportProfile(archivePath, destinationUser);
     }
@@ -425,7 +425,7 @@ namespace MigrationTool {
                 OwErrorCode::GENERIC_FAILURE, L"Core not initialized", L"CoreApi") };
         }
 
-        OwLog::Info(L"Starting import: " + archivePath + L" -> " + destinationUser, L"Import");
+        OwLog::Info(std::format(L"Starting import: {} -> {}", archivePath, destinationUser), L"Import");
         
         return m_impl->profileMgr->ImportProfile(archivePath, destinationUser, options);
     }

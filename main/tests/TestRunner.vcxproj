@@ -1,0 +1,335 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- ========================================================================
+       TestRunner.vcxproj - OpenWizz Migration Test Suite
+       Standalone test executable for migration validation
+       
+       NOTE: This project EXCLUDES main.cpp to avoid entry point conflicts
+       ======================================================================== -->
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <ProjectGuid>{F8A3D1E2-4B5C-6D7E-8F9A-0B1C2D3E4F5A}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>TestRunner</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectName>TestRunner</ProjectName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <!-- ========================================================================
+       Platform Configurations
+       ======================================================================== -->
+  <!-- Debug|Win32 -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <!-- Release|Win32 -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <!-- Debug|x64 -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <!-- Release|x64 -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <!-- ========================================================================
+       Output Directories
+       ======================================================================== -->
+  <!-- Win32 Output -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <LinkIncremental>true</LinkIncremental>
+    <OutDir>$(SolutionDir)Win32\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Win32\$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <TargetName>TestRunner</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(SolutionDir)Win32\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Win32\$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <TargetName>TestRunner</TargetName>
+  </PropertyGroup>
+  <!-- x64 Output -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <LinkIncremental>true</LinkIncremental>
+    <OutDir>$(SolutionDir)x64\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)x64\$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <TargetName>TestRunner</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(SolutionDir)x64\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)x64\$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <TargetName>TestRunner</TargetName>
+  </PropertyGroup>
+  <!-- ========================================================================
+       Compiler Settings - Debug|Win32
+       ======================================================================== -->
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_CONSOLE;ENABLE_PERFORMANCE_MONITORING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>vssapi.lib;netapi32.lib;advapi32.lib;userenv.lib;psapi.lib;wininet.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <LargeAddressAware>true</LargeAddressAware>
+      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+      <UACUIAccess>false</UACUIAccess>
+    </Link>
+    <Manifest>
+      <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
+    </Manifest>
+  </ItemDefinitionGroup>
+  <!-- ========================================================================
+       Compiler Settings - Release|Win32
+       ======================================================================== -->
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_CONSOLE;ENABLE_PERFORMANCE_MONITORING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>vssapi.lib;netapi32.lib;advapi32.lib;userenv.lib;psapi.lib;wininet.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <LargeAddressAware>true</LargeAddressAware>
+      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+      <UACUIAccess>false</UACUIAccess>
+    </Link>
+    <Manifest>
+      <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
+    </Manifest>
+  </ItemDefinitionGroup>
+  <!-- ========================================================================
+       Compiler Settings - Debug|x64
+       ======================================================================== -->
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_CONSOLE;ENABLE_PERFORMANCE_MONITORING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>vssapi.lib;netapi32.lib;advapi32.lib;userenv.lib;psapi.lib;wininet.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+      <UACUIAccess>false</UACUIAccess>
+    </Link>
+    <Manifest>
+      <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
+    </Manifest>
+  </ItemDefinitionGroup>
+  <!-- ========================================================================
+       Compiler Settings - Release|x64
+       ======================================================================== -->
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_CONSOLE;ENABLE_PERFORMANCE_MONITORING;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>vssapi.lib;netapi32.lib;advapi32.lib;userenv.lib;psapi.lib;wininet.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+      <UACUIAccess>false</UACUIAccess>
+    </Link>
+    <Manifest>
+      <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
+    </Manifest>
+  </ItemDefinitionGroup>
+  <!-- ========================================================================
+       Source Files
+       NOTE: main.cpp is EXCLUDED to avoid wmain/WinMain conflicts
+       ======================================================================== -->
+  <ItemGroup>
+    <!-- Test Entry Point (contains wmain) -->
+    <ClCompile Include="TestRunner.cpp" />
+    <ClCompile Include="MigrationTestSuite.cpp" />
+    <!-- Core Business Logic -->
+    <ClCompile Include="..\core\CoreApi.cpp" />
+    <ClCompile Include="..\core\ProfileManager.cpp" />
+    <ClCompile Include="..\core\SessionEnumerator.cpp" />
+    <ClCompile Include="..\core\OperationCallback.cpp" />
+    <ClCompile Include="..\core\UserAccountManager.cpp" />
+    <ClCompile Include="..\core\UserManifest.cpp" />
+    <!-- System Integration -->
+    <ClCompile Include="..\system\FileSystemCopier.cpp" />
+    <ClCompile Include="..\system\Privileges.cpp" />
+    <ClCompile Include="..\system\RegistryEngine.cpp" />
+    <ClCompile Include="..\system\RegistryRemapping.cpp" />
+    <ClCompile Include="..\system\SecurityValidator.cpp" />
+    <ClCompile Include="..\system\ShellFolderRedirection.cpp" />
+    <ClCompile Include="..\system\SidTranslation.cpp" />
+    <ClCompile Include="..\system\VssManager.cpp" />
+    <ClCompile Include="..\system\WifiExporter.cpp" />
+    <ClCompile Include="..\system\P2PTransfer.cpp" />
+    <ClCompile Include="..\system\MigrationAuditor.cpp" />
+    <!-- I/O Operations -->
+    <ClCompile Include="..\io\Compression.cpp" />
+    <ClCompile Include="..\io\Config.cpp" />
+    <ClCompile Include="..\io\DependencyManager.cpp" />
+    <ClCompile Include="..\io\Paths.cpp" />
+    <ClCompile Include="..\io\AsyncFileOperations.cpp" />
+    <!-- Utilities -->
+    <ClCompile Include="..\util\ErrorHandling.cpp" />
+    <ClCompile Include="..\util\ForensicMode.cpp" />
+    <ClCompile Include="..\util\Logging.cpp" />
+    <ClCompile Include="..\util\MigrationReportGenerator.cpp" />
+    <ClCompile Include="..\util\PerformanceMonitor.cpp" />
+    <ClCompile Include="..\util\RegistryExporter.cpp" />
+    <ClCompile Include="..\util\SettingsManager.cpp" />
+    <ClCompile Include="..\util\SmartFilter.cpp" />
+    <ClCompile Include="..\util\StringUtils.cpp" />
+    <ClCompile Include="..\util\SystemEssentials.cpp" />
+    <ClCompile Include="..\util\ValidationUtils.cpp" />
+    <!-- UI Helpers (for console output) -->
+    <ClCompile Include="..\ui\UIHelper.cpp" />
+    <!-- Interop (if needed for tests) -->
+    <ClCompile Include="..\interop\CoreApiInterop.cpp" />
+    <ClCompile Include="Test_EdgeCases.cpp" />
+    <ClCompile Include="Test_FileSystem.cpp" />
+    <ClCompile Include="Test_ManifestLogic.cpp" />
+    <ClCompile Include="Test_UserManagement.cpp" />
+  </ItemGroup>
+  <!-- ========================================================================
+       Header Files
+       ======================================================================== -->
+  <ItemGroup>
+    <!-- Test Headers -->
+    <ClInclude Include="..\header\MigrationTestSuite.hpp" />
+    <ClInclude Include="..\header\MigrationAuditor.hpp" />
+    <!-- Core Headers -->
+    <ClInclude Include="..\header\Common.hpp" />
+    <ClInclude Include="..\header\Compression.hpp" />
+    <ClInclude Include="..\header\Config.hpp" />
+    <ClInclude Include="..\header\CoreApi.hpp" />
+    <ClInclude Include="..\header\CoreApiInterop.hpp" />
+    <ClInclude Include="..\header\DependencyManager.hpp" />
+    <ClInclude Include="..\header\ErrorHandling.hpp" />
+    <ClInclude Include="..\header\FileSystemCopier.hpp" />
+    <ClInclude Include="..\header\ForensicMode.hpp" />
+    <ClInclude Include="..\header\Logging.hpp" />
+    <ClInclude Include="..\header\MigrationReportGenerator.hpp" />
+    <ClInclude Include="..\header\OperationCallback.hpp" />
+    <ClInclude Include="..\header\P2PTransfer.hpp" />
+    <ClInclude Include="..\header\AsyncFileOperations.hpp" />
+    <ClInclude Include="..\header\Paths.hpp" />
+    <ClInclude Include="..\header\PerformanceMonitor.hpp" />
+    <ClInclude Include="..\header\Privileges.hpp" />
+    <ClInclude Include="..\header\ProfileManager.hpp" />
+    <ClInclude Include="..\header\ProgressCallback.hpp" />
+    <ClInclude Include="..\header\ProgressTracking.hpp" />
+    <ClInclude Include="..\header\RegistryEngine.hpp" />
+    <ClInclude Include="..\header\RegistryExporter.hpp" />
+    <ClInclude Include="..\header\RegistryRemapping.hpp" />
+    <ClInclude Include="..\header\ScopedHandle.hpp" />
+    <ClInclude Include="..\header\SecurityValidator.hpp" />
+    <ClInclude Include="..\header\SessionEnumerator.hpp" />
+    <ClInclude Include="..\header\SettingsManager.hpp" />
+    <ClInclude Include="..\header\ShellFolderRedirection.hpp" />
+    <ClInclude Include="..\header\SidTranslation.hpp" />
+    <ClInclude Include="..\header\SmartFilter.hpp" />
+    <ClInclude Include="..\header\StringUtils.hpp" />
+    <ClInclude Include="..\header\SystemEssentials.hpp" />
+    <ClInclude Include="..\header\UIHelper.hpp" />
+    <ClInclude Include="..\header\UserAccountManager.hpp" />
+    <ClInclude Include="..\header\UserManifest.hpp" />
+    <ClInclude Include="..\header\ValidationUtils.hpp" />
+    <ClInclude Include="..\header\VssHelper.hpp" />
+    <ClInclude Include="..\header\WifiExporter.hpp" />
+    <ClInclude Include="..\header\WifiExportResult.hpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
