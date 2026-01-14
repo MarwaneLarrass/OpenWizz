@@ -9,6 +9,7 @@
 #include "../header/UserManifest.hpp"
 #include "../header/UserAccountManager.hpp"
 #include "../header/Logging.hpp"
+#include "../header/OperationLogger.hpp"
 #include <Windows.h>
 #include <lm.h>
 #include <Sddl.h>
@@ -20,6 +21,7 @@
 #include <iomanip>
 #include <set>
 #include <functional>
+#include <memory>
 
 #pragma comment(lib, "netapi32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -259,11 +261,13 @@ namespace MigrationTool {
         ScopedCryptContext crypto;
         if (!crypto.acquire() || !crypto.createHash()) return L"";
 
-        BYTE buffer[65536];
+        // Use heap allocation to avoid C6262 warning (65KB stack)
+        constexpr size_t BUFFER_SIZE = 65536;
+        auto buffer = std::make_unique<BYTE[]>(BUFFER_SIZE);
         DWORD bytesRead;
         
-        while (ReadFile(hFile.get(), buffer, sizeof(buffer), &bytesRead, nullptr) && bytesRead > 0) {
-            crypto.hashData(buffer, bytesRead);
+        while (ReadFile(hFile.get(), buffer.get(), static_cast<DWORD>(BUFFER_SIZE), &bytesRead, nullptr) && bytesRead > 0) {
+            crypto.hashData(buffer.get(), bytesRead);
         }
 
         return crypto.getHashString();
@@ -473,7 +477,7 @@ namespace MigrationTool {
     }
 
     // =========================================================================
-    // ForceCreateUser Implementation - ENHANCED with password retry
+    // ForceCreateUser Implementation - ENHANCED with detailed logging
     // =========================================================================
 
     // Default complex password for password policy compliance
@@ -487,17 +491,29 @@ namespace MigrationTool {
         ForceCreateUserResult result;
         result.username = username;
 
+        // Get operation logger for detailed logging
+        auto* logger = OpLogger::UserAccount();
+        OperationScope scope(logger, L"ForceCreateUser", L"UserManifest");
+
         if (username.empty()) {
             result.errorMessage = L"Username cannot be empty";
+            logger->Error(result.errorMessage, L"ForceCreateUser");
             return result;
         }
 
+        logger->Info(L"Attempting to create/verify user: " + username, L"ForceCreateUser");
+        logger->Debug(L"makeAdmin=" + std::wstring(makeAdmin ? L"true" : L"false") + 
+            L", description=" + description, L"ForceCreateUser");
         OwLog::Info(L"ForceCreateUser: Attempting to create/verify user: " + username, L"UserManifest");
 
         // Step 1: Check if user already exists
+        logger->Info(L"Step 1: Checking if user exists via NetUserGetInfo...", L"ForceCreateUser");
+        
         USER_INFO_0* pUserInfo = nullptr;
         NET_API_STATUS status = NetUserGetInfo(nullptr, username.c_str(), 0,
             reinterpret_cast<LPBYTE*>(&pUserInfo));
+
+        logger->Debug(L"NetUserGetInfo returned status: " + std::to_wstring(status), L"ForceCreateUser");
 
         if (status == NERR_Success) {
             // User already exists
@@ -505,14 +521,21 @@ namespace MigrationTool {
             result.userExisted = true;
             result.success = true;
             
+            logger->Info(L"User already exists: " + username, L"ForceCreateUser");
             OwLog::Info(L"User already exists: " + username, L"UserManifest");
 
             // Get existing user's SID
+            logger->Debug(L"Getting existing user SID...", L"ForceCreateUser");
             result.sid = GetExistingUserSid(username);
+            logger->Info(L"Existing user SID: " + result.sid, L"ForceCreateUser");
+            
+            logger->Debug(L"Getting/creating profile path...", L"ForceCreateUser");
             result.profilePath = GetOrCreateProfilePath(username);
+            logger->Info(L"Profile path: " + result.profilePath, L"ForceCreateUser");
 
             // Add to Administrators if requested and not already
             if (makeAdmin) {
+                logger->Info(L"Adding existing user to Administrators group...", L"ForceCreateUser");
                 LOCALGROUP_MEMBERS_INFO_3 member = {};
                 member.lgrmi3_domainandname = const_cast<LPWSTR>(username.c_str());
                 
@@ -520,15 +543,24 @@ namespace MigrationTool {
                     nullptr, L"Administrators", 3,
                     reinterpret_cast<LPBYTE>(&member), 1);
                 
-                if (groupStatus == NERR_Success || groupStatus == ERROR_MEMBER_IN_ALIAS) {
-                    OwLog::Success(L"User is/was added to Administrators", L"UserManifest");
+                if (groupStatus == NERR_Success) {
+                    logger->Success(L"User added to Administrators group", L"ForceCreateUser");
+                } else if (groupStatus == ERROR_MEMBER_IN_ALIAS) {
+                    logger->Info(L"User already in Administrators group", L"ForceCreateUser");
+                } else {
+                    logger->LogNetApiError(L"NetLocalGroupAddMembers (Administrators)", groupStatus, L"ForceCreateUser");
                 }
+                
+                OwLog::Success(L"User is/was added to Administrators", L"UserManifest");
             }
 
+            scope.SetSuccess(true);
+            scope.AddDetail(L"User existed, SID=" + result.sid);
             return result;
         }
 
         // Step 2: User doesn't exist - try to create with no password first
+        logger->Info(L"Step 2: Creating new user account...", L"ForceCreateUser");
         OwLog::Info(L"Creating new user account: " + username, L"UserManifest");
 
         USER_INFO_1 userInfo = {};
@@ -541,37 +573,51 @@ namespace MigrationTool {
         userInfo.usri1_flags = UF_SCRIPT | UF_DONT_EXPIRE_PASSWD | UF_PASSWD_NOTREQD;
         userInfo.usri1_script_path = nullptr;
 
+        logger->Debug(L"Calling NetUserAdd with empty password...", L"ForceCreateUser");
+        logger->Debug(L"  usri1_name=" + std::wstring(userInfo.usri1_name), L"ForceCreateUser");
+        logger->Debug(L"  usri1_flags=0x" + std::to_wstring(userInfo.usri1_flags), L"ForceCreateUser");
+
         DWORD paramErr = 0;
         status = NetUserAdd(nullptr, 1, reinterpret_cast<LPBYTE>(&userInfo), &paramErr);
         
         result.netApiStatus = status;
         result.lastError = GetLastError();
 
+        logger->Debug(L"NetUserAdd result: status=" + std::to_wstring(status) + 
+            L", paramErr=" + std::to_wstring(paramErr) + 
+            L", GetLastError=" + std::to_wstring(result.lastError), L"ForceCreateUser");
+
         // Step 3: Handle password policy failure - RETRY with complex password
         if (status == NERR_PasswordTooShort || status == NERR_PasswordTooRecent ||
             status == NERR_PasswordHistConflict) {
             
+            logger->Warn(L"Password policy violation (status=" + std::to_wstring(status) + 
+                L") - retrying with complex password...", L"ForceCreateUser");
             OwLog::Warn(L"Password policy violation - retrying with complex password...", L"UserManifest");
             
             // Retry with a complex password that meets typical requirements
             userInfo.usri1_password = const_cast<LPWSTR>(DEFAULT_COMPLEX_PASSWORD);
             userInfo.usri1_flags = UF_SCRIPT;  // Remove UF_PASSWD_NOTREQD since we're setting a password
             
+            logger->Debug(L"Retrying NetUserAdd with complex password...", L"ForceCreateUser");
             status = NetUserAdd(nullptr, 1, reinterpret_cast<LPBYTE>(&userInfo), &paramErr);
             result.netApiStatus = status;
             result.lastError = GetLastError();
             
+            logger->Debug(L"NetUserAdd retry result: status=" + std::to_wstring(status), L"ForceCreateUser");
+            
             if (status == NERR_Success) {
                 result.passwordReset = true;
                 result.passwordUsed = DEFAULT_COMPLEX_PASSWORD;
+                logger->Info(L"User created with temporary password", L"ForceCreateUser");
                 
                 // Set password to expire so user must change it on first login
-                // Use USER_INFO_4 to set password_expired flag
+                logger->Debug(L"Setting password to expire on first login...", L"ForceCreateUser");
                 USER_INFO_4* pUserInfo4 = nullptr;
-                if (NetUserGetInfo(nullptr, username.c_str(), 4,
-                    reinterpret_cast<LPBYTE*>(&pUserInfo4)) == NERR_Success && pUserInfo4) {
-                    
-                    // Force password change at next logon by setting password_expired = TRUE
+                NET_API_STATUS getStatus = NetUserGetInfo(nullptr, username.c_str(), 4,
+                    reinterpret_cast<LPBYTE*>(&pUserInfo4));
+                
+                if (getStatus == NERR_Success && pUserInfo4) {
                     pUserInfo4->usri4_password_expired = TRUE;
                     
                     NET_API_STATUS setStatus = NetUserSetInfo(
@@ -580,10 +626,15 @@ namespace MigrationTool {
                     
                     if (setStatus == NERR_Success) {
                         result.mustChangePassword = true;
+                        logger->Success(L"Password set to expire - user must change at login", L"ForceCreateUser");
                         OwLog::Info(L"Password set to expire - user must change at login", L"UserManifest");
+                    } else {
+                        logger->LogNetApiError(L"NetUserSetInfo (password_expired)", setStatus, L"ForceCreateUser");
                     }
                     
                     NetApiBufferFree(pUserInfo4);
+                } else {
+                    logger->LogNetApiError(L"NetUserGetInfo (level 4)", getStatus, L"ForceCreateUser");
                 }
                 
                 OwLog::Success(L"User created with temporary password: " + username, L"UserManifest");
@@ -594,65 +645,93 @@ namespace MigrationTool {
             result.success = true;
             result.userCreated = true;
             
+            logger->Success(L"User created successfully: " + username, L"ForceCreateUser");
             OwLog::Success(L"User created successfully: " + username, L"UserManifest");
 
             // Get the new user's SID immediately via LookupAccountName
+            logger->Debug(L"Getting new user SID...", L"ForceCreateUser");
             result.sid = GetExistingUserSid(username);
             
             if (result.sid.empty()) {
+                logger->Warn(L"Could not retrieve SID immediately - waiting 1 second for SAM update...", L"ForceCreateUser");
                 OwLog::Warn(L"Could not retrieve SID for new user - will retry", L"UserManifest");
                 Sleep(1000);  // Wait for SAM to update
                 result.sid = GetExistingUserSid(username);
             }
             
+            logger->Info(L"New user SID: " + result.sid, L"ForceCreateUser");
             OwLog::Info(L"New user SID: " + result.sid, L"UserManifest");
 
             // Add to Users group
+            logger->Debug(L"Adding user to Users group...", L"ForceCreateUser");
             LOCALGROUP_MEMBERS_INFO_3 member = {};
             member.lgrmi3_domainandname = const_cast<LPWSTR>(username.c_str());
-            NetLocalGroupAddMembers(nullptr, L"Users", 3,
+            NET_API_STATUS usersGroupStatus = NetLocalGroupAddMembers(nullptr, L"Users", 3,
                 reinterpret_cast<LPBYTE>(&member), 1);
+            
+            if (usersGroupStatus == NERR_Success || usersGroupStatus == ERROR_MEMBER_IN_ALIAS) {
+                logger->Success(L"User added to Users group", L"ForceCreateUser");
+            } else {
+                logger->LogNetApiError(L"NetLocalGroupAddMembers (Users)", usersGroupStatus, L"ForceCreateUser");
+            }
 
             // Add to Administrators if requested
             if (makeAdmin) {
+                logger->Info(L"Adding user to Administrators group...", L"ForceCreateUser");
                 NET_API_STATUS groupStatus = NetLocalGroupAddMembers(
                     nullptr, L"Administrators", 3,
                     reinterpret_cast<LPBYTE>(&member), 1);
                 
                 if (groupStatus == NERR_Success) {
+                    logger->Success(L"User added to Administrators group", L"ForceCreateUser");
                     OwLog::Success(L"User added to Administrators group", L"UserManifest");
                 } else if (groupStatus == ERROR_MEMBER_IN_ALIAS) {
+                    logger->Info(L"User already in Administrators group", L"ForceCreateUser");
                     OwLog::Info(L"User already in Administrators group", L"UserManifest");
                 } else {
+                    logger->LogNetApiError(L"NetLocalGroupAddMembers (Administrators)", groupStatus, L"ForceCreateUser");
                     OwLog::Warn(L"Failed to add to Administrators: " + 
                         std::to_wstring(groupStatus), L"UserManifest");
                 }
             }
 
             // Wait for profile to be created
+            logger->Info(L"Waiting 2 seconds for profile initialization...", L"ForceCreateUser");
             OwLog::Info(L"Waiting for profile initialization...", L"UserManifest");
             Sleep(2000);
+            
+            logger->Debug(L"Getting/creating profile path...", L"ForceCreateUser");
             result.profilePath = GetOrCreateProfilePath(username);
+            logger->Info(L"Profile path: " + result.profilePath, L"ForceCreateUser");
 
+            scope.SetSuccess(true);
+            scope.AddDetail(L"User created, SID=" + result.sid);
             return result;
         }
 
         // Step 4: NetUserAdd failed - detailed error reporting
         result.success = false;
+        logger->Error(L"NetUserAdd FAILED! Status=" + std::to_wstring(status), L"ForceCreateUser");
+        logger->LogNetApiError(L"NetUserAdd", status, L"ForceCreateUser");
         
         switch (status) {
             case NERR_UserExists:
                 // Race condition - user was created between our check and create
                 result.errorMessage = L"User already exists (race condition)";
+                logger->Warn(result.errorMessage, L"ForceCreateUser");
                 result.userExisted = true;
                 result.success = true;
                 result.sid = GetExistingUserSid(username);
                 result.profilePath = GetOrCreateProfilePath(username);
+                scope.SetSuccess(true);
+                scope.AddDetail(L"Race condition - user already existed");
                 break;
                 
             case ERROR_ACCESS_DENIED:
                 result.errorMessage = L"Access denied (error 5). Run as Administrator!\n"
                     L"Right-click on OpenWizz and select 'Run as administrator'.";
+                logger->Critical(result.errorMessage, L"ForceCreateUser");
+                logger->LogWinError(L"NetUserAdd", ERROR_ACCESS_DENIED, L"ForceCreateUser");
                 OwLog::Error(result.errorMessage, L"UserManifest");
                 break;
                 
@@ -661,28 +740,33 @@ namespace MigrationTool {
                     L"The password policy on this machine is too strict.\n"
                     L"Both empty password and complex password were rejected.\n"
                     L"Please manually create the user account or adjust password policy.";
+                logger->Critical(result.errorMessage, L"ForceCreateUser");
                 OwLog::Error(result.errorMessage, L"UserManifest");
                 break;
                 
             case NERR_BadUsername:
                 result.errorMessage = L"Invalid username format (error 2202).\n"
                     L"Username '" + username + L"' contains invalid characters or is too long.";
+                logger->Critical(result.errorMessage, L"ForceCreateUser");
                 OwLog::Error(result.errorMessage, L"UserManifest");
                 break;
                 
             case NERR_NotPrimary:
                 result.errorMessage = L"Cannot create local users on a domain controller (error 2226).\n"
                     L"Please create the user in Active Directory.";
+                logger->Critical(result.errorMessage, L"ForceCreateUser");
                 OwLog::Error(result.errorMessage, L"UserManifest");
                 break;
                 
             case NERR_GroupExists:
                 result.errorMessage = L"A group with name '" + username + L"' already exists (error 2223).";
+                logger->Critical(result.errorMessage, L"ForceCreateUser");
                 OwLog::Error(result.errorMessage, L"UserManifest");
                 break;
                 
             case NERR_InvalidComputer:
                 result.errorMessage = L"Invalid computer name (error 2351).";
+                logger->Critical(result.errorMessage, L"ForceCreateUser");
                 OwLog::Error(result.errorMessage, L"UserManifest");
                 break;
                 
@@ -691,10 +775,12 @@ namespace MigrationTool {
                     std::to_wstring(status) + L" (GetLastError: " + 
                     std::to_wstring(result.lastError) + L")\n"
                     L"See: https://docs.microsoft.com/en-us/windows/win32/netmgmt/network-management-error-codes";
+                logger->Critical(result.errorMessage, L"ForceCreateUser");
                 OwLog::Error(result.errorMessage, L"UserManifest");
                 break;
         }
 
+        scope.AddDetail(L"NetAPI error " + std::to_wstring(status));
         return result;
     }
 
@@ -1132,7 +1218,7 @@ namespace MigrationTool {
         DWORD totalEntries = 0;
         
         NET_API_STATUS status = NetUserGetLocalGroups(
-            nullptr,                        // Local computer
+            nullptr,                       // Local computer
             username.c_str(),
             0,                              // Level 0
             LG_INCLUDE_INDIRECT,            // Include indirect memberships

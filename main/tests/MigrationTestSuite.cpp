@@ -532,7 +532,7 @@ namespace Tests {
     bool MigrationTestSuite::SetupTestEnvironment() {
         OwLog::Info(L"Setting up test environment...", L"TestSuite");
 
-        DWORD tickCount = GetTickCount();
+        ULONGLONG tickCount = GetTickCount64();
         m_tempDirectory = L"C:\\Windows\\Temp\\OpenWizz_Test_" + std::to_wstring(tickCount);
 
         try {
@@ -1101,7 +1101,7 @@ namespace Tests {
         // =====================================================================
         OwLog::Info(L"[Phase 1] Creating source test user...", L"E2E_Test");
         
-        DWORD tickCount = GetTickCount();
+        ULONGLONG tickCount = GetTickCount64();
         std::wstring sourceUser = L"OWE2E_Source_" + std::to_wstring(tickCount % 10000);
         std::wstring targetUser = L"OWE2E_Target_" + std::to_wstring(tickCount % 10000);
         

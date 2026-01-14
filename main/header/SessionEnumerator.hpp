@@ -24,11 +24,11 @@ namespace MigrationTool {
 
     // Structure représentant une session active (Utilisateur connecté)
     struct UserSession {
-        DWORD sessionId;                // WTS Session ID
+        DWORD sessionId = 0;                // WTS Session ID
         std::wstring username;
         std::wstring domain;
-        WTS_CONNECTSTATE_CLASS state;   // WTSActive, WTSDisconnected...
-        bool isCurrentSession;          // Si c'est la session où tourne l'outil
+        WTS_CONNECTSTATE_CLASS state = WTSActive;   // WTSActive, WTSDisconnected...
+        bool isCurrentSession = false;          // Si c'est la session où tourne l'outil
     };
 
     class SessionEnumerator {

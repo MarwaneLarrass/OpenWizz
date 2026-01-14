@@ -19,7 +19,6 @@
 #include <string>
 #include <vector>
 #include <functional>
-#include <windows.h>
 
 namespace MigrationTool {
 
@@ -50,24 +49,24 @@ namespace MigrationTool {
         std::wstring downloadUrl;       // Direct download URL (fallback)
         std::wstring installerArgs;     // Silent install arguments
         std::wstring version;           // Installed version (if detected)
-        DependencyStatus status;        // Current status
-        bool required;                  // Is this dependency required?
-        bool internetRequired;          // Does installation require internet?
+        DependencyStatus status = DependencyStatus::NotInstalled;        // Current status
+        bool required = false;          // Is this dependency required?
+        bool internetRequired = false;  // Does installation require internet?
     };
 
     struct DependencyCheckResult {
-        bool success;
+        bool success = false;
         std::vector<DependencyInfo> dependencies;
-        PackageManager availableManager;
+        PackageManager availableManager = PackageManager::None;
         std::wstring message;
-        bool internetAvailable;
+        bool internetAvailable = false;
     };
 
     struct DependencyInstallResult {
-        bool success;
-        int installed;
-        int updated;
-        int failed;
+        bool success = false;
+        int installed = 0;
+        int updated = 0;
+        int failed = 0;
         std::vector<std::wstring> errors;
         std::wstring message;
     };

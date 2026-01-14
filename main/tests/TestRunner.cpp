@@ -354,8 +354,8 @@ TestCategory ParseCategory(const std::wstring& cat) {
 
 int wmain(int argc, wchar_t* argv[]) {
     // Enable Unicode console output
-    _setmode(_fileno(stdout), _O_U16TEXT);
-    _setmode(_fileno(stderr), _O_U16TEXT);
+    (void)_setmode(_fileno(stdout), _O_U16TEXT);
+    (void)_setmode(_fileno(stderr), _O_U16TEXT);
 
     // Set console title
     SetConsoleTitleW(L"OpenWizz Test Runner");

@@ -1,11 +1,13 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenWizz.UI.Services;
+using OpenWizz.UI.Views;
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
 
 namespace OpenWizz.UI.ViewModels
 {
@@ -47,11 +49,8 @@ namespace OpenWizz.UI.ViewModels
         [ObservableProperty]
         private bool _compressOutput = true;
 
-        [ObservableProperty]
-        private string _archivePassword = string.Empty;
-
-        [ObservableProperty]
-        private bool _usePassword = false;
+        // NOTE: Password is no longer stored as property - it's obtained per-operation via dialog
+        // and cleared from memory immediately after use
 
         [ObservableProperty]
         private int _progress;
@@ -77,14 +76,6 @@ namespace OpenWizz.UI.ViewModels
             _queueManager = queueManager;
         }
 
-        partial void OnUsePasswordChanged(bool value)
-        {
-            if (!value)
-            {
-                ArchivePassword = string.Empty;
-            }
-        }
-
         [RelayCommand(CanExecute = nameof(CanExport))]
         private async Task ExportAsync()
         {
@@ -100,8 +91,23 @@ namespace OpenWizz.UI.ViewModels
                 return;
             }
 
+            // Show encryption dialog
+            var encryptionResult = PasswordPromptDialog.ShowDialog(Application.Current.MainWindow);
+            
+            if (encryptionResult.Cancelled)
+            {
+                StatusText = "Export cancelled";
+                return;
+            }
+
+            string? password = null;
             try
             {
+                // Get password from secure result (if encryption enabled)
+                password = encryptionResult.EnableEncryption 
+                    ? encryptionResult.GetPasswordString() 
+                    : null;
+
                 IsExporting = true;
                 CanExport = false;
                 Progress = 0;
@@ -113,7 +119,6 @@ namespace OpenWizz.UI.ViewModels
                     Directory.CreateDirectory(DestinationPath);
                 }
 
-                var password = UsePassword ? ArchivePassword : string.Empty;
                 var totalProfiles = SelectedProfiles.Count;
                 var currentProfile = 0;
 
@@ -128,9 +133,9 @@ namespace OpenWizz.UI.ViewModels
                         Progress = overallProgress;
                     });
 
-                    // TODO: Update CoreApiService to accept password
+                    // Pass password to export operation
                     var result = await Task.Run(() => 
-                        _coreApi.ExportProfile(profile, DestinationPath, progressReporter));
+                        _coreApi.ExportProfile(profile, DestinationPath, progressReporter, password));
 
                     if (result.Success)
                     {
@@ -143,7 +148,7 @@ namespace OpenWizz.UI.ViewModels
                 }
 
                 Progress = 100;
-                var archiveType = UsePassword ? "7z (password-protected)" : "ZIP";
+                var archiveType = encryptionResult.EnableEncryption ? "7z (AES-256 encrypted)" : "ZIP";
                 StatusText = $"Export completed! Success: {SuccessCount}, Failed: {FailCount} ({archiveType})";
             }
             catch (Exception ex)
@@ -154,6 +159,21 @@ namespace OpenWizz.UI.ViewModels
             {
                 IsExporting = false;
                 CanExport = true;
+                
+                // SECURITY: Clear password from memory
+                if (password != null)
+                {
+                    // Overwrite string in memory (best effort)
+                    unsafe
+                    {
+                        fixed (char* ptr = password)
+                        {
+                            for (int i = 0; i < password.Length; i++)
+                                ptr[i] = '\0';
+                        }
+                    }
+                }
+                encryptionResult.ClearPassword();
             }
         }
 
@@ -175,6 +195,15 @@ namespace OpenWizz.UI.ViewModels
                 return;
             }
 
+            // Show encryption dialog
+            var encryptionResult = PasswordPromptDialog.ShowDialog(Application.Current.MainWindow);
+            
+            if (encryptionResult.Cancelled)
+            {
+                StatusText = "Export cancelled";
+                return;
+            }
+
             if (_queueManager == null)
             {
                 StatusText = "Queue manager not available - using direct export";
@@ -182,8 +211,13 @@ namespace OpenWizz.UI.ViewModels
                 return;
             }
 
+            string? password = null;
             try
             {
+                password = encryptionResult.EnableEncryption 
+                    ? encryptionResult.GetPasswordString() 
+                    : null;
+
                 IsExporting = true;
                 CanExport = false;
                 Progress = 0;
@@ -209,12 +243,13 @@ namespace OpenWizz.UI.ViewModels
                         Progress = overallProgress;
                     });
 
-                    // Use ExportNow which adds to queue and processes immediately
+                    // Use ExportNow which adds to queue and processes immediately with password
                     var result = await _queueManager.ExportNow(
                         profile,
                         DestinationPath,
                         0, // Profile size will be calculated if needed
-                        progressReporter);
+                        progressReporter,
+                        password);
 
                     if (result.Success)
                     {
@@ -228,7 +263,7 @@ namespace OpenWizz.UI.ViewModels
                 }
 
                 Progress = 100;
-                var archiveType = UsePassword ? "7z (password-protected)" : "ZIP";
+                var archiveType = encryptionResult.EnableEncryption ? "7z (AES-256 encrypted)" : "ZIP";
                 StatusText = $"Export completed! Success: {SuccessCount}, Failed: {FailCount} ({archiveType})";
             }
             catch (Exception ex)
@@ -239,6 +274,10 @@ namespace OpenWizz.UI.ViewModels
             {
                 IsExporting = false;
                 CanExport = true;
+                
+                // SECURITY: Clear password from memory
+                ClearPasswordFromMemory(ref password);
+                encryptionResult.ClearPassword();
             }
         }
 
@@ -266,6 +305,7 @@ namespace OpenWizz.UI.ViewModels
                 return;
             }
 
+            // Note: For queue operations, password will be prompted when the operation is executed
             try
             {
                 var addedCount = 0;
@@ -293,6 +333,7 @@ namespace OpenWizz.UI.ViewModels
                     {
                         StatusText += $" ({skippedCount} skipped - already in queue)";
                     }
+                    StatusText += "\n(Encryption will be prompted when processing queue)";
                 }
             }
             catch (Exception ex)
@@ -332,6 +373,35 @@ namespace OpenWizz.UI.ViewModels
                 {
                     DestinationPath = folder;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Securely clear password string from memory
+        /// </summary>
+        private static void ClearPasswordFromMemory(ref string? password)
+        {
+            if (password == null) return;
+            
+            try
+            {
+                // Overwrite string characters (best effort - strings are immutable in .NET)
+                unsafe
+                {
+                    fixed (char* ptr = password)
+                    {
+                        for (int i = 0; i < password.Length; i++)
+                            ptr[i] = '\0';
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore if unable to clear
+            }
+            finally
+            {
+                password = null;
             }
         }
     }

@@ -34,7 +34,7 @@ namespace MigrationTool::Tests::ManifestLogic {
         bool initialized = false;
         
         bool Initialize() {
-            DWORD tickCount = GetTickCount();
+            ULONGLONG tickCount = GetTickCount64();
             testRootDir = L"C:\\Windows\\Temp\\OpenWizz_ManifestTest_" + std::to_wstring(tickCount);
             manifestDir = testRootDir + L"\\Manifests";
             testDataDir = testRootDir + L"\\TestData";

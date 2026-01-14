@@ -562,10 +562,16 @@ namespace OpenWizz.UI.Services
                 ["Profiles.DeleteProfileFinal"] = "Final Confirmation",
                 ["Profiles.DeleteConfirm1"] = "Are you sure you want to delete the profile for '{0}'?\n\nThis will permanently remove:\n- All user data ({1})\n- User registry settings\n- Application data\n\nThis action CANNOT be undone!",
                 ["Profiles.DeleteConfirm2"] = "FINAL WARNING: You are about to permanently delete '{0}'.\n\nAll data will be lost forever.\n\nAre you absolutely certain you want to proceed?",
+                ["Profiles.DeleteMultipleConfirm1"] = "Are you sure you want to delete {0} profiles?\n\nTotal size: {1}\nProfiles: {2}\n\nThis will permanently remove all user data, registry settings, and application data.\n\nThis action CANNOT be undone!",
+                ["Profiles.DeleteMultipleConfirm2"] = "FINAL WARNING: You are about to permanently delete {0} profiles.\n\nAll data will be lost forever.\n\nAre you absolutely certain you want to proceed?",
                 ["Profiles.Deleting"] = "Deleting profile '{0}'...",
                 ["Profiles.DeleteSuccess"] = "Profile '{0}' deleted successfully.",
                 ["Profiles.DeleteFailed"] = "Failed to delete profile '{0}': {1}",
+                ["Profiles.DeleteMultipleSuccess"] = "{0} profile(s) deleted successfully.",
+                ["Profiles.DeleteMultiplePartial"] = "{0} profile(s) deleted, {1} failed.",
+                ["Profiles.DeleteMultipleFailed"] = "Failed to delete {0} profile(s).",
                 ["Profiles.Selected"] = "Selected: {0} ({1})",
+                ["Profiles.SelectedCount"] = "{0} profiles selected",
                 
                 // Profile Status - CRITICAL for data display
                 ["ProfileStatus.Active"] = "Active",
@@ -638,12 +644,21 @@ namespace OpenWizz.UI.Services
                 
                 // Advanced
                 ["Advanced.Header"] = "Advanced Mode - Command Line Execution",
-                ["Advanced.Subtitle"] = "Execute custom migration commands directly. Use with caution!",
+                ["Advanced.Subtitle"] = "Execute OpenWizz migration commands. Use with caution!",
                 ["Advanced.Command"] = "Command",
-                ["Advanced.ReadyMessage"] = "Ready. Enter a command above and click Execute.",
+                ["Advanced.QuickCommands"] = "Quick Commands",
+                ["Advanced.Execute"] = "Execute",
+                ["Advanced.Clear"] = "Clear",
+                ["Advanced.Output"] = "Output",
+                ["Advanced.ReadyMessage"] = "Ready. Enter a command above and click Execute.\n\nType 'help' to see available commands.",
                 ["Advanced.Warning"] = "Warning:",
-                ["Advanced.WarningDescription"] = "Advanced mode executes commands directly without validation.",
+                ["Advanced.WarningDescription"] = "Advanced mode executes migration commands directly. Some operations cannot be undone.",
+                ["Advanced.AvailableCommands"] = "Available commands:",
+                ["Advanced.NoCommandEntered"] = "Please enter a command to execute.",
+                ["Advanced.Executing"] = "Executing command...",
+                ["Advanced.CommandCompleted"] = "Command completed.",
                 
+
                 // Settings
                 ["Settings.Title"] = "Settings",
                 ["Settings.Appearance"] = "Appearance",

@@ -3,13 +3,21 @@
 // High-Performance Async File Operations Implementation
 // OpenWizz Profile Migration Tool
 //
+// ITERATION 6 OPTIMIZATIONS:
+// - Disk-aware buffer sizing (larger for SSD, smaller for HDD)
+// - Buffer pool to reduce allocations
+// - Memory-mapped file support for large files (>100MB)
+// - Prefetching for sequential reads
+//
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // ============================================================================
 
 #include "../header/AsyncFileOperations.hpp"
+#include "../header/Common.hpp"
 #include "../header/Logging.hpp"
 #include <windows.h>
 #include <wincrypt.h>
+#include <winioctl.h>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -23,8 +31,311 @@ namespace fs = std::filesystem;
 
 namespace MigrationTool {
 
+// =========================================================================
+// ITERATION 6: DISK TYPE DETECTION FOR BUFFER SIZING
+// DiskType is now defined in Common.hpp
+// =========================================================================
+
+static DiskType DetectDiskType(const std::wstring& path) {
+        if (path.empty()) return DiskType::Unknown;
+        if (path.length() >= 2 && path[0] == L'\\' && path[1] == L'\\') {
+            return DiskType::Network;
+        }
+        if (path.length() < 2 || path[1] != L':') {
+            return DiskType::SSD;  // Default for relative paths
+        }
+
+        wchar_t volumePath[4] = { path[0], L':', L'\\', L'\0' };
+        UINT driveType = GetDriveTypeW(volumePath);
+        
+        switch (driveType) {
+            case DRIVE_REMOTE: return DiskType::Network;
+            case DRIVE_REMOVABLE: return DiskType::Removable;
+            case DRIVE_CDROM: return DiskType::Removable;
+        }
+
+        wchar_t physicalDrive[16];
+        swprintf_s(physicalDrive, 16, L"\\\\.\\%c:", path[0]);
+
+        HANDLE hDevice = CreateFileW(physicalDrive, 0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            nullptr, OPEN_EXISTING, 0, nullptr);
+
+        if (hDevice == INVALID_HANDLE_VALUE) {
+            return DiskType::SSD;
+        }
+
+        STORAGE_PROPERTY_QUERY query = {};
+        query.PropertyId = StorageDeviceSeekPenaltyProperty;
+        query.QueryType = PropertyStandardQuery;
+
+        DEVICE_SEEK_PENALTY_DESCRIPTOR seekPenalty = {};
+        DWORD bytesReturned = 0;
+
+        BOOL result = DeviceIoControl(hDevice, IOCTL_STORAGE_QUERY_PROPERTY,
+            &query, sizeof(query), &seekPenalty, sizeof(seekPenalty),
+            &bytesReturned, nullptr);
+
+        CloseHandle(hDevice);
+
+        if (result && bytesReturned >= sizeof(DEVICE_SEEK_PENALTY_DESCRIPTOR)) {
+            return seekPenalty.IncursSeekPenalty ? DiskType::HDD : DiskType::SSD;
+        }
+
+        return DiskType::SSD;
+    }
+
     // =========================================================================
-    // SHA-256 Implementation using Windows CryptoAPI
+    // ITERATION 6: ADAPTIVE BUFFER SIZING
+    // =========================================================================
+
+    static size_t GetOptimalBufferSize(DiskType srcType, DiskType dstType, uint64_t fileSize) {
+        // Base buffer sizes by disk type
+        size_t baseSize;
+        
+        // If either is HDD, use smaller buffer to avoid too much seek latency
+        if (srcType == DiskType::HDD || dstType == DiskType::HDD) {
+            baseSize = 256 * 1024;  // 256 KB for HDD
+        }
+        else if (srcType == DiskType::Network || dstType == DiskType::Network) {
+            baseSize = 1024 * 1024;  // 1 MB for network
+        }
+        else {
+            baseSize = 4 * 1024 * 1024;  // 4 MB for SSD
+        }
+
+        // Adjust based on file size
+        if (fileSize < 1024 * 1024) {
+            // Small files: use smaller buffer
+            return std::min(baseSize, static_cast<size_t>(64 * 1024));
+        }
+        else if (fileSize > 100 * 1024 * 1024) {
+            // Large files: use larger buffer on SSD
+            if (srcType == DiskType::SSD && dstType == DiskType::SSD) {
+                return 8 * 1024 * 1024;  // 8 MB for large SSD-to-SSD
+            }
+        }
+
+        return baseSize;
+    }
+
+    // =========================================================================
+    // ITERATION 6: BUFFER POOL
+    // =========================================================================
+
+    class BufferPool {
+    public:
+        static constexpr size_t SMALL_BUFFER = 256 * 1024;    // 256 KB
+        static constexpr size_t MEDIUM_BUFFER = 1024 * 1024;  // 1 MB
+        static constexpr size_t LARGE_BUFFER = 4 * 1024 * 1024;  // 4 MB
+        static constexpr size_t XLARGE_BUFFER = 8 * 1024 * 1024; // 8 MB
+        static constexpr size_t MAX_POOLED_BUFFERS = 8;
+
+        struct BufferHandle {
+            void* data;
+            size_t size;
+            BufferPool* pool;
+
+            BufferHandle() : data(nullptr), size(0), pool(nullptr) {}
+            BufferHandle(void* d, size_t s, BufferPool* p) : data(d), size(s), pool(p) {}
+            
+            ~BufferHandle() {
+                if (pool && data) {
+                    pool->Release(data, size);
+                }
+            }
+
+            BufferHandle(const BufferHandle&) = delete;
+            BufferHandle& operator=(const BufferHandle&) = delete;
+            
+            BufferHandle(BufferHandle&& other) noexcept 
+                : data(other.data), size(other.size), pool(other.pool) {
+                other.data = nullptr;
+                other.pool = nullptr;
+            }
+        };
+
+        BufferHandle Acquire(size_t requestedSize) {
+            // Round up to nearest pool size
+            size_t poolSize;
+            if (requestedSize <= SMALL_BUFFER) poolSize = SMALL_BUFFER;
+            else if (requestedSize <= MEDIUM_BUFFER) poolSize = MEDIUM_BUFFER;
+            else if (requestedSize <= LARGE_BUFFER) poolSize = LARGE_BUFFER;
+            else poolSize = XLARGE_BUFFER;
+
+            std::lock_guard<std::mutex> lock(m_mutex);
+
+            // Check pool for matching buffer
+            auto& pool = GetPool(poolSize);
+            if (!pool.empty()) {
+                void* buf = pool.back();
+                pool.pop_back();
+                return BufferHandle(buf, poolSize, this);
+            }
+
+            // Allocate new buffer with VirtualAlloc for alignment
+            void* buf = VirtualAlloc(nullptr, poolSize, MEM_COMMIT, PAGE_READWRITE);
+            if (!buf) {
+                // Fallback to heap
+                buf = malloc(poolSize);
+            }
+
+            return BufferHandle(buf, poolSize, this);
+        }
+
+        void Release(void* buffer, size_t size) {
+            if (!buffer) return;
+
+            std::lock_guard<std::mutex> lock(m_mutex);
+            
+            auto& pool = GetPool(size);
+            if (pool.size() < MAX_POOLED_BUFFERS) {
+                pool.push_back(buffer);
+            } else {
+                VirtualFree(buffer, 0, MEM_RELEASE);
+            }
+        }
+
+        void Clear() {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            for (auto* buf : m_smallBuffers) VirtualFree(buf, 0, MEM_RELEASE);
+            for (auto* buf : m_mediumBuffers) VirtualFree(buf, 0, MEM_RELEASE);
+            for (auto* buf : m_largeBuffers) VirtualFree(buf, 0, MEM_RELEASE);
+            for (auto* buf : m_xlargeBuffers) VirtualFree(buf, 0, MEM_RELEASE);
+            m_smallBuffers.clear();
+            m_mediumBuffers.clear();
+            m_largeBuffers.clear();
+            m_xlargeBuffers.clear();
+        }
+
+        ~BufferPool() { Clear(); }
+
+    private:
+        std::vector<void*>& GetPool(size_t size) {
+            if (size <= SMALL_BUFFER) return m_smallBuffers;
+            if (size <= MEDIUM_BUFFER) return m_mediumBuffers;
+            if (size <= LARGE_BUFFER) return m_largeBuffers;
+            return m_xlargeBuffers;
+        }
+
+        std::mutex m_mutex;
+        std::vector<void*> m_smallBuffers;
+        std::vector<void*> m_mediumBuffers;
+        std::vector<void*> m_largeBuffers;
+        std::vector<void*> m_xlargeBuffers;
+    };
+
+    static BufferPool g_bufferPool;
+
+    // =========================================================================
+    // ITERATION 6: MEMORY-MAPPED FILE COPY FOR LARGE FILES
+    // =========================================================================
+
+    static bool CopyFileMemoryMapped(
+        const std::wstring& source,
+        const std::wstring& target,
+        uint64_t& bytesCopied,
+        std::atomic<bool>& cancelled)
+    {
+        bytesCopied = 0;
+
+        HANDLE hSource = CreateFileW(source.c_str(), GENERIC_READ, FILE_SHARE_READ,
+            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        
+        if (hSource == INVALID_HANDLE_VALUE) return false;
+
+        LARGE_INTEGER fileSize;
+        if (!GetFileSizeEx(hSource, &fileSize)) {
+            CloseHandle(hSource);
+            return false;
+        }
+
+        // Create file mapping for source
+        HANDLE hSourceMapping = CreateFileMappingW(hSource, nullptr, PAGE_READONLY, 0, 0, nullptr);
+        if (!hSourceMapping) {
+            CloseHandle(hSource);
+            return false;
+        }
+
+        // Create destination file
+        HANDLE hDest = CreateFileW(target.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
+            nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        
+        if (hDest == INVALID_HANDLE_VALUE) {
+            CloseHandle(hSourceMapping);
+            CloseHandle(hSource);
+            return false;
+        }
+
+        // Pre-allocate destination
+        SetFilePointerEx(hDest, fileSize, nullptr, FILE_BEGIN);
+        SetEndOfFile(hDest);
+
+        // Create file mapping for destination
+        HANDLE hDestMapping = CreateFileMappingW(hDest, nullptr, PAGE_READWRITE, 0, 0, nullptr);
+        if (!hDestMapping) {
+            CloseHandle(hDest);
+            CloseHandle(hSourceMapping);
+            CloseHandle(hSource);
+            DeleteFileW(target.c_str());
+            return false;
+        }
+
+        // Copy in chunks (1GB max per view)
+        constexpr uint64_t VIEW_SIZE = 1024ULL * 1024 * 1024;
+        uint64_t offset = 0;
+        uint64_t remaining = static_cast<uint64_t>(fileSize.QuadPart);
+        bool success = true;
+
+        while (remaining > 0 && !cancelled.load()) {
+            uint64_t chunkSize = std::min(remaining, VIEW_SIZE);
+            
+            LARGE_INTEGER liOffset;
+            liOffset.QuadPart = offset;
+
+            void* srcView = MapViewOfFile(hSourceMapping, FILE_MAP_READ,
+                liOffset.HighPart, liOffset.LowPart, static_cast<SIZE_T>(chunkSize));
+            
+            if (!srcView) {
+                success = false;
+                break;
+            }
+
+            void* dstView = MapViewOfFile(hDestMapping, FILE_MAP_WRITE,
+                liOffset.HighPart, liOffset.LowPart, static_cast<SIZE_T>(chunkSize));
+            
+            if (!dstView) {
+                UnmapViewOfFile(srcView);
+                success = false;
+                break;
+            }
+
+            memcpy(dstView, srcView, static_cast<size_t>(chunkSize));
+            FlushViewOfFile(dstView, static_cast<SIZE_T>(chunkSize));
+
+            UnmapViewOfFile(srcView);
+            UnmapViewOfFile(dstView);
+
+            offset += chunkSize;
+            remaining -= chunkSize;
+            bytesCopied = offset;
+        }
+
+        CloseHandle(hDestMapping);
+        CloseHandle(hDest);
+        CloseHandle(hSourceMapping);
+        CloseHandle(hSource);
+
+        if (!success || cancelled.load()) {
+            DeleteFileW(target.c_str());
+            return false;
+        }
+
+        return true;
+    }
+
+    // =========================================================================
+    // SHA-256 Implementation using Windows CryptoAPI (unchanged)
     // =========================================================================
 
     class SHA256Context {
@@ -73,7 +384,7 @@ namespace MigrationTool {
     };
 
     // =========================================================================
-    // AsyncFileOperations Implementation
+    // AsyncFileOperations Implementation (ITERATION 6 optimized)
     // =========================================================================
 
     AsyncFileOperations::AsyncFileOperations() {
@@ -388,8 +699,59 @@ namespace MigrationTool {
                 // Directory might already exist
             }
         }
+
+        // Get file size first
+        LARGE_INTEGER fileSize;
+        {
+            HANDLE hFile = CreateFileW(source.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (hFile == INVALID_HANDLE_VALUE) {
+                DWORD error = GetLastError();
+                Log(LOG_ERROR, L"Cannot open source file: " + source + L" (Error: " + std::to_wstring(error) + L")");
+                return false;
+            }
+            GetFileSizeEx(hFile, &fileSize);
+            CloseHandle(hFile);
+        }
+
+        // ITERATION 6: Choose copy method based on file size and disk type
+        DiskType srcType = DetectDiskType(source);
+        DiskType dstType = DetectDiskType(target);
+
+        // For large files on SSD, use memory-mapped copy
+        if (fileSize.QuadPart > 100 * 1024 * 1024 && 
+            srcType == DiskType::SSD && dstType == DiskType::SSD) {
+            
+            uint64_t copied = 0;
+            if (CopyFileMemoryMapped(source, target, copied, m_isCancelled)) {
+                m_bytesProcessed += copied;
+                
+                // Calculate checksum if needed
+                if (options.verifyChecksums) {
+                    outChecksum = CalculateSHA256(target);
+                }
+                
+                if (options.preserveTimestamps) {
+                    try { fs::last_write_time(target, fs::last_write_time(source)); }
+                    catch (...) {}
+                }
+                
+                return true;
+            }
+            // Fall through to standard copy on failure
+        }
+
+        // ITERATION 6: Get optimal buffer size
+        size_t bufferSize = GetOptimalBufferSize(srcType, dstType, fileSize.QuadPart);
         
-        // Open source file
+        // Use buffer from pool
+        auto bufferHandle = g_bufferPool.Acquire(bufferSize);
+        if (!bufferHandle.data) {
+            Log(LOG_ERROR, L"Failed to allocate buffer for: " + source);
+            return false;
+        }
+
+        // Open source file with sequential scan hint
         HANDLE hSource = CreateFileW(
             source.c_str(),
             GENERIC_READ,
@@ -406,13 +768,6 @@ namespace MigrationTool {
             return false;
         }
         
-        // Get file size
-        LARGE_INTEGER fileSize;
-        if (!GetFileSizeEx(hSource, &fileSize)) {
-            CloseHandle(hSource);
-            return false;
-        }
-        
         // Open destination file
         HANDLE hDest = CreateFileW(
             target.c_str(),
@@ -420,7 +775,7 @@ namespace MigrationTool {
             0,
             nullptr,
             options.overwriteExisting ? CREATE_ALWAYS : CREATE_NEW,
-            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH,
+            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_WRITE_THROUGH,
             nullptr
         );
         
@@ -430,15 +785,21 @@ namespace MigrationTool {
             
             if (error == ERROR_FILE_EXISTS && !options.overwriteExisting) {
                 Log(LOG_INFO, L"Skipped (exists): " + target);
-                return true;  // Not an error
+                return true;
             }
             
             Log(LOG_ERROR, L"Cannot create target file: " + target + L" (Error: " + std::to_wstring(error) + L")");
             return false;
         }
+
+        // Pre-allocate destination for better performance
+        if (fileSize.QuadPart > 0) {
+            SetFilePointerEx(hDest, fileSize, nullptr, FILE_BEGIN);
+            SetEndOfFile(hDest);
+            SetFilePointerEx(hDest, {0}, nullptr, FILE_BEGIN);
+        }
         
         // Copy with optional checksum
-        std::vector<BYTE> buffer(options.bufferSize);
         DWORD bytesRead, bytesWritten;
         uint64_t totalCopied = 0;
         bool success = true;
@@ -453,21 +814,18 @@ namespace MigrationTool {
             }
         }
         
-        while (ReadFile(hSource, buffer.data(), static_cast<DWORD>(buffer.size()), &bytesRead, nullptr) && bytesRead > 0) {
-            // Check for pause/cancel
+        while (ReadFile(hSource, bufferHandle.data, static_cast<DWORD>(bufferHandle.size), &bytesRead, nullptr) && bytesRead > 0) {
             WaitIfPaused();
             if (m_isCancelled) {
                 success = false;
                 break;
             }
             
-            // Update hash
             if (hashCtx) {
-                hashCtx->Update(buffer.data(), bytesRead);
+                hashCtx->Update(bufferHandle.data, bytesRead);
             }
             
-            // Write to destination
-            if (!WriteFile(hDest, buffer.data(), bytesRead, &bytesWritten, nullptr) || bytesWritten != bytesRead) {
+            if (!WriteFile(hDest, bufferHandle.data, bytesRead, &bytesWritten, nullptr) || bytesWritten != bytesRead) {
                 DWORD error = GetLastError();
                 Log(LOG_ERROR, L"Write failed: " + target + L" (Error: " + std::to_wstring(error) + L")");
                 success = false;
@@ -477,7 +835,6 @@ namespace MigrationTool {
             totalCopied += bytesRead;
             m_bytesProcessed += bytesRead;
             
-            // Report progress periodically
             ReportProgress(fs::path(source).filename().wstring(), L"Copying Files");
         }
         
@@ -485,29 +842,22 @@ namespace MigrationTool {
         CloseHandle(hDest);
         
         if (!success) {
-            // Clean up failed copy
             DeleteFileW(target.c_str());
             return false;
         }
         
-        // Get checksum
         if (hashCtx) {
             try {
                 outChecksum = hashCtx->Finalize();
             }
-            catch (...) {
-                // Checksum failed but copy succeeded
-            }
+            catch (...) {}
         }
         
-        // Preserve timestamps
         if (options.preserveTimestamps) {
             try {
                 fs::last_write_time(target, fs::last_write_time(source));
             }
-            catch (...) {
-                // Non-critical
-            }
+            catch (...) {}
         }
         
         return true;
@@ -787,12 +1137,11 @@ namespace MigrationTool {
     }
 
     // =========================================================================
-    // Utility Functions
+    // Utility Functions Implementation (unchanged)
     // =========================================================================
 
     int GetOptimalThreadCount() {
         int cores = std::thread::hardware_concurrency();
-        // Use cores for I/O bound work, but cap at 8 for disk operations
         return std::min(std::max(cores, 2), 8);
     }
 

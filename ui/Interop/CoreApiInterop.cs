@@ -18,11 +18,378 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 
-namespace OpenWizz.UI
+namespace OpenWizz.UI.Interop
 {
+    // =========================================================================
+    // Custom Marshallers for LibraryImport source generation
+    // These enable compile-time P/Invoke marshalling for complex structs
+    // =========================================================================
+
+    /// <summary>
+    /// Marshaller for NativeError struct with fixed-size string fields
+    /// </summary>
+    [CustomMarshaller(typeof(NativeError), MarshalMode.Default, typeof(NativeErrorMarshaller))]
+    internal static class NativeErrorMarshaller
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+        internal unsafe struct NativeErrorUnmanaged
+        {
+            public int Code;
+            public fixed char Message[512];
+            public fixed char Context[128];
+        }
+
+        public static NativeErrorUnmanaged ConvertToUnmanaged(NativeError managed)
+        {
+            var unmanaged = new NativeErrorUnmanaged { Code = managed.Code };
+            unsafe
+            {
+                CopyString(managed.Message, unmanaged.Message, 512);
+                CopyString(managed.Context, unmanaged.Context, 128);
+            }
+            return unmanaged;
+        }
+
+        public static NativeError ConvertToManaged(NativeErrorUnmanaged unmanaged)
+        {
+            unsafe
+            {
+                return new NativeError
+                {
+                    Code = unmanaged.Code,
+                    Message = new string(unmanaged.Message),
+                    Context = new string(unmanaged.Context)
+                };
+            }
+        }
+
+        private static unsafe void CopyString(string? source, char* dest, int maxLength)
+        {
+            if (string.IsNullOrEmpty(source))
+            {
+                dest[0] = '\0';
+                return;
+            }
+            int len = Math.Min(source.Length, maxLength - 1);
+            for (int i = 0; i < len; i++)
+                dest[i] = source[i];
+            dest[len] = '\0';
+        }
+    }
+
+    /// <summary>
+    /// Marshaller for NativeResult struct
+    /// </summary>
+    [CustomMarshaller(typeof(NativeResult), MarshalMode.Default, typeof(NativeResultMarshaller))]
+    internal static class NativeResultMarshaller
+    {
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        internal struct NativeResultUnmanaged
+        {
+            public int SuccessInt;
+            public NativeErrorMarshaller.NativeErrorUnmanaged Error;
+        }
+
+        public static NativeResultUnmanaged ConvertToUnmanaged(NativeResult managed) => new()
+        {
+            SuccessInt = managed.SuccessInt,
+            Error = NativeErrorMarshaller.ConvertToUnmanaged(managed.Error)
+        };
+
+        public static NativeResult ConvertToManaged(NativeResultUnmanaged unmanaged) => new()
+        {
+            SuccessInt = unmanaged.SuccessInt,
+            Error = NativeErrorMarshaller.ConvertToManaged(unmanaged.Error)
+        };
+    }
+
+    /// <summary>
+    /// Marshaller for NativeProfile struct with fixed-size string fields
+    /// </summary>
+    [CustomMarshaller(typeof(NativeProfile), MarshalMode.Default, typeof(NativeProfileMarshaller))]
+    internal static class NativeProfileMarshaller
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 8)]
+        internal unsafe struct NativeProfileUnmanaged
+        {
+            public fixed char Username[256];
+            public fixed char Path[260];
+            public fixed char Sid[128];
+            public NativeProfileStatus Status;
+            public int IsDomainInt;
+            public int HasLocalProfileInt;
+            public int IsLoadedInt;
+            public long ProfileSize;
+            public fixed char DomainName[128];
+            public long LastUseTime;
+        }
+
+        public static NativeProfileUnmanaged ConvertToUnmanaged(NativeProfile managed)
+        {
+            var unmanaged = new NativeProfileUnmanaged
+            {
+                Status = managed.Status,
+                IsDomainInt = managed.IsDomainInt,
+                HasLocalProfileInt = managed.HasLocalProfileInt,
+                IsLoadedInt = managed.IsLoadedInt,
+                ProfileSize = managed.ProfileSize,
+                LastUseTime = managed.LastUseTime
+            };
+            unsafe
+            {
+                CopyString(managed.Username, unmanaged.Username, 256);
+                CopyString(managed.Path, unmanaged.Path, 260);
+                CopyString(managed.Sid, unmanaged.Sid, 128);
+                CopyString(managed.DomainName, unmanaged.DomainName, 128);
+            }
+            return unmanaged;
+        }
+
+        public static NativeProfile ConvertToManaged(NativeProfileUnmanaged unmanaged)
+        {
+            unsafe
+            {
+                return new NativeProfile
+                {
+                    Username = new string(unmanaged.Username),
+                    Path = new string(unmanaged.Path),
+                    Sid = new string(unmanaged.Sid),
+                    Status = unmanaged.Status,
+                    IsDomainInt = unmanaged.IsDomainInt,
+                    HasLocalProfileInt = unmanaged.HasLocalProfileInt,
+                    IsLoadedInt = unmanaged.IsLoadedInt,
+                    ProfileSize = unmanaged.ProfileSize,
+                    DomainName = new string(unmanaged.DomainName),
+                    LastUseTime = unmanaged.LastUseTime
+                };
+            }
+        }
+
+        private static unsafe void CopyString(string? source, char* dest, int maxLength)
+        {
+            if (string.IsNullOrEmpty(source)) { dest[0] = '\0'; return; }
+            int len = Math.Min(source.Length, maxLength - 1);
+            for (int i = 0; i < len; i++) dest[i] = source[i];
+            dest[len] = '\0';
+        }
+    }
+
+    /// <summary>
+    /// Marshaller for NativeProfileConflictInfo struct
+    /// </summary>
+    [CustomMarshaller(typeof(NativeProfileConflictInfo), MarshalMode.Default, typeof(NativeProfileConflictInfoMarshaller))]
+    internal static class NativeProfileConflictInfoMarshaller
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+        internal unsafe struct NativeProfileConflictInfoUnmanaged
+        {
+            public int ProfileExistsInt;
+            public fixed char ExistingProfilePath[260];
+            public ulong ExistingProfileSize;
+            public long ExistingProfileLastModified;
+            public int IsProfileLoadedInt;
+            public fixed char Username[256];
+        }
+
+        public static NativeProfileConflictInfoUnmanaged ConvertToUnmanaged(NativeProfileConflictInfo managed)
+        {
+            var unmanaged = new NativeProfileConflictInfoUnmanaged
+            {
+                ProfileExistsInt = managed.ProfileExistsInt,
+                ExistingProfileSize = managed.ExistingProfileSize,
+                ExistingProfileLastModified = managed.ExistingProfileLastModified,
+                IsProfileLoadedInt = managed.IsProfileLoadedInt
+            };
+            unsafe
+            {
+                CopyString(managed.ExistingProfilePath, unmanaged.ExistingProfilePath, 260);
+                CopyString(managed.Username, unmanaged.Username, 256);
+            }
+            return unmanaged;
+        }
+
+        public static NativeProfileConflictInfo ConvertToManaged(NativeProfileConflictInfoUnmanaged unmanaged)
+        {
+            unsafe
+            {
+                return new NativeProfileConflictInfo
+                {
+                    ProfileExistsInt = unmanaged.ProfileExistsInt,
+                    ExistingProfilePath = new string(unmanaged.ExistingProfilePath),
+                    ExistingProfileSize = unmanaged.ExistingProfileSize,
+                    ExistingProfileLastModified = unmanaged.ExistingProfileLastModified,
+                    IsProfileLoadedInt = unmanaged.IsProfileLoadedInt,
+                    Username = new string(unmanaged.Username)
+                };
+            }
+        }
+
+        private static unsafe void CopyString(string? source, char* dest, int maxLength)
+        {
+            if (string.IsNullOrEmpty(source)) { dest[0] = '\0'; return; }
+            int len = Math.Min(source.Length, maxLength - 1);
+            for (int i = 0; i < len; i++) dest[i] = source[i];
+            dest[len] = '\0';
+        }
+    }
+
+    /// <summary>
+    /// Marshaller for NativeUserInfo struct
+    /// </summary>
+    [CustomMarshaller(typeof(NativeUserInfo), MarshalMode.Default, typeof(NativeUserInfoMarshaller))]
+    internal static class NativeUserInfoMarshaller
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+        internal unsafe struct NativeUserInfoUnmanaged
+        {
+            public fixed char Username[256];
+            public fixed char FullName[256];
+            public fixed char Description[512];
+            public int IsAdminInt;
+            public int IsDisabledInt;
+        }
+
+        public static NativeUserInfoUnmanaged ConvertToUnmanaged(NativeUserInfo managed)
+        {
+            var unmanaged = new NativeUserInfoUnmanaged
+            {
+                IsAdminInt = managed.IsAdminInt,
+                IsDisabledInt = managed.IsDisabledInt
+            };
+            unsafe
+            {
+                CopyString(managed.Username, unmanaged.Username, 256);
+                CopyString(managed.FullName, unmanaged.FullName, 256);
+                CopyString(managed.Description, unmanaged.Description, 512);
+            }
+            return unmanaged;
+        }
+
+        public static NativeUserInfo ConvertToManaged(NativeUserInfoUnmanaged unmanaged)
+        {
+            unsafe
+            {
+                return new NativeUserInfo
+                {
+                    Username = new string(unmanaged.Username),
+                    FullName = new string(unmanaged.FullName),
+                    Description = new string(unmanaged.Description),
+                    IsAdminInt = unmanaged.IsAdminInt,
+                    IsDisabledInt = unmanaged.IsDisabledInt
+                };
+            }
+        }
+
+        private static unsafe void CopyString(string? source, char* dest, int maxLength)
+        {
+            if (string.IsNullOrEmpty(source)) { dest[0] = '\0'; return; }
+            int len = Math.Min(source.Length, maxLength - 1);
+            for (int i = 0; i < len; i++) dest[i] = source[i];
+            dest[len] = '\0';
+        }
+    }
+
+    /// <summary>
+    /// Marshaller for NativeCreateUserOptions struct
+    /// </summary>
+    [CustomMarshaller(typeof(NativeCreateUserOptions), MarshalMode.Default, typeof(NativeCreateUserOptionsMarshaller))]
+    internal static class NativeCreateUserOptionsMarshaller
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+        internal unsafe struct NativeCreateUserOptionsUnmanaged
+        {
+            public fixed char Username[256];
+            public fixed char Password[256];
+            public fixed char FullName[256];
+            public fixed char Description[512];
+            public int MakeAdministrator;
+        }
+
+        public static NativeCreateUserOptionsUnmanaged ConvertToUnmanaged(NativeCreateUserOptions managed)
+        {
+            var unmanaged = new NativeCreateUserOptionsUnmanaged { MakeAdministrator = managed.MakeAdministrator };
+            unsafe
+            {
+                CopyString(managed.Username, unmanaged.Username, 256);
+                CopyString(managed.Password, unmanaged.Password, 256);
+                CopyString(managed.FullName, unmanaged.FullName, 256);
+                CopyString(managed.Description, unmanaged.Description, 512);
+            }
+            return unmanaged;
+        }
+
+        public static NativeCreateUserOptions ConvertToManaged(NativeCreateUserOptionsUnmanaged unmanaged)
+        {
+            unsafe
+            {
+                return new NativeCreateUserOptions
+                {
+                    Username = new string(unmanaged.Username),
+                    Password = new string(unmanaged.Password),
+                    FullName = new string(unmanaged.FullName),
+                    Description = new string(unmanaged.Description),
+                    MakeAdministrator = unmanaged.MakeAdministrator
+                };
+            }
+        }
+
+
+        private static unsafe void CopyString(string? source, char* dest, int maxLength)
+        {
+            if (string.IsNullOrEmpty(source)) { dest[0] = '\0'; return; }
+            int len = Math.Min(source.Length, maxLength - 1);
+            for (int i = 0; i < len; i++) dest[i] = source[i];
+            dest[len] = '\0';
+        }
+    }
+
+    /// <summary>
+    /// Helper class to wrap managed progress callbacks as unmanaged function pointers
+    /// Uses Marshal.GetFunctionPointerForDelegate with proper GC pinning
+    /// </summary>
+    internal sealed class ProgressCallbackWrapper : IDisposable
+    {
+        private readonly CoreApiNative.ProgressCallback _managedCallback;
+        private readonly GCHandle _handle;
+        private bool _disposed;
+
+        public ProgressCallbackWrapper(Action<string, int> callback)
+        {
+            _managedCallback = (status, percent) =>
+            {
+                try
+                {
+                    callback(status ?? string.Empty, percent);
+                }
+                catch
+                {
+                    // Swallow exceptions to prevent native code issues
+                }
+            };
+            _handle = GCHandle.Alloc(_managedCallback);
+        }
+
+        public unsafe delegate* unmanaged[Stdcall]<char*, int, void> GetFunctionPointer()
+        {
+            return (delegate* unmanaged[Stdcall]<char*, int, void>)
+                Marshal.GetFunctionPointerForDelegate(_managedCallback);
+        }
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                _handle.Free();
+                _disposed = true;
+            }
+        }
+    }
+
     /// <summary>
     /// Architecture information helper
     /// </summary>
@@ -69,6 +436,7 @@ namespace OpenWizz.UI
     /// MUST MATCH C++ ExportedError struct!
     /// </summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+    [NativeMarshalling(typeof(NativeErrorMarshaller))]
     public struct NativeError
     {
         public int Code;                // 4 bytes
@@ -85,13 +453,14 @@ namespace OpenWizz.UI
     /// MUST MATCH C++ ExportedResult struct!
     /// </summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+    [NativeMarshalling(typeof(NativeResultMarshaller))]
     public struct NativeResult
     {
         public int SuccessInt;          // 4 bytes (NOT bool - C++ uses int32_t)
         public NativeError Error;       // Nested struct
         
         // Helper property
-        public bool Success => SuccessInt != 0;
+        public readonly bool Success => SuccessInt != 0;
     }
 
     public enum NativeProfileStatus
@@ -110,6 +479,7 @@ namespace OpenWizz.UI
     /// MUST MATCH C++ ExportedProfile struct exactly!
     /// </summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 8)]
+    [NativeMarshalling(typeof(NativeProfileMarshaller))]
     public struct NativeProfile
     {
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
@@ -135,9 +505,9 @@ namespace OpenWizz.UI
         public long LastUseTime;            // 8 bytes
         
         // Helper properties for cleaner access
-        public bool IsDomain => IsDomainInt != 0;
-        public bool HasLocalProfile => HasLocalProfileInt != 0;
-        public bool IsLoaded => IsLoadedInt != 0;
+        public readonly bool IsDomain => IsDomainInt != 0;
+        public readonly bool HasLocalProfile => HasLocalProfileInt != 0;
+        public readonly bool IsLoaded => IsLoadedInt != 0;
     }
 
     /// <summary>
@@ -145,6 +515,7 @@ namespace OpenWizz.UI
     /// MUST MATCH C++ ExportedProfileConflictInfo struct!
     /// </summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+    [NativeMarshalling(typeof(NativeProfileConflictInfoMarshaller))]
     public struct NativeProfileConflictInfo
     {
         public int ProfileExistsInt;        // Target profile already exists
@@ -160,13 +531,13 @@ namespace OpenWizz.UI
         public string Username;             // Username of existing profile
         
         // Helper properties
-        public bool ProfileExists => ProfileExistsInt != 0;
-        public bool IsProfileLoaded => IsProfileLoadedInt != 0;
+        public readonly bool ProfileExists => ProfileExistsInt != 0;
+        public readonly bool IsProfileLoaded => IsProfileLoadedInt != 0;
         
         /// <summary>
         /// Get formatted profile size
         /// </summary>
-        public string FormattedSize
+        public readonly string FormattedSize
         {
             get
             {
@@ -182,7 +553,7 @@ namespace OpenWizz.UI
         /// <summary>
         /// Get last modified as DateTime
         /// </summary>
-        public DateTime? LastModifiedDate
+        public readonly DateTime? LastModifiedDate
         {
             get
             {
@@ -203,6 +574,7 @@ namespace OpenWizz.UI
     /// User account information - MUST MATCH C++ ExportedUserInfo struct!
     /// </summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+    [NativeMarshalling(typeof(NativeUserInfoMarshaller))]
     public struct NativeUserInfo
     {
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
@@ -217,14 +589,15 @@ namespace OpenWizz.UI
         public int IsAdminInt;
         public int IsDisabledInt;
         
-        public bool IsAdmin => IsAdminInt != 0;
-        public bool IsDisabled => IsDisabledInt != 0;
+        public readonly bool IsAdmin => IsAdminInt != 0;
+        public readonly bool IsDisabled => IsDisabledInt != 0;
     }
 
     /// <summary>
     /// Options for creating a user account - MUST MATCH C++ ExportedCreateUserOptions struct!
     /// </summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+    [NativeMarshalling(typeof(NativeCreateUserOptionsMarshaller))]
     public struct NativeCreateUserOptions
     {
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
@@ -247,12 +620,12 @@ namespace OpenWizz.UI
     /// Handles are IntPtr for 32/64-bit compatibility
     /// All bool returns changed to int to match C++ int32_t
     /// </summary>
-    internal static class CoreApiNative
+    internal static partial class CoreApiNative
     {
         private const string DllName = "OpenWizz.dll";
         
-        private static bool _dllLoaded = false;
-        private static readonly object _loadLock = new();
+        private static readonly Lock _loadLock = new();
+        private static bool _dllLoaded;
 
         static CoreApiNative()
         {
@@ -319,107 +692,173 @@ namespace OpenWizz.UI
 
         // =========================================================================
         // Core API Lifecycle - IntPtr handles work on both 32 and 64-bit
+        // Using LibraryImport for compile-time marshalling where possible
         // =========================================================================
         
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern IntPtr CoreApi_Create();
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial IntPtr CoreApi_Create();
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern int CoreApi_Initialize(IntPtr handle);
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int CoreApi_Initialize(IntPtr handle);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern void CoreApi_Destroy(IntPtr handle);
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial void CoreApi_Destroy(IntPtr handle);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern int CoreApi_GetProfileCount(IntPtr handle);
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int CoreApi_GetProfileCount(IntPtr handle);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern int CoreApi_GetProfile(
+        // Note: Methods with ByValTStr struct out parameters now use LibraryImport
+        // with custom marshallers for compile-time marshalling
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int CoreApi_GetProfile(
             IntPtr handle, 
             int index, 
             out NativeProfile profile);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern int CoreApi_GetProfiles(
+        // Bulk profile fetch - uses unsafe pointer for array
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static unsafe partial int CoreApi_GetProfiles(
             IntPtr handle,
-            [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] NativeProfile[] profiles,
+            NativeProfileMarshaller.NativeProfileUnmanaged* profiles,
             int maxCount,
             out int actualCount);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int CoreApi_CheckProfileExists(
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int CoreApi_CheckProfileExists(
             IntPtr handle,
-            [MarshalAs(UnmanagedType.LPWStr)] string username,
+            string username,
             out NativeProfileConflictInfo conflictInfo);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int CoreApi_ExportProfile(
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int CoreApi_ExportProfile(
             IntPtr handle,
-            [MarshalAs(UnmanagedType.LPWStr)] string username,
-            [MarshalAs(UnmanagedType.LPWStr)] string destinationPath,
+            string username,
+            string destinationPath,
             out NativeResult result);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int CoreApi_ExportProfileWithProgress(
+        // Callback methods use function pointers for LibraryImport compatibility
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static unsafe partial int CoreApi_ExportProfileWithProgress(
             IntPtr handle,
-            [MarshalAs(UnmanagedType.LPWStr)] string username,
-            [MarshalAs(UnmanagedType.LPWStr)] string destinationPath,
-            ProgressCallback progressCallback,
+            string username,
+            string destinationPath,
+            delegate* unmanaged[Stdcall]<char*, int, void> progressCallback,
             out NativeResult result);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int CoreApi_ImportProfile(
+        // =========================================================================
+        // Export/Import with Password Support
+        // =========================================================================
+
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int CoreApi_ExportProfileWithPassword(
             IntPtr handle,
-            [MarshalAs(UnmanagedType.LPWStr)] string archivePath,
-            [MarshalAs(UnmanagedType.LPWStr)] string destinationUser,
+            string username,
+            string destinationPath,
+            string? password,
             out NativeResult result);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int CoreApi_ImportProfileWithProgress(
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static unsafe partial int CoreApi_ExportProfileWithPasswordAndProgress(
             IntPtr handle,
-            [MarshalAs(UnmanagedType.LPWStr)] string archivePath,
-            [MarshalAs(UnmanagedType.LPWStr)] string destinationUser,
-            ProgressCallback progressCallback,
+            string username,
+            string destinationPath,
+            string? password,
+            delegate* unmanaged[Stdcall]<char*, int, void> progressCallback,
             out NativeResult result);
 
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int CoreApi_ImportProfileWithPassword(
+            IntPtr handle,
+            string archivePath,
+            string destinationUser,
+            string? password,
+            out NativeResult result);
+
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static unsafe partial int CoreApi_ImportProfileWithPasswordAndProgress(
+            IntPtr handle,
+            string archivePath,
+            string destinationUser,
+            string? password,
+            delegate* unmanaged[Stdcall]<char*, int, void> progressCallback,
+            out NativeResult result);
+
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int CoreApi_ImportProfile(
+            IntPtr handle,
+            string archivePath,
+            string destinationUser,
+            out NativeResult result);
+
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static unsafe partial int CoreApi_ImportProfileWithProgress(
+            IntPtr handle,
+            string archivePath,
+            string destinationUser,
+            delegate* unmanaged[Stdcall]<char*, int, void> progressCallback,
+            out NativeResult result);
+
+        // StringBuilder version for GetVersion - keep DllImport for simplicity
         [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
         public static extern int CoreApi_GetVersion(
-            [MarshalAs(UnmanagedType.LPWStr)] StringBuilder buffer,
+            StringBuilder buffer,
             int bufferSize);
-        
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern void CoreApi_RefreshProfiles(IntPtr handle);
+
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial void CoreApi_RefreshProfiles(IntPtr handle);
 
         // =========================================================================
         // User Account Management
         // =========================================================================
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int UserAccount_Exists(
-            [MarshalAs(UnmanagedType.LPWStr)] string username);
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int UserAccount_Exists(string username);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int UserAccount_Create(
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int UserAccount_Create(
             ref NativeCreateUserOptions options,
             out NativeResult result);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern int UserAccount_GetCount();
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int UserAccount_GetCount();
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-        public static extern int UserAccount_GetList(
-            [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] NativeUserInfo[] users,
+        // Bulk user list fetch - uses unsafe pointer for array
+        [LibraryImport(DllName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static unsafe partial int UserAccount_GetList(
+            NativeUserInfoMarshaller.NativeUserInfoUnmanaged* users,
             int maxCount,
             out int actualCount);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int UserAccount_AddToAdministrators(
-            [MarshalAs(UnmanagedType.LPWStr)] string username,
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int UserAccount_AddToAdministrators(
+            string username,
             out NativeResult result);
 
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int UserAccount_InitializeProfile(
-            [MarshalAs(UnmanagedType.LPWStr)] string username,
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int UserAccount_InitializeProfile(
+            string username,
             out NativeResult result);
     }
 
@@ -486,18 +925,23 @@ namespace OpenWizz.UI
             try
             {
                 int count = CoreApiNative.CoreApi_GetProfileCount(_handle);
-                if (count <= 0) return Array.Empty<NativeProfile>();
+                if (count <= 0) return [];
 
                 var profiles = new NativeProfile[count];
                 
                 // Try bulk fetch first (if C++ supports it)
                 try
                 {
-                    int actualCount;
-                    if (CoreApiNative.CoreApi_GetProfiles(_handle, profiles, count, out actualCount) != 0)
+                    unsafe
                     {
-                        if (actualCount < count) Array.Resize(ref profiles, actualCount);
-                        return profiles;
+                        var unmanagedProfiles = stackalloc NativeProfileMarshaller.NativeProfileUnmanaged[count];
+                        if (CoreApiNative.CoreApi_GetProfiles(_handle, unmanagedProfiles, count, out int actualCount) != 0)
+                        {
+                            for (int i = 0; i < actualCount; i++)
+                                profiles[i] = NativeProfileMarshaller.ConvertToManaged(unmanagedProfiles[i]);
+                            if (actualCount < count) Array.Resize(ref profiles, actualCount);
+                            return profiles;
+                        }
                     }
                 }
                 catch (EntryPointNotFoundException)
@@ -520,7 +964,7 @@ namespace OpenWizz.UI
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Error in GetProfiles: {ex.Message}");
-                return Array.Empty<NativeProfile>();
+                return [];
             }
         }
 
@@ -536,8 +980,7 @@ namespace OpenWizz.UI
 
             try
             {
-                NativeProfileConflictInfo conflictInfo;
-                if (CoreApiNative.CoreApi_CheckProfileExists(_handle, username, out conflictInfo) != 0)
+                if (CoreApiNative.CoreApi_CheckProfileExists(_handle, username, out NativeProfileConflictInfo conflictInfo) != 0)
                     return conflictInfo;
                 return null;
             }
@@ -549,57 +992,78 @@ namespace OpenWizz.UI
             }
         }
 
-        public NativeResult ExportProfile(string username, string destinationPath)
+        public NativeResult ExportProfile(string username, string destinationPath, string? password = null)
         {
             ThrowIfDisposed();
             ArgumentException.ThrowIfNullOrWhiteSpace(username);
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
 
-            NativeResult result = default;
-            CoreApiNative.CoreApi_ExportProfile(_handle, username, destinationPath, out result);
+            NativeResult result;
+            
+            // Use password version if password provided
+            if (!string.IsNullOrEmpty(password))
+            {
+                try
+                {
+                    _ = CoreApiNative.CoreApi_ExportProfileWithPassword(_handle, username, destinationPath, password, out result);
+                    return result;
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Fall through to legacy version
+                }
+            }
+            
+            _ = CoreApiNative.CoreApi_ExportProfile(_handle, username, destinationPath, out result);
             return result;
         }
 
         /// <summary>
-        /// Export profile with progress callback
-        /// Note: We keep a strong reference to the callback delegate to prevent GC during native call
+        /// Export profile with progress callback and optional encryption password
+        /// Uses function pointers for optimal interop performance
         /// </summary>
-        public NativeResult ExportProfileWithProgress(string username, string destinationPath, Action<string, int>? progressCallback)
+        public NativeResult ExportProfileWithProgress(string username, string destinationPath, Action<string, int>? progressCallback, string? password = null)
         {
             ThrowIfDisposed();
             ArgumentException.ThrowIfNullOrWhiteSpace(username);
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
 
-            NativeResult result = default;
+            NativeResult result;
             
             if (progressCallback != null)
             {
                 try
                 {
-                    // IMPORTANT: Keep a strong reference to prevent GC during native call
-                    CoreApiNative.ProgressCallback nativeCallback = (status, percent) => 
+                    unsafe
                     {
+                        // Create unmanaged callback wrapper
+                        var callbackWrapper = new ProgressCallbackWrapper(progressCallback);
+                        var functionPointer = callbackWrapper.GetFunctionPointer();
+                        
                         try
                         {
-                            progressCallback(status ?? string.Empty, percent);
+                            // Try password version first
+                            if (!string.IsNullOrEmpty(password))
+                            {
+                                try
+                                {
+                                    _ = CoreApiNative.CoreApi_ExportProfileWithPasswordAndProgress(_handle, username, destinationPath, password, functionPointer, out result);
+                                    return result;
+                                }
+                                catch (EntryPointNotFoundException)
+                                {
+                                    // Fall through
+                                }
+                            }
+                            
+                            _ = CoreApiNative.CoreApi_ExportProfileWithProgress(_handle, username, destinationPath, functionPointer, out result);
+                            return result;
                         }
-                        catch
+                        finally
                         {
-                            // Swallow exceptions in callback to prevent native code issues
+                            callbackWrapper.Dispose();
                         }
-                    };
-                    
-                    // Pin the delegate to prevent GC
-                    GCHandle handle = GCHandle.Alloc(nativeCallback);
-                    try
-                    {
-                        CoreApiNative.CoreApi_ExportProfileWithProgress(_handle, username, destinationPath, nativeCallback, out result);
                     }
-                    finally
-                    {
-                        handle.Free();
-                    }
-                    return result;
                 }
                 catch (EntryPointNotFoundException) 
                 {
@@ -607,61 +1071,82 @@ namespace OpenWizz.UI
                 }
             }
             
-            CoreApiNative.CoreApi_ExportProfile(_handle, username, destinationPath, out result);
-            return result;
+            // Fallback
+            return ExportProfile(username, destinationPath, password);
         }
 
-        public NativeResult ImportProfile(string archivePath, string destinationUser)
+        public NativeResult ImportProfile(string archivePath, string destinationUser, string? password = null)
         {
             ThrowIfDisposed();
             ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationUser);
 
-            NativeResult result = default;
-            CoreApiNative.CoreApi_ImportProfile(_handle, archivePath, destinationUser, out result);
+            NativeResult result;
+            
+            // Use password version if password provided
+            if (!string.IsNullOrEmpty(password))
+            {
+                try
+                {
+                    _ = CoreApiNative.CoreApi_ImportProfileWithPassword(_handle, archivePath, destinationUser, password, out result);
+                    return result;
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Fall through to legacy version
+                }
+            }
+            
+            _ = CoreApiNative.CoreApi_ImportProfile(_handle, archivePath, destinationUser, out result);
             return result;
         }
 
         /// <summary>
-        /// Import profile with progress callback
-        /// Note: We keep a strong reference to the callback delegate to prevent GC during native call
+        /// Import profile with progress callback and optional decryption password
+        /// Uses function pointers for optimal interop performance
         /// </summary>
-        public NativeResult ImportProfileWithProgress(string archivePath, string destinationUser, Action<string, int>? progressCallback)
+        public NativeResult ImportProfileWithProgress(string archivePath, string destinationUser, Action<string, int>? progressCallback, string? password = null)
         {
             ThrowIfDisposed();
             ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationUser);
 
-            NativeResult result = default;
+            NativeResult result;
             
             if (progressCallback != null)
             {
                 try
                 {
-                    // IMPORTANT: Keep a strong reference to prevent GC during native call
-                    CoreApiNative.ProgressCallback nativeCallback = (status, percent) => 
+                    unsafe
                     {
+                        // Create unmanaged callback wrapper
+                        var callbackWrapper = new ProgressCallbackWrapper(progressCallback);
+                        var functionPointer = callbackWrapper.GetFunctionPointer();
+                        
                         try
                         {
-                            progressCallback(status ?? string.Empty, percent);
+                            // Try password version first
+                            if (!string.IsNullOrEmpty(password))
+                            {
+                                try
+                                {
+                                    _ = CoreApiNative.CoreApi_ImportProfileWithPasswordAndProgress(_handle, archivePath, destinationUser, password, functionPointer, out result);
+                                    return result;
+                                }
+                                catch (EntryPointNotFoundException)
+                                {
+                                    // Fall through
+                                }
+                            }
+                            
+                            _ = CoreApiNative.CoreApi_ImportProfileWithProgress(_handle, archivePath, destinationUser, functionPointer, out result);
+                            return result;
                         }
-                        catch
+                        finally
                         {
-                            // Swallow exceptions in callback to prevent native code issues
+                            callbackWrapper.Dispose();
                         }
-                    };
-                    
-                    // Pin the delegate to prevent GC
-                    GCHandle handle = GCHandle.Alloc(nativeCallback);
-                    try
-                    {
-                        CoreApiNative.CoreApi_ImportProfileWithProgress(_handle, archivePath, destinationUser, nativeCallback, out result);
                     }
-                    finally
-                    {
-                        handle.Free();
-                    }
-                    return result;
                 }
                 catch (EntryPointNotFoundException) 
                 {
@@ -669,8 +1154,8 @@ namespace OpenWizz.UI
                 }
             }
             
-            CoreApiNative.CoreApi_ImportProfile(_handle, archivePath, destinationUser, out result);
-            return result;
+            // Fallback
+            return ImportProfile(archivePath, destinationUser, password);
         }
 
         public static string GetVersion()
@@ -711,8 +1196,7 @@ namespace OpenWizz.UI
                     MakeAdministrator = makeAdministrator ? 1 : 0
                 };
 
-                NativeResult result;
-                int success = CoreApiNative.UserAccount_Create(ref options, out result);
+                int success = CoreApiNative.UserAccount_Create(ref options, out NativeResult result);
                 if (success != 0 && result.Success) return true;
                 errorMessage = result.Error.Message ?? "Unknown error creating account";
                 return false;
@@ -722,20 +1206,25 @@ namespace OpenWizz.UI
 
         public static List<string> GetLocalUserAccounts()
         {
-            var users = new List<string>();
+            List<string> users = [];
             try
             {
                 int count = CoreApiNative.UserAccount_GetCount();
                 if (count <= 0) return users;
 
-                var userInfos = new NativeUserInfo[count];
-                int actualCount;
-                
-                if (CoreApiNative.UserAccount_GetList(userInfos, count, out actualCount) != 0)
+                unsafe
                 {
-                    for (int i = 0; i < actualCount; i++)
-                        if (!string.IsNullOrEmpty(userInfos[i].Username) && !userInfos[i].IsDisabled)
-                            users.Add(userInfos[i].Username);
+                    var userInfos = stackalloc NativeUserInfoMarshaller.NativeUserInfoUnmanaged[count];
+                    
+                    if (CoreApiNative.UserAccount_GetList(userInfos, count, out int actualCount) != 0)
+                    {
+                        for (int i = 0; i < actualCount; i++)
+                        {
+                            var user = NativeUserInfoMarshaller.ConvertToManaged(userInfos[i]);
+                            if (!string.IsNullOrEmpty(user.Username) && !user.IsDisabled)
+                                users.Add(user.Username);
+                        }
+                    }
                 }
             }
             catch { }
@@ -744,20 +1233,25 @@ namespace OpenWizz.UI
 
         public static List<NativeUserInfo> GetLocalUserAccountsDetailed()
         {
-            var users = new List<NativeUserInfo>();
+            List<NativeUserInfo> users = [];
             try
             {
                 int count = CoreApiNative.UserAccount_GetCount();
                 if (count <= 0) return users;
 
-                var userInfos = new NativeUserInfo[count];
-                int actualCount;
-                
-                if (CoreApiNative.UserAccount_GetList(userInfos, count, out actualCount) != 0)
+                unsafe
                 {
-                    for (int i = 0; i < actualCount; i++)
-                        if (!string.IsNullOrEmpty(userInfos[i].Username))
-                            users.Add(userInfos[i]);
+                    var userInfos = stackalloc NativeUserInfoMarshaller.NativeUserInfoUnmanaged[count];
+                    
+                    if (CoreApiNative.UserAccount_GetList(userInfos, count, out int actualCount) != 0)
+                    {
+                        for (int i = 0; i < actualCount; i++)
+                        {
+                            var user = NativeUserInfoMarshaller.ConvertToManaged(userInfos[i]);
+                            if (!string.IsNullOrEmpty(user.Username))
+                                users.Add(user);
+                        }
+                    }
                 }
             }
             catch { }
@@ -771,8 +1265,7 @@ namespace OpenWizz.UI
 
             try
             {
-                NativeResult result;
-                int success = CoreApiNative.UserAccount_AddToAdministrators(username, out result);
+                int success = CoreApiNative.UserAccount_AddToAdministrators(username, out NativeResult result);
                 if (success != 0 && result.Success) return true;
                 errorMessage = result.Error.Message ?? "Unknown error adding to Administrators";
                 return false;
@@ -787,8 +1280,7 @@ namespace OpenWizz.UI
 
             try
             {
-                NativeResult result;
-                int success = CoreApiNative.UserAccount_InitializeProfile(username, out result);
+                int success = CoreApiNative.UserAccount_InitializeProfile(username, out NativeResult result);
                 if (success != 0 && result.Success) return true;
                 errorMessage = result.Error.Message ?? "Unknown error initializing profile";
                 return false;
@@ -804,7 +1296,7 @@ namespace OpenWizz.UI
             GC.SuppressFinalize(this);
         }
 
-        private void Dispose(bool disposing)
+        private void Dispose(bool _)
         {
             if (!_disposed)
             {
@@ -911,7 +1403,7 @@ namespace OpenWizz.UI
         public double AverageSpeedMBps { get; set; }
         
         public int ChecksumMismatches { get; set; }
-        public Dictionary<string, string> Checksums { get; set; } = new();
+        public Dictionary<string, string> Checksums { get; set; } = [];
         
         public string SummaryText
         {
@@ -937,7 +1429,7 @@ namespace OpenWizz.UI
         public bool PreserveTimestamps { get; set; } = true;
         public int MaxRetries { get; set; } = 3;
         public int BufferSizeMB { get; set; } = 4;
-        public List<string> ExcludePatterns { get; set; } = new();
-        public List<string> ExcludeExtensions { get; set; } = new();
+        public List<string> ExcludePatterns { get; set; } = [];
+        public List<string> ExcludeExtensions { get; set; } = [];
     }
 }

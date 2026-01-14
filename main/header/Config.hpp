@@ -11,31 +11,31 @@ namespace MigrationTool {
 
     struct OwLoggingConfig {
         std::wstring logFilePath;
-        bool enableConsole;
-        bool enableJson;
+        bool enableConsole = false;
+        bool enableJson = false;
     };
 
     struct OwCompressionConfig {
-        int level;                  // 0-9
-        bool solidArchive;
+        int level = 5;              // 0-9
+        bool solidArchive = false;
         std::wstring defaultFormat; // "zip", "7z"
     };
 
     struct OwVssConfig {
-        bool enabledByDefault;
-        int snapshotTimeoutSeconds;
+        bool enabledByDefault = true;
+        int snapshotTimeoutSeconds = 120;
     };
 
     struct OwCopyConfig {
-        int maxRetries;
-        int retryDelayMs;
-        bool followJunctions;
-        bool preserveAcl;
+        int maxRetries = 3;
+        int retryDelayMs = 500;
+        bool followJunctions = false;
+        bool preserveAcl = true;
     };
 
     struct OwSecurityConfig {
-        bool requireAdmin;
-        bool autoEnablePrivileges;
+        bool requireAdmin = true;
+        bool autoEnablePrivileges = true;
     };
 
     struct OwConfig {

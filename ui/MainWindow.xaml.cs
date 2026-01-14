@@ -57,6 +57,8 @@ namespace OpenWizz.UI
         private string _importArchivePassword = string.Empty;
         private Dictionary<string, string> _archiveMetadata = new();
 
+        private AdvancedCommandService? _advancedCommandService;
+
         // Localization shortcut helper
         private string L(string key) => _loc.GetString(key);
         private string L(string key, params object[] args) => _loc.GetString(key, args);
@@ -69,6 +71,7 @@ namespace OpenWizz.UI
             {
                 _coreApi = new CoreApiService();
                 _queueManager = new QueueManager(_coreApi);
+                _advancedCommandService = new AdvancedCommandService(_coreApi);
                 
                 // Initialize Queue Panel after component initialization
                 Loaded += async (s, e) => 
@@ -423,7 +426,7 @@ namespace OpenWizz.UI
 
         private void SettingsButton_Click(object sender, RoutedEventArgs e)
         {
-            MainTabControl.SelectedIndex = 4; // Settings tab (Profiles=0, Import=1, Queue=2, Advanced=3, Settings=4)
+            MainTabControl.SelectedIndex = 5; // Settings tab (Dashboard=0, Profiles=1, Import=2, Queue=3, Advanced=4, Settings=5)
         }
 
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -447,16 +450,18 @@ namespace OpenWizz.UI
             _selectedProfile = _selectedProfiles.FirstOrDefault();
             
             bool hasSelection = _selectedProfiles.Count > 0;
-            bool hasSingleSelection = _selectedProfiles.Count == 1;
             
             // For multi-selection: all selected profiles must be exportable
             bool canExport = hasSelection && _selectedProfiles.All(p => p.CanExport);
             
-            // Delete only allowed for single selection of non-active, non-current user profiles
-            bool canDelete = hasSingleSelection && 
-                             _selectedProfile != null && 
-                             !_selectedProfile.IsActive && 
-                             !_selectedProfile.IsCurrentUser;
+            // Delete allowed for selected profiles that are:
+            // - Not currently loaded (user logged in)
+            // - Not the current user's profile
+            // - Not system profiles
+            bool canDelete = hasSelection && _selectedProfiles.All(p => 
+                !p.IsLoaded &&           // Not currently logged in
+                !p.IsCurrentUser &&      // Not current user
+                !p.IsSystemProfile);     // Not a system profile
             
             AddToExportQueueButton.IsEnabled = canExport;
             DeleteProfileButton.IsEnabled = canDelete;
@@ -522,7 +527,7 @@ namespace OpenWizz.UI
                     }
                 }
                 
-                MainTabControl.SelectedIndex = 2;
+                MainTabControl.SelectedIndex = 3; // Queue tab (Dashboard=0, Profiles=1, Import=2, Queue=3)
             }
             catch (Exception ex)
             {
@@ -532,10 +537,19 @@ namespace OpenWizz.UI
 
         private async void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_selectedProfiles.Count == 0) return;
+
+            // Handle multi-selection delete
+            if (_selectedProfiles.Count > 1)
+            {
+                await DeleteMultipleProfilesAsync();
+                return;
+            }
+
+            // Single profile delete
             if (_selectedProfile == null) return;
 
             var username = _selectedProfile.Username;
-            var profilePath = _selectedProfile.Path;
             
             // First confirmation - warning about what will be deleted
             var firstConfirmResult = ThemedMessageBoxWindow.Show(
@@ -565,6 +579,96 @@ namespace OpenWizz.UI
                 return;
             }
             
+            await DeleteSingleProfileAsync(username);
+        }
+
+        private async Task DeleteMultipleProfilesAsync()
+        {
+            var count = _selectedProfiles.Count;
+            var totalSize = FormatSize(_selectedProfiles.Sum(p => p.ProfileSize));
+            var usernames = string.Join(", ", _selectedProfiles.Select(p => p.Username));
+            
+            // First confirmation - warning about what will be deleted
+            var firstConfirmResult = ThemedMessageBoxWindow.Show(
+                L("Profiles.DeleteMultipleConfirm1", count, totalSize, usernames),
+                L("Profiles.DeleteProfile"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                this);
+            
+            if (firstConfirmResult != MessageBoxResult.Yes)
+            {
+                SetStatus(L("Status.OperationCancelled"), false);
+                return;
+            }
+            
+            // Second confirmation - extra warning for multiple profiles
+            var secondConfirmResult = ThemedMessageBoxWindow.Show(
+                L("Profiles.DeleteMultipleConfirm2", count),
+                L("Profiles.DeleteProfileFinal"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Stop,
+                this);
+            
+            if (secondConfirmResult != MessageBoxResult.Yes)
+            {
+                SetStatus(L("Status.OperationCancelled"), false);
+                return;
+            }
+            
+            // Delete all selected profiles
+            int successCount = 0;
+            int failCount = 0;
+            var profilesToDelete = _selectedProfiles.ToList(); // Copy to avoid modification during iteration
+            
+            foreach (var profile in profilesToDelete)
+            {
+                try
+                {
+                    SetStatus(L("Profiles.Deleting", profile.Username), true);
+                    
+                    var result = await Task.Run(() => _coreApi?.DeleteProfile(profile.Username));
+                    
+                    if (result?.Success == true)
+                    {
+                        successCount++;
+                    }
+                    else
+                    {
+                        failCount++;
+                        System.Diagnostics.Debug.WriteLine($"Failed to delete {profile.Username}: {result?.ErrorMessage}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failCount++;
+                    System.Diagnostics.Debug.WriteLine($"Error deleting {profile.Username}: {ex.Message}");
+                }
+            }
+            
+            // Show result
+            if (failCount == 0)
+            {
+                ShowSuccess(L("Profiles.DeleteMultipleSuccess", successCount));
+                SetStatus(L("Profiles.DeleteMultipleSuccess", successCount), false);
+            }
+            else if (successCount > 0)
+            {
+                ShowWarning(L("Profiles.DeleteMultiplePartial", successCount, failCount));
+                SetStatus(L("Profiles.DeleteMultiplePartial", successCount, failCount), false, true);
+            }
+            else
+            {
+                ShowError(L("Profiles.DeleteMultipleFailed", failCount));
+                SetStatus(L("Profiles.DeleteMultipleFailed", failCount), false, true);
+            }
+            
+            // Refresh the profile list
+            await RefreshProfilesAsync();
+        }
+
+        private async Task DeleteSingleProfileAsync(string username)
+        {
             try
             {
                 SetStatus(L("Profiles.Deleting", username), true);
@@ -596,7 +700,7 @@ namespace OpenWizz.UI
 
         private void ConfigureImportButton_Click(object sender, RoutedEventArgs e)
         {
-            MainTabControl.SelectedIndex = 1;
+            MainTabControl.SelectedIndex = 2; // Import tab (Dashboard=0, Profiles=1, Import=2)
         }
 
         private void BrowseImportArchive_Click(object sender, RoutedEventArgs e)
@@ -729,7 +833,7 @@ namespace OpenWizz.UI
                 // Switch to Queue tab to show added operation
                 if (MainTabControl != null)
                 {
-                    MainTabControl.SelectedIndex = 2; // Queue tab
+                    MainTabControl.SelectedIndex = 3; // Queue tab (Dashboard=0, Profiles=1, Import=2, Queue=3)
                 }
             }
             catch (Exception ex)
@@ -1480,7 +1584,7 @@ namespace OpenWizz.UI
             ThemedMessageBoxWindow.Show(message, _loc["Message.Success"], MessageBoxButton.OK, MessageBoxImage.Information, this);
         }
         
-        private bool ShowConfirmation(string message)
+        private bool ShowConfirmation(String message)
         {
             var result = ThemedMessageBoxWindow.Show(message, _loc["Message.Confirm"], MessageBoxButton.YesNo, MessageBoxImage.Question, this);
             return result == MessageBoxResult.Yes;
@@ -1557,26 +1661,118 @@ namespace OpenWizz.UI
             // Switch to queue tab
             if (MainTabControl != null)
             {
-                MainTabControl.SelectedIndex = 2; // Queue tab index
+                MainTabControl.SelectedIndex = 3; // Queue tab index (Dashboard=0, Profiles=1, Import=2, Queue=3)
             }
         }
 
-        private void ExecuteAdvancedCommand_Click(object sender, RoutedEventArgs e)
+        private void QuickCommand_Click(object sender, RoutedEventArgs e)
         {
-            // Execute advanced command from the advanced tab
-            ShowInfo("Advanced commands not yet implemented");
+            if (sender is Button button && button.Tag is string command)
+            {
+                if (AdvancedCommandBox != null)
+                {
+                    AdvancedCommandBox.Text = command;
+                }
+                // Auto-execute the quick command
+                ExecuteAdvancedCommand_Click(sender, e);
+            }
+        }
+
+        private void AdvancedCommandBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.Enter)
+            {
+                ExecuteAdvancedCommand_Click(sender, new RoutedEventArgs());
+                e.Handled = true;
+            }
+        }
+
+        private async void ExecuteAdvancedCommand_Click(object sender, RoutedEventArgs e)
+        {
+            var command = AdvancedCommandBox?.Text?.Trim();
+            
+            if (string.IsNullOrWhiteSpace(command))
+            {
+                AppendAdvancedOutput(L("Advanced.NoCommandEntered"));
+                return;
+            }
+            
+            try
+            {
+                // Show the command being executed
+                AppendAdvancedOutput($"wizz> {command}");
+                AppendAdvancedOutput("");
+                
+                if (_advancedCommandService == null)
+                {
+                    AppendAdvancedOutput("[ERROR] Command service not initialized");
+                    return;
+                }
+                
+                // Execute using the AdvancedCommandService
+                var result = await _advancedCommandService.ExecuteCommandAsync(command);
+                
+                if (result.Success)
+                {
+                    AppendAdvancedOutput(result.Output);
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(result.Output))
+                    {
+                        AppendAdvancedOutput(result.Output);
+                    }
+                    if (!string.IsNullOrEmpty(result.Error))
+                    {
+                        AppendAdvancedOutput($"[ERROR] {result.Error}");
+                    }
+                }
+                
+                AppendAdvancedOutput("");
+            }
+            catch (Exception ex)
+            {
+                AppendAdvancedOutput($"[ERROR] {ex.Message}");
+            }
+        }
+        
+        private void AppendAdvancedOutput(string text)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (AdvancedOutputBox != null)
+                {
+                    // Clear ready message on first output
+                    if (AdvancedOutputBox.Text == L("Advanced.ReadyMessage"))
+                    {
+                        AdvancedOutputBox.Text = "";
+                    }
+                    
+                    if (!string.IsNullOrEmpty(AdvancedOutputBox.Text))
+                    {
+                        AdvancedOutputBox.Text += Environment.NewLine;
+                    }
+                    
+                    AdvancedOutputBox.Text += text;
+                    
+                    // Scroll to end
+                    AdvancedOutputBox.ScrollToEnd();
+                }
+            });
         }
 
         private void ClearAdvancedOutput_Click(object sender, RoutedEventArgs e)
         {
-            // Clear advanced output text
-            ShowInfo("Output cleared");
+            if (AdvancedOutputBox != null)
+            {
+                AdvancedOutputBox.Text = L("Advanced.ReadyMessage");
+            }
+            if (AdvancedCommandBox != null)
+            {
+                AdvancedCommandBox.Text = "";
+                AdvancedCommandBox.Focus();
+            }
         }
 
-        protected override void OnClosed(EventArgs e)
-        {
-            base.OnClosed(e);
-            _coreApi?.Dispose();
-        }
     }
 }

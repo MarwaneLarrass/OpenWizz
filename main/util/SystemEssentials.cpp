@@ -704,10 +704,10 @@ bool AppXManager::GenerateRepairScript(const std::wstring& outputFile) {
 }
 
 std::wstring AppXManager::ExecutePowerShell(const std::wstring& command) {
-    wchar_t tempPath[MAX_PATH];
-    GetTempPathW(MAX_PATH, tempPath);
-    std::wstring outputFile = std::wstring(tempPath) + L"openwizz_ps_" + 
-                              std::to_wstring(GetTickCount()) + L".txt";
+wchar_t tempPath[MAX_PATH];
+GetTempPathW(MAX_PATH, tempPath);
+std::wstring outputFile = std::wstring(tempPath) + L"openwizz_ps_" + 
+                          std::to_wstring(GetTickCount64()) + L".txt";
     
     std::wstringstream cmd;
     cmd << L"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \""

@@ -1,6 +1,7 @@
 // ============================================================================
 // ProfileManager.hpp - User Profile Migration Manager
 // OpenWizz Profile Migration Tool
+// Enhanced with security features
 // ============================================================================
 
 #pragma once
@@ -15,6 +16,39 @@ namespace MigrationTool {
 
     // Forward declarations
     class VssHelper;
+
+    // =========================================================================
+    // Security Options (detailed settings)
+    // =========================================================================
+
+    struct MigrationSecurityOptions {
+        // Encryption
+        bool enableEncryption = false;
+        bool generateRecoveryKey = false;
+        std::wstring recoveryKeyPath;     // Where to save recovery key info
+        
+        // Integrity
+        bool enableIntegrityManifest = true;
+        bool verifyAfterWrite = true;
+        bool useMerkleTree = true;
+        
+        // ACL/Permissions
+        bool preserveSddl = true;          // Export SDDL during backup
+        bool restoreSddl = true;           // Restore SDDL during import
+        bool translateSids = true;         // Translate SIDs during import
+        
+        // VSS
+        bool requireVss = true;            // Require VSS for export
+        bool atomicRestore = true;         // Use atomic restoration
+        
+        // Privacy/Sanitization
+        bool enableSanitization = false;
+        bool excludeTempFiles = true;
+        bool excludeBrowserCache = true;
+        bool excludeCookies = false;       // Security risk if moved
+        bool excludePasswords = false;     // Security risk if moved
+        bool secureDeleteAfterTransfer = false;
+    };
 
     // =========================================================================
     // Export/Import Options
@@ -52,7 +86,7 @@ namespace MigrationTool {
         bool compressOutput = true;
         std::wstring password = L"";
         
-        // NEW: Advanced features (v2.3.0)
+        // Advanced features (v2.3.0)
         bool useSmartFilter = false;
         bool includeSystemEssentials = false;
         bool includeProductKeys = true;
@@ -62,6 +96,9 @@ namespace MigrationTool {
         std::vector<std::wstring> excludedPaths;
         std::vector<std::wstring> excludedExtensions;
         uint64_t maxFileSizeBytes = 0;  // 0 = no limit
+        
+        // NEW: Security options (v3.0)
+        MigrationSecurityOptions security;
     };
 
     struct ImportOptions {
@@ -73,8 +110,40 @@ namespace MigrationTool {
         bool overwriteExisting = false;
         std::wstring password = L"";
         
-        // NEW: Advanced features (v2.3.0)
+        // Advanced features (v2.3.0)
         bool repairAppX = true;  // Auto-repair Windows Store apps
+        
+        // NEW: Security options (v3.0)
+        MigrationSecurityOptions security;
+        std::wstring recoveryKey;         // Use recovery key instead of password
+        bool useRecoveryKey = false;
+    };
+
+    // =========================================================================
+    // Migration Result with Security Info
+    // =========================================================================
+
+    struct MigrationResult {
+        bool success = false;
+        std::wstring errorMessage;
+        
+        // Statistics
+        uint64_t totalFiles = 0;
+        uint64_t filesTransferred = 0;
+        uint64_t totalBytes = 0;
+        uint64_t bytesTransferred = 0;
+        
+        // Security results
+        bool encrypted = false;
+        bool integrityVerified = false;
+        std::wstring recoveryKey;          // If generated
+        std::wstring manifestPath;         // Path to integrity manifest
+        std::wstring sddlManifestPath;     // Path to SDDL manifest
+        
+        // ACL results
+        uint64_t aclsPreserved = 0;
+        uint64_t aclsRestored = 0;
+        uint64_t aclsFailed = 0;
     };
 
     // =========================================================================
@@ -122,8 +191,14 @@ namespace MigrationTool {
         /// </summary>
         void SetProgressCallback(ProgressCallback callback);
 
+        /// <summary>
+        /// Get last migration result with detailed info
+        /// </summary>
+        const MigrationResult& GetLastResult() const { return m_lastResult; }
+
     private:
         ProgressCallback m_progressCallback;
+        MigrationResult m_lastResult;
 
         void ReportProgress(int percent, const std::wstring& status);
 
@@ -137,6 +212,17 @@ namespace MigrationTool {
                                  const ImportOptions& options);
 
         std::wstring GetProfilePath(const std::wstring& username);
+        
+        // NEW: Security-related methods
+        bool ExportSddlManifest(const std::wstring& profilePath, 
+                                const std::wstring& manifestPath,
+                                const std::wstring& username);
+        bool RestoreSddlWithMapping(const std::wstring& profilePath,
+                                    const std::wstring& manifestPath,
+                                    const std::wstring& sourceUser,
+                                    const std::wstring& targetUser);
+        bool ApplySanitizationFilter(std::vector<std::wstring>& paths,
+                                     const MigrationSecurityOptions& options);
     };
 
 } // namespace MigrationTool

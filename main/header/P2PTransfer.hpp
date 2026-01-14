@@ -60,7 +60,7 @@ namespace MigrationTool {
     };
 
     struct P2PResult {
-        bool success;
+        bool success = false;
         std::wstring message;
         uint64_t bytesTransferred = 0;
         int filesTransferred = 0;

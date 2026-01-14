@@ -509,139 +509,18 @@
                     <CheckBox x:Name="CreateArchiveCheck" Content="{loc:LocalizedString Key=Settings.CreateArchive}" 
                               IsChecked="True" Style="{StaticResource DarkCheckBox}"
                               ToolTip="{loc:LocalizedString Key=Settings.CreateArchiveTooltip}"/>
-                    
-                    <CheckBox x:Name="PasswordProtectCheck" Content="{loc:LocalizedString Key=Settings.PasswordProtect}" 
-                              Style="{StaticResource DarkCheckBox}"
-                              IsChecked="False"
-                              Checked="PasswordProtectCheck_Checked"
-                              Unchecked="PasswordProtectCheck_Unchecked"/>
 
-                    <StackPanel x:Name="PasswordPanel" Visibility="Collapsed" Margin="24,12,0,0">
-                        <TextBlock Text="{loc:LocalizedString Key=Settings.Password}" FontSize="12" Margin="0,0,0,6"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <Grid Margin="0,0,0,12">
-                            <PasswordBox x:Name="ArchivePasswordBox" 
-                                         Height="36" 
-                                         Width="220"
-                                         HorizontalAlignment="Left"
-                                         PasswordChanged="ArchivePasswordBox_PasswordChanged">
-                                <PasswordBox.Style>
-                                    <Style TargetType="PasswordBox">
-                                        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-                                        <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
-                                        <Setter Property="BorderThickness" Value="1"/>
-                                        <Setter Property="Padding" Value="10,8"/>
-                                        <Setter Property="FontSize" Value="14"/>
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="PasswordBox">
-                                                    <Border x:Name="Border"
-                                                            Background="{TemplateBinding Background}"
-                                                            BorderBrush="{TemplateBinding BorderBrush}"
-                                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                                            CornerRadius="6">
-                                                        <ScrollViewer x:Name="PART_ContentHost" 
-                                                                      Margin="{TemplateBinding Padding}"
-                                                                      Foreground="{TemplateBinding Foreground}"
-                                                                      VerticalAlignment="Center"/>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsFocused" Value="True">
-                                                            <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </PasswordBox.Style>
-                            </PasswordBox>
-                            <Button Width="32" Height="32"
-                                    HorizontalAlignment="Left"
-                                    Margin="188,0,0,0"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Foreground="{DynamicResource TextSecondaryBrush}"
-                                    Cursor="Hand"
-                                    ToolTip="{loc:LocalizedString Key=Settings.ShowHidePassword}"
-                                    PreviewMouseDown="PasswordPreviewDown"
-                                    PreviewMouseUp="PasswordPreviewUp">
-                                <TextBlock x:Name="PasswordEyeIcon" 
-                                           Text="&#xE7B3;" 
-                                           FontFamily="Segoe MDL2 Assets" 
-                                           FontSize="14"/>
-                            </Button>
-                        </Grid>
-                        
-                        <TextBlock Text="{loc:LocalizedString Key=Settings.ConfirmPassword}" FontSize="12" Margin="0,0,0,6"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <Grid Margin="0,0,0,8">
-                            <PasswordBox x:Name="ArchivePasswordConfirmBox" 
-                                         Height="36" 
-                                         Width="220"
-                                         HorizontalAlignment="Left"
-                                         PasswordChanged="ArchivePasswordConfirmBox_PasswordChanged">
-                                <PasswordBox.Style>
-                                    <Style TargetType="PasswordBox">
-                                        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-                                        <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
-                                        <Setter Property="BorderThickness" Value="1"/>
-                                        <Setter Property="Padding" Value="10,8"/>
-                                        <Setter Property="FontSize" Value="14"/>
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="PasswordBox">
-                                                    <Border x:Name="Border"
-                                                            Background="{TemplateBinding Background}"
-                                                            BorderBrush="{TemplateBinding BorderBrush}"
-                                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                                            CornerRadius="6">
-                                                        <ScrollViewer x:Name="PART_ContentHost" 
-                                                                      Margin="{TemplateBinding Padding}"
-                                                                      Foreground="{TemplateBinding Foreground}"
-                                                                      VerticalAlignment="Center"/>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsFocused" Value="True">
-                                                            <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </PasswordBox.Style>
-                            </PasswordBox>
-                            <Button Width="32" Height="32"
-                                    HorizontalAlignment="Left"
-                                    Margin="188,0,0,0"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Foreground="{DynamicResource TextSecondaryBrush}"
-                                    Cursor="Hand"
-                                    ToolTip="{loc:LocalizedString Key=Settings.ShowHidePassword}"
-                                    PreviewMouseDown="PasswordConfirmPreviewDown"
-                                    PreviewMouseUp="PasswordConfirmPreviewUp">
-                                <TextBlock x:Name="PasswordConfirmEyeIcon" 
-                                           Text="&#xE7B3;" 
-                                           FontFamily="Segoe MDL2 Assets" 
-                                           FontSize="14"/>
-                            </Button>
-                        </Grid>
-                        
-                        <TextBlock x:Name="PasswordMatchText" 
-                                   Text="" 
-                                   FontSize="11" 
-                                   FontFamily="Segoe UI"
-                                   Margin="0,4,0,0"
-                                   Visibility="Collapsed"/>
-                    </StackPanel>
-
+                    <!-- Password protection note - moved to per-operation -->
                     <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
+                                       Foreground="#60A5FA" Margin="0,0,0,4"/>
+                            <TextBlock Text="{loc:LocalizedString Key=Settings.EncryptionNote}" 
+                                       FontSize="12" Foreground="#60A5FA" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="0,8,0,0">
                         <TextBlock Text="{loc:LocalizedString Key=Settings.WiFiIncludedNote}" 
                                    FontSize="12" Foreground="#60A5FA" TextWrapping="Wrap"/>
                     </Border>

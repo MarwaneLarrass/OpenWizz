@@ -29,6 +29,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Threading;
+using OpenWizz.UI.Interop;
 
 namespace OpenWizz.UI.Services
 {
@@ -53,21 +54,21 @@ namespace OpenWizz.UI.Services
     public sealed class UserProfile : INotifyPropertyChanged
     {
         // Well-known system account names that should be treated as system profiles
-        private static readonly HashSet<string> SystemAccountNames = new(StringComparer.OrdinalIgnoreCase)
-        {
+        private static readonly HashSet<string> SystemAccountNames =
+        [
             "LocalService", "NetworkService", "systemprofile", "DefaultAppPool",
             "SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE", "DefaultAccount",
             "WDAGUtilityAccount", "Guest"
-        };
+        ];
         
         // Well-known system profile paths
-        private static readonly string[] SystemProfilePaths = new[]
-        {
+        private static readonly string[] SystemProfilePaths =
+        [
             @"C:\WINDOWS\ServiceProfiles",
             @"C:\WINDOWS\system32\config\systemprofile",
             @"C:\Windows\ServiceProfiles",
             @"C:\Windows\system32\config\systemprofile"
-        };
+        ];
         
         private long _profileSize;
         private bool _isSizeCalculating;
@@ -252,17 +253,27 @@ namespace OpenWizz.UI.Services
 
         /// <summary>
         /// Type text with domain name - shows account type using localization
+        /// For domain users: shows "Domain \ DOMAINNAME" (e.g., "Domaine \ SARTOME")
+        /// For local users (WORKGROUP): shows just "Local"
         /// </summary>
         public string TypeText
         {
             get
             {
                 var loc = LocalizationService.Instance;
-                return IsDomain
-                    ? string.IsNullOrEmpty(DomainName) || DomainName == "Local"
-                        ? loc["ProfileType.Domain"]
-                        : $"{loc["ProfileType.Domain"]} \\ {DomainName}"
-                    : loc["ProfileType.Local"];
+                
+                // Check if it's a domain account with a real domain name
+                if (IsDomain && !string.IsNullOrEmpty(DomainName) && 
+                    !DomainName.Equals("WORKGROUP", StringComparison.OrdinalIgnoreCase) &&
+                    !DomainName.Equals("Local", StringComparison.OrdinalIgnoreCase) &&
+                    !DomainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Domain user - show domain name
+                    return $"{loc["ProfileType.Domain"]} \\ {DomainName}";
+                }
+                
+                // Local user (WORKGROUP or local machine)
+                return loc["ProfileType.Local"];
             }
         }
 
@@ -483,8 +494,27 @@ namespace OpenWizz.UI.Services
         List<UserProfile> GetProfiles();
         void RefreshProfiles();
         Task CalculateProfileSizesAsync(IEnumerable<UserProfile> profiles, IProgress<UserProfile>? progress = null, CancellationToken cancellationToken = default);
-        OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null);
-        OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null);
+        
+        /// <summary>
+        /// Export profile to archive
+        /// </summary>
+        /// <param name="username">Username to export</param>
+        /// <param name="destinationPath">Destination folder</param>
+        /// <param name="progress">Progress callback</param>
+        /// <param name="password">Optional encryption password (null = no encryption)</param>
+        /// <returns>Operation result</returns>
+        OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null, string? password = null);
+        
+        /// <summary>
+        /// Import profile from archive
+        /// </summary>
+        /// <param name="archivePath">Archive to import</param>
+        /// <param name="destinationUser">Target username</param>
+        /// <param name="progress">Progress callback</param>
+        /// <param name="password">Optional decryption password (null = no password)</param>
+        /// <returns>Operation result</returns>
+        OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null, string? password = null);
+        
         string GetVersion();
         
         /// <summary>
@@ -594,9 +624,9 @@ namespace OpenWizz.UI.Services
     /// </summary>
     public class CoreApiService : ICoreApiService
     {
-        private ManagedCoreApi? _coreApi;
+        private readonly ManagedCoreApi? _coreApi;
         private bool _disposed;
-        private bool _isAvailable;
+        private readonly bool _isAvailable;
         private string _dllStatus = "Not initialized";
         
         // Performance: Cache last profile scan to avoid redundant C++ calls
@@ -674,8 +704,8 @@ namespace OpenWizz.UI.Services
             }
         }
         
-        // Protected constructor for derived classes
-        protected CoreApiService(bool skipInitialization)
+        // Protected constructor for derived classes (mock service pattern)
+        protected CoreApiService(bool _)
         {
             _isAvailable = true;
             _dllStatus = "Mock service";
@@ -739,7 +769,7 @@ namespace OpenWizz.UI.Services
         {
             if (!_isAvailable || _coreApi == null)
             {
-                return new List<UserProfile>();
+                return [];
             }
 
             // Check cache validity
@@ -786,7 +816,7 @@ namespace OpenWizz.UI.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Error getting profiles from C++: {ex.Message}");
-                return _cachedProfiles ?? new List<UserProfile>();
+                return _cachedProfiles ?? [];
             }
         }
 
@@ -888,7 +918,7 @@ namespace OpenWizz.UI.Services
         /// <summary>
         /// Calculate single profile size using optimized C++ scanning
         /// </summary>
-        public async Task<long> CalculateSingleProfileSizeAsync(
+        public static async Task<long> CalculateSingleProfileSizeAsync(
             string profilePath,
             IProgress<int>? progress = null,
             CancellationToken cancellationToken = default)
@@ -923,7 +953,7 @@ namespace OpenWizz.UI.Services
             return 0;
         }
 
-        public virtual OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null)
+        public virtual OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null, string? password = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(username, nameof(username));
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath, nameof(destinationPath));
@@ -944,12 +974,13 @@ namespace OpenWizz.UI.Services
                         (status, percent) =>
                         {
                             progress.Report(percent);
-                        });
+                        },
+                        password);
                 }
                 else
                 {
                     // C++ handles ALL export logic: VSS, compression, file copying
-                    result = _coreApi.ExportProfile(username, destinationPath);
+                    result = _coreApi.ExportProfile(username, destinationPath, password);
                 }
                 
                 return new OperationResult
@@ -965,7 +996,7 @@ namespace OpenWizz.UI.Services
             }
         }
 
-        public virtual OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null)
+        public virtual OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null, string? password = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(archivePath, nameof(archivePath));
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationUser, nameof(destinationUser));
@@ -1000,12 +1031,13 @@ namespace OpenWizz.UI.Services
                         (status, percent) =>
                         {
                             progress.Report(percent);
-                        });
+                        },
+                        password);
                 }
                 else
                 {
                     // C++ handles ALL import logic: decompression, registry merge, file copying
-                    result = _coreApi.ImportProfile(archivePath, destinationUser);
+                    result = _coreApi.ImportProfile(archivePath, destinationUser, password);
                 }
                 
                 return new OperationResult
@@ -1128,7 +1160,7 @@ namespace OpenWizz.UI.Services
             }
         }
         
-        private OperationResult RemoveProfileFromRegistry(string username, string sid)
+        private OperationResult RemoveProfileFromRegistry(string _, string sid)
         {
             try
             {
@@ -1302,6 +1334,7 @@ namespace OpenWizz.UI.Services
                 _cachedProfiles = null;
                 _disposed = true;
             }
+            GC.SuppressFinalize(this);
         }
     }
 }

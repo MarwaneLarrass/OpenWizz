@@ -8,6 +8,7 @@
 #include "../header/SidTranslation.hpp"
 #include "../header/ErrorHandling.hpp"
 #include <sstream>
+#include <fstream>
 #include <queue>
 #include <mutex>
 #include <atomic>
@@ -879,6 +880,535 @@ namespace MigrationTool {
         }
         
         return true;
+    }
+
+    // =========================================================================
+    // SddlManifest Implementation
+    // =========================================================================
+
+    static std::wstring EscapeJsonStr(const std::wstring& str) {
+        std::wstring result;
+        result.reserve(str.size() + 10);
+        for (wchar_t c : str) {
+            switch (c) {
+                case L'\\': result += L"\\\\"; break;
+                case L'"': result += L"\\\""; break;
+                case L'\n': result += L"\\n"; break;
+                case L'\r': result += L"\\r"; break;
+                case L'\t': result += L"\\t"; break;
+                default: result += c; break;
+            }
+        }
+        return result;
+    }
+
+    std::wstring SddlManifest::SerializeToJson() const {
+        std::wstringstream ss;
+        ss << L"{\n";
+        ss << L"  \"magic\": " << magic << L",\n";
+        ss << L"  \"version\": " << version << L",\n";
+        ss << L"  \"creationTime\": " << creationTime << L",\n";
+        ss << L"  \"sourceSid\": \"" << EscapeJsonStr(sourceSid) << L"\",\n";
+        ss << L"  \"sourceUsername\": \"" << EscapeJsonStr(sourceUsername) << L"\",\n";
+        ss << L"  \"sourceComputer\": \"" << EscapeJsonStr(sourceComputer) << L"\",\n";
+        ss << L"  \"sourceDomain\": \"" << EscapeJsonStr(sourceDomain) << L"\",\n";
+        ss << L"  \"entries\": [\n";
+
+        for (size_t i = 0; i < entries.size(); i++) {
+            const auto& e = entries[i];
+            ss << L"    {\n";
+            ss << L"      \"path\": \"" << EscapeJsonStr(e.relativePath) << L"\",\n";
+            ss << L"      \"sddl\": \"" << EscapeJsonStr(e.sddlString) << L"\",\n";
+            ss << L"      \"attributes\": " << e.attributes << L",\n";
+            ss << L"      \"isDirectory\": " << (e.isDirectory ? L"true" : L"false") << L"\n";
+            ss << L"    }";
+            if (i < entries.size() - 1) ss << L",";
+            ss << L"\n";
+        }
+
+        ss << L"  ]\n";
+        ss << L"}\n";
+
+        return ss.str();
+    }
+
+    bool SddlManifest::DeserializeFromJson(const std::wstring& json, SddlManifest& out) {
+        // Simple JSON parser for our format
+        out.entries.clear();
+        
+        auto findValue = [&json](const std::wstring& key) -> std::wstring {
+            size_t pos = json.find(L"\"" + key + L"\"");
+            if (pos == std::wstring::npos) return L"";
+            pos = json.find(L':', pos);
+            if (pos == std::wstring::npos) return L"";
+            pos++;
+            while (pos < json.size() && (json[pos] == L' ' || json[pos] == L'\t')) pos++;
+            
+            if (json[pos] == L'"') {
+                pos++;
+                size_t end = pos;
+                while (end < json.size() && json[end] != L'"') {
+                    if (json[end] == L'\\' && end + 1 < json.size()) end++;
+                    end++;
+                }
+                return json.substr(pos, end - pos);
+            } else {
+                size_t end = json.find_first_of(L",\n}", pos);
+                if (end == std::wstring::npos) return L"";
+                std::wstring val = json.substr(pos, end - pos);
+                // Trim whitespace
+                while (!val.empty() && (val.back() == L' ' || val.back() == L'\t')) val.pop_back();
+                return val;
+            }
+        };
+
+        try {
+            out.magic = static_cast<uint32_t>(std::stoul(findValue(L"magic")));
+            out.version = static_cast<uint16_t>(std::stoul(findValue(L"version")));
+            out.creationTime = std::stoull(findValue(L"creationTime"));
+            out.sourceSid = findValue(L"sourceSid");
+            out.sourceUsername = findValue(L"sourceUsername");
+            out.sourceComputer = findValue(L"sourceComputer");
+            out.sourceDomain = findValue(L"sourceDomain");
+            
+            if (out.magic != SddlManifest::MAGIC) return false;
+            
+            // Parse entries array
+            size_t entriesPos = json.find(L"\"entries\"");
+            if (entriesPos == std::wstring::npos) return true;
+            
+            size_t arrayStart = json.find(L'[', entriesPos);
+            if (arrayStart == std::wstring::npos) return true;
+            
+            size_t pos = arrayStart + 1;
+            while (pos < json.size()) {
+                size_t objStart = json.find(L'{', pos);
+                if (objStart == std::wstring::npos) break;
+                
+                size_t objEnd = json.find(L'}', objStart);
+                if (objEnd == std::wstring::npos) break;
+                
+                std::wstring objStr = json.substr(objStart, objEnd - objStart + 1);
+                
+                SddlEntry entry;
+                
+                auto findInObj = [&objStr](const std::wstring& key) -> std::wstring {
+                    size_t p = objStr.find(L"\"" + key + L"\"");
+                    if (p == std::wstring::npos) return L"";
+                    p = objStr.find(L':', p);
+                    if (p == std::wstring::npos) return L"";
+                    p++;
+                    while (p < objStr.size() && (objStr[p] == L' ' || objStr[p] == L'\t')) p++;
+                    
+                    if (objStr[p] == L'"') {
+                        p++;
+                        size_t e = p;
+                        while (e < objStr.size() && objStr[e] != L'"') {
+                            if (objStr[e] == L'\\' && e + 1 < objStr.size()) e++;
+                            e++;
+                        }
+                        return objStr.substr(p, e - p);
+                    } else {
+                        size_t e = objStr.find_first_of(L",\n}", p);
+                        if (e == std::wstring::npos) return L"";
+                        std::wstring val = objStr.substr(p, e - p);
+                        while (!val.empty() && (val.back() == L' ' || val.back() == L'\t')) val.pop_back();
+                        return val;
+                    }
+                };
+                
+                entry.relativePath = findInObj(L"path");
+                entry.sddlString = findInObj(L"sddl");
+                entry.attributes = static_cast<DWORD>(std::stoul(findInObj(L"attributes")));
+                entry.isDirectory = findInObj(L"isDirectory") == L"true";
+                
+                out.entries.push_back(std::move(entry));
+                pos = objEnd + 1;
+            }
+            
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
+    std::vector<uint8_t> SddlManifest::SerializeBinary() const {
+        // For simplicity, use JSON for binary too with UTF-8 encoding
+        std::wstring json = SerializeToJson();
+        int len = WideCharToMultiByte(CP_UTF8, 0, json.c_str(), -1, nullptr, 0, nullptr, nullptr);
+        std::vector<uint8_t> result(len - 1);
+        WideCharToMultiByte(CP_UTF8, 0, json.c_str(), -1, 
+            reinterpret_cast<char*>(result.data()), len, nullptr, nullptr);
+        return result;
+    }
+
+    bool SddlManifest::DeserializeBinary(const uint8_t* data, size_t size, SddlManifest& out) {
+        int len = MultiByteToWideChar(CP_UTF8, 0, 
+            reinterpret_cast<const char*>(data), static_cast<int>(size), nullptr, 0);
+        std::wstring json(len, L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, 
+            reinterpret_cast<const char*>(data), static_cast<int>(size), &json[0], len);
+        return DeserializeFromJson(json, out);
+    }
+
+    // =========================================================================
+    // SddlPreserver Implementation
+    // =========================================================================
+
+    SddlPreserver::SddlPreserver() = default;
+    SddlPreserver::~SddlPreserver() = default;
+
+    std::wstring SddlPreserver::GetFileSddl(const std::wstring& filePath) {
+        PSECURITY_DESCRIPTOR pSD = nullptr;
+        
+        DWORD result = GetNamedSecurityInfoW(
+            filePath.c_str(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | 
+            DACL_SECURITY_INFORMATION,
+            nullptr, nullptr, nullptr, nullptr,
+            &pSD);
+        
+        if (result != ERROR_SUCCESS || !pSD) {
+            return L"";
+        }
+        
+        LPWSTR sddlString = nullptr;
+        BOOL converted = ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            pSD,
+            SDDL_REVISION_1,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | 
+            DACL_SECURITY_INFORMATION,
+            &sddlString,
+            nullptr);
+        
+        LocalFree(pSD);
+        
+        if (!converted || !sddlString) {
+            return L"";
+        }
+        
+        std::wstring result_str(sddlString);
+        LocalFree(sddlString);
+        return result_str;
+    }
+
+    bool SddlPreserver::SetFileSddl(const std::wstring& filePath, const std::wstring& sddl) {
+        PSECURITY_DESCRIPTOR pSD = nullptr;
+        
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.c_str(),
+            SDDL_REVISION_1,
+            &pSD,
+            nullptr)) {
+            return false;
+        }
+        
+        // Extract components
+        PSID pOwner = nullptr;
+        PSID pGroup = nullptr;
+        PACL pDacl = nullptr;
+        BOOL ownerDefaulted, groupDefaulted, daclPresent, daclDefaulted;
+        
+        GetSecurityDescriptorOwner(pSD, &pOwner, &ownerDefaulted);
+        GetSecurityDescriptorGroup(pSD, &pGroup, &groupDefaulted);
+        GetSecurityDescriptorDacl(pSD, &daclPresent, &pDacl, &daclDefaulted);
+        
+        SECURITY_INFORMATION secInfo = 0;
+        if (pOwner) secInfo |= OWNER_SECURITY_INFORMATION;
+        if (pGroup) secInfo |= GROUP_SECURITY_INFORMATION;
+        if (daclPresent) secInfo |= DACL_SECURITY_INFORMATION;
+        
+        DWORD result = SetNamedSecurityInfoW(
+            const_cast<LPWSTR>(filePath.c_str()),
+            SE_FILE_OBJECT,
+            secInfo,
+            pOwner,
+            pGroup,
+            pDacl,
+            nullptr);
+        
+        LocalFree(pSD);
+        return result == ERROR_SUCCESS;
+    }
+
+    std::wstring SddlPreserver::TranslateSddl(
+        const std::wstring& sddl,
+        const std::wstring& sourceSid,
+        const std::wstring& targetSid) {
+        
+        if (sourceSid.empty() || targetSid.empty() || sddl.empty()) {
+            return sddl;
+        }
+        
+        // Simple string replacement of SID
+        std::wstring result = sddl;
+        size_t pos = 0;
+        
+        while ((pos = result.find(sourceSid, pos)) != std::wstring::npos) {
+            result.replace(pos, sourceSid.length(), targetSid);
+            pos += targetSid.length();
+        }
+        
+        return result;
+    }
+
+    SddlOperationResult SddlPreserver::ExportSddl(
+        const std::wstring& rootPath,
+        SddlManifest& manifest,
+        const std::wstring& sourceSid,
+        SidTranslationProgress progress) {
+        
+        SddlOperationResult result;
+        result.success = false;
+        
+        manifest = SddlManifest();
+        manifest.sourceSid = sourceSid;
+        
+        // Get system info
+        wchar_t computerName[MAX_COMPUTERNAME_LENGTH + 1];
+        DWORD compLen = MAX_COMPUTERNAME_LENGTH + 1;
+        GetComputerNameW(computerName, &compLen);
+        manifest.sourceComputer = computerName;
+        
+        FILETIME ft;
+        GetSystemTimeAsFileTime(&ft);
+        manifest.creationTime = (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+        
+        // Enumerate files
+        WIN32_FIND_DATAW findData;
+        std::vector<std::pair<std::wstring, bool>> items; // path, isDirectory
+        
+        // Use a queue for non-recursive enumeration
+        std::queue<std::wstring> directories;
+        directories.push(rootPath);
+        
+        while (!directories.empty() && !m_cancelled) {
+            std::wstring currentDir = directories.front();
+            directories.pop();
+            
+            std::wstring searchPath = currentDir + L"\\*";
+            HANDLE hFind = FindFirstFileExW(searchPath.c_str(), FindExInfoBasic, &findData,
+                                            FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+            
+            if (hFind == INVALID_HANDLE_VALUE) continue;
+            
+            do {
+                if (m_cancelled) break;
+                
+                if (findData.cFileName[0] == L'.' && 
+                    (findData.cFileName[1] == L'\0' || 
+                     (findData.cFileName[1] == L'.' && findData.cFileName[2] == L'\0'))) {
+                    continue;
+                }
+                
+                std::wstring fullPath = currentDir + L"\\" + findData.cFileName;
+                bool isDir = (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+                
+                // Skip reparse points
+                if (findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+                
+                items.push_back({fullPath, isDir});
+                
+                if (isDir) {
+                    directories.push(fullPath);
+                }
+            } while (FindNextFileW(hFind, &findData));
+            
+            FindClose(hFind);
+        }
+        
+        // Process items
+        manifest.entries.reserve(items.size());
+        
+        for (size_t i = 0; i < items.size() && !m_cancelled; i++) {
+            const auto& [fullPath, isDir] = items[i];
+            
+            if (progress) {
+                int percent = static_cast<int>((i * 100) / items.size());
+                std::wstring relativePath = fullPath.substr(rootPath.length() + 1);
+                progress(percent, result.entriesProcessed, relativePath);
+            }
+            
+            SddlEntry entry;
+            entry.relativePath = fullPath.substr(rootPath.length() + 1);
+            entry.isDirectory = isDir;
+            
+            // Get attributes
+            entry.attributes = GetFileAttributesW(fullPath.c_str());
+            
+            // Get SDDL
+            entry.sddlString = GetFileSddl(fullPath);
+            
+            if (!entry.sddlString.empty()) {
+                manifest.entries.push_back(std::move(entry));
+                result.entriesProcessed++;
+            } else {
+                result.entriesFailed++;
+                result.failedPaths.push_back(fullPath);
+            }
+        }
+        
+        result.success = !m_cancelled && result.entriesFailed == 0;
+        return result;
+    }
+
+    SddlOperationResult SddlPreserver::RestoreSddl(
+        const std::wstring& rootPath,
+        const SddlManifest& manifest,
+        const SidMigrationContext& context,
+        SidTranslationProgress progress) {
+        
+        SddlOperationResult result;
+        result.success = false;
+        
+        std::wstring sourceSid = manifest.sourceSid;
+        std::wstring targetSid = context.targetSid.ToString();
+        
+        for (size_t i = 0; i < manifest.entries.size() && !m_cancelled; i++) {
+            const auto& entry = manifest.entries[i];
+            
+            if (progress) {
+                int percent = static_cast<int>((i * 100) / manifest.entries.size());
+                progress(percent, result.entriesProcessed, entry.relativePath);
+            }
+            
+            std::wstring fullPath = rootPath + L"\\" + entry.relativePath;
+            
+            // Check if file exists
+            if (GetFileAttributesW(fullPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+                result.entriesFailed++;
+                result.failedPaths.push_back(fullPath);
+                continue;
+            }
+            
+            // Translate SDDL if needed
+            std::wstring sddlToApply = entry.sddlString;
+            if (context.useSddlMapping && !sourceSid.empty() && !targetSid.empty()) {
+                sddlToApply = TranslateSddl(entry.sddlString, sourceSid, targetSid);
+            }
+            
+            // Apply SDDL
+            if (SetFileSddl(fullPath, sddlToApply)) {
+                result.entriesProcessed++;
+            } else {
+                result.entriesFailed++;
+                result.failedPaths.push_back(fullPath);
+            }
+        }
+        
+        result.success = !m_cancelled && result.entriesFailed == 0;
+        return result;
+    }
+
+    bool SddlPreserver::SaveManifest(const SddlManifest& manifest, const std::wstring& filePath) {
+        try {
+            std::wstring json = manifest.SerializeToJson();
+            std::ofstream file(filePath, std::ios::binary);
+            if (!file.is_open()) return false;
+            
+            // UTF-8 BOM
+            file.put(static_cast<char>(0xEF));
+            file.put(static_cast<char>(0xBB));
+            file.put(static_cast<char>(0xBF));
+            
+            int len = WideCharToMultiByte(CP_UTF8, 0, json.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            std::string utf8(len - 1, '\0');
+            WideCharToMultiByte(CP_UTF8, 0, json.c_str(), -1, &utf8[0], len, nullptr, nullptr);
+            file.write(utf8.c_str(), utf8.size());
+            
+            return file.good();
+        } catch (...) {
+            return false;
+        }
+    }
+
+    bool SddlPreserver::LoadManifest(const std::wstring& filePath, SddlManifest& manifest) {
+        try {
+            std::ifstream file(filePath, std::ios::binary);
+            if (!file.is_open()) return false;
+            
+            std::stringstream ss;
+            ss << file.rdbuf();
+            std::string utf8 = ss.str();
+            
+            // Skip BOM
+            size_t start = 0;
+            if (utf8.size() >= 3 && 
+                static_cast<uint8_t>(utf8[0]) == 0xEF &&
+                static_cast<uint8_t>(utf8[1]) == 0xBB &&
+                static_cast<uint8_t>(utf8[2]) == 0xBF) {
+                start = 3;
+            }
+            
+            int len = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str() + start, -1, nullptr, 0);
+            std::wstring json(len - 1, L'\0');
+            MultiByteToWideChar(CP_UTF8, 0, utf8.c_str() + start, -1, &json[0], len);
+            
+            return SddlManifest::DeserializeFromJson(json, manifest);
+        } catch (...) {
+            return false;
+        }
+    }
+
+    // =========================================================================
+    // ProfileSidMigration SDDL Methods
+    // =========================================================================
+
+    SddlOperationResult ProfileSidMigration::ExportProfileSddl(
+        const std::wstring& profilePath,
+        const std::wstring& manifestPath,
+        const std::wstring& username) {
+        
+        // Get user SID
+        SecurityId userSid = SecurityId::FromUsername(
+            DomainDetector::GetUsernameWithoutDomain(username),
+            DomainDetector::GetDomainFromUsername(username));
+        
+        std::wstring sidString = userSid.IsValid() ? userSid.ToString() : L"";
+        
+        SddlPreserver preserver;
+        SddlManifest manifest;
+        manifest.sourceUsername = username;
+        
+        auto result = preserver.ExportSddl(profilePath, manifest, sidString, nullptr);
+        
+        if (result.success || result.entriesProcessed > 0) {
+            preserver.SaveManifest(manifest, manifestPath);
+        }
+        
+        return result;
+    }
+
+    SddlOperationResult ProfileSidMigration::RestoreProfileSddl(
+        const std::wstring& profilePath,
+        const std::wstring& manifestPath,
+        const std::wstring& sourceUsername,
+        const std::wstring& targetUsername) {
+        
+        SddlOperationResult result;
+        
+        SddlPreserver preserver;
+        SddlManifest manifest;
+        
+        if (!preserver.LoadManifest(manifestPath, manifest)) {
+            result.errorMessage = L"Failed to load SDDL manifest";
+            return result;
+        }
+        
+        // Create migration context
+        SidMigrationContext context;
+        context.sourceUsername = sourceUsername;
+        context.targetUsername = targetUsername;
+        context.sourceSid = SecurityId::FromUsername(
+            DomainDetector::GetUsernameWithoutDomain(sourceUsername),
+            DomainDetector::GetDomainFromUsername(sourceUsername));
+        context.targetSid = SecurityId::FromUsername(
+            DomainDetector::GetUsernameWithoutDomain(targetUsername),
+            DomainDetector::GetDomainFromUsername(targetUsername));
+        context.useSddlMapping = true;
+        
+        return preserver.RestoreSddl(profilePath, manifest, context, nullptr);
     }
 
 } // namespace MigrationTool

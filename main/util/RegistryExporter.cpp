@@ -3,6 +3,7 @@
 #include <sstream>
 #include <fstream>
 #include <algorithm>
+#include <memory>
 #include <shlwapi.h>
 
 #pragma comment(lib, "shlwapi.lib")
@@ -120,36 +121,38 @@ bool RegistryExporter::ImportRegFile(const std::wstring& regFile) {
 }
 
 bool RegistryExporter::ExportEnvironmentVariables(const std::wstring& outputFile) {
-    OwLog::Info(L"Exporting environment variables", L"RegistryExporter");
+OwLog::Info(L"Exporting environment variables", L"RegistryExporter");
 
-    std::wofstream outFile(outputFile);
-    if (!outFile.is_open()) {
-        OwLog::Error(L"Cannot create file: " + outputFile, L"RegistryExporter");
-        return false;
-    }
+std::wofstream outFile(outputFile);
+if (!outFile.is_open()) {
+    OwLog::Error(L"Cannot create file: " + outputFile, L"RegistryExporter");
+    return false;
+}
 
-    outFile << L"<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n";
-    outFile << L"<Environment>\n";
+outFile << L"<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n";
+outFile << L"<Environment>\n";
 
-    HKEY hKey;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Environment", 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        wchar_t valueName[MAX_PATH];
-        wchar_t valueData[32767]; // Max environment variable size
-        DWORD valueNameLen, valueDataLen, valueType;
-        DWORD index = 0;
+HKEY hKey;
+if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Environment", 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+    wchar_t valueName[MAX_PATH];
+    // Use heap allocation to avoid C6262 warning (65KB+ stack)
+    constexpr DWORD VALUE_DATA_SIZE = 32767;
+    auto valueData = std::make_unique<wchar_t[]>(VALUE_DATA_SIZE);
+    DWORD valueNameLen, valueDataLen, valueType;
+    DWORD index = 0;
 
-        while (true) {
-            valueNameLen = MAX_PATH;
-            valueDataLen = sizeof(valueData);
+    while (true) {
+        valueNameLen = MAX_PATH;
+        valueDataLen = VALUE_DATA_SIZE * sizeof(wchar_t);
 
-            LONG result = RegEnumValueW(hKey, index++, valueName, &valueNameLen,
-                NULL, &valueType, (LPBYTE)valueData, &valueDataLen);
+        LONG result = RegEnumValueW(hKey, index++, valueName, &valueNameLen,
+            NULL, &valueType, (LPBYTE)valueData.get(), &valueDataLen);
 
             if (result != ERROR_SUCCESS) break;
 
             if (valueType == REG_SZ || valueType == REG_EXPAND_SZ) {
                 outFile << L"  <Variable name=\"" << valueName 
-                       << L"\" value=\"" << valueData 
+                       << L"\" value=\"" << valueData.get() 
                        << L"\" type=\"" << (valueType == REG_EXPAND_SZ ? L"expandable" : L"string")
                        << L"\" />\n";
             }

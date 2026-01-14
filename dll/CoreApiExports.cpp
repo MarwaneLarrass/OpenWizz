@@ -627,6 +627,110 @@ extern "C" {
         }
     }
 
+    __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithPassword(
+        void* handle,
+        const wchar_t* username,
+        const wchar_t* destinationPath,
+        const wchar_t* password,
+        ExportedResult* result)
+    {
+        if (!handle || !username || !destinationPath || !result) {
+            return 0;
+        }
+
+        memset(result, 0, sizeof(ExportedResult));
+
+        try {
+            auto* api = static_cast<CoreApi*>(handle);
+            ExportOptions opts;
+            opts.password = password ? password : L"";
+            auto owResult = api->StartExport(username, destinationPath, opts);
+            ConvertResult(owResult, result);
+            return 1;
+        }
+        catch (const std::exception& ex) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            
+            std::wstring msg = L"Exception: ";
+            size_t len = strlen(ex.what());
+            for (size_t i = 0; i < len && i < 500; i++) {
+                msg += static_cast<wchar_t>(ex.what()[i]);
+            }
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithPassword");
+            return 0;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithPassword");
+            return 0;
+        }
+    }
+
+    __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithPasswordAndProgress(
+        void* handle,
+        const wchar_t* username,
+        const wchar_t* destinationPath,
+        const wchar_t* password,
+        SimpleProgressCallback progressCallback,
+        ExportedResult* result)
+    {
+        if (!handle || !username || !destinationPath || !result) {
+            return 0;
+        }
+
+        memset(result, 0, sizeof(ExportedResult));
+
+        try {
+            auto* api = static_cast<CoreApi*>(handle);
+            
+            // Set up progress callback if provided
+            if (progressCallback != nullptr) {
+                api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                    try {
+                        progressCallback(status.c_str(), percent);
+                    }
+                    catch (...) {
+                        // Swallow exceptions from callback
+                    }
+                });
+            }
+            
+            ExportOptions opts;
+            opts.password = password ? password : L"";
+            auto owResult = api->StartExport(username, destinationPath, opts);
+            
+            // Clear callback after operation
+            api->SetProgressCallback(nullptr);
+            
+            ConvertResult(owResult, result);
+            return 1;
+        }
+        catch (const std::exception& ex) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            
+            std::wstring msg = L"Exception: ";
+            size_t len = strlen(ex.what());
+            for (size_t i = 0; i < len && i < 500; i++) {
+                msg += static_cast<wchar_t>(ex.what()[i]);
+            }
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithPasswordAndProgress");
+            return 0;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithPasswordAndProgress");
+            return 0;
+        }
+    }
+
     __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfile(
         void* handle,
         const wchar_t* archivePath,
@@ -741,9 +845,99 @@ extern "C" {
         }
     }
 
+    __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPassword(
+        void* handle,
+        const wchar_t* archivePath,
+        const wchar_t* destinationUser,
+        const wchar_t* password,
+        ExportedResult* result)
+    {
+        if (!handle || !archivePath || !destinationUser || !result) {
+            return 0;
+        }
+
+        memset(result, 0, sizeof(ExportedResult));
+
+        try {
+            auto* api = static_cast<CoreApi*>(handle);
+            ImportOptions opts;
+            opts.password = password ? password : L"";
+            auto owResult = api->StartImport(archivePath, destinationUser, opts);
+            ConvertResult(owResult, result);
+            return 1;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ImportProfileWithPassword");
+            return 0;
+        }
+    }
+
+    __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPasswordAndProgress(
+        void* handle,
+        const wchar_t* archivePath,
+        const wchar_t* destinationUser,
+        const wchar_t* password,
+        SimpleProgressCallback progressCallback,
+        ExportedResult* result)
+    {
+        if (!handle || !archivePath || !destinationUser || !result) {
+            return 0;
+        }
+
+        memset(result, 0, sizeof(ExportedResult));
+
+        try {
+            auto* api = static_cast<CoreApi*>(handle);
+            
+            // Set up progress callback if provided
+            if (progressCallback != nullptr) {
+                api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                    try {
+                        progressCallback(status.c_str(), percent);
+                    }
+                    catch (...) {
+                        // Swallow exceptions from callback
+                    }
+                });
+            }
+            
+            ImportOptions opts;
+            opts.password = password ? password : L"";
+            auto owResult = api->StartImport(archivePath, destinationUser, opts);
+            
+            // Clear callback after operation
+            api->SetProgressCallback(nullptr);
+            
+            ConvertResult(owResult, result);
+            return 1;
+        }
+        catch (const std::exception& ex) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            
+            std::wstring msg = L"Exception: ";
+            size_t len = strlen(ex.what());
+            for (size_t i = 0; i < len && i < 500; i++) {
+                msg += static_cast<wchar_t>(ex.what()[i]);
+            }
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+            wcscpy_s(result->error.context, L"CoreApi_ImportProfileWithPasswordAndProgress");
+            return 0;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"CoreApi_ImportProfileWithPasswordAndProgress");
+            return 0;
+        }
+    }
+
     // =========================================================================
     // User Account Management Structures
-    // MUST MATCH C# structs for P/Invoke!
     // =========================================================================
 
     #pragma pack(push, 4)
@@ -969,7 +1163,9 @@ extern "C" {
                     DWORD dwGroupEntriesRead = 0;
                     DWORD dwGroupTotalEntries = 0;
                     
-                    if (NetUserGetLocalGroups(
+                    // Only call NetUserGetLocalGroups if username is valid
+                    if (pTmpBuf->usri1_name != nullptr && pTmpBuf->usri1_name[0] != L'\0' &&
+                        NetUserGetLocalGroups(
                         nullptr,
                         pTmpBuf->usri1_name,
                         0,
@@ -1100,10 +1296,11 @@ extern "C" {
                 L"\\Videos"
             };
             
-            wchar_t subPath[MAX_PATH];
+            wchar_t subPath[MAX_PATH] = {0};  // Initialize to ensure null-termination
             for (const auto& subDir : subDirs) {
                 wcscpy_s(subPath, usersPath);
                 wcscat_s(subPath, subDir);
+                subPath[MAX_PATH - 1] = L'\0';  // Ensure null-termination
                 
                 if (!CreateDirectoryW(subPath, nullptr)) {
                     DWORD err = GetLastError();
@@ -1185,6 +1382,111 @@ extern "C" {
         }
         catch (...) {
             g_profilesCached = false;
+        }
+    }
+
+    // =========================================================================
+    // ITERATION 6: PERFORMANCE CAPABILITY EXPORTS
+    // =========================================================================
+
+    #pragma pack(push, 4)
+    struct PerformanceInfo {
+        int32_t version;                // Performance module version (e.g., 300 = v3.0.0)
+        int32_t capabilities;           // Capability flags
+        int32_t threadCount;            // Available CPU threads
+        int32_t recommendedCopyThreads; // Recommended threads for file copy
+        int32_t diskType;               // Primary disk type
+    };
+    #pragma pack(pop)
+
+    /// <summary>
+    /// Get performance capabilities and system info
+    /// </summary>
+    __declspec(dllexport) int32_t __stdcall Performance_GetSystemInfo(
+        PerformanceInfo* info)
+    {
+        if (!info) return 0;
+        
+        memset(info, 0, sizeof(PerformanceInfo));
+        
+        try {
+            // Call the Performance_GetCapabilities from CoreApiPerformance.cpp
+            extern int32_t __stdcall Performance_GetCapabilities(int32_t*, int32_t*);
+            Performance_GetCapabilities(&info->version, &info->capabilities);
+            
+            // Get system info
+            SYSTEM_INFO sysInfo;
+            GetSystemInfo(&sysInfo);
+            info->threadCount = static_cast<int32_t>(sysInfo.dwNumberOfProcessors);
+            
+            // Recommended copy threads based on processor count
+            info->recommendedCopyThreads = std::min(
+                std::max(info->threadCount / 2, 2),
+                8
+            );
+            
+            // Default disk type (can be queried per-path with Performance_GetDiskTypeForPath)
+            info->diskType = 2;  // Assume SSD by default
+            
+            return 1;
+        }
+        catch (...) {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Pre-warm the performance caches (call on startup)
+    /// </summary>
+    __declspec(dllexport) void __stdcall Performance_WarmUp()
+    {
+        try {
+            // Initialize thread pool by accessing it
+            extern void __stdcall Performance_InitProgress(int32_t);
+            Performance_InitProgress(5);
+            
+            // Pre-allocate some buffers
+            extern void __stdcall Performance_ClearCaches();
+            // Don't clear - just ensure they're initialized
+        }
+        catch (...) {
+            // Ignore errors during warmup
+        }
+    }
+
+    /// <summary>
+    /// Get memory usage statistics from performance module
+    /// </summary>
+    __declspec(dllexport) int32_t __stdcall Performance_GetMemoryStats(
+        int32_t* internedStrings,
+        int32_t* internedBytes,
+        int32_t* cachedDirs)
+    {
+        try {
+            extern int32_t __stdcall Performance_GetInternStats(int32_t*, int32_t*);
+            Performance_GetInternStats(internedStrings, internedBytes);
+            
+            // Cached dirs count not directly available, estimate
+            if (cachedDirs) *cachedDirs = 0;
+            
+            return 1;
+        }
+        catch (...) {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Flush all performance caches (call before shutdown or to free memory)
+    /// </summary>
+    __declspec(dllexport) void __stdcall Performance_FlushCaches()
+    {
+        try {
+            extern void __stdcall Performance_ClearCaches();
+            Performance_ClearCaches();
+        }
+        catch (...) {
+            // Ignore errors
         }
     }
 

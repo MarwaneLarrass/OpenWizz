@@ -2,6 +2,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenWizz.UI.Services;
 using OpenWizz.UI.Models;
+using OpenWizz.UI.Views;
+using OpenWizz.UI.Interop;
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -9,13 +11,14 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Windows;
 
 namespace OpenWizz.UI.ViewModels
 {
     public partial class ImportViewModel : ObservableObject
     {
         private readonly ICoreApiService _coreApi;
-        private readonly IDialogService _dialogService;
+        private readonly DialogService _dialogService;
         private readonly QueueManager? _queueManager;
 
         [ObservableProperty]
@@ -41,6 +44,9 @@ namespace OpenWizz.UI.ViewModels
 
         [ObservableProperty]
         private bool _overwriteExisting = false;
+
+        // NOTE: Password is no longer stored - obtained per-operation via dialog
+        // and cleared from memory immediately after use
 
         [ObservableProperty]
         private int _progress;
@@ -71,13 +77,13 @@ namespace OpenWizz.UI.ViewModels
         private bool _makeAdministrator;
 
         [ObservableProperty]
-        private ObservableCollection<string> _availableDomains = new();
+        private ObservableCollection<string> _availableDomains = [];
 
         [ObservableProperty]
-        private ObservableCollection<string> _batchArchiveFiles = new();
+        private ObservableCollection<string> _batchArchiveFiles = [];
         
         [ObservableProperty]
-        private ObservableCollection<string> _availableUsernames = new();
+        private ObservableCollection<string> _availableUsernames = [];
         
         [ObservableProperty]
         private string _selectedExistingUser = string.Empty;
@@ -116,6 +122,41 @@ namespace OpenWizz.UI.ViewModels
             {
                 SelectedExistingUser = AvailableUsernames[0];
             }
+        }
+
+        /// <summary>
+        /// Check if archive is encrypted (based on extension)
+        /// </summary>
+        private static bool IsArchiveEncrypted(string archivePath)
+        {
+            if (string.IsNullOrEmpty(archivePath)) return false;
+            
+            // 7z archives may be encrypted
+            var extension = Path.GetExtension(archivePath).ToLowerInvariant();
+            return extension == ".7z" || archivePath.EndsWith(".wizz.7z", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Prompt for password if archive is encrypted
+        /// Returns null if cancelled, empty string if no encryption, password otherwise
+        /// </summary>
+        private static string? PromptForPassword(string archivePath)
+        {
+            if (!IsArchiveEncrypted(archivePath))
+            {
+                return string.Empty; // No encryption needed
+            }
+            
+            var (password, cancelled) = PasswordInputDialog.Show(
+                Application.Current.MainWindow,
+                archivePath);
+            
+            if (cancelled)
+            {
+                return null; // User cancelled
+            }
+            
+            return password;
         }
 
         [RelayCommand(CanExecute = nameof(CanImport))]
@@ -162,13 +203,21 @@ namespace OpenWizz.UI.ViewModels
                 await Task.Delay(1000); // Give user time to see success message
             }
 
+            // Prompt for password if archive may be encrypted
+            string? password = PromptForPassword(ArchivePath);
+            if (password == null)
+            {
+                StatusText = "Import cancelled";
+                return;
+            }
+
             try
             {
                 IsImporting = true;
                 CanImport = false;
                 Progress = 0;
 
-                await ProcessSingleImport(targetUsername);
+                await ProcessSingleImport(targetUsername, password);
             }
             catch (Exception ex)
             {
@@ -179,10 +228,13 @@ namespace OpenWizz.UI.ViewModels
             {
                 IsImporting = false;
                 CanImport = true;
+                
+                // SECURITY: Clear password from memory
+                ClearPasswordFromMemory(ref password);
             }
         }
 
-        private async Task ProcessSingleImport(string targetUsername)
+        private async Task ProcessSingleImport(string targetUsername, string? password = null)
         {
             if (!File.Exists(ArchivePath))
             {
@@ -199,7 +251,7 @@ namespace OpenWizz.UI.ViewModels
             });
 
             var result = await Task.Run(() =>
-                _coreApi.ImportProfile(ArchivePath, targetUsername, progressReporter));
+                _coreApi.ImportProfile(ArchivePath, targetUsername, progressReporter, password));
 
             if (result.Success)
             {
@@ -209,8 +261,17 @@ namespace OpenWizz.UI.ViewModels
             }
             else
             {
-                StatusText = $"Import failed: {result.ErrorMessage}";
-                _dialogService.ShowError($"Import failed: {result.ErrorMessage}");
+                // Check if password error - prompt again
+                if (result.ErrorCode == (int)ErrorCode.ARCHIVE_PASSWORD_REQUIRED || 
+                    result.ErrorMessage.Contains("password", StringComparison.OrdinalIgnoreCase))
+                {
+                    _dialogService.ShowError("Wrong password or archive requires a password. Please try again.");
+                }
+                else
+                {
+                    StatusText = $"Import failed: {result.ErrorMessage}";
+                    _dialogService.ShowError($"Import failed: {result.ErrorMessage}");
+                }
             }
         }
 
@@ -232,6 +293,15 @@ namespace OpenWizz.UI.ViewModels
                         continue;
                     }
 
+                    // Prompt for password for each encrypted archive
+                    string? password = PromptForPassword(archiveFile);
+                    if (password == null)
+                    {
+                        // User cancelled - skip this archive
+                        failed++;
+                        continue;
+                    }
+
                     StatusText = $"Processing {Path.GetFileName(archiveFile)} ({completed + 1}/{totalFiles})...";
 
                     var progressReporter = new Progress<int>(value =>
@@ -241,7 +311,10 @@ namespace OpenWizz.UI.ViewModels
                     });
 
                     var result = await Task.Run(() =>
-                        _coreApi.ImportProfile(archiveFile, TargetUser, progressReporter));
+                        _coreApi.ImportProfile(archiveFile, TargetUser, progressReporter, password));
+
+                    // Clear password after use
+                    ClearPasswordFromMemory(ref password);
 
                     if (result.Success)
                     {
@@ -300,12 +373,11 @@ namespace OpenWizz.UI.ViewModels
                     // Generate a random secure password
                     string tempPassword = GenerateRandomPassword();
                     
-                    string errorMessage;
                     bool created = ManagedCoreApi.CreateUserAccount(
                         username,
                         tempPassword,
                         MakeAdministrator,
-                        out errorMessage);
+                        out string errorMessage);
                     
                     if (!created)
                     {
@@ -362,12 +434,11 @@ namespace OpenWizz.UI.ViewModels
         /// <summary>
         /// Initialize profile directory for a newly created account using C++ DLL
         /// </summary>
-        private bool InitializeProfileDirectory(string username)
+        private static bool InitializeProfileDirectory(string username)
         {
             try
             {
-                string errorMessage;
-                bool initialized = ManagedCoreApi.InitializeUserProfile(username, out errorMessage);
+                bool initialized = ManagedCoreApi.InitializeUserProfile(username, out string errorMessage);
                 
                 if (!initialized)
                 {
@@ -388,7 +459,7 @@ namespace OpenWizz.UI.ViewModels
         /// <summary>
         /// Ensure existing account has initialized profile
         /// </summary>
-        private bool EnsureProfileInitialized(string username)
+        private static bool EnsureProfileInitialized(string username)
         {
             try
             {
@@ -455,13 +526,15 @@ namespace OpenWizz.UI.ViewModels
             SelectedDomain = AvailableDomains.FirstOrDefault() ?? string.Empty;
         }
 
-        private string GenerateRandomPassword()
+        private static string GenerateRandomPassword()
         {
             const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
             var random = new Random();
-            return new string(Enumerable.Range(0, 16)
-                .Select(_ => chars[random.Next(chars.Length)])
-                .ToArray());
+            return string.Create(16, (chars, random), static (span, state) =>
+            {
+                for (int i = 0; i < span.Length; i++)
+                    span[i] = state.chars[state.random.Next(state.chars.Length)];
+            });
         }
 
         [RelayCommand]
@@ -470,7 +543,7 @@ namespace OpenWizz.UI.ViewModels
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Title = "Select profile archive",
-                Filter = "OpenWizz Archives (*.wizz;*.zip)|*.wizz;*.zip|All Files (*.*)|*.*",
+                Filter = "OpenWizz Archives (*.wizz;*.zip;*.7z)|*.wizz;*.zip;*.7z;*.wizz.zip;*.wizz.7z|All Files (*.*)|*.*",
                 CheckFileExists = true
             };
 
@@ -486,7 +559,7 @@ namespace OpenWizz.UI.ViewModels
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Title = "Select profile archives for batch import",
-                Filter = "OpenWizz Archives (*.wizz;*.zip)|*.wizz;*.zip|All Files (*.*)|*.*",
+                Filter = "OpenWizz Archives (*.wizz;*.zip;*.7z)|*.wizz;*.zip;*.7z;*.wizz.zip;*.wizz.7z|All Files (*.*)|*.*",
                 Multiselect = true,
                 CheckFileExists = true
             };
@@ -515,13 +588,10 @@ namespace OpenWizz.UI.ViewModels
         [RelayCommand]
         private void ClearBatchFiles()
         {
-            if (BatchArchiveFiles.Count > 0)
+            if (BatchArchiveFiles.Count > 0 && _dialogService.ShowConfirmation($"Clear all {BatchArchiveFiles.Count} files from batch queue?"))
             {
-                if (_dialogService.ShowConfirmation($"Clear all {BatchArchiveFiles.Count} files from batch queue?"))
-                {
-                    BatchArchiveFiles.Clear();
-                    StatusText = "Batch queue cleared.";
-                }
+                BatchArchiveFiles.Clear();
+                StatusText = "Batch queue cleared.";
             }
         }
 
@@ -632,6 +702,14 @@ namespace OpenWizz.UI.ViewModels
                 await Task.Delay(1000);
             }
 
+            // Prompt for password if archive may be encrypted
+            string? password = PromptForPassword(ArchivePath);
+            if (password == null)
+            {
+                StatusText = "Import cancelled";
+                return;
+            }
+
             if (_queueManager == null)
             {
                 StatusText = "Queue manager not available - using direct import";
@@ -651,7 +729,7 @@ namespace OpenWizz.UI.ViewModels
                 }
                 else
                 {
-                    await ProcessSingleImportNow();
+                    await ProcessSingleImportNow(password);
                 }
             }
             catch (Exception ex)
@@ -663,10 +741,13 @@ namespace OpenWizz.UI.ViewModels
             {
                 IsImporting = false;
                 CanImport = true;
+                
+                // SECURITY: Clear password from memory
+                ClearPasswordFromMemory(ref password);
             }
         }
 
-        private async Task ProcessSingleImportNow()
+        private async Task ProcessSingleImportNow(string? password = null)
         {
             if (!File.Exists(ArchivePath))
             {
@@ -722,7 +803,8 @@ namespace OpenWizz.UI.ViewModels
                 targetUserName,
                 importOperation.ArchiveSize,
                 importOperation,
-                progressReporter);
+                progressReporter,
+                password);
 
             if (result.Success)
             {
@@ -738,8 +820,17 @@ namespace OpenWizz.UI.ViewModels
             }
             else
             {
-                StatusText = $"Import failed: {result.ErrorMessage}";
-                _dialogService.ShowError($"Import failed: {result.ErrorMessage}");
+                // Check if password error
+                if (result.ErrorMessage?.Contains("password", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    StatusText = "Wrong password. Please try again.";
+                    _dialogService.ShowError("Wrong password or archive requires a password. Please try again.");
+                }
+                else
+                {
+                    StatusText = $"Import failed: {result.ErrorMessage}";
+                    _dialogService.ShowError($"Import failed: {result.ErrorMessage}");
+                }
             }
         }
 
@@ -761,6 +852,15 @@ namespace OpenWizz.UI.ViewModels
                         continue;
                     }
 
+                    // Prompt for password for each encrypted archive
+                    string? password = PromptForPassword(archiveFile);
+                    if (password == null)
+                    {
+                        // User cancelled - skip
+                        failed++;
+                        continue;
+                    }
+
                     StatusText = $"Processing {Path.GetFileName(archiveFile)} ({completed + 1}/{totalFiles})...";
 
                     var progressReporter = new Progress<int>(value =>
@@ -775,7 +875,11 @@ namespace OpenWizz.UI.ViewModels
                         TargetUser,
                         archiveSize,
                         null,
-                        progressReporter);
+                        progressReporter,
+                        password);
+
+                    // Clear password after use
+                    ClearPasswordFromMemory(ref password);
 
                     if (result.Success)
                     {
@@ -884,6 +988,7 @@ namespace OpenWizz.UI.ViewModels
                 return;
             }
 
+            // Note: Password will be prompted when the queue operation is executed
             try
             {
                 var archiveSize = File.Exists(ArchivePath) ? new FileInfo(ArchivePath).Length : 0;
@@ -909,6 +1014,7 @@ namespace OpenWizz.UI.ViewModels
                     importOperation);
 
                 StatusText = $"Added import operation to queue: {Path.GetFileName(ArchivePath)} ? {targetUserName}";
+                StatusText += "\n(Password will be prompted when processing queue)";
             }
             catch (Exception ex)
             {
@@ -920,7 +1026,7 @@ namespace OpenWizz.UI.ViewModels
         /// <summary>
         /// Check if a Windows user account exists on the system using C++ DLL
         /// </summary>
-        private bool UserAccountExists(string username)
+        private static bool UserAccountExists(string username)
         {
             try
             {
@@ -936,7 +1042,7 @@ namespace OpenWizz.UI.ViewModels
         /// <summary>
         /// Get list of all local user accounts using C++ DLL
         /// </summary>
-        private List<string> GetLocalUserAccounts()
+        private static List<string> GetLocalUserAccounts()
         {
             try
             {
@@ -945,7 +1051,36 @@ namespace OpenWizz.UI.ViewModels
             catch
             {
                 // Return empty list if we can't enumerate users
-                return new List<string>();
+                return [];
+            }
+        }
+
+        /// <summary>
+        /// Securely clear password string from memory
+        /// </summary>
+        private static void ClearPasswordFromMemory(ref string? password)
+        {
+            if (password == null) return;
+            
+            try
+            {
+                // Overwrite string characters (best effort - strings are immutable in .NET)
+                unsafe
+                {
+                    fixed (char* ptr = password)
+                    {
+                        for (int i = 0; i < password.Length; i++)
+                            ptr[i] = '\0';
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore if unable to clear
+            }
+            finally
+            {
+                password = null;
             }
         }
     }

@@ -23,7 +23,6 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Services;
 
@@ -317,129 +316,10 @@ namespace OpenWizz.UI.Views
             }
         }
 
-        private void PasswordProtectCheck_Checked(object sender, RoutedEventArgs e)
-        {
-            if (PasswordPanel != null)
-                PasswordPanel.Visibility = Visibility.Visible;
-        }
-
-        private void PasswordProtectCheck_Unchecked(object sender, RoutedEventArgs e)
-        {
-            if (PasswordPanel != null)
-            {
-                PasswordPanel.Visibility = Visibility.Collapsed;
-                ArchivePasswordBox?.Clear();
-                ArchivePasswordConfirmBox?.Clear();
-                if (PasswordMatchText != null)
-                    PasswordMatchText.Visibility = Visibility.Collapsed;
-            }
-        }
-
-        private void ArchivePasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
-        {
-            ValidatePasswordMatch();
-        }
-
-        private void ArchivePasswordConfirmBox_PasswordChanged(object sender, RoutedEventArgs e)
-        {
-            ValidatePasswordMatch();
-        }
-
-        private void ValidatePasswordMatch()
-        {
-            if (ArchivePasswordBox == null || ArchivePasswordConfirmBox == null || PasswordMatchText == null)
-                return;
-
-            var password = ArchivePasswordBox.Password;
-            var confirmPassword = ArchivePasswordConfirmBox.Password;
-
-            if (string.IsNullOrEmpty(password) && string.IsNullOrEmpty(confirmPassword))
-            {
-                PasswordMatchText.Visibility = Visibility.Collapsed;
-                return;
-            }
-
-            if (string.IsNullOrEmpty(confirmPassword))
-            {
-                PasswordMatchText.Visibility = Visibility.Collapsed;
-                return;
-            }
-
-            if (password == confirmPassword)
-            {
-                // Use checkmark symbol + text
-                PasswordMatchText.Text = "? " + L("Settings.PasswordsMatch");
-                PasswordMatchText.Foreground = new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Color.FromRgb(34, 197, 94));
-                PasswordMatchText.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                // Use X symbol + text
-                PasswordMatchText.Text = "? " + L("Settings.PasswordsNoMatch");
-                PasswordMatchText.Foreground = new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Color.FromRgb(239, 68, 68));
-                PasswordMatchText.Visibility = Visibility.Visible;
-            }
-        }
-
-        private void PasswordPreviewDown(object sender, MouseButtonEventArgs e)
-        {
-            if (PasswordEyeIcon != null)
-                PasswordEyeIcon.Text = "\uE7B4"; // Hide icon
-        }
-
-        private void PasswordPreviewUp(object sender, MouseButtonEventArgs e)
-        {
-            if (PasswordEyeIcon != null)
-                PasswordEyeIcon.Text = "\uE7B3"; // RedEye icon (show)
-        }
-
-        private void PasswordConfirmPreviewDown(object sender, MouseButtonEventArgs e)
-        {
-            if (PasswordConfirmEyeIcon != null)
-                PasswordConfirmEyeIcon.Text = "\uE7B4"; // Hide icon
-        }
-
-        private void PasswordConfirmPreviewUp(object sender, MouseButtonEventArgs e)
-        {
-            if (PasswordConfirmEyeIcon != null)
-                PasswordConfirmEyeIcon.Text = "\uE7B3"; // RedEye icon (show)
-        }
-
         private void SaveSettings_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                // Validate password if protection is enabled
-                if (PasswordProtectCheck.IsChecked == true)
-                {
-                    var password = ArchivePasswordBox?.Password ?? "";
-                    var confirmPassword = ArchivePasswordConfirmBox?.Password ?? "";
-                    
-                    if (string.IsNullOrEmpty(password))
-                    {
-                        ThemedMessageBoxWindow.Show(
-                            L("Settings.EnterPassword"), 
-                            L("Message.Validation"), 
-                            MessageBoxButton.OK, 
-                            MessageBoxImage.Warning,
-                            Window.GetWindow(this));
-                        return;
-                    }
-                    
-                    if (password != confirmPassword)
-                    {
-                        ThemedMessageBoxWindow.Show(
-                            L("Settings.PasswordsNoMatch"), 
-                            L("Message.Validation"), 
-                            MessageBoxButton.OK, 
-                            MessageBoxImage.Warning,
-                            Window.GetWindow(this));
-                        return;
-                    }
-                }
-                
                 // Save all settings
                 var settings = AppSettings.Load();
                 
@@ -515,11 +395,6 @@ namespace OpenWizz.UI.Views
                     if (CreateArchiveCheck != null)
                     {
                         CreateArchiveCheck.IsChecked = true;
-                    }
-                    
-                    if (PasswordProtectCheck != null)
-                    {
-                        PasswordProtectCheck.IsChecked = false;
                     }
 
                     // Save default settings

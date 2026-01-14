@@ -272,7 +272,7 @@ namespace MigrationTool {
         manifest.originalProfilePath = profilePath;
 
         // Create staging directory
-        DWORD tickCount = GetTickCount();
+        ULONGLONG tickCount = GetTickCount64();
         std::wstring stagingDir = L"C:\\Windows\\Temp\\OpenWizz_" + username + L"_" + 
             std::to_wstring(tickCount);
 
@@ -571,7 +571,7 @@ namespace MigrationTool {
         importResult.targetUsername = targetUser;
 
         // Create extraction directory
-        DWORD tickCount = GetTickCount();
+        ULONGLONG tickCount = GetTickCount64();
         std::wstring extractDir = L"C:\\Windows\\Temp\\OpenWizz_Import_" + std::to_wstring(tickCount);
 
         struct CleanupGuard {

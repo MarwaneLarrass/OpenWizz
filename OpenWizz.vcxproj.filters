@@ -15,116 +15,20 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="dll\dllmain.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="main\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="main\core\CoreApi.cpp">
+    <ClCompile Include="main\io\ProcessRunner.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="main\core\OperationCallback.cpp">
+    <ClCompile Include="main\util\DomainResolutionCache.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="main\core\ProfileManager.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\core\SessionEnumerator.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\interop\CoreApiInterop.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\io\Compression.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\io\Config.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\io\Paths.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\FileSystemCopier.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\Privileges.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\RegistryEngine.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\VssManager.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\WifiExporter.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\ui\UIHelper.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\ErrorHandling.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\Logging.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\StringUtils.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\ValidationUtils.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="dll\CoreApiExports.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\SecurityValidator.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\PerformanceMonitor.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\SettingsManager.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\RegistryExporter.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\SmartFilter.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\SystemEssentials.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\ForensicMode.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="dll\CoreApiExportsAdvanced.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\io\DependencyManager.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\util\UserAccountManager.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\SidTranslation.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\RegistryRemapping.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="main\system\ShellFolderRedirection.cpp">
+    <ClCompile Include="main\util\OperationLogger.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="dll\framework.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="dll\pch.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="main\header\Common.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -230,57 +134,37 @@
     <ClInclude Include="main\header\ShellFolderRedirection.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="main\header\MigrationReportGenerator.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\AsyncFileOperations.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ProgressTracking.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\DomainResolutionCache.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\OperationLogger.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ProcessRunner.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="main\INDEX.html" />
-    <None Include="docs\OPTIMIZATION_SUMMARY.md" />
-    <None Include="ui\CoreApiInteropOptimized.cs" />
-    <None Include=".gitignore" />
-    <None Include="build.bat">
-      <Filter>Source Files</Filter>
-    </None>
     <None Include="build.ps1" />
-    <None Include="ui\OpenWizz.UI.csproj" />
-    <None Include="ui\App.xaml.cs" />
-    <None Include="ui\Services\CoreApiService.cs" />
-    <None Include="ui\Services\DialogService.cs" />
-    <None Include="ui\Views\SettingsView.xaml.cs" />
-    <None Include="ui\MainWindow.xaml.cs" />
-    <None Include="ui\ViewModels\MainViewModel.cs" />
-    <None Include="ui\ViewModels\ExportViewModel.cs" />
-    <None Include="ui\ViewModels\ImportViewModel.cs" />
-    <None Include="ui\ViewModels\SettingsViewModel.cs" />
     <None Include="README.md" />
-    <None Include="COMPLETE_PROFILE_ANALYSIS.md" />
-    <None Include="MSI_INSTALLER_GUIDE.md" />
-    <None Include="DARK_THEME_GUIDE.md" />
-    <None Include="COMBOBOX_IMPROVEMENTS.md" />
     <None Include="Directory.Build.props" />
-    <None Include="DiagnoseImportIssue.ps1" />
-    <None Include="IMPORT_FIX_GUIDE.md" />
-    <None Include="TAR_COMPATIBILITY_FIX.md" />
-    <None Include="DEPENDENCY_MANAGEMENT.md" />
-    <None Include="scripts\Cleanup-OpenWizz.ps1" />
-    <None Include="scripts\README-Cleanup.md" />
-    <None Include="ARCHITECTURE_AND_ROADMAP.md" />
-    <None Include="QuickCleanup.ps1" />
-    <None Include="QUICK_START_PASTE_THIS.md" />
-    <None Include="README-CLEANUP-SUMMARY.md" />
-    <None Include="RunCleanup.ps1" />
-    <None Include="CLEANUP_FIX.md" />
-    <None Include="FINAL_SUMMARY.md" />
-    <None Include="INDEX.md" />
-  </ItemGroup>
-  <ItemGroup>
-    <Page Include="ui\App.xaml" />
-    <Page Include="ui\Views\SettingsView.xaml" />
-    <Page Include="ui\MainWindow.xaml" />
-  </ItemGroup>
-  <ItemGroup>
-    <Text Include="PASTE_THIS_IN_POWERSHELL.txt" />
-    <Text Include="RUN_THIS.txt" />
-    <Text Include="START_HERE.txt" />
-    <Text Include="README.txt" />
-    <Text Include="FINAL.txt" />
+    <None Include="scripts\clean_build.ps1" />
+    <None Include="tests\OpenWizz.Tests\CompressionStressTests.cs" />
+    <None Include="tests\OpenWizz.Tests\OpenWizz.Tests.csproj" />
+    <None Include="scripts\GenerateFilters.ps1" />
+    <None Include="scripts\UpdateVcxproj.ps1" />
+    <None Include="scripts\FixCryptoEngine.ps1" />
+    <None Include="scripts\FixSanitizationFilter.ps1" />
+    <None Include="scripts\FixIntegrityVerifier.ps1" />
+    <None Include="scripts\CleanBuildArtifacts.ps1" />
   </ItemGroup>
 </Project>

@@ -98,9 +98,9 @@
 
   <ItemGroup>
     <!-- Updated to .NET 10 compatible versions -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageReference Include="System.DirectoryServices.AccountManagement" Version="10.0.1" />
+    <PackageReference Include="System.DirectoryServices.AccountManagement" Version="10.0.2" />
   </ItemGroup>
 
   <!-- Reference to native DLL project (optional - build if available) -->

@@ -50,7 +50,7 @@ namespace MigrationTool {
         std::wstring version;           // "27.20.100.8476"
         std::wstring infFile;           // "oem12.inf"
         std::wstring deviceId;          // "PCI\VEN_8086..."
-        bool isInbox;                   // Windows built-in driver
+        bool isInbox = false;           // Windows built-in driver
     };
 
     // =========================================================================
@@ -58,7 +58,7 @@ namespace MigrationTool {
     // =========================================================================
 
     struct ProductKeyExportResult {
-        bool success;
+        bool success = false;
         std::wstring message;
         std::vector<ProductKey> keys;
         int windowsKeysFound = 0;
@@ -66,7 +66,7 @@ namespace MigrationTool {
     };
 
     struct DriverExportResult {
-        bool success;
+        bool success = false;
         std::wstring message;
         std::wstring exportPath;
         int driversExported = 0;
@@ -137,12 +137,12 @@ namespace MigrationTool {
         std::wstring packageFullName;   // Full name with version
         std::wstring installLocation;   // Installation path
         std::wstring version;
-        bool isFramework;
-        bool isRegistered;
+        bool isFramework = false;
+        bool isRegistered = false;
     };
 
     struct AppXRepairResult {
-        bool success;
+        bool success = false;
         std::wstring message;
         int appsRepaired = 0;
         int appsFailed = 0;
@@ -184,7 +184,7 @@ namespace MigrationTool {
     };
 
     struct SystemEssentialsResult {
-        bool success;
+        bool success = false;
         std::wstring message;
         ProductKeyExportResult productKeyResult;
         DriverExportResult driverResult;

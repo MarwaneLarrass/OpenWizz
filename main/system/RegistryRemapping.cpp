@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cwctype>
+#include <memory>
 #include <Shlwapi.h>
 
 #pragma comment(lib, "advapi32.lib")
@@ -328,18 +329,20 @@ namespace MigrationTool {
 
         // Enumerate and process values
         DWORD valueIndex = 0;
-        wchar_t valueName[16384];
+        // Use heap allocation to avoid C6262 warning (33KB+ stack)
+        constexpr DWORD VALUE_NAME_SIZE = 16384;
+        auto valueName = std::make_unique<wchar_t[]>(VALUE_NAME_SIZE);
         DWORD valueNameSize;
         DWORD valueType;
         std::vector<BYTE> valueData;
         DWORD valueDataSize;
 
         while (!m_cancelled) {
-            valueNameSize = 16384;
+            valueNameSize = VALUE_NAME_SIZE;
             valueDataSize = 0;
 
             // First call to get size
-            LONG enumResult = RegEnumValueW(hKey, valueIndex, valueName, &valueNameSize,
+            LONG enumResult = RegEnumValueW(hKey, valueIndex, valueName.get(), &valueNameSize,
                 nullptr, &valueType, nullptr, &valueDataSize);
 
             if (enumResult == ERROR_NO_MORE_ITEMS) break;
@@ -350,27 +353,27 @@ namespace MigrationTool {
 
             // Get the value data
             valueData.resize(valueDataSize);
-            valueNameSize = 16384;
+            valueNameSize = VALUE_NAME_SIZE;
 
-            enumResult = RegEnumValueW(hKey, valueIndex, valueName, &valueNameSize,
+            enumResult = RegEnumValueW(hKey, valueIndex, valueName.get(), &valueNameSize,
                 nullptr, &valueType, valueData.data(), &valueDataSize);
 
             if (enumResult == ERROR_SUCCESS) {
                 result.valuesProcessed++;
 
                 std::vector<BYTE> newData;
-                if (ProcessValue(hKey, valueName, valueType, valueData, newData)) {
+                if (ProcessValue(hKey, valueName.get(), valueType, valueData, newData)) {
                     result.valuesModified++;
-                    result.modifiedPaths.push_back(keyPath + L"\\" + valueName);
+                    result.modifiedPaths.push_back(keyPath + L"\\" + valueName.get());
 
                     // Write the new value if not in preview mode
                     if (!m_previewMode && !newData.empty()) {
-                        LONG setResult = RegSetValueExW(hKey, valueName, 0, valueType,
+                        LONG setResult = RegSetValueExW(hKey, valueName.get(), 0, valueType,
                             newData.data(), static_cast<DWORD>(newData.size()));
                         
                         if (setResult != ERROR_SUCCESS) {
                             result.errorCount++;
-                            result.errors.push_back(keyPath + L"\\" + valueName + 
+                            result.errors.push_back(keyPath + L"\\" + valueName.get() + 
                                 L" - Failed to write");
                         }
                     }

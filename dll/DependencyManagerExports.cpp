@@ -182,7 +182,7 @@ extern "C" {
             // Copy dependency information
             int32_t count = 0;
             for (const auto& dep : checkResult.dependencies) {
-                if (count >= maxDependencies) break;
+                if (count >= maxDependencies || dependencies == nullptr) break;
 
                 wcsncpy_s(dependencies[count].name, _countof(dependencies[count].name),
                          dep.name.c_str(), _TRUNCATE);

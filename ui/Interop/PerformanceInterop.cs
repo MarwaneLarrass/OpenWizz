@@ -14,6 +14,8 @@
 // 3. Batch file enumeration
 // 4. Quick file hash for change detection
 // 5. Batched progress callbacks
+// 6. ITERATION 6: Parallel file copy with disk-aware optimization
+// 7. ITERATION 6: Disk type detection for adaptive parallelism
 //
 // Copyright (c) 2025-2026 OpenWizz
 // ============================================================================
@@ -101,6 +103,92 @@ namespace OpenWizz.UI
 
     #endregion
 
+    #region ITERATION 6: File Copy Structures
+
+    /// <summary>
+    /// File copy task for batch operations
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 8)]
+    public struct FileCopyTask
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string SourcePath;
+        
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string DestPath;
+        
+        public int TaskId;
+        public int Priority;
+    }
+
+    /// <summary>
+    /// Result for a single file copy
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 8)]
+    public struct FileCopyTaskResult
+    {
+        public int TaskId;
+        public int Success;
+        public ulong BytesCopied;
+        public uint ErrorCode;
+        
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string ErrorMessage;
+
+        public bool IsSuccess => Success != 0;
+    }
+
+    /// <summary>
+    /// Batch copy result summary
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 8)]
+    public struct BatchCopyResult
+    {
+        public int TotalTasks;
+        public int Succeeded;
+        public int Failed;
+        public ulong TotalBytesCopied;
+        public double ElapsedSeconds;
+        public double ThroughputMBps;
+
+        public bool IsFullySuccessful => Failed == 0 && TotalTasks > 0;
+        
+        public string FormattedThroughput => ThroughputMBps > 0 
+            ? $"{ThroughputMBps:F1} MB/s" 
+            : "N/A";
+    }
+
+    /// <summary>
+    /// Single file copy result
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 8)]
+    public struct FileCopyResult
+    {
+        public int Success;
+        public ulong BytesCopied;
+        public uint ErrorCode;
+        
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string ErrorMessage;
+
+        public bool IsSuccess => Success != 0;
+    }
+
+    /// <summary>
+    /// Disk type enumeration
+    /// </summary>
+    public enum DiskType
+    {
+        Unknown = 0,
+        HDD = 1,
+        SSD = 2,
+        NVMe = 3,
+        Network = 4,
+        Removable = 5
+    }
+
+    #endregion
+
     #region Native Imports
 
     /// <summary>
@@ -113,6 +201,14 @@ namespace OpenWizz.UI
         // Progress callback delegate
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         public delegate void BatchProgressCallback(ref ScanProgress progress);
+
+        // Batch copy progress callback
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public delegate void BatchCopyProgressCallback(
+            int completedTasks,
+            int totalTasks,
+            ulong bytesCopied,
+            [MarshalAs(UnmanagedType.LPWStr)] string currentFile);
 
         // =====================================================================
         // Bulk Profile Operations
@@ -196,6 +292,41 @@ namespace OpenWizz.UI
         public static extern int Performance_GetCapabilities(
             out int version,
             out int capabilities);
+
+        // =====================================================================
+        // ITERATION 6: Disk Type Detection
+        // =====================================================================
+
+        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int Performance_GetDiskTypeForPath(
+            [MarshalAs(UnmanagedType.LPWStr)] string path);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int Performance_GetOptimalCopyThreads(
+            [MarshalAs(UnmanagedType.LPWStr)] string sourcePath,
+            [MarshalAs(UnmanagedType.LPWStr)] string destPath);
+
+        // =====================================================================
+        // ITERATION 6: Batch File Copy
+        // =====================================================================
+
+        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
+        public static extern int Performance_BatchCopyFiles(
+            [In, MarshalAs(UnmanagedType.LPArray)] FileCopyTask[] tasks,
+            int taskCount,
+            [Out, MarshalAs(UnmanagedType.LPArray)] FileCopyTaskResult[] results,
+            out BatchCopyResult summary,
+            BatchCopyProgressCallback? progressCallback);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
+        public static extern void Performance_CancelBatchCopy();
+
+        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int Performance_CopyFileWithProgress(
+            [MarshalAs(UnmanagedType.LPWStr)] string sourcePath,
+            [MarshalAs(UnmanagedType.LPWStr)] string destPath,
+            out FileCopyResult result,
+            BatchCopyProgressCallback? progressCallback);
     }
 
     #endregion
@@ -209,6 +340,7 @@ namespace OpenWizz.UI
     {
         private static readonly bool _isAvailable;
         private static readonly int _capabilities;
+        private static readonly int _version;
 
         static PerformanceApi()
         {
@@ -217,16 +349,19 @@ namespace OpenWizz.UI
                 int version, caps;
                 _isAvailable = PerformanceNative.Performance_GetCapabilities(out version, out caps) != 0;
                 _capabilities = caps;
+                _version = version;
             }
             catch (DllNotFoundException)
             {
                 _isAvailable = false;
                 _capabilities = 0;
+                _version = 0;
             }
             catch (EntryPointNotFoundException)
             {
                 _isAvailable = false;
                 _capabilities = 0;
+                _version = 0;
             }
         }
 
@@ -234,6 +369,11 @@ namespace OpenWizz.UI
         /// Check if performance functions are available
         /// </summary>
         public static bool IsAvailable => _isAvailable;
+
+        /// <summary>
+        /// Get the native performance module version
+        /// </summary>
+        public static int Version => _version;
 
         /// <summary>
         /// Check if specific capability is available
@@ -496,6 +636,218 @@ namespace OpenWizz.UI
         }
     }
 
+    #endregion
+
+    #region ITERATION 6: File Copy API
+
+    /// <summary>
+    /// High-performance file copy operations using native C++ code
+    /// </summary>
+    public static class FileCopyApi
+    {
+        /// <summary>
+        /// Check if batch copy is available
+        /// </summary>
+        public static bool IsAvailable => 
+            PerformanceApi.IsAvailable && 
+            PerformanceApi.HasCapability(PerformanceCapability.BatchCopy);
+
+        /// <summary>
+        /// Get disk type for a path (SSD, HDD, Network, etc.)
+        /// </summary>
+        public static DiskType GetDiskType(string path)
+        {
+            if (!PerformanceApi.IsAvailable) return DiskType.Unknown;
+            
+            try
+            {
+                return (DiskType)PerformanceNative.Performance_GetDiskTypeForPath(path);
+            }
+            catch
+            {
+                return DiskType.Unknown;
+            }
+        }
+
+        /// <summary>
+        /// Get optimal thread count for copying between two paths
+        /// </summary>
+        public static int GetOptimalThreadCount(string sourcePath, string destPath)
+        {
+            if (!PerformanceApi.IsAvailable) return 1;
+            
+            try
+            {
+                return PerformanceNative.Performance_GetOptimalCopyThreads(sourcePath, destPath);
+            }
+            catch
+            {
+                return 1;
+            }
+        }
+
+        /// <summary>
+        /// Copy multiple files in parallel with progress reporting
+        /// </summary>
+        public static async Task<BatchCopyResult> CopyFilesAsync(
+            IReadOnlyList<(string Source, string Dest)> filePairs,
+            IProgress<FileCopyProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (!IsAvailable || filePairs.Count == 0)
+            {
+                return new BatchCopyResult { TotalTasks = filePairs.Count, Failed = filePairs.Count };
+            }
+
+            return await Task.Run(() =>
+            {
+                // Prepare tasks
+                var tasks = new FileCopyTask[filePairs.Count];
+                for (int i = 0; i < filePairs.Count; i++)
+                {
+                    tasks[i] = new FileCopyTask
+                    {
+                        SourcePath = filePairs[i].Source,
+                        DestPath = filePairs[i].Dest,
+                        TaskId = i,
+                        Priority = 0
+                    };
+                }
+
+                var results = new FileCopyTaskResult[filePairs.Count];
+
+                // Setup progress callback
+                PerformanceNative.BatchCopyProgressCallback? nativeCallback = null;
+                if (progress != null)
+                {
+                    nativeCallback = (completed, total, bytes, currentFile) =>
+                    {
+                        if (!cancellationToken.IsCancellationRequested)
+                        {
+                            progress.Report(new FileCopyProgress
+                            {
+                                CompletedFiles = completed,
+                                TotalFiles = total,
+                                BytesCopied = bytes,
+                                CurrentFile = currentFile ?? string.Empty,
+                                PercentComplete = total > 0 ? (int)(completed * 100 / total) : 0
+                            });
+                        }
+                    };
+                }
+
+                // Register cancellation
+                using var registration = cancellationToken.Register(() =>
+                {
+                    PerformanceNative.Performance_CancelBatchCopy();
+                });
+
+                // Execute batch copy
+                BatchCopyResult summary;
+                PerformanceNative.Performance_BatchCopyFiles(
+                    tasks,
+                    tasks.Length,
+                    results,
+                    out summary,
+                    nativeCallback);
+
+                return summary;
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Copy a single file with progress reporting
+        /// </summary>
+        public static async Task<FileCopyResult> CopyFileAsync(
+            string sourcePath,
+            string destPath,
+            IProgress<FileCopyProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (!IsAvailable)
+            {
+                return new FileCopyResult 
+                { 
+                    Success = 0, 
+                    ErrorMessage = "Performance API not available" 
+                };
+            }
+
+            return await Task.Run(() =>
+            {
+                PerformanceNative.BatchCopyProgressCallback? nativeCallback = null;
+                if (progress != null)
+                {
+                    nativeCallback = (completed, total, bytes, currentFile) =>
+                    {
+                        progress.Report(new FileCopyProgress
+                        {
+                            CompletedFiles = completed,
+                            TotalFiles = total,
+                            BytesCopied = bytes,
+                            CurrentFile = currentFile ?? string.Empty,
+                            PercentComplete = 100
+                        });
+                    };
+                }
+
+                FileCopyResult result;
+                PerformanceNative.Performance_CopyFileWithProgress(
+                    sourcePath,
+                    destPath,
+                    out result,
+                    nativeCallback);
+
+                return result;
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Cancel any ongoing batch copy operation
+        /// </summary>
+        public static void CancelBatchCopy()
+        {
+            if (PerformanceApi.IsAvailable)
+            {
+                PerformanceNative.Performance_CancelBatchCopy();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Progress information for file copy operations
+    /// </summary>
+    public struct FileCopyProgress
+    {
+        public int CompletedFiles { get; set; }
+        public int TotalFiles { get; set; }
+        public ulong BytesCopied { get; set; }
+        public string CurrentFile { get; set; }
+        public int PercentComplete { get; set; }
+
+        public string FormattedBytes
+        {
+            get
+            {
+                const ulong KB = 1024;
+                const ulong MB = KB * 1024;
+                const ulong GB = MB * 1024;
+
+                return BytesCopied switch
+                {
+                    >= GB => $"{BytesCopied / (double)GB:F1} GB",
+                    >= MB => $"{BytesCopied / (double)MB:F0} MB",
+                    >= KB => $"{BytesCopied / (double)KB:F0} KB",
+                    _ => $"{BytesCopied} B"
+                };
+            }
+        }
+    }
+
+    #endregion
+
+    #region Performance Capability Flags
+
     /// <summary>
     /// Performance capability flags
     /// </summary>
@@ -508,7 +860,13 @@ namespace OpenWizz.UI
         BatchFileEnumeration = 0x04,
         QuickFileHash = 0x08,
         BatchedProgress = 0x10,
-        All = BulkProfileFetch | ParallelDirectoryScan | BatchFileEnumeration | QuickFileHash | BatchedProgress
+        FastFileCopy = 0x20,
+        ParallelFileCopy = 0x40,
+        DiskTypeDetection = 0x80,
+        BatchCopy = 0x100,
+        All = BulkProfileFetch | ParallelDirectoryScan | BatchFileEnumeration | 
+              QuickFileHash | BatchedProgress | FastFileCopy | ParallelFileCopy |
+              DiskTypeDetection | BatchCopy
     }
 
     #endregion
@@ -579,6 +937,23 @@ namespace OpenWizz.UI
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Check if path is on SSD (supports parallel I/O)
+        /// </summary>
+        public static bool IsOnSSD(this string path)
+        {
+            var diskType = FileCopyApi.GetDiskType(path);
+            return diskType == DiskType.SSD || diskType == DiskType.NVMe;
+        }
+
+        /// <summary>
+        /// Check if path is on HDD (avoid parallel I/O)
+        /// </summary>
+        public static bool IsOnHDD(this string path)
+        {
+            return FileCopyApi.GetDiskType(path) == DiskType.HDD;
         }
     }
 

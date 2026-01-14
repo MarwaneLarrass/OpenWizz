@@ -20,7 +20,7 @@ namespace MigrationTool {
         std::wstring sidString;          // SID as string (e.g., "S-1-5-21-...")
         std::vector<BYTE> sidBinary;     // Raw SID binary data
         std::wstring domainName;         // Domain name
-        SID_NAME_USE sidType;            // Type of SID (user, group, etc.)
+        SID_NAME_USE sidType = SidTypeUnknown;            // Type of SID (user, group, etc.)
     };
 
     /// <summary>

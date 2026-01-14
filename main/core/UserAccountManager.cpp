@@ -21,6 +21,7 @@
 
 #include "../header/UserAccountManager.hpp"
 #include "../header/Logging.hpp"
+#include "../header/OperationLogger.hpp"
 #include <Windows.h>
 #include <lm.h>
 #include <AclAPI.h>
@@ -34,11 +35,14 @@
 namespace MigrationTool {
 
     // =========================================================================
-    // Existing Methods
+    // Existing Methods - ENHANCED with operation logging
     // =========================================================================
 
     bool UserAccountManager::UserExists(const std::wstring& username) {
         if (username.empty()) return false;
+
+        auto* logger = OpLogger::UserAccount();
+        logger->Debug(L"Checking if user exists: " + username, L"UserExists");
 
         USER_INFO_0* pUserInfo = nullptr;
         NET_API_STATUS status = NetUserGetInfo(
@@ -52,7 +56,11 @@ namespace MigrationTool {
             NetApiBufferFree(pUserInfo);
         }
 
-        return (status == NERR_Success);
+        bool exists = (status == NERR_Success);
+        logger->Debug(L"User '" + username + L"' exists: " + (exists ? L"Yes" : L"No") + 
+            L" (NetAPI status: " + std::to_wstring(status) + L")", L"UserExists");
+        
+        return exists;
     }
 
     OwResult UserAccountManager::CreateLocalUser(
@@ -61,7 +69,16 @@ namespace MigrationTool {
         const std::wstring& fullName,
         const std::wstring& description)
     {
+        auto* logger = OpLogger::UserAccount();
+        OperationScope scope(logger, L"CreateLocalUser", L"UserAccountManager");
+        
+        logger->Info(L"Creating local user account: " + username, L"CreateLocalUser");
+        logger->Debug(L"  Password provided: " + std::wstring(password.empty() ? L"No" : L"Yes"), L"CreateLocalUser");
+        logger->Debug(L"  Full name: " + fullName, L"CreateLocalUser");
+        logger->Debug(L"  Description: " + description, L"CreateLocalUser");
+        
         if (username.empty()) {
+            logger->Error(L"Username cannot be empty", L"CreateLocalUser");
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::GENERIC_FAILURE, 
                 L"Username cannot be empty", 
@@ -70,7 +87,10 @@ namespace MigrationTool {
 
         // Check if user already exists
         if (UserExists(username)) {
+            logger->Info(L"User already exists: " + username, L"CreateLocalUser");
             OwLog::Info(L"User already exists: " + username, L"UserAccountManager");
+            scope.SetSuccess(true);
+            scope.AddDetail(L"User already existed");
             return { true, {} };  // Not an error - user exists
         }
 
@@ -85,6 +105,9 @@ namespace MigrationTool {
         userInfo.usri1_flags = UF_SCRIPT | UF_DONT_EXPIRE_PASSWD;  // Enable account, password doesn't expire
         userInfo.usri1_script_path = nullptr;
 
+        logger->Debug(L"Calling NetUserAdd...", L"CreateLocalUser");
+        logger->Debug(L"  usri1_flags: 0x" + std::to_wstring(userInfo.usri1_flags), L"CreateLocalUser");
+
         // Create the user
         DWORD errorParam = 0;
         NET_API_STATUS status = NetUserAdd(
@@ -94,12 +117,16 @@ namespace MigrationTool {
             &errorParam
         );
 
+        logger->Debug(L"NetUserAdd returned: status=" + std::to_wstring(status) + 
+            L", errorParam=" + std::to_wstring(errorParam), L"CreateLocalUser");
+
         if (status != NERR_Success) {
             std::wstring errorMsg = L"Failed to create user account: " + username + L" (NetAPI error: " + 
                 std::to_wstring(status) + L")";
             
             if (status == ERROR_ACCESS_DENIED) {
                 errorMsg += L" - Access denied. Administrator privileges required.";
+                logger->LogWinError(L"NetUserAdd", ERROR_ACCESS_DENIED, L"CreateLocalUser");
             } else if (status == NERR_UserExists) {
                 errorMsg += L" - User already exists.";
             } else if (status == NERR_PasswordTooShort) {
@@ -108,47 +135,96 @@ namespace MigrationTool {
                 errorMsg += L" - Invalid username.";
             }
 
+            logger->Error(errorMsg, L"CreateLocalUser");
+            logger->LogNetApiError(L"NetUserAdd", status, L"CreateLocalUser");
             OwLog::Error(errorMsg, L"UserAccountManager");
+            
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::GENERIC_FAILURE, 
                 errorMsg, 
                 L"UserAccountManager") };
         }
 
+        logger->Success(L"User account created: " + username, L"CreateLocalUser");
         OwLog::Success(L"User account created: " + username, L"UserAccountManager");
 
         // Add user to Users group (standard practice)
+        logger->Debug(L"Adding user to Users group...", L"CreateLocalUser");
         auto addResult = AddToUsers(username);
         if (!addResult.success) {
+            logger->Warn(L"Failed to add user to Users group: " + addResult.error.message, L"CreateLocalUser");
             OwLog::Warn(L"Failed to add user to Users group: " + addResult.error.message, 
                 L"UserAccountManager");
+        } else {
+            logger->Success(L"User added to Users group", L"CreateLocalUser");
         }
 
+        scope.SetSuccess(true);
+        scope.AddDetail(L"Account created successfully");
         return { true, {} };
     }
 
     OwResult UserAccountManager::AddToAdministrators(const std::wstring& username) {
+        auto* logger = OpLogger::UserAccount();
+        logger->Info(L"Adding user to Administrators group: " + username, L"AddToAdministrators");
+        
         if (username.empty()) {
+            logger->Error(L"Username cannot be empty", L"AddToAdministrators");
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::GENERIC_FAILURE, 
                 L"Username cannot be empty", 
                 L"UserAccountManager") };
         }
 
+        // Get the localized name for the Administrators group using well-known SID
+        BYTE adminsSidBuffer[SECURITY_MAX_SID_SIZE];
+        DWORD adminsSidSize = SECURITY_MAX_SID_SIZE;
+        if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, adminsSidBuffer, &adminsSidSize)) {
+            DWORD err = GetLastError();
+            logger->LogWinError(L"CreateWellKnownSid (Administrators)", err, L"AddToAdministrators");
+            return { false, ErrorHandling::MakeError(
+                OwErrorCode::GENERIC_FAILURE,
+                L"Failed to create Administrators SID: " + std::to_wstring(err),
+                L"UserAccountManager") };
+        }
+
+        // Lookup the localized group name
+        WCHAR groupName[256] = {0};
+        DWORD groupNameSize = 256;
+        WCHAR domainName[256] = {0};
+        DWORD domainNameSize = 256;
+        SID_NAME_USE sidType;
+        
+        if (!LookupAccountSidW(nullptr, adminsSidBuffer, groupName, &groupNameSize, 
+                               domainName, &domainNameSize, &sidType)) {
+            DWORD err = GetLastError();
+            logger->LogWinError(L"LookupAccountSid (Administrators)", err, L"AddToAdministrators");
+            // Fallback to English name
+            wcscpy_s(groupName, L"Administrators");
+            logger->Warn(L"Using fallback group name: Administrators", L"AddToAdministrators");
+        }
+        
+        logger->Debug(L"Resolved Administrators group name: " + std::wstring(groupName), L"AddToAdministrators");
+
         LOCALGROUP_MEMBERS_INFO_3 member = {};
         member.lgrmi3_domainandname = const_cast<LPWSTR>(username.c_str());
 
+        logger->Debug(L"Calling NetLocalGroupAddMembers for group: " + std::wstring(groupName), L"AddToAdministrators");
         NET_API_STATUS status = NetLocalGroupAddMembers(
             nullptr,                    // Local computer
-            L"Administrators",         // Group name
+            groupName,                 // Localized group name
             3,                         // Info level
             reinterpret_cast<LPBYTE>(&member),
             1                          // One member
         );
 
+        logger->Debug(L"NetLocalGroupAddMembers returned: " + std::to_wstring(status), L"AddToAdministrators");
+
         if (status != NERR_Success && status != ERROR_MEMBER_IN_ALIAS) {
             std::wstring errorMsg = L"Failed to add user to Administrators group (NetAPI error: " + 
                 std::to_wstring(status) + L")";
+            logger->Error(errorMsg, L"AddToAdministrators");
+            logger->LogNetApiError(L"NetLocalGroupAddMembers", status, L"AddToAdministrators");
             OwLog::Error(errorMsg, L"UserAccountManager");
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::GENERIC_FAILURE, 
@@ -156,32 +232,76 @@ namespace MigrationTool {
                 L"UserAccountManager") };
         }
 
+        if (status == ERROR_MEMBER_IN_ALIAS) {
+            logger->Info(L"User already in Administrators group", L"AddToAdministrators");
+        } else {
+            logger->Success(L"User added to Administrators group: " + username, L"AddToAdministrators");
+        }
         OwLog::Success(L"User added to Administrators group: " + username, L"UserAccountManager");
         return { true, {} };
     }
 
     OwResult UserAccountManager::AddToUsers(const std::wstring& username) {
+        auto* logger = OpLogger::UserAccount();
+        logger->Info(L"Adding user to Users group: " + username, L"AddToUsers");
+        
         if (username.empty()) {
+            logger->Error(L"Username cannot be empty", L"AddToUsers");
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::GENERIC_FAILURE, 
                 L"Username cannot be empty", 
                 L"UserAccountManager") };
         }
 
+        // Get the localized name for the Users group using well-known SID
+        BYTE usersSidBuffer[SECURITY_MAX_SID_SIZE];
+        DWORD usersSidSize = SECURITY_MAX_SID_SIZE;
+        if (!CreateWellKnownSid(WinBuiltinUsersSid, nullptr, usersSidBuffer, &usersSidSize)) {
+            DWORD err = GetLastError();
+            logger->LogWinError(L"CreateWellKnownSid (Users)", err, L"AddToUsers");
+            return { false, ErrorHandling::MakeError(
+                OwErrorCode::GENERIC_FAILURE,
+                L"Failed to create Users SID: " + std::to_wstring(err),
+                L"UserAccountManager") };
+        }
+
+        // Lookup the localized group name
+        WCHAR groupName[256] = {0};
+        DWORD groupNameSize = 256;
+        WCHAR domainName[256] = {0};
+        DWORD domainNameSize = 256;
+        SID_NAME_USE sidType;
+        
+        if (!LookupAccountSidW(nullptr, usersSidBuffer, groupName, &groupNameSize, 
+                               domainName, &domainNameSize, &sidType)) {
+            DWORD err = GetLastError();
+            logger->LogWinError(L"LookupAccountSid (Users)", err, L"AddToUsers");
+            // Fallback to English name
+            wcscpy_s(groupName, L"Users");
+            logger->Warn(L"Using fallback group name: Users", L"AddToUsers");
+        }
+        
+        logger->Debug(L"Resolved Users group name: " + std::wstring(groupName), L"AddToUsers");
+
         LOCALGROUP_MEMBERS_INFO_3 member = {};
         member.lgrmi3_domainandname = const_cast<LPWSTR>(username.c_str());
 
+        logger->Debug(L"Calling NetLocalGroupAddMembers for group: " + std::wstring(groupName), L"AddToUsers");
         NET_API_STATUS status = NetLocalGroupAddMembers(
             nullptr,                    // Local computer
-            L"Users",                  // Group name
+            groupName,                 // Localized group name
             3,                         // Info level
             reinterpret_cast<LPBYTE>(&member),
             1                          // One member
         );
 
+        logger->Debug(L"NetLocalGroupAddMembers (Users) returned: " + std::to_wstring(status), L"AddToUsers");
+
         if (status != NERR_Success && status != ERROR_MEMBER_IN_ALIAS) {
             std::wstring errorMsg = L"Failed to add user to Users group (NetAPI error: " + 
                 std::to_wstring(status) + L")";
+            logger->Error(errorMsg, L"AddToUsers");
+            logger->LogNetApiError(L"NetLocalGroupAddMembers", status, L"AddToUsers");
             OwLog::Error(errorMsg, L"UserAccountManager");
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::GENERIC_FAILURE, 
@@ -189,6 +309,11 @@ namespace MigrationTool {
                 L"UserAccountManager") };
         }
 
+        if (status == ERROR_MEMBER_IN_ALIAS) {
+            logger->Info(L"User already in Users group", L"AddToUsers");
+        } else {
+            logger->Success(L"User added to Users group: " + username, L"AddToUsers");
+        }
         OwLog::Success(L"User added to Users group: " + username, L"UserAccountManager");
         return { true, {} };
     }
@@ -670,72 +795,115 @@ namespace MigrationTool {
         const std::wstring& profilePath,
         const ProfileImportOptions& options)
     {
+        auto* logger = OpLogger::Import();
+        OperationScope scope(logger, L"FinalizeProfileImport", L"UserAccountManager");
+        
+        logger->Info(L"=== FINALIZING PROFILE IMPORT ===", L"FinalizeProfileImport");
+        logger->Info(L"Username: " + username, L"FinalizeProfileImport");
+        logger->Info(L"Profile path: " + profilePath, L"FinalizeProfileImport");
+        logger->Info(L"Options:", L"FinalizeProfileImport");
+        logger->Debug(L"  takeOwnership: " + std::wstring(options.takeOwnership ? L"true" : L"false"), L"FinalizeProfileImport");
+        logger->Debug(L"  setFullControl: " + std::wstring(options.setFullControl ? L"true" : L"false"), L"FinalizeProfileImport");
+        logger->Debug(L"  makeAdministrator: " + std::wstring(options.makeAdministrator ? L"true" : L"false"), L"FinalizeProfileImport");
+        
         OwLog::Info(L"Finalizing profile import for: " + username, L"UserAccountManager");
 
         // Step 1: Create user account if needed
+        logger->Info(L"Step 1: Checking/creating user account...", L"FinalizeProfileImport");
         if (!UserExists(username)) {
+            logger->Info(L"Creating user account: " + username, L"FinalizeProfileImport");
             OwLog::Info(L"Creating user account: " + username, L"UserAccountManager");
             auto createResult = CreateLocalUser(username, L"", L"", 
                 L"User account created by OpenWizz profile import");
             
             if (!createResult.success) {
+                logger->Error(L"FAILED to create user account!", L"FinalizeProfileImport");
                 return createResult;
             }
+            logger->Success(L"User account created", L"FinalizeProfileImport");
+        } else {
+            logger->Info(L"User account already exists", L"FinalizeProfileImport");
         }
 
         // Step 2: Get user SID (needed for ACL operations)
+        logger->Info(L"Step 2: Getting user SID...", L"FinalizeProfileImport");
         UserSidInfo sidInfo = GetUserSid(username);
         if (!sidInfo.valid) {
+            logger->Error(L"FAILED to get SID for user: " + username, L"FinalizeProfileImport");
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::GENERIC_FAILURE,
                 L"Failed to get SID for newly created user: " + username,
                 L"UserAccountManager") };
         }
 
+        logger->Success(L"User SID: " + sidInfo.sidString, L"FinalizeProfileImport");
         OwLog::Debug(L"User SID: " + sidInfo.sidString, L"UserAccountManager");
 
         // Step 3: Take ownership of the imported profile folder
         if (options.takeOwnership) {
+            logger->Info(L"Step 3: Taking ownership of profile folder...", L"FinalizeProfileImport");
             OwLog::Info(L"Taking ownership of profile folder...", L"UserAccountManager");
             auto ownershipResult = TakeOwnership(profilePath, username, true);
             if (!ownershipResult.success) {
+                logger->Warn(L"Ownership change had issues: " + ownershipResult.error.message, L"FinalizeProfileImport");
                 OwLog::Warn(L"Ownership change had issues: " + ownershipResult.error.message, 
                     L"UserAccountManager");
                 // Continue anyway - might still work
+            } else {
+                logger->Success(L"Ownership taken successfully", L"FinalizeProfileImport");
             }
+        } else {
+            logger->Info(L"Step 3: Skipped (takeOwnership=false)", L"FinalizeProfileImport");
         }
 
         // Step 4: Apply standard profile permissions
-        // This is CRITICAL - files imported from another machine have wrong ACLs
         if (options.setFullControl) {
+            logger->Info(L"Step 4: Applying profile folder permissions...", L"FinalizeProfileImport");
             OwLog::Info(L"Applying profile folder permissions...", L"UserAccountManager");
             auto aclResult = ApplyProfileFolderPermissions(profilePath, username);
             if (!aclResult.success) {
+                logger->Error(L"FAILED to set profile permissions: " + aclResult.error.message, L"FinalizeProfileImport");
                 return { false, ErrorHandling::MakeError(
                     OwErrorCode::GENERIC_FAILURE,
                     L"Failed to set profile permissions: " + aclResult.error.message,
                     L"UserAccountManager") };
             }
+            logger->Success(L"Profile permissions applied", L"FinalizeProfileImport");
+        } else {
+            logger->Info(L"Step 4: Skipped (setFullControl=false)", L"FinalizeProfileImport");
         }
 
         // Step 5: Add user to appropriate groups
+        logger->Info(L"Step 5: Adding user to groups...", L"FinalizeProfileImport");
         AddToUsers(username);  // Always add to Users group
 
         if (options.makeAdministrator) {
+            logger->Info(L"Adding user to Administrators group...", L"FinalizeProfileImport");
             OwLog::Info(L"Adding user to Administrators group...", L"UserAccountManager");
             auto adminResult = AddToAdministrators(username);
             if (!adminResult.success) {
+                logger->Warn(L"Failed to add to Administrators: " + adminResult.error.message, L"FinalizeProfileImport");
                 OwLog::Warn(L"Failed to add to Administrators: " + adminResult.error.message, 
                     L"UserAccountManager");
+            } else {
+                logger->Success(L"User added to Administrators group", L"FinalizeProfileImport");
             }
         }
 
         // Step 6: Verify access (optional check)
+        logger->Info(L"Step 6: Verifying profile access...", L"FinalizeProfileImport");
         if (!VerifyProfileAccess(username, profilePath)) {
+            logger->Warn(L"Profile access verification returned warnings", L"FinalizeProfileImport");
             OwLog::Warn(L"Profile access verification returned warnings", L"UserAccountManager");
+        } else {
+            logger->Success(L"Profile access verified", L"FinalizeProfileImport");
         }
 
+        logger->Success(L"=== PROFILE IMPORT FINALIZED ===", L"FinalizeProfileImport");
         OwLog::Success(L"Profile import finalized for: " + username, L"UserAccountManager");
+        
+        scope.SetSuccess(true);
+        scope.AddDetail(L"SID=" + sidInfo.sidString);
         return { true, {} };
     }
 

@@ -13,6 +13,11 @@
 // - Sequential scanning for rotational drives (HDD)
 // - Parallel scanning only for solid-state drives (SSD/NVMe)
 //
+// ITERATION 6 OPTIMIZATIONS:
+// - Path string interning to reduce allocations
+// - Cached directory results for repeated scans
+// - Optimized thread pool with priority queue
+//
 // Copyright (c) 2025-2026 OpenWizz
 // ============================================================================
 
@@ -30,7 +35,334 @@
 #include <algorithm>
 #include <numeric>
 #include <deque>
-#include <winioctl.h>  // For IOCTL_STORAGE_QUERY_PROPERTY
+#include <unordered_map>
+#include <unordered_set>
+#include <shared_mutex>
+#include <winioctl.h>
+
+// ============================================================================
+// ITERATION 6: PATH STRING INTERNING
+// Reduces allocations by reusing common path strings
+// ============================================================================
+
+class PathIntern {
+public:
+    static constexpr size_t MAX_INTERNED = 10000;
+    static constexpr size_t MAX_PATH_LENGTH = 260;
+
+    /// <summary>
+    /// Get interned path string. Returns pointer to internal storage.
+    /// Thread-safe for concurrent reads, exclusive lock for writes.
+    /// </summary>
+    const wchar_t* Intern(const std::wstring& path) {
+        if (path.length() > MAX_PATH_LENGTH) {
+            return path.c_str();  // Don't intern very long paths
+        }
+
+        // Fast path: check if already interned (shared lock)
+        {
+            std::shared_lock<std::shared_mutex> lock(m_mutex);
+            auto it = m_pathToIndex.find(path);
+            if (it != m_pathToIndex.end()) {
+                return m_storage[it->second].c_str();
+            }
+        }
+
+        // Slow path: need to intern (exclusive lock)
+        {
+            std::unique_lock<std::shared_mutex> lock(m_mutex);
+            
+            // Double-check after acquiring exclusive lock
+            auto it = m_pathToIndex.find(path);
+            if (it != m_pathToIndex.end()) {
+                return m_storage[it->second].c_str();
+            }
+
+            // Check capacity
+            if (m_storage.size() >= MAX_INTERNED) {
+                // Evict oldest entries (simple LRU approximation)
+                if (m_storage.size() > MAX_INTERNED / 2) {
+                    // Clear half of the cache
+                    size_t evictCount = m_storage.size() / 4;
+                    for (size_t i = 0; i < evictCount && !m_storage.empty(); ++i) {
+                        auto& oldest = m_storage.front();
+                        m_pathToIndex.erase(oldest);
+                        m_storage.erase(m_storage.begin());
+                    }
+                    // Rebuild index
+                    m_pathToIndex.clear();
+                    for (size_t i = 0; i < m_storage.size(); ++i) {
+                        m_pathToIndex[m_storage[i]] = i;
+                    }
+                }
+            }
+
+            // Add new entry
+            size_t index = m_storage.size();
+            m_storage.push_back(path);
+            m_pathToIndex[path] = index;
+            return m_storage.back().c_str();
+        }
+    }
+
+    /// <summary>
+    /// Get statistics about intern usage
+    /// </summary>
+    void GetStats(size_t& internedCount, size_t& totalBytes) const {
+        std::shared_lock<std::shared_mutex> lock(m_mutex);
+        internedCount = m_storage.size();
+        totalBytes = 0;
+        for (const auto& s : m_storage) {
+            totalBytes += s.size() * sizeof(wchar_t);
+        }
+    }
+
+    /// <summary>
+    /// Clear all interned strings
+    /// </summary>
+    void Clear() {
+        std::unique_lock<std::shared_mutex> lock(m_mutex);
+        m_storage.clear();
+        m_pathToIndex.clear();
+    }
+
+private:
+    mutable std::shared_mutex m_mutex;
+    std::vector<std::wstring> m_storage;
+    std::unordered_map<std::wstring, size_t> m_pathToIndex;
+};
+
+static PathIntern g_pathIntern;
+
+// ============================================================================
+// ITERATION 6: DIRECTORY RESULT CACHE
+// Caches directory scan results to avoid redundant I/O
+// ============================================================================
+
+struct CachedDirResult {
+    uint64_t totalSize = 0;
+    uint64_t fileCount = 0;
+    uint64_t dirCount = 0;
+    std::chrono::steady_clock::time_point timestamp;
+    bool valid = false;
+};
+
+class DirectoryCache {
+public:
+    static constexpr size_t MAX_CACHED = 1000;
+    static constexpr auto CACHE_TTL = std::chrono::seconds(30);
+
+    /// <summary>
+    /// Try to get cached result for a directory
+    /// </summary>
+    bool TryGet(const std::wstring& path, CachedDirResult& result) {
+        std::shared_lock<std::shared_mutex> lock(m_mutex);
+        
+        auto it = m_cache.find(path);
+        if (it == m_cache.end()) {
+            return false;
+        }
+
+        auto& cached = it->second;
+        auto now = std::chrono::steady_clock::now();
+        
+        if (now - cached.timestamp > CACHE_TTL) {
+            return false;  // Expired
+        }
+
+        result = cached;
+        return true;
+    }
+
+    /// <summary>
+    /// Store result in cache
+    /// </summary>
+    void Put(const std::wstring& path, uint64_t size, uint64_t fileCount, uint64_t dirCount) {
+        std::unique_lock<std::shared_mutex> lock(m_mutex);
+        
+        // Evict if at capacity
+        if (m_cache.size() >= MAX_CACHED) {
+            EvictOldest();
+        }
+
+        CachedDirResult result;
+        result.totalSize = size;
+        result.fileCount = fileCount;
+        result.dirCount = dirCount;
+        result.timestamp = std::chrono::steady_clock::now();
+        result.valid = true;
+
+        m_cache[path] = result;
+    }
+
+    /// <summary>
+    /// Invalidate cache for a path (and all subpaths)
+    /// </summary>
+    void Invalidate(const std::wstring& path) {
+        std::unique_lock<std::shared_mutex> lock(m_mutex);
+        
+        std::vector<std::wstring> toRemove;
+        for (const auto& pair : m_cache) {
+            if (pair.first.find(path) == 0) {
+                toRemove.push_back(pair.first);
+            }
+        }
+        
+        for (const auto& p : toRemove) {
+            m_cache.erase(p);
+        }
+    }
+
+    /// <summary>
+    /// Clear entire cache
+    /// </summary>
+    void Clear() {
+        std::unique_lock<std::shared_mutex> lock(m_mutex);
+        m_cache.clear();
+    }
+
+private:
+    void EvictOldest() {
+        // Find oldest entry
+        auto oldest = m_cache.begin();
+        for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
+            if (it->second.timestamp < oldest->second.timestamp) {
+                oldest = it;
+            }
+        }
+        if (oldest != m_cache.end()) {
+            m_cache.erase(oldest);
+        }
+    }
+
+    mutable std::shared_mutex m_mutex;
+    std::unordered_map<std::wstring, CachedDirResult> m_cache;
+};
+
+static DirectoryCache g_dirCache;
+
+// DiskType enum moved to line 384 - single definition
+
+// ============================================================================
+// ITERATION 6: OPTIMIZED THREAD POOL WITH PRIORITY SUPPORT
+// ============================================================================
+
+class ThreadPoolV4 {
+public:
+    explicit ThreadPoolV4(size_t numThreads = 0) : m_stop(false), m_activeWorkers(0) {
+        if (numThreads == 0) {
+            numThreads = std::thread::hardware_concurrency();
+            if (numThreads == 0) numThreads = 4;
+        }
+
+        m_workers.reserve(numThreads);
+        for (size_t i = 0; i < numThreads; ++i) {
+            m_workers.emplace_back([this]() { WorkerLoop(); });
+        }
+    }
+
+    ~ThreadPoolV4() {
+        {
+            std::unique_lock<std::mutex> lock(m_mutex);
+            m_stop = true;
+        }
+        m_condition.notify_all();
+        for (auto& worker : m_workers) {
+            if (worker.joinable()) worker.join();
+        }
+    }
+
+    // High priority task (front of queue)
+    template<typename F>
+    void EnqueuePriority(F&& task) {
+        {
+            std::unique_lock<std::mutex> lock(m_mutex);
+            m_highPriorityTasks.emplace_back(std::forward<F>(task));
+        }
+        m_condition.notify_one();
+    }
+
+    // Normal priority task (back of queue)
+    template<typename F>
+    void Enqueue(F&& task) {
+        {
+            std::unique_lock<std::mutex> lock(m_mutex);
+            m_normalTasks.emplace_back(std::forward<F>(task));
+        }
+        m_condition.notify_one();
+    }
+
+    void WaitAll() {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        m_completionCV.wait(lock, [this]() {
+            return m_highPriorityTasks.empty() && 
+                   m_normalTasks.empty() && 
+                   m_activeWorkers.load(std::memory_order_relaxed) == 0;
+        });
+    }
+
+    size_t ThreadCount() const { return m_workers.size(); }
+    
+    size_t PendingTasks() {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        return m_highPriorityTasks.size() + m_normalTasks.size();
+    }
+
+private:
+    void WorkerLoop() {
+        while (true) {
+            std::function<void()> task;
+            {
+                std::unique_lock<std::mutex> lock(m_mutex);
+                m_condition.wait(lock, [this]() {
+                    return m_stop || !m_highPriorityTasks.empty() || !m_normalTasks.empty();
+                });
+
+                if (m_stop && m_highPriorityTasks.empty() && m_normalTasks.empty()) {
+                    return;
+                }
+
+                // Prefer high priority tasks
+                if (!m_highPriorityTasks.empty()) {
+                    task = std::move(m_highPriorityTasks.front());
+                    m_highPriorityTasks.pop_front();
+                } else if (!m_normalTasks.empty()) {
+                    task = std::move(m_normalTasks.front());
+                    m_normalTasks.pop_front();
+                } else {
+                    continue;
+                }
+
+                m_activeWorkers.fetch_add(1, std::memory_order_relaxed);
+            }
+            
+            task();
+            
+            m_activeWorkers.fetch_sub(1, std::memory_order_relaxed);
+            m_completionCV.notify_all();
+        }
+    }
+
+    std::vector<std::thread> m_workers;
+    std::deque<std::function<void()>> m_highPriorityTasks;
+    std::deque<std::function<void()>> m_normalTasks;
+    std::mutex m_mutex;
+    std::condition_variable m_condition;
+    std::condition_variable m_completionCV;
+    std::atomic<int> m_activeWorkers;
+    bool m_stop;
+};
+
+// Global thread pool (lazy initialized)
+static ThreadPoolV4* g_threadPoolV4 = nullptr;
+static std::once_flag g_threadPoolV4Init;
+
+static ThreadPoolV4& GetThreadPoolV4() {
+    std::call_once(g_threadPoolV4Init, []() {
+        g_threadPoolV4 = new ThreadPoolV4();
+    });
+    return *g_threadPoolV4;
+}
 
 // ============================================================================
 // DISK TYPE DETECTION (SSD vs HDD)
@@ -237,13 +569,13 @@ static DiskInfo GetDiskInfo(const wchar_t* path)
 
 struct BenchmarkResult {
     std::wstring name;
-    double avgTimeMs;
-    double minTimeMs;
-    double maxTimeMs;
-    double throughputMBps;
-    uint64_t bytesProcessed;
-    uint64_t itemsProcessed;
-    int iterations;
+    double avgTimeMs = 0.0;
+    double minTimeMs = 0.0;
+    double maxTimeMs = 0.0;
+    double throughputMBps = 0.0;
+    uint64_t bytesProcessed = 0;
+    uint64_t itemsProcessed = 0;
+    int iterations = 0;
 };
 
 class PerformanceBenchmark {
@@ -1049,5 +1381,99 @@ extern "C" {
     {
         g_bufferPool.Release(buffer);
     }
+
+    // =========================================================================
+    // ITERATION 6: STRING INTERN API
+    // =========================================================================
+
+    /// <summary>
+    /// Get statistics about path interning
+    /// </summary>
+    __declspec(dllexport) int32_t __stdcall Performance_GetInternStats(
+        int32_t* internedCount,
+        int32_t* totalBytes)
+    {
+        size_t count, bytes;
+        g_pathIntern.GetStats(count, bytes);
+        
+        if (internedCount) *internedCount = static_cast<int32_t>(count);
+        if (totalBytes) *totalBytes = static_cast<int32_t>(bytes);
+        
+        return 1;
+    }
+
+    /// <summary>
+    /// Clear interned strings and directory cache
+    /// </summary>
+    __declspec(dllexport) void __stdcall Performance_ClearCaches()
+    {
+        g_pathIntern.Clear();
+        g_dirCache.Clear();
+    }
+
+    // =========================================================================
+    // ITERATION 6: CACHED DIRECTORY SIZE
+    // =========================================================================
+
+    /// <summary>
+    /// Calculate directory size with caching
+    /// Returns cached result if available and not expired
+    /// </summary>
+    __declspec(dllexport) int32_t __stdcall Performance_CalculateDirectorySizeCached(
+        const wchar_t* directoryPath,
+        uint64_t* totalSize,
+        uint64_t* fileCount,
+        uint64_t* dirCount,
+        int32_t* wasCached)
+    {
+        if (!directoryPath || !totalSize) return 0;
+
+        // Try cache first
+        CachedDirResult cached;
+        if (g_dirCache.TryGet(directoryPath, cached)) {
+            *totalSize = cached.totalSize;
+            if (fileCount) *fileCount = cached.fileCount;
+            if (dirCount) *dirCount = cached.dirCount;
+            if (wasCached) *wasCached = 1;
+            return 1;
+        }
+
+        // Cache miss - calculate and store
+        if (wasCached) *wasCached = 0;
+
+        // Use the V2 calculation (disk-aware)
+        uint64_t size = 0, files = 0, dirs = 0, denied = 0;
+        
+        // Call existing function
+        extern int32_t __stdcall Performance_CalculateDirectorySizeV2(
+            const wchar_t*, uint64_t*, uint64_t*, uint64_t*, uint64_t*);
+        
+        int32_t result = Performance_CalculateDirectorySizeV2(
+            directoryPath, &size, &files, &dirs, &denied);
+
+        if (result) {
+            *totalSize = size;
+            if (fileCount) *fileCount = files;
+            if (dirCount) *dirCount = dirs;
+            
+            // Store in cache
+            g_dirCache.Put(directoryPath, size, files, dirs);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Invalidate cache for a path
+    /// </summary>
+    __declspec(dllexport) void __stdcall Performance_InvalidateDirectoryCache(
+        const wchar_t* directoryPath)
+    {
+        if (directoryPath) {
+            g_dirCache.Invalidate(directoryPath);
+        }
+    }
+
+    // ...existing exports preserved...
 
 } // extern "C"

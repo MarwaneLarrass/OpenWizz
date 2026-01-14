@@ -73,24 +73,24 @@ namespace MigrationTool {
     /// Shell folder information
     /// </summary>
     struct ShellFolderInfo {
-        ShellFolderType type;
+        ShellFolderType type = ShellFolderType::Desktop;
         std::wstring registryValueName;     // Value name in Shell Folders key
         std::wstring defaultPath;           // Default relative path from profile
-        KNOWNFOLDERID knownFolderId;        // GUID for modern APIs
-        bool isRedirectable;                // Can be redirected via Group Policy
-        bool requiresExpansion;             // Contains environment variables
+        KNOWNFOLDERID knownFolderId{};      // GUID for modern APIs
+        bool isRedirectable = false;        // Can be redirected via Group Policy
+        bool requiresExpansion = false;     // Contains environment variables
     };
 
     /// <summary>
     /// Current state of a shell folder
     /// </summary>
     struct ShellFolderState {
-        ShellFolderType type;
+        ShellFolderType type = ShellFolderType::Desktop;
         std::wstring currentPath;           // Current folder path
         std::wstring expandedPath;          // Path with env vars expanded
-        bool isRedirected;                  // Redirected to non-default location
-        bool isNetworkPath;                 // Redirected to network share
-        bool exists;                        // Physical folder exists
+        bool isRedirected = false;          // Redirected to non-default location
+        bool isNetworkPath = false;         // Redirected to network share
+        bool exists = false;                // Physical folder exists
     };
 
     /// <summary>
@@ -101,9 +101,9 @@ namespace MigrationTool {
         std::wstring targetProfilePath;     // New profile path
         std::wstring sourceUsername;        // Old username
         std::wstring targetUsername;        // New username
-        bool preserveNetworkRedirections;   // Keep network folder redirections
-        bool createMissingFolders;          // Create folders that don't exist
-        bool updateEnvironmentVariables;    // Update USERPROFILE, etc.
+        bool preserveNetworkRedirections = true;   // Keep network folder redirections
+        bool createMissingFolders = true;          // Create folders that don't exist
+        bool updateEnvironmentVariables = true;    // Update USERPROFILE, etc.
         std::vector<ShellFolderType> foldersToRedirect;  // Specific folders (empty = all)
     };
 

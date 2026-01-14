@@ -50,7 +50,7 @@ namespace MigrationTool::Tests::EdgeCases {
         bool isAdmin = false;
         
         bool Initialize() {
-            DWORD tickCount = GetTickCount();
+            ULONGLONG tickCount = GetTickCount64();
             testRootDir = L"C:\\Windows\\Temp\\OpenWizz_EdgeTest_" + std::to_wstring(tickCount);
             sourceDir = testRootDir + L"\\Source";
             destDir = testRootDir + L"\\Dest";

@@ -14,6 +14,8 @@
 // 3. Batch file size calculation using WIN32 API
 // 4. Memory-mapped file operations for large archives
 // 5. Pooled string buffers to reduce allocations
+// 6. ITERATION 6: Parallel file copy with disk-aware optimization
+// 7. ITERATION 6: Pre-allocated copy buffers with pool
 //
 // Note: V2 optimizations and ThreadPool are in PerformanceBenchmarks.cpp
 //
@@ -30,6 +32,8 @@
 #include <condition_variable>
 #include <algorithm>
 #include <numeric>
+#include <deque>
+#include <winioctl.h>
 
 // ============================================================================
 // INTERNAL HELPER - ExportedProfile structure
@@ -920,7 +924,7 @@ extern "C" {
         int32_t* version,
         int32_t* capabilities)
     {
-        if (version) *version = 200;  // v2.0.0 - Added fast copy
+        if (version) *version = 300;  // v3.0.0 - Added batch copy, disk detection
         
         if (capabilities) {
             *capabilities = 0;
@@ -929,8 +933,10 @@ extern "C" {
             *capabilities |= 0x04;  // Batch file enumeration
             *capabilities |= 0x08;  // Quick file hash
             *capabilities |= 0x10;  // Batched progress
-            *capabilities |= 0x20;  // Fast file copy (NEW)
+            *capabilities |= 0x20;  // Fast file copy
             *capabilities |= 0x40;  // Parallel file copy (NEW)
+            *capabilities |= 0x80;  // Disk type detection (NEW)
+            *capabilities |= 0x100; // Batch copy (NEW)
         }
 
         return 1;

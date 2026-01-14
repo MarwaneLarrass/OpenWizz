@@ -616,7 +616,12 @@ namespace OpenWizz.UI.Services
         /// <summary>
         /// Export a profile immediately - adds to queue and starts processing
         /// </summary>
-        public async Task<QueueOperationResult> ExportNow(string username, string destinationPath, long profileSize, IProgress<int>? progress = null)
+        /// <param name="username">Username to export</param>
+        /// <param name="destinationPath">Destination folder</param>
+        /// <param name="profileSize">Profile size in bytes</param>
+        /// <param name="progress">Progress callback</param>
+        /// <param name="password">Optional encryption password (null = no encryption)</param>
+        public async Task<QueueOperationResult> ExportNow(string username, string destinationPath, long profileSize, IProgress<int>? progress = null, string? password = null)
         {
             try
             {
@@ -643,8 +648,8 @@ namespace OpenWizz.UI.Services
                 CompletedOperations = 0;
                 FailedOperations = 0;
 
-                // Process the operation
-                await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress);
+                // Process the operation with password
+                await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress, password);
 
                 // Return result
                 return new QueueOperationResult
@@ -674,7 +679,13 @@ namespace OpenWizz.UI.Services
         /// <summary>
         /// Import a profile immediately - adds to queue and starts processing
         /// </summary>
-        public async Task<QueueOperationResult> ImportNow(string archivePath, string targetUsername, long archiveSize, ImportOperation? configuredOperation = null, IProgress<int>? progress = null)
+        /// <param name="archivePath">Archive to import</param>
+        /// <param name="targetUsername">Target username</param>
+        /// <param name="archiveSize">Archive size in bytes</param>
+        /// <param name="configuredOperation">Optional pre-configured operation</param>
+        /// <param name="progress">Progress callback</param>
+        /// <param name="password">Optional decryption password (null = no password)</param>
+        public async Task<QueueOperationResult> ImportNow(string archivePath, string targetUsername, long archiveSize, ImportOperation? configuredOperation = null, IProgress<int>? progress = null, string? password = null)
         {
             try
             {
@@ -701,8 +712,8 @@ namespace OpenWizz.UI.Services
                 CompletedOperations = 0;
                 FailedOperations = 0;
 
-                // Process the operation
-                await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress);
+                // Process the operation with password
+                await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress, password);
 
                 // Return result
                 return new QueueOperationResult
@@ -729,7 +740,7 @@ namespace OpenWizz.UI.Services
             }
         }
 
-        private async Task ProcessOperationAsync(QueuedOperation operation, CancellationToken cancellationToken, IProgress<int>? externalProgress = null)
+        private async Task ProcessOperationAsync(QueuedOperation operation, CancellationToken cancellationToken, IProgress<int>? externalProgress = null, string? password = null)
         {
             operation.Status = OperationStatus.InProgress;
             operation.StartedAt = DateTime.Now;
@@ -821,7 +832,9 @@ namespace OpenWizz.UI.Services
                             else if (value < 95)
                             {
                                 _detailedProgress.CurrentStageNumber = 4;
-                                _detailedProgress.CurrentStage = "Compressing archive...";
+                                _detailedProgress.CurrentStage = !string.IsNullOrEmpty(password) 
+                                    ? "Compressing and encrypting archive..." 
+                                    : "Compressing archive...";
                             }
                             else
                             {
@@ -840,7 +853,9 @@ namespace OpenWizz.UI.Services
                             else if (value < 25)
                             {
                                 _detailedProgress.CurrentStageNumber = 2;
-                                _detailedProgress.CurrentStage = "Extracting archive...";
+                                _detailedProgress.CurrentStage = !string.IsNullOrEmpty(password)
+                                    ? "Decrypting and extracting archive..."
+                                    : "Extracting archive...";
                             }
                             else if (value < 80)
                             {
@@ -877,14 +892,16 @@ namespace OpenWizz.UI.Services
                         throw new InvalidOperationException($"Export operation for '{expOp.Username}' has no destination path set");
                     }
                     
+                    // Pass password to export operation
                     result = await Task.Run(() => 
-                        _coreApi.ExportProfile(expOp.Username, expOp.DestinationPath!, progress),
+                        _coreApi.ExportProfile(expOp.Username, expOp.DestinationPath!, progress, password),
                         cancellationToken);
                 }
                 else if (operation is ImportOperation impOp)
                 {
+                    // Pass password to import operation
                     result = await Task.Run(() => 
-                        _coreApi.ImportProfile(impOp.ArchivePath, impOp.TargetUsername, progress),
+                        _coreApi.ImportProfile(impOp.ArchivePath, impOp.TargetUsername, progress, password),
                         cancellationToken);
                 }
                 else

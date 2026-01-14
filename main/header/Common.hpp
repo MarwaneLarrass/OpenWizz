@@ -115,6 +115,25 @@ namespace ow {
 } // namespace ow
 
 // =========================================================================
+// Step 5b: Common disk type enumeration for I/O operations
+// =========================================================================
+namespace MigrationTool {
+
+    /// <summary>
+    /// Disk type for adaptive I/O optimization
+    /// </summary>
+    enum class DiskType {
+        Unknown = 0,
+        HDD = 1,      // Rotational drive - avoid parallel I/O
+        SSD = 2,      // Solid-state drive - parallel I/O is beneficial
+        NVMe = 3,     // NVMe drive - maximum parallelism
+        Network = 4,  // Network drive - limited parallelism
+        Removable = 5 // USB/Removable - depends on media type
+    };
+
+} // namespace MigrationTool
+
+// =========================================================================
 // Step 6: Verify they actually work (this will fail compilation if not)
 // =========================================================================
 namespace _VerifyFilesystemWorks {

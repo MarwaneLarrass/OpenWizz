@@ -59,8 +59,8 @@ namespace MigrationTool {
         std::wstring profilePath;       // Full path on offline disk (e.g., "D:\Users\John")
         std::wstring originalPath;      // Original path (e.g., "C:\Users\John")
         uint64_t sizeBytes = 0;         // Profile size in bytes
-        FILETIME lastLogon;             // Last logon timestamp
-        FILETIME lastModified;          // Last modification timestamp
+        FILETIME lastLogon{};           // Last logon timestamp
+        FILETIME lastModified{};        // Last modification timestamp
         bool isAccessible = true;       // True if profile can be accessed
         bool hasNtuserDat = false;      // True if NTUSER.DAT exists
         bool hasAppData = false;        // True if AppData folder exists
@@ -79,7 +79,7 @@ namespace MigrationTool {
     /// Result of offline profile export operation
     /// </summary>
     struct OfflineExportResult {
-        bool success;                   // True if export succeeded
+        bool success = false;           // True if export succeeded
         std::wstring message;           // Status or error message
         std::wstring archivePath;       // Path to created archive
         uint64_t totalBytesExported = 0;// Total bytes exported

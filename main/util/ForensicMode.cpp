@@ -196,7 +196,7 @@ std::vector<OfflineProfile> DeadDiskRecoveryScanner::ScanProfilesFromRegistry(co
     }
     
     // Load offline hive with unique key name
-    std::wstring keyName = L"OFFLINE_SOFTWARE_" + std::to_wstring(GetTickCount());
+    std::wstring keyName = L"OFFLINE_SOFTWARE_" + std::to_wstring(GetTickCount64());
     
     if (!LoadOfflineHive(softwareHivePath, keyName)) {
         OwLog::Warn(L"Failed to load offline registry (requires admin)", L"DeadDiskRecovery");
@@ -371,7 +371,7 @@ OfflineExportResult DeadDiskRecoveryScanner::ExportOfflineProfile(
     OwLog::Info(L"Exporting offline profile: " + profile.username, L"DeadDiskRecovery");
     
     // Create staging directory with unique name
-    DWORD tickCount = GetTickCount();
+    ULONGLONG tickCount = GetTickCount64();
     std::wstring stagingDir = L"C:\\Windows\\Temp\\OpenWizz_Offline_" + 
                               profile.username + L"_" + std::to_wstring(tickCount);
     

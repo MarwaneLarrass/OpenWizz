@@ -39,7 +39,7 @@ namespace MigrationTool {
     struct PathMapping {
         std::wstring oldPath;       // Original path (e.g., C:\Users\olduser)
         std::wstring newPath;       // New path (e.g., C:\Users\newuser)
-        bool caseInsensitive;       // Case-insensitive matching
+        bool caseInsensitive = true;       // Case-insensitive matching
     };
 
     /// <summary>

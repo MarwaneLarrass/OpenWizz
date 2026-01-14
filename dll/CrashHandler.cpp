@@ -192,7 +192,7 @@ LONG WINAPI OpenWizzExceptionFilter(EXCEPTION_POINTERS* exceptionInfo) {
 /// </summary>
 DWORD WINAPI WatchdogThreadProc(LPVOID param) {
     LONG lastHeartbeat = InterlockedCompareExchange(&g_heartbeat, 0, 0);
-    DWORD lastActivityTime = GetTickCount();
+    ULONGLONG lastActivityTime = GetTickCount64();
     
     while (g_watchdogRunning) {
         Sleep(1000); // Check every second
@@ -202,11 +202,11 @@ DWORD WINAPI WatchdogThreadProc(LPVOID param) {
         if (currentHeartbeat != lastHeartbeat) {
             // Activity detected
             lastHeartbeat = currentHeartbeat;
-            lastActivityTime = GetTickCount();
+            lastActivityTime = GetTickCount64();
         }
         else {
             // No activity - check timeout
-            DWORD elapsed = GetTickCount() - lastActivityTime;
+            ULONGLONG elapsed = GetTickCount64() - lastActivityTime;
             if (elapsed > g_watchdogTimeoutMs) {
                 OutputDebugStringW(L"[OpenWizz] WATCHDOG: Application appears hung! Terminating...\n");
                 

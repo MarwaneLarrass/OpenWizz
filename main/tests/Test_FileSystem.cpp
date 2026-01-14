@@ -35,7 +35,7 @@ namespace MigrationTool::Tests::FileSystem {
         bool initialized = false;
         
         bool Initialize() {
-            DWORD tickCount = GetTickCount();
+            ULONGLONG tickCount = GetTickCount64();
             testRootDir = L"C:\\Windows\\Temp\\OpenWizz_FSTest_" + std::to_wstring(tickCount);
             exportDir = testRootDir + L"\\Export";
             importDir = testRootDir + L"\\Import";
@@ -514,12 +514,12 @@ namespace MigrationTool::Tests::FileSystem {
                 hRead != INVALID_HANDLE_VALUE) {
                 std::array<char, 256> buffer{};
                 DWORD read;
-                ReadFile(hRead, buffer.data(), static_cast<DWORD>(buffer.size()) - 1, &read, nullptr);
-                CloseHandle(hRead);
-                
-                if (strcmp(buffer.data(), "Secret ADS content") == 0) {
-                    OwLog::Success(L"[FS-008] ADS read back correctly", L"Test_FileSystem");
+                if (ReadFile(hRead, buffer.data(), static_cast<DWORD>(buffer.size()) - 1, &read, nullptr) && read > 0) {
+                    if (strcmp(buffer.data(), "Secret ADS content") == 0) {
+                        OwLog::Success(L"[FS-008] ADS read back correctly", L"Test_FileSystem");
+                    }
                 }
+                CloseHandle(hRead);
             }
             
             OwLog::Warn(L"[FS-008] Note: Standard CopyFile does NOT preserve ADS", L"Test_FileSystem");

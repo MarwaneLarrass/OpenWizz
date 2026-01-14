@@ -26,12 +26,15 @@
 #include "../header/Privileges.hpp"
 #include "../header/ErrorHandling.hpp"
 #include "../header/Logging.hpp"
+#include "../header/OperationLogger.hpp"
+#include "../header/DomainResolutionCache.hpp"
 
 #include <memory>
 #include <algorithm>
 #include <format>
 #include <Windows.h>
 #include <Lm.h>
+#include <sddl.h>
 
 #pragma comment(lib, "netapi32.lib")
 
@@ -66,6 +69,101 @@ namespace MigrationTool {
         // Built-in accounts: S-1-5-21-...-500 (Administrator), S-1-5-21-...-501 (Guest)
         if (sid.find(L"-500") != std::wstring::npos || sid.find(L"-501") != std::wstring::npos) {
             return true;
+        }
+        
+        return false;
+    }
+
+    /// <summary>
+    /// Resolve account name and domain from SID string using cached lookup
+    /// This properly handles domain accounts and returns the actual domain name
+    /// With graceful handling when DC is unreachable
+    /// </summary>
+    static bool ResolveAccountFromSid(const std::wstring& sidStr, 
+                                       std::wstring& outUsername, 
+                                       std::wstring& outDomain,
+                                       bool& outIsDomainAccount,
+                                       const std::wstring& profilePath = L"") {
+        // Use cached resolution if available
+        if (DomainCache::IsInitialized()) {
+            auto* cache = DomainCache::Instance();
+            if (cache) {
+                CachedAccountInfo info = cache->ResolveAccount(sidStr, profilePath);
+                
+                if (info.lookupSucceeded || !info.username.empty()) {
+                    outUsername = info.username;
+                    outDomain = info.domain;
+                    outIsDomainAccount = info.isDomainAccount;
+                    return true;
+                }
+                
+                // Log detailed failure for diagnostics
+                if (info.lastError != 0) {
+                    auto* logger = OpLogger::Import();
+                    if (logger) {
+                        logger->Debug(L"Cached lookup failed for SID: " + sidStr + 
+                            L", Error: " + std::to_wstring(info.lastError), L"CoreApi");
+                    }
+                }
+                return false;
+            }
+        }
+        
+        // Fallback to direct lookup if cache not initialized
+        PSID pSid = nullptr;
+        if (!ConvertStringSidToSidW(sidStr.c_str(), &pSid)) {
+            DWORD err = GetLastError();
+            OwLog::Debug(L"ConvertStringSidToSidW failed for " + sidStr + 
+                L", error: " + std::to_wstring(err), L"CoreApi");
+            return false;
+        }
+
+        // Use RAII for cleanup
+        struct SidDeleter {
+            void operator()(PSID p) { if (p) LocalFree(p); }
+        };
+        std::unique_ptr<void, SidDeleter> scopedSid(pSid);
+
+        WCHAR nameBuf[256] = {0};
+        DWORD cchName = 256;
+        WCHAR domainBuf[256] = {0};
+        DWORD cchDomain = 256;
+        SID_NAME_USE sidUse;
+
+        if (LookupAccountSidW(nullptr, pSid, nameBuf, &cchName, domainBuf, &cchDomain, &sidUse)) {
+            outUsername = nameBuf;
+            outDomain = domainBuf;
+            
+            // Determine if this is a domain account by comparing domain to computer name
+            wchar_t computerName[MAX_COMPUTERNAME_LENGTH + 1] = {0};
+            DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
+            
+            if (GetComputerNameW(computerName, &size)) {
+                outIsDomainAccount = (_wcsicmp(outDomain.c_str(), computerName) != 0 &&
+                                       outDomain != L"NT AUTHORITY" &&
+                                       outDomain != L"BUILTIN");
+            } else {
+                outIsDomainAccount = false;
+            }
+            
+            return true;
+        }
+        
+        // Log the error for diagnostics
+        DWORD err = GetLastError();
+        OwLog::Debug(L"LookupAccountSidW failed for " + sidStr + 
+            L", error: " + std::to_wstring(err), L"CoreApi");
+        
+        // Try fallback from path
+        if (!profilePath.empty()) {
+            size_t lastSlash = profilePath.find_last_of(L"\\/");
+            if (lastSlash != std::wstring::npos && lastSlash + 1 < profilePath.length()) {
+                outUsername = profilePath.substr(lastSlash + 1);
+                outDomain = L"";
+                outIsDomainAccount = false;
+                OwLog::Debug(L"Using fallback username from path: " + outUsername, L"CoreApi");
+                return true;
+            }
         }
         
         return false;
@@ -199,6 +297,7 @@ namespace MigrationTool {
         bool isInitialized = false;
         bool vssAvailable = false;
         ProgressCallback progressCallback;
+        std::wstring logDirectory;
 
         Impl() 
             : vss(std::make_unique<VssHelper>())
@@ -227,9 +326,59 @@ namespace MigrationTool {
 
         OwLog::Info(L"Initializing CoreApi", L"CoreApi");
 
+        // =====================================================================
+        // Initialize operation logging system
+        // Creates log files for import/export/compression/useraccount
+        // =====================================================================
+        try {
+            // Get temp directory for logs
+            wchar_t tempPath[MAX_PATH];
+            if (GetTempPathW(MAX_PATH, tempPath) > 0) {
+                m_impl->logDirectory = std::wstring(tempPath) + L"OpenWizz_Logs";
+            } else {
+                m_impl->logDirectory = L"C:\\Windows\\Temp\\OpenWizz_Logs";
+            }
+            
+            // Initialize operation loggers
+            OpLogger::Initialize(m_impl->logDirectory);
+            
+            if (OpLogger::IsInitialized()) {
+                OwLog::Success(L"Operation logging initialized: " + m_impl->logDirectory, L"CoreApi");
+                OpLogger::Import()->Info(L"CoreApi initialized - import log ready", L"CoreApi");
+                OpLogger::Export()->Info(L"CoreApi initialized - export log ready", L"CoreApi");
+                OpLogger::Compression()->Info(L"CoreApi initialized - compression log ready", L"CoreApi");
+                OpLogger::UserAccount()->Info(L"CoreApi initialized - user account log ready", L"CoreApi");
+            }
+        }
+        catch (const std::exception& ex) {
+            OwLog::Warn(L"Could not initialize operation logging: " + 
+                std::wstring(ex.what(), ex.what() + strlen(ex.what())), L"CoreApi");
+        }
+
+        // =====================================================================
+        // Initialize domain resolution cache
+        // This improves performance and handles DC unreachable scenarios
+        // =====================================================================
+        try {
+            DomainCache::Initialize(std::chrono::seconds(300)); // 5 minute TTL
+            if (DomainCache::IsInitialized()) {
+                OwLog::Success(L"Domain resolution cache initialized", L"CoreApi");
+                if (OpLogger::IsInitialized()) {
+                    OpLogger::Import()->Info(L"Domain cache initialized - SID lookups will be cached", L"CoreApi");
+                }
+            }
+        }
+        catch (const std::exception& ex) {
+            OwLog::Warn(L"Could not initialize domain cache: " + 
+                std::wstring(ex.what(), ex.what() + strlen(ex.what())), L"CoreApi");
+        }
+
         // Enable system privileges
         if (!OwSecurity::EnableCorePrivileges()) {
             OwLog::Warn(L"Could not enable all core privileges", L"CoreApi");
+            if (OpLogger::IsInitialized()) {
+                OpLogger::Import()->Warn(L"Could not enable all core privileges - some operations may fail", L"CoreApi");
+            }
         }
 
         // Initialize VSS (non-fatal if fails)
@@ -237,20 +386,49 @@ namespace MigrationTool {
             m_impl->vss->InitializeAndSnapshot(L"C:");
             m_impl->vssAvailable = true;
             OwLog::Success(L"VSS initialized successfully", L"CoreApi");
+            if (OpLogger::IsInitialized()) {
+                OpLogger::Export()->Info(L"VSS initialized - can copy locked files", L"CoreApi");
+            }
         }
-        catch (const std::exception&) {
+        catch (const std::exception& ex) {
             m_impl->vssAvailable = false;
             OwLog::Warn(L"VSS unavailable - running in degraded mode", L"CoreApi");
+            if (OpLogger::IsInitialized()) {
+                OpLogger::Export()->Warn(L"VSS unavailable: " + 
+                    std::wstring(ex.what(), ex.what() + strlen(ex.what())), L"CoreApi");
+            }
         }
 
         m_impl->isInitialized = true;
         OwLog::Success(L"CoreApi initialized", L"CoreApi");
+        
+        // Log initialization summary to operation logs
+        if (OpLogger::IsInitialized()) {
+            std::wstring summary = L"CoreApi initialization complete. VSS: " + 
+                std::wstring(m_impl->vssAvailable ? L"Available" : L"Not available") +
+                L", Logs: " + m_impl->logDirectory;
+            OpLogger::Import()->Info(summary, L"CoreApi");
+        }
+        
         return true;
     }
 
     void CoreApi::Shutdown() {
         if (m_impl->isInitialized) {
             OwLog::Info(L"Shutting down CoreApi", L"CoreApi");
+            
+            // Log cache statistics before shutdown
+            if (DomainCache::IsInitialized()) {
+                DomainCache::LogStatistics();
+                DomainCache::Shutdown();
+            }
+            
+            // Shutdown operation loggers
+            if (OpLogger::IsInitialized()) {
+                OpLogger::Import()->Info(L"CoreApi shutting down", L"CoreApi");
+                OpLogger::Shutdown();
+            }
+            
             m_impl->isInitialized = false;
         }
     }
@@ -287,7 +465,6 @@ namespace MigrationTool {
 
             UserProfile profile;
             profile.sid = subkeyName;
-            profile.isDomain = IsDomainSID(profile.sid);
 
             // Get profile path
             wchar_t profilePath[MAX_PATH] = {0};
@@ -310,12 +487,33 @@ namespace MigrationTool {
             // Check if profile folder exists
             profile.hasLocalProfile = !profile.path.empty() && std::filesystem::exists(profile.path);
 
-            // Extract username from path
-            if (!profile.path.empty()) {
-                size_t lastSlash = profile.path.find_last_of(L"\\/");
-                if (lastSlash != std::wstring::npos && lastSlash + 1 < profile.path.length()) {
-                    profile.username = profile.path.substr(lastSlash + 1);
+            // =====================================================================
+            // ENHANCED: Resolve username and domain using cached lookup
+            // Gracefully handles DC unreachable scenarios with fallback
+            // =====================================================================
+            std::wstring resolvedUsername;
+            std::wstring resolvedDomain;
+            bool resolvedIsDomain = false;
+            
+            if (ResolveAccountFromSid(profile.sid, resolvedUsername, resolvedDomain, 
+                                       resolvedIsDomain, profile.path)) {
+                profile.username = resolvedUsername;
+                profile.domainName = resolvedDomain;
+                profile.isDomain = resolvedIsDomain;
+            } else {
+                // Fallback: Extract username from path
+                if (!profile.path.empty()) {
+                    size_t lastSlash = profile.path.find_last_of(L"\\/");
+                    if (lastSlash != std::wstring::npos && lastSlash + 1 < profile.path.length()) {
+                        profile.username = profile.path.substr(lastSlash + 1);
+                    }
                 }
+                profile.isDomain = IsDomainSID(profile.sid);
+                profile.domainName = L"";
+                
+                // Log for diagnostics
+                OwLog::Debug(L"Could not resolve SID " + profile.sid + 
+                    L", using fallback username: " + profile.username, L"Discovery");
             }
 
             // Get last use time
@@ -337,11 +535,6 @@ namespace MigrationTool {
             profile.isLoaded = (RegOpenKeyExW(HKEY_USERS, profile.sid.c_str(), 
                 0, KEY_READ, hUserHive.GetAddress()) == ERROR_SUCCESS);
 
-            // Extract domain name if domain account
-            if (profile.isDomain && profile.hasLocalProfile) {
-                profile.domainName = ExtractDomainFromPath(profile.path);
-            }
-
             // Determine profile status
             profile.status = DetermineProfileStatus(
                 profile.sid, profile.path, profile.hasLocalProfile, profile.lastUseTime);
@@ -359,8 +552,10 @@ namespace MigrationTool {
                 profile.profileSize = EstimateProfileSize(profile.path);
             }
 
-            OwLog::Debug(std::format(L"Found profile: {} [{}]", profile.username, 
-                ProfileStatusToString(profile.status)), L"Discovery");
+            OwLog::Debug(std::format(L"Found profile: {} [{}] Domain: {}", 
+                profile.username, 
+                ProfileStatusToString(profile.status),
+                profile.isDomain ? profile.domainName : L"Local"), L"Discovery");
             
             profiles.push_back(std::move(profile));
         }
@@ -375,6 +570,12 @@ namespace MigrationTool {
             });
 
         OwLog::Success(std::format(L"Scan complete: {} profiles found", profiles.size()), L"Discovery");
+        
+        // Log cache statistics after scan
+        if (DomainCache::IsInitialized()) {
+            DomainCache::LogStatistics();
+        }
+        
         return profiles;
     }
 
