@@ -119,8 +119,16 @@ namespace OpenWizz.UI.Services
         {
             get
             {
-                if (IsSizeCalculating) return LocalizationService.Instance["Status.Calculating"];
-                if (ProfileSize <= 0) return LocalizationService.Instance["Status.Unknown"];
+                try
+                {
+                    if (IsSizeCalculating) return LocalizationService.Instance?.GetString("Status.Calculating") ?? "Calculating...";
+                    if (ProfileSize <= 0) return LocalizationService.Instance?.GetString("Status.Unknown") ?? "Unknown";
+                }
+                catch
+                {
+                    if (IsSizeCalculating) return "Calculating...";
+                    if (ProfileSize <= 0) return "Unknown";
+                }
                 
                 return FormatFileSize(ProfileSize);
             }
@@ -201,33 +209,60 @@ namespace OpenWizz.UI.Services
         {
             get
             {
-                var loc = LocalizationService.Instance;
-                
-                // System profiles should always show "System" status
-                if (IsSystemProfile)
-                    return loc["ProfileStatus.System"];
-                
-                // If profile is currently loaded (user logged in), show "Open"
-                if (IsLoaded)
-                    return loc["ProfileStatus.Open"];
-                
-                // If profile is disabled
-                if (IsDisabled)
-                    return loc["ProfileStatus.Disabled"];
-                
-                return Status switch
+                try
                 {
-                    ProfileStatus.Active => loc["ProfileStatus.Active"],
-                    ProfileStatus.Inactive => loc["ProfileStatus.Inactive"],
-                    ProfileStatus.Domain => loc["ProfileStatus.Domain"],
-                    ProfileStatus.DomainCached => loc["ProfileStatus.DomainCached"],
-                    ProfileStatus.NeverOpened => loc["ProfileStatus.NotBuilt"],
-                    ProfileStatus.Orphaned => loc["ProfileStatus.Orphaned"],
-                    ProfileStatus.Special => loc["ProfileStatus.System"],
-                    ProfileStatus.Disabled => loc["ProfileStatus.Disabled"],
-                    _ => loc["ProfileStatus.Unknown"]
-                };
+                    var loc = LocalizationService.Instance;
+                    if (loc == null) return GetFallbackStatusText();
+                    
+                    // System profiles should always show "System" status
+                    if (IsSystemProfile)
+                        return loc.GetString("ProfileStatus.System");
+                    
+                    // If profile is currently loaded (user logged in), show "Open"
+                    if (IsLoaded)
+                        return loc.GetString("ProfileStatus.Open");
+                    
+                    // If profile is disabled
+                    if (IsDisabled)
+                        return loc.GetString("ProfileStatus.Disabled");
+                    
+                    return Status switch
+                    {
+                        ProfileStatus.Active => loc.GetString("ProfileStatus.Active"),
+                        ProfileStatus.Inactive => loc.GetString("ProfileStatus.Inactive"),
+                        ProfileStatus.Domain => loc.GetString("ProfileStatus.Domain"),
+                        ProfileStatus.DomainCached => loc.GetString("ProfileStatus.DomainCached"),
+                        ProfileStatus.NeverOpened => loc.GetString("ProfileStatus.NotBuilt"),
+                        ProfileStatus.Orphaned => loc.GetString("ProfileStatus.Orphaned"),
+                        ProfileStatus.Special => loc.GetString("ProfileStatus.System"),
+                        ProfileStatus.Disabled => loc.GetString("ProfileStatus.Disabled"),
+                        _ => loc.GetString("ProfileStatus.Unknown")
+                    };
+                }
+                catch
+                {
+                    return GetFallbackStatusText();
+                }
             }
+        }
+        
+        private string GetFallbackStatusText()
+        {
+            if (IsSystemProfile) return "System";
+            if (IsLoaded) return "Open";
+            if (IsDisabled) return "Disabled";
+            return Status switch
+            {
+                ProfileStatus.Active => "Active",
+                ProfileStatus.Inactive => "Inactive",
+                ProfileStatus.Domain => "Domain",
+                ProfileStatus.DomainCached => "Domain (Cached)",
+                ProfileStatus.NeverOpened => "Not Built",
+                ProfileStatus.Orphaned => "Orphaned",
+                ProfileStatus.Special => "System",
+                ProfileStatus.Disabled => "Disabled",
+                _ => "Unknown"
+            };
         }
 
         /// <summary>
@@ -260,20 +295,29 @@ namespace OpenWizz.UI.Services
         {
             get
             {
-                var loc = LocalizationService.Instance;
-                
-                // Check if it's a domain account with a real domain name
-                if (IsDomain && !string.IsNullOrEmpty(DomainName) && 
-                    !DomainName.Equals("WORKGROUP", StringComparison.OrdinalIgnoreCase) &&
-                    !DomainName.Equals("Local", StringComparison.OrdinalIgnoreCase) &&
-                    !DomainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+                try
                 {
-                    // Domain user - show domain name
-                    return $"{loc["ProfileType.Domain"]} \\ {DomainName}";
+                    var loc = LocalizationService.Instance;
+                    
+                    // Check if it's a domain account with a real domain name
+                    if (IsDomain && !string.IsNullOrEmpty(DomainName) && 
+                        !DomainName.Equals("WORKGROUP", StringComparison.OrdinalIgnoreCase) &&
+                        !DomainName.Equals("Local", StringComparison.OrdinalIgnoreCase) &&
+                        !DomainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Domain user - show domain name
+                        return $"{loc?.GetString("ProfileType.Domain") ?? "Domain"} \\ {DomainName}";
+                    }
+                    
+                    // Local user (WORKGROUP or local machine)
+                    return loc?.GetString("ProfileType.Local") ?? "Local";
                 }
-                
-                // Local user (WORKGROUP or local machine)
-                return loc["ProfileType.Local"];
+                catch
+                {
+                    if (IsDomain && !string.IsNullOrEmpty(DomainName))
+                        return $"Domain \\ {DomainName}";
+                    return "Local";
+                }
             }
         }
 
@@ -284,32 +328,48 @@ namespace OpenWizz.UI.Services
         {
             get
             {
-                var loc = LocalizationService.Instance;
-                
-                if (LastUseTime <= 0) return loc["Time.Never"];
                 try
                 {
+                    var loc = LocalizationService.Instance;
+                    
+                    if (LastUseTime <= 0) return loc?.GetString("Time.Never") ?? "Never";
+                    
                     var dateTime = DateTime.FromFileTime(LastUseTime);
                     
                     if (dateTime < new DateTime(2000, 1, 1) || dateTime > DateTime.Now.AddDays(1))
-                        return loc["Time.Unknown"];
+                        return loc?.GetString("Time.Unknown") ?? "Unknown";
                     
                     var daysDiff = (DateTime.Now - dateTime).TotalDays;
                     
+                    if (loc != null)
+                    {
+                        return daysDiff switch
+                        {
+                            < 0 => loc.GetString("Time.Unknown"),
+                            < 1 => loc.GetString("Time.Today"),
+                            < 2 => loc.GetString("Time.Yesterday"),
+                            < 7 => loc.GetString("Time.DaysAgo", (int)daysDiff),
+                            < 30 => loc.GetString("Time.WeeksAgo", (int)(daysDiff / 7)),
+                            < 365 => loc.GetString("Time.MonthsAgo", (int)(daysDiff / 30)),
+                            _ => dateTime.ToString("MMM yyyy")
+                        };
+                    }
+                    
+                    // Fallback without localization
                     return daysDiff switch
                     {
-                        < 0 => loc["Time.Unknown"],
-                        < 1 => loc["Time.Today"],
-                        < 2 => loc["Time.Yesterday"],
-                        < 7 => loc.GetString("Time.DaysAgo", (int)daysDiff),
-                        < 30 => loc.GetString("Time.WeeksAgo", (int)(daysDiff / 7)),
-                        < 365 => loc.GetString("Time.MonthsAgo", (int)(daysDiff / 30)),
+                        < 0 => "Unknown",
+                        < 1 => "Today",
+                        < 2 => "Yesterday",
+                        < 7 => $"{(int)daysDiff} days ago",
+                        < 30 => $"{(int)(daysDiff / 7)} weeks ago",
+                        < 365 => $"{(int)(daysDiff / 30)} months ago",
                         _ => dateTime.ToString("MMM yyyy")
                     };
                 }
                 catch
                 {
-                    return loc["Time.Unknown"];
+                    return "Unknown";
                 }
             }
         }

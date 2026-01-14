@@ -234,17 +234,57 @@ namespace OpenWizz.UI
             await Task.Delay(150);
 
             MainWindow? mainWindow = null;
+            Exception? creationException = null;
+            
             await Dispatcher.InvokeAsync(() =>
             {
                 try
                 {
+                    Debug("Attempting to create MainWindow via DI...");
                     mainWindow = _serviceProvider?.GetRequiredService<MainWindow>();
+                    Debug("MainWindow created successfully via DI");
                 }
-                catch
+                catch (Exception ex)
                 {
-                    mainWindow = new MainWindow();
+                    Debug($"DI creation failed: {ex.Message}");
+                    Debug($"Inner exception: {ex.InnerException?.Message}");
+                    Debug($"Stack trace: {ex.StackTrace}");
+                    
+                    try
+                    {
+                        Debug("Attempting direct MainWindow creation...");
+                        mainWindow = new MainWindow();
+                        Debug("MainWindow created successfully directly");
+                    }
+                    catch (Exception ex2)
+                    {
+                        Debug($"Direct creation also failed: {ex2.Message}");
+                        Debug($"Inner exception: {ex2.InnerException?.Message}");
+                        Debug($"Stack trace: {ex2.StackTrace}");
+                        creationException = ex2;
+                    }
                 }
             });
+            
+            // If both creation attempts failed, show detailed error
+            if (mainWindow == null && creationException != null)
+            {
+                var innerMsg = creationException.InnerException?.Message ?? "No inner exception";
+                var errorDetails = $"Failed to create main window.\n\n" +
+                                   $"Error: {creationException.Message}\n\n" +
+                                   $"Inner: {innerMsg}\n\n" +
+                                   $"Please check that all required resources are available.";
+                
+                _splashScreen?.SetError("Startup Failed", errorDetails);
+                await Task.Delay(5000);
+                
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    MessageBox.Show(errorDetails, "OpenWizz Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    Shutdown(1);
+                });
+                return;
+            }
 
             // Step 7: Complete (100%)
             _splashScreen?.SetSuccess(L("Splash.Ready"));

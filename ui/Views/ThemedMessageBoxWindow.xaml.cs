@@ -16,10 +16,12 @@ namespace OpenWizz.UI.Views
     public partial class ThemedMessageBoxWindow : Window
     {
         public MessageBoxResult Result { get; private set; } = MessageBoxResult.None;
-        private readonly ILocalizationService _loc = LocalizationService.Instance;
+        private ILocalizationService? _loc;
 
         private ThemedMessageBoxWindow(string message, string title, MessageBoxButton buttons, MessageBoxImage icon)
         {
+            try { _loc = LocalizationService.Instance; } catch { }
+            
             InitializeComponent();
             
             // Apply current theme
@@ -56,9 +58,13 @@ namespace OpenWizz.UI.Views
                     break;
             }
             
+            
             // Configure buttons with localized text
             ConfigureButtons(buttons);
         }
+        
+        // Helper to get localized string with fallback
+        private string GetLocString(string key) => _loc?[key] ?? key;
         
         private void ConfigureButtons(MessageBoxButton buttons)
         {
@@ -66,7 +72,7 @@ namespace OpenWizz.UI.Views
             {
                 case MessageBoxButton.OK:
                     OKButton.Visibility = Visibility.Visible;
-                    OKButton.Content = _loc["Button.OK"];
+                    OKButton.Content = GetLocString("Button.OK");
                     YesButton.Visibility = Visibility.Collapsed;
                     NoButton.Visibility = Visibility.Collapsed;
                     CancelButton.Visibility = Visibility.Collapsed;
@@ -76,18 +82,18 @@ namespace OpenWizz.UI.Views
                     break;
                 case MessageBoxButton.OKCancel:
                     OKButton.Visibility = Visibility.Visible;
-                    OKButton.Content = _loc["Button.OK"];
+                    OKButton.Content = GetLocString("Button.OK");
                     YesButton.Visibility = Visibility.Collapsed;
                     NoButton.Visibility = Visibility.Collapsed;
                     CancelButton.Visibility = Visibility.Visible;
-                    CancelButton.Content = _loc["Button.Cancel"];
+                    CancelButton.Content = GetLocString("Button.Cancel");
                     break;
                 case MessageBoxButton.YesNo:
                     OKButton.Visibility = Visibility.Collapsed;
                     YesButton.Visibility = Visibility.Visible;
-                    YesButton.Content = _loc["Button.Yes"];
+                    YesButton.Content = GetLocString("Button.Yes");
                     NoButton.Visibility = Visibility.Visible;
-                    NoButton.Content = _loc["Button.No"];
+                    NoButton.Content = GetLocString("Button.No");
                     CancelButton.Visibility = Visibility.Collapsed;
                     // Hide close button for Yes/No dialogs (user must choose)
                     if (CloseButton != null)
@@ -96,11 +102,11 @@ namespace OpenWizz.UI.Views
                 case MessageBoxButton.YesNoCancel:
                     OKButton.Visibility = Visibility.Collapsed;
                     YesButton.Visibility = Visibility.Visible;
-                    YesButton.Content = _loc["Button.Yes"];
+                    YesButton.Content = GetLocString("Button.Yes");
                     NoButton.Visibility = Visibility.Visible;
-                    NoButton.Content = _loc["Button.No"];
+                    NoButton.Content = GetLocString("Button.No");
                     CancelButton.Visibility = Visibility.Visible;
-                    CancelButton.Content = _loc["Button.Cancel"];
+                    CancelButton.Content = GetLocString("Button.Cancel");
                     break;
             }
         }
@@ -127,7 +133,7 @@ namespace OpenWizz.UI.Views
                 dialog.Owner = owner;
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
-            else
+            else if (Application.Current?.Windows != null)
             {
                 // Try to find active window
                 foreach (Window window in Application.Current.Windows)
@@ -144,6 +150,10 @@ namespace OpenWizz.UI.Views
                 {
                     dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
                 }
+            }
+            else
+            {
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             }
             
             dialog.ShowDialog();

@@ -36,15 +36,36 @@ namespace OpenWizz.UI.Views
         private QueueManager? _queueManager;
         private DateTime _operationStartTime;
         private System.Windows.Threading.DispatcherTimer? _progressTimer;
-        private readonly ILocalizationService _loc = LocalizationService.Instance;
+        private ILocalizationService? _loc;
 
         // Localization shortcut
-        private string L(string key) => _loc.GetString(key);
-        private string L(string key, params object[] args) => _loc.GetString(key, args);
+        private string L(string key) => _loc?.GetString(key) ?? key;
+        private string L(string key, params object[] args) => _loc?.GetString(key, args) ?? key;
 
         public QueuePanel()
         {
-            InitializeComponent();
+            System.Diagnostics.Debug.WriteLine("[QueuePanel] Constructor started");
+            try
+            {
+                _loc = LocalizationService.Instance;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[QueuePanel] LocalizationService failed: {ex.Message}");
+            }
+            
+            try
+            {
+                InitializeComponent();
+                System.Diagnostics.Debug.WriteLine("[QueuePanel] InitializeComponent completed");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[QueuePanel] InitializeComponent FAILED: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[QueuePanel] Inner: {ex.InnerException?.Message}");
+                throw;
+            }
+            System.Diagnostics.Debug.WriteLine("[QueuePanel] Constructor completed");
         }
 
         public void Initialize(QueueManager queueManager)

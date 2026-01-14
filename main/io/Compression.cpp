@@ -338,7 +338,10 @@ namespace MigrationTool {
         std::condition_variable queueCV;
         std::atomic<bool> done{false};
         
-        workQueue.push(path);
+        {
+            std::lock_guard<std::mutex> lock(queueMutex);
+            workQueue.push(path);
+        }
         
         for (int i = 0; i < numThreads; ++i) {
             workers.emplace_back([&]() {
@@ -346,7 +349,11 @@ namespace MigrationTool {
                     std::wstring currentPath;
                     {
                         std::unique_lock<std::mutex> lock(queueMutex);
-                        queueCV.wait(lock, [&]() { return !workQueue.empty() || done.load(); });
+                        // Use wait_for with timeout to avoid deadlock when all work is done
+                        // but workers haven't received the done signal yet
+                        while (!done.load() && workQueue.empty()) {
+                            queueCV.wait_for(lock, std::chrono::milliseconds(10));
+                        }
                         
                         if (done.load() && workQueue.empty()) return;
                         if (workQueue.empty()) continue;
@@ -409,6 +416,9 @@ namespace MigrationTool {
                 }
             });
         }
+        
+        // Notify workers that initial work is available
+        queueCV.notify_all();
         
         // Wait for completion
         {

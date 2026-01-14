@@ -38,102 +38,174 @@ using OpenWizz.UI.Models;
 
 namespace OpenWizz.UI
 {
-    public partial class MainWindow : Window
+public partial class MainWindow : Window
+{
+    private readonly ICoreApiService? _coreApi;
+    private readonly QueueManager? _queueManager;
+    private ILocalizationService? _loc;
+    private IDialogService? _dialogService;
+    private ObservableCollection<UserProfile> _allProfiles = new();
+    private UserProfile? _selectedProfile;
+    private List<UserProfile> _selectedProfiles = new(); // Multi-selection support
+    private bool _isInitialized = false;
+    private ObservableCollection<string> _batchFiles = new();
+    private bool _newAccountMode = false;
+    private List<string> _availableDomains = new();
+    private bool _showSystemProfiles = false;
+
+    private string _importArchivePath = string.Empty;
+    private string _importArchivePassword = string.Empty;
+    private Dictionary<string, string> _archiveMetadata = new();
+
+    private AdvancedCommandService? _advancedCommandService;
+
+    // Localization shortcut helper - uses null-coalescing to handle potential null
+    private string L(string key) => _loc?.GetString(key) ?? key;
+    private string L(string key, params object[] args) => _loc?.GetString(key, args) ?? key;
+
+    public MainWindow()
     {
-        private readonly ICoreApiService? _coreApi;
-        private readonly QueueManager? _queueManager;
-        private readonly ILocalizationService _loc = LocalizationService.Instance;
-        private readonly IDialogService _dialogService = new DialogService();
-        private ObservableCollection<UserProfile> _allProfiles = new();
-        private UserProfile? _selectedProfile;
-        private List<UserProfile> _selectedProfiles = new(); // Multi-selection support
-        private bool _isInitialized = false;
-        private ObservableCollection<string> _batchFiles = new();
-        private bool _newAccountMode = false;
-        private List<string> _availableDomains = new();
-        private bool _showSystemProfiles = false;
-
-        private string _importArchivePath = string.Empty;
-        private string _importArchivePassword = string.Empty;
-        private Dictionary<string, string> _archiveMetadata = new();
-
-        private AdvancedCommandService? _advancedCommandService;
-
-        // Localization shortcut helper
-        private string L(string key) => _loc.GetString(key);
-        private string L(string key, params object[] args) => _loc.GetString(key, args);
-
-        public MainWindow()
+        System.Diagnostics.Debug.WriteLine("[MainWindow] Constructor started");
+            
+        // Initialize services first - these were causing issues as field initializers
+        try
         {
-            InitializeComponent();
-
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Initializing LocalizationService...");
+            _loc = LocalizationService.Instance;
+            System.Diagnostics.Debug.WriteLine("[MainWindow] LocalizationService initialized");
+                
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Creating DialogService...");
+            _dialogService = new DialogService();
+            System.Diagnostics.Debug.WriteLine("[MainWindow] DialogService created");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Service initialization failed: {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner: {ex.InnerException?.Message}");
+            // Continue with null services - will use fallback in L() method
+        }
+            
             try
             {
-                _coreApi = new CoreApiService();
-                _queueManager = new QueueManager(_coreApi);
-                _advancedCommandService = new AdvancedCommandService(_coreApi);
+                System.Diagnostics.Debug.WriteLine("[MainWindow] Calling InitializeComponent...");
+                InitializeComponent();
+                System.Diagnostics.Debug.WriteLine("[MainWindow] InitializeComponent completed successfully");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] InitializeComponent failed: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] Exception type: {ex.GetType().FullName}");
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner exception: {ex.InnerException?.Message}");
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner exception type: {ex.InnerException?.GetType().FullName}");
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] Stack trace: {ex.StackTrace}");
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner stack trace: {ex.InnerException?.StackTrace}");
                 
-                // Initialize Queue Panel after component initialization
-                Loaded += async (s, e) => 
+                // Build detailed error message with full stack
+                var errorMsg = new System.Text.StringBuilder();
+                errorMsg.AppendLine("MainWindow XAML initialization failed!");
+                errorMsg.AppendLine();
+                errorMsg.AppendLine($"Error: {ex.Message}");
+                errorMsg.AppendLine();
+                errorMsg.AppendLine($"Inner: {ex.InnerException?.Message}");
+                errorMsg.AppendLine();
+                errorMsg.AppendLine($"Type: {ex.InnerException?.GetType().FullName}");
+                errorMsg.AppendLine();
+                errorMsg.AppendLine("--- Inner Stack Trace ---");
+                errorMsg.AppendLine(ex.InnerException?.StackTrace ?? "No inner stack trace");
+                
+                // Try to show error in message box before re-throwing
+                try
                 {
-                    // Apply dark mode to title bar
+                    System.Windows.MessageBox.Show(
+                        errorMsg.ToString(),
+                        "OpenWizz Debug Error",
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Error);
+                }
+                catch { }
+                
+                throw; // Re-throw to be caught by App.xaml.cs
+            }
+
+        try
+        {
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Creating CoreApiService...");
+            _coreApi = new CoreApiService();
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Creating QueueManager...");
+            _queueManager = new QueueManager(_coreApi);
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Creating AdvancedCommandService...");
+            _advancedCommandService = new AdvancedCommandService(_coreApi);
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Services created successfully");
+                
+            // Initialize Queue Panel after component initialization
+            Loaded += async (s, e) => 
+            {
+                System.Diagnostics.Debug.WriteLine("[MainWindow] Loaded event fired");
+                    
+                // Apply dark mode to title bar
+                WindowThemeHelper.ApplyTheme(this);
+                    
+                // Subscribe to theme changes
+                ThemeService.Instance.ThemeChanged += (_, theme) =>
+                {
                     WindowThemeHelper.ApplyTheme(this);
+                };
                     
-                    // Subscribe to theme changes
-                    ThemeService.Instance.ThemeChanged += (_, theme) =>
-                    {
-                        WindowThemeHelper.ApplyTheme(this);
-                    };
-                    
-                    // Subscribe to language changes to update UI
+                // Subscribe to language changes to update UI
+                if (_loc != null)
+                {
                     _loc.LanguageChanged += (_, lang) =>
                     {
                         UpdateLocalizedStrings();
                     };
+                }
                     
-                    // Subscribe to ShowSystemProfiles setting changes
-                    Views.SettingsView.ShowSystemProfilesChanged += OnShowSystemProfilesChanged;
+                // Subscribe to ShowSystemProfiles setting changes
+                Views.SettingsView.ShowSystemProfilesChanged += OnShowSystemProfilesChanged;
                     
-                    // Load initial ShowSystemProfiles setting
-                    var settings = Helpers.AppSettings.Load();
-                    _showSystemProfiles = settings.ShowSystemProfiles;
+                // Load initial ShowSystemProfiles setting
+                var settings = Helpers.AppSettings.Load();
+                _showSystemProfiles = settings.ShowSystemProfiles;
                     
-                    try
+                try
+                {
+                    if (_queueManager != null)
                     {
                         QueuePanelControl.Initialize(_queueManager);
-                        
+                            
                         // Subscribe to queue completion to refresh profiles after import
                         _queueManager.QueueCompleted += async (_, __) =>
                         {
                             // Refresh profile list after queue operations complete
-                            // This ensures imported profiles appear in the list
                             await Dispatcher.InvokeAsync(async () =>
                             {
                                 _coreApi?.RefreshProfiles();
                                 await RefreshProfilesAsync();
-                                
-                                // Also refresh the import target users list
                                 LoadImportTargetUsers();
                             });
                         };
                     }
-                    catch (Exception ex)
-                    {
-                        ShowWarning($"{_loc["Message.Error"]}: {ex.Message}");
-                    }
+                }
+                catch (Exception ex)
+                {
+                    ShowWarning($"{L("Message.Error")}: {ex.Message}");
+                }
                     
-                    // Initialize import UI
-                    InitializeImportTab();
+                // Initialize import UI
+                InitializeImportTab();
                     
-                    // Auto-load profiles on startup
-                    await InitializeAndLoadProfilesAsync();
-                };
-            }
-            catch (Exception ex)
-            {
-                ShowWarning($"{_loc["Message.Error"]}: {ex.Message}");
-            }
+                // Auto-load profiles on startup
+                await InitializeAndLoadProfilesAsync();
+            };
         }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Post-init setup failed: {ex.Message}");
+            ShowWarning($"{L("Message.Error")}: {ex.Message}");
+        }
+            
+        System.Diagnostics.Debug.WriteLine("[MainWindow] Constructor completed");
+    }
         
         /// <summary>
         /// Updates all localized strings in the UI when language changes

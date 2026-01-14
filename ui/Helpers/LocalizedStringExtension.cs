@@ -70,41 +70,108 @@ namespace OpenWizz.UI.Helpers
         /// </summary>
         public override object ProvideValue(IServiceProvider serviceProvider)
         {
-            if (string.IsNullOrWhiteSpace(Key))
-                return string.Empty;
-
-            // Get target information
-            var target = serviceProvider?.GetService(typeof(IProvideValueTarget)) as IProvideValueTarget;
-            
-            // Check if we're in a context where binding works
-            if (target?.TargetObject is DependencyObject depObj && target.TargetProperty is DependencyProperty)
+            try
             {
-                // Direct binding to DependencyProperty - this works best
-                return CreateBinding().ProvideValue(serviceProvider);
-            }
-            
-            // For Setters in styles/templates, return the binding object itself
-            if (target?.TargetObject is Setter)
-            {
-                return CreateBinding();
-            }
+                if (string.IsNullOrWhiteSpace(Key))
+                {
+                    System.Diagnostics.Debug.WriteLine("[LocalizedStringExtension] Empty key provided");
+                    return string.Empty;
+                }
 
-            // For templates being processed (SharedDp), return the binding
-            if (target?.TargetObject?.GetType().Name.Contains("SharedDp") == true)
-            {
-                return CreateBinding();
-            }
+                // Get target information
+                IProvideValueTarget? target = null;
+                try
+                {
+                    target = serviceProvider?.GetService(typeof(IProvideValueTarget)) as IProvideValueTarget;
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[LocalizedStringExtension] Failed to get IProvideValueTarget: {ex.Message}");
+                }
+                
+                // Check if we're in a context where binding works
+                if (target?.TargetObject is DependencyObject depObj && target.TargetProperty is DependencyProperty)
+                {
+                    // Direct binding to DependencyProperty - this works best
+                    try
+                    {
+                        var binding = CreateBinding();
+                        return binding.ProvideValue(serviceProvider);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[LocalizedStringExtension] Binding creation failed for '{Key}': {ex.Message}");
+                        return GetDirectTranslation();
+                    }
+                }
+                
+                // For Setters in styles/templates, return the binding object itself
+                if (target?.TargetObject is Setter)
+                {
+                    try
+                    {
+                        return CreateBinding();
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[LocalizedStringExtension] Setter binding failed for '{Key}': {ex.Message}");
+                        return GetDirectTranslation();
+                    }
+                }
 
-            // For DataTemplate contexts - just return the translated string directly
-            // This won't auto-update but at least shows the correct text
-            return LocalizationService.Instance.GetString(Key);
+                // For templates being processed (SharedDp), return the binding
+                if (target?.TargetObject?.GetType().Name.Contains("SharedDp") == true)
+                {
+                    try
+                    {
+                        return CreateBinding();
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[LocalizedStringExtension] SharedDp binding failed for '{Key}': {ex.Message}");
+                        return GetDirectTranslation();
+                    }
+                }
+
+                // For DataTemplate contexts - just return the translated string directly
+                return GetDirectTranslation();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[LocalizedStringExtension] CRITICAL Error providing value for key '{Key}': {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[LocalizedStringExtension] Inner: {ex.InnerException?.Message}");
+                // Return the key itself as fallback to prevent crash
+                return Key ?? string.Empty;
+            }
+        }
+        
+        private string GetDirectTranslation()
+        {
+            try
+            {
+                return LocalizationService.Instance?.GetString(Key) ?? Key ?? string.Empty;
+            }
+            catch
+            {
+                return Key ?? string.Empty;
+            }
         }
 
         private Binding CreateBinding()
         {
+            System.Diagnostics.Debug.WriteLine($"[LocalizedStringExtension] CreateBinding called for key '{Key}'");
+            
+            // Get translations instance with protection
+            var translationsInstance = Translations.Instance;
+            if (translationsInstance == null)
+            {
+                System.Diagnostics.Debug.WriteLine($"[LocalizedStringExtension] Translations.Instance is null!");
+                throw new InvalidOperationException("Translations.Instance is null");
+            }
+            
             return new Binding($"[{Key}]")
             {
-                Source = Translations.Instance,
+                Source = translationsInstance,
                 Mode = BindingMode.OneWay,
                 FallbackValue = Key
             };
@@ -143,17 +210,39 @@ namespace OpenWizz.UI.Helpers
                 {
                     lock (_lock)
                     {
-                        _instance ??= new LocalizationBindingSource();
+                        if (_instance == null)
+                        {
+                            try
+                            {
+                                _instance = new LocalizationBindingSource();
+                            }
+                            catch (Exception ex)
+                            {
+                                System.Diagnostics.Debug.WriteLine($"[LocalizationBindingSource] Failed to create instance: {ex.Message}");
+                                // Create without subscription as fallback
+                                _instance = new LocalizationBindingSource(fallback: true);
+                            }
+                        }
                     }
                 }
                 return _instance;
             }
         }
 
-        private LocalizationBindingSource()
+        private LocalizationBindingSource(bool fallback = false)
         {
-            // Subscribe to language changes from LocalizationService
-            LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+            if (!fallback)
+            {
+                try
+                {
+                    // Subscribe to language changes from LocalizationService
+                    LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[LocalizationBindingSource] Failed to subscribe: {ex.Message}");
+                }
+            }
         }
 
         private void OnLanguageChanged(object? sender, string newLanguage)
@@ -209,11 +298,18 @@ namespace OpenWizz.UI.Helpers
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (parameter is string key && !string.IsNullOrEmpty(key))
+            try
             {
-                return LocalizationService.Instance.GetString(key);
+                if (parameter is string key && !string.IsNullOrEmpty(key))
+                {
+                    return LocalizationService.Instance?.GetString(key) ?? key;
+                }
+                return parameter?.ToString() ?? string.Empty;
             }
-            return parameter?.ToString() ?? string.Empty;
+            catch
+            {
+                return parameter?.ToString() ?? string.Empty;
+            }
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -232,6 +328,7 @@ namespace OpenWizz.UI.Helpers
     {
         private static Translations? _instance;
         private static readonly object _lock = new();
+        private static bool _initializationFailed;
         
         /// <summary>
         /// Gets the singleton instance.
@@ -240,31 +337,84 @@ namespace OpenWizz.UI.Helpers
         {
             get
             {
-                if (_instance == null)
+                System.Diagnostics.Debug.WriteLine("[Translations] Instance property accessed");
+                
+                if (_instance == null && !_initializationFailed)
                 {
                     lock (_lock)
                     {
-                        _instance ??= new Translations();
+                        if (_instance == null && !_initializationFailed)
+                        {
+                            try
+                            {
+                                System.Diagnostics.Debug.WriteLine("[Translations] Creating new instance...");
+                                _instance = new Translations();
+                                System.Diagnostics.Debug.WriteLine("[Translations] Instance created successfully");
+                            }
+                            catch (Exception ex)
+                            {
+                                System.Diagnostics.Debug.WriteLine($"[Translations] Failed to create instance: {ex.Message}");
+                                System.Diagnostics.Debug.WriteLine($"[Translations] Inner: {ex.InnerException?.Message}");
+                                _initializationFailed = true;
+                                _instance = new Translations(fallbackMode: true);
+                            }
+                        }
                     }
                 }
-                return _instance;
+                return _instance!;
             }
         }
 
-        private Translations()
+        private readonly bool _fallbackMode;
+
+        private Translations(bool fallbackMode = false)
         {
-            LocalizationService.Instance.LanguageChanged += (s, e) =>
+            System.Diagnostics.Debug.WriteLine($"[Translations] Constructor called, fallbackMode={fallbackMode}");
+            _fallbackMode = fallbackMode;
+            
+            if (!fallbackMode)
             {
-                // Notify that all indexed properties have changed
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(Binding.IndexerName));
-            };
+                try
+                {
+                    System.Diagnostics.Debug.WriteLine("[Translations] Subscribing to LanguageChanged...");
+                    LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+                    System.Diagnostics.Debug.WriteLine("[Translations] Subscribed successfully");
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Translations] Failed to subscribe to language changes: {ex.Message}");
+                }
+            }
+        }
+        
+        private void OnLanguageChanged(object? sender, string language)
+        {
+            // Notify that all indexed properties have changed
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(Binding.IndexerName));
         }
 
         /// <summary>
         /// Gets a translated string by key.
         /// </summary>
-        public string this[string key] => LocalizationService.Instance.GetString(key);
+        public string this[string key]
+        {
+            get
+            {
+                try
+                {
+                    if (_fallbackMode || string.IsNullOrEmpty(key))
+                        return key ?? string.Empty;
+                    
+                    return LocalizationService.Instance.GetString(key);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Translations] Error getting key '{key}': {ex.Message}");
+                    return key ?? string.Empty;
+                }
+            }
+        }
 
         /// <summary>
         /// Raised when translations change.

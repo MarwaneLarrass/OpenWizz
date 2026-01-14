@@ -39,9 +39,21 @@ namespace OpenWizz.UI.Views
         
         public SettingsView()
         {
-            InitializeComponent();
+            System.Diagnostics.Debug.WriteLine("[SettingsView] Constructor started");
+            try
+            {
+                InitializeComponent();
+                System.Diagnostics.Debug.WriteLine("[SettingsView] InitializeComponent completed");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] InitializeComponent FAILED: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Inner: {ex.InnerException?.Message}");
+                throw;
+            }
             Loaded += SettingsView_Loaded;
             Unloaded += SettingsView_Unloaded;
+            System.Diagnostics.Debug.WriteLine("[SettingsView] Constructor completed");
         }
 
         private void SettingsView_Loaded(object sender, RoutedEventArgs e)
@@ -429,11 +441,11 @@ namespace OpenWizz.UI.Views
         /// <summary>
         /// Helper method to get localized strings.
         /// </summary>
-        private static string L(string key) => LocalizationService.Instance.GetString(key);
+        private static string L(string key) => LocalizationService.Instance?.GetString(key) ?? key;
         
         /// <summary>
         /// Helper method to get localized strings with parameters.
         /// </summary>
-        private static string L(string key, params object[] args) => LocalizationService.Instance.GetString(key, args);
+        private static string L(string key, params object[] args) => LocalizationService.Instance?.GetString(key, args) ?? key;
     }
 }

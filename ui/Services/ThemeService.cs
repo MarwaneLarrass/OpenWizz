@@ -142,10 +142,12 @@ namespace OpenWizz.UI.Services
         {
             var isDark = theme == AppTheme.Dark || (theme == AppTheme.System && _isSystemDark);
             
-            Application.Current?.Dispatcher.Invoke(() =>
+            var app = Application.Current;
+            if (app?.Dispatcher == null) return;
+            
+            app.Dispatcher.Invoke(() =>
             {
-                var app = Application.Current;
-                if (app == null) return;
+                if (app.Resources == null) return;
 
                 // Apply new theme colors directly to app resources
                 if (isDark)

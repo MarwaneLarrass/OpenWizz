@@ -40,7 +40,7 @@ namespace OpenWizz.UI.Views
     /// </summary>
     public partial class DashboardView : UserControl
     {
-        private readonly LocalizationService _loc = LocalizationService.Instance;
+        private LocalizationService? _loc;
         private ICoreApiService? _coreApi;
         private QueueManager? _queueManager;
         
@@ -56,10 +56,36 @@ namespace OpenWizz.UI.Views
         private string _selectedTargetAccount = string.Empty;
         private bool _isArchiveEncrypted = false;
 
+        // Helper to get localized string with fallback
+        private string L(string key) => _loc?.GetString(key) ?? key;
+        
         public DashboardView()
         {
-            InitializeComponent();
+            System.Diagnostics.Debug.WriteLine("[DashboardView] Constructor started");
+            
+            // Initialize localization service first
+            try
+            {
+                _loc = LocalizationService.Instance;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[DashboardView] LocalizationService init failed: {ex.Message}");
+            }
+            
+            try
+            {
+                InitializeComponent();
+                System.Diagnostics.Debug.WriteLine("[DashboardView] InitializeComponent completed");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[DashboardView] InitializeComponent failed: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[DashboardView] Inner: {ex.InnerException?.Message}");
+                throw;
+            }
             Loaded += DashboardView_Loaded;
+            System.Diagnostics.Debug.WriteLine("[DashboardView] Constructor completed");
         }
 
         /// <summary>
@@ -376,15 +402,15 @@ namespace OpenWizz.UI.Views
                 // Export mode validation
                 if (_selectedProfile == null)
                 {
-                    validationMessage = _loc["Dashboard.SelectProfileToStart"];
+                    validationMessage = L("Dashboard.SelectProfileToStart");
                 }
                 else if (string.IsNullOrWhiteSpace(_exportDestination))
                 {
-                    validationMessage = _loc["Dashboard.SelectDestinationToStart"];
+                    validationMessage = L("Dashboard.SelectDestinationToStart");
                 }
                 else if (!Directory.Exists(_exportDestination))
                 {
-                    validationMessage = _loc["Dashboard.DestinationNotFound"];
+                    validationMessage = L("Dashboard.DestinationNotFound");
                     validationIcon = "\uE7BA"; // Warning
                     iconBrush = (Brush)FindResource("WarningBrush");
                 }
@@ -392,18 +418,18 @@ namespace OpenWizz.UI.Views
                 {
                     if (string.IsNullOrEmpty(ExportPasswordBox.Password))
                     {
-                        validationMessage = _loc["Dashboard.EnterPasswordToStart"];
+                        validationMessage = L("Dashboard.EnterPasswordToStart");
                     }
                     else if (ExportPasswordBox.Password != ExportConfirmPasswordBox.Password)
                     {
-                        validationMessage = _loc["Dashboard.PasswordsMustMatch"];
+                        validationMessage = L("Dashboard.PasswordsMustMatch");
                         validationIcon = "\uE7BA";
                         iconBrush = (Brush)FindResource("WarningBrush");
                     }
                     else
                     {
                         canStart = true;
-                        validationMessage = _loc["Dashboard.ReadyToExport"];
+                        validationMessage = L("Dashboard.ReadyToExport");
                         validationIcon = "\uE73E"; // Check
                         iconBrush = (Brush)FindResource("SuccessBrush");
                     }
@@ -411,7 +437,7 @@ namespace OpenWizz.UI.Views
                 else
                 {
                     canStart = true;
-                    validationMessage = _loc["Dashboard.ReadyToExport"];
+                    validationMessage = L("Dashboard.ReadyToExport");
                     validationIcon = "\uE73E";
                     iconBrush = (Brush)FindResource("SuccessBrush");
                 }
@@ -421,28 +447,28 @@ namespace OpenWizz.UI.Views
                 // Import mode validation
                 if (string.IsNullOrWhiteSpace(_importArchivePath))
                 {
-                    validationMessage = _loc["Dashboard.SelectArchiveToStart"];
+                    validationMessage = L("Dashboard.SelectArchiveToStart");
                 }
                 else if (!File.Exists(_importArchivePath))
                 {
-                    validationMessage = _loc["Dashboard.ArchiveNotFound"];
+                    validationMessage = L("Dashboard.ArchiveNotFound");
                     validationIcon = "\uE7BA";
                     iconBrush = (Brush)FindResource("DangerBrush");
                 }
                 else if (string.IsNullOrWhiteSpace(_selectedTargetAccount))
                 {
-                    validationMessage = _loc["Dashboard.SelectTargetAccountToStart"];
+                    validationMessage = L("Dashboard.SelectTargetAccountToStart");
                 }
                 else if (_isArchiveEncrypted && string.IsNullOrEmpty(ImportPasswordBox.Password))
                 {
-                    validationMessage = _loc["Dashboard.EnterArchivePasswordToStart"];
+                    validationMessage = L("Dashboard.EnterArchivePasswordToStart");
                     validationIcon = "\uE72E"; // Lock
                     iconBrush = (Brush)FindResource("WarningBrush");
                 }
                 else
                 {
                     canStart = true;
-                    validationMessage = _loc["Dashboard.ReadyToImport"];
+                    validationMessage = L("Dashboard.ReadyToImport");
                     validationIcon = "\uE73E";
                     iconBrush = (Brush)FindResource("SuccessBrush");
                 }
@@ -482,12 +508,12 @@ namespace OpenWizz.UI.Views
             }
             catch (OperationCanceledException)
             {
-                UpdateProgress(0, _loc["Operation.Cancelled"], string.Empty);
+                UpdateProgress(0, L("Operation.Cancelled"), string.Empty);
             }
             catch (Exception ex)
             {
-                ShowError(_loc["Message.Error"] + ": " + ex.Message);
-                UpdateProgress(0, _loc["Status.Error"], ex.Message);
+                ShowError(L("Message.Error") + ": " + ex.Message);
+                UpdateProgress(0, L("Status.Error"), ex.Message);
             }
             finally
             {
@@ -506,7 +532,7 @@ namespace OpenWizz.UI.Views
             var destination = _exportDestination;
             var password = EncryptExportCheck.IsChecked == true ? ExportPasswordBox.Password : null;
 
-            UpdateProgress(0, _loc.GetString("Status.Exporting", username), string.Empty);
+            UpdateProgress(0, _loc?.GetString("Status.Exporting", username) ?? $"Exporting {username}...", string.Empty);
 
             // Execute export
             var result = await Task.Run(() =>
@@ -516,12 +542,12 @@ namespace OpenWizz.UI.Views
 
             if (result.Success)
             {
-                UpdateProgress(100, _loc["Status.Complete"], string.Empty);
-                ShowSuccess(_loc.GetString("Message.ExportSuccess", destination));
+                UpdateProgress(100, L("Status.Complete"), string.Empty);
+                ShowSuccess(_loc?.GetString("Message.ExportSuccess", destination) ?? "Export completed!");
             }
             else
             {
-                throw new Exception(result.ErrorMessage ?? _loc["Error.ExportFailed"]);
+                throw new Exception(result.ErrorMessage ?? L("Error.ExportFailed"));
             }
         }
 
@@ -533,7 +559,7 @@ namespace OpenWizz.UI.Views
             var targetUser = _selectedTargetAccount;
             var password = _isArchiveEncrypted ? ImportPasswordBox.Password : null;
 
-            UpdateProgress(0, _loc.GetString("Status.Importing", targetUser), string.Empty);
+            UpdateProgress(0, _loc?.GetString("Status.Importing", targetUser) ?? $"Importing to {targetUser}...", string.Empty);
 
             // Execute import
             var result = await Task.Run(() =>
@@ -543,12 +569,12 @@ namespace OpenWizz.UI.Views
 
             if (result.Success)
             {
-                UpdateProgress(100, _loc["Status.Complete"], string.Empty);
-                ShowSuccess(_loc.GetString("Message.ImportSuccess", targetUser));
+                UpdateProgress(100, L("Status.Complete"), string.Empty);
+                ShowSuccess(_loc?.GetString("Message.ImportSuccess", targetUser) ?? "Import completed!");
             }
             else
             {
-                throw new Exception(result.ErrorMessage ?? _loc["Error.ImportFailed"]);
+                throw new Exception(result.ErrorMessage ?? L("Error.ImportFailed"));
             }
         }
 
@@ -557,7 +583,7 @@ namespace OpenWizz.UI.Views
             if (_cancellationTokenSource != null && !_cancellationTokenSource.IsCancellationRequested)
             {
                 _cancellationTokenSource.Cancel();
-                UpdateProgress(0, _loc["Status.Cancelling"], string.Empty);
+                UpdateProgress(0, L("Status.Cancelling"), string.Empty);
             }
         }
 
@@ -596,12 +622,12 @@ namespace OpenWizz.UI.Views
 
         private void ShowError(string message)
         {
-            ThemedMessageBoxWindow.Show(message, _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error, Window.GetWindow(this));
+            ThemedMessageBoxWindow.Show(message, L("Message.Error"), MessageBoxButton.OK, MessageBoxImage.Error, Window.GetWindow(this));
         }
 
         private void ShowSuccess(string message)
         {
-            ThemedMessageBoxWindow.Show(message, _loc["Message.Success"], MessageBoxButton.OK, MessageBoxImage.Information, Window.GetWindow(this));
+            ThemedMessageBoxWindow.Show(message, L("Message.Success"), MessageBoxButton.OK, MessageBoxImage.Information, Window.GetWindow(this));
         }
 
         private static string FormatSize(long bytes)

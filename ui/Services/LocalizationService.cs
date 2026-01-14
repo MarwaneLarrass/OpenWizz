@@ -62,8 +62,8 @@ namespace OpenWizz.UI.Services
         #region Fields
         
         private readonly Dictionary<string, FrozenDictionary<string, string>> _allTranslations = new();
-        private FrozenDictionary<string, string> _currentTranslations;
-        private FrozenDictionary<string, string> _fallbackTranslations;
+        private FrozenDictionary<string, string> _currentTranslations = FrozenDictionary<string, string>.Empty;
+        private FrozenDictionary<string, string> _fallbackTranslations = FrozenDictionary<string, string>.Empty;
         private string _currentLanguage = "en";
         private readonly string _languagesFolder;
         private bool _isInitialized;
@@ -308,11 +308,11 @@ namespace OpenWizz.UI.Services
                 return string.Empty;
 
             // Try current language
-            if (_currentTranslations.TryGetValue(key, out var translation))
+            if (_currentTranslations != null && _currentTranslations.TryGetValue(key, out var translation))
                 return translation;
 
             // Try fallback (English)
-            if (_fallbackTranslations.TryGetValue(key, out var fallback))
+            if (_fallbackTranslations != null && _fallbackTranslations.TryGetValue(key, out var fallback))
                 return fallback;
 
             // Return key as fallback - helps identify missing translations

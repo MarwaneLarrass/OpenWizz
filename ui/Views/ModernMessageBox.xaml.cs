@@ -181,7 +181,7 @@ namespace OpenWizz.UI.Views
             {
                 dialog.Owner = owner;
             }
-            else
+            else if (Application.Current?.Windows != null)
             {
                 // Try to find the active window
                 foreach (Window window in Application.Current.Windows)
