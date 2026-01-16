@@ -27,8 +27,9 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using OpenWizz.UI.Models;
 
-namespace OpenWizz.UI
+namespace OpenWizz.UI.Interop
 {
     #region Native Structures
 
@@ -378,7 +379,7 @@ namespace OpenWizz.UI
         /// <summary>
         /// Check if specific capability is available
         /// </summary>
-        public static bool HasCapability(PerformanceCapability capability) =>
+        public static bool HasCapability(PerformanceCapabilities capability) =>
             (_capabilities & (int)capability) != 0;
 
         /// <summary>
@@ -650,7 +651,7 @@ namespace OpenWizz.UI
         /// </summary>
         public static bool IsAvailable => 
             PerformanceApi.IsAvailable && 
-            PerformanceApi.HasCapability(PerformanceCapability.BatchCopy);
+            PerformanceApi.HasCapability(PerformanceCapabilities.BatchCopy);
 
         /// <summary>
         /// Get disk type for a path (SSD, HDD, Network, etc.)
@@ -852,7 +853,7 @@ namespace OpenWizz.UI
     /// Performance capability flags
     /// </summary>
     [Flags]
-    public enum PerformanceCapability
+    public enum PerformanceCapabilities
     {
         None = 0,
         BulkProfileFetch = 0x01,
@@ -882,7 +883,7 @@ namespace OpenWizz.UI
         /// Calculate profile size using optimized C++ if available, fallback to C#
         /// </summary>
         public static async Task<long> CalculateSizeOptimizedAsync(
-            this Services.UserProfile profile,
+            this UserProfile profile,
             CancellationToken cancellationToken = default)
         {
             if (!PerformanceApi.IsAvailable || string.IsNullOrEmpty(profile.Path))

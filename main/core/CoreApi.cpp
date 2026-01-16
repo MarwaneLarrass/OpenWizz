@@ -67,8 +67,17 @@ namespace MigrationTool {
         if (sid == L"S-1-5-18" || sid == L"S-1-5-19" || sid == L"S-1-5-20") return true;
         
         // Built-in accounts: S-1-5-21-...-500 (Administrator), S-1-5-21-...-501 (Guest)
-        if (sid.find(L"-500") != std::wstring::npos || sid.find(L"-501") != std::wstring::npos) {
-            return true;
+        // These are identified by the RID (last component) being 500 or 501
+        // Must check that -500 or -501 is at the END of the SID, not in the middle
+        if (sid.length() >= 4) {
+            // Check for Administrator (RID 500)
+            if (sid.length() >= 4 && sid.substr(sid.length() - 4) == L"-500") {
+                return true;
+            }
+            // Check for Guest (RID 501)
+            if (sid.length() >= 4 && sid.substr(sid.length() - 4) == L"-501") {
+                return true;
+            }
         }
         
         return false;

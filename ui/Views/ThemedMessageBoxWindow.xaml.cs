@@ -16,11 +16,15 @@ namespace OpenWizz.UI.Views
     public partial class ThemedMessageBoxWindow : Window
     {
         public MessageBoxResult Result { get; private set; } = MessageBoxResult.None;
-        private ILocalizationService? _loc;
+        private readonly LocalizationService? _loc;
 
         private ThemedMessageBoxWindow(string message, string title, MessageBoxButton buttons, MessageBoxImage icon)
         {
-            try { _loc = LocalizationService.Instance; } catch { }
+            try { _loc = LocalizationService.Instance; } 
+            catch 
+            { 
+                // LocalizationService may not be available during early initialization
+            }
             
             InitializeComponent();
             
@@ -114,10 +118,6 @@ namespace OpenWizz.UI.Views
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             // Apply dark mode to title bar if using dark theme
-            var themeService = ThemeService.Instance;
-            bool isDarkMode = themeService.CurrentTheme == AppTheme.Dark ||
-                             (themeService.CurrentTheme == AppTheme.System && WindowThemeHelper.IsSystemDarkMode());
-            
             // Note: Since we use custom title bar (WindowStyle=None), 
             // we don't need DwmSetWindowAttribute, but we ensure colors match
         }

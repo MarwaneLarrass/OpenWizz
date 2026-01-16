@@ -61,12 +61,12 @@ namespace OpenWizz.UI.Services
 
         #region Fields
         
-        private readonly Dictionary<string, FrozenDictionary<string, string>> _allTranslations = new();
+        private readonly Dictionary<string, FrozenDictionary<string, string>> _allTranslations = [];
         private FrozenDictionary<string, string> _currentTranslations = FrozenDictionary<string, string>.Empty;
         private FrozenDictionary<string, string> _fallbackTranslations = FrozenDictionary<string, string>.Empty;
         private string _currentLanguage = "en";
         private readonly string _languagesFolder;
-        private bool _isInitialized;
+        private readonly bool _isInitialized;
         
         #endregion
 
@@ -268,8 +268,6 @@ namespace OpenWizz.UI.Services
                 Debug("ERROR: No translations available!");
                 return;
             }
-
-            var languageActuallyChanged = _currentLanguage != languageCode;
             
             _currentLanguage = languageCode;
             _currentTranslations = translations;

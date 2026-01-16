@@ -106,7 +106,8 @@ namespace Crypto {
         std::array<uint8_t, AES_IV_SIZE> keyWrapIv{};
         
         // Optional: Recovery key wrapped ephemeral key
-        bool hasRecoveryKey = false;
+        // Note: Using uint8_t instead of bool for consistent serialization size (1 byte)
+        uint8_t hasRecoveryKey = 0;
         std::array<uint8_t, AES_KEY_SIZE + AES_TAG_SIZE> recoveryWrappedKey{};
         std::array<uint8_t, AES_IV_SIZE> recoveryKeyWrapIv{};
         std::array<uint8_t, SALT_SIZE> recoveryKeySalt{};

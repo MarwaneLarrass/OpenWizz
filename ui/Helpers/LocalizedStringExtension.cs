@@ -90,7 +90,7 @@ namespace OpenWizz.UI.Helpers
                 }
                 
                 // Check if we're in a context where binding works
-                if (target?.TargetObject is DependencyObject depObj && target.TargetProperty is DependencyProperty)
+                if (target?.TargetObject is DependencyObject && target.TargetProperty is DependencyProperty)
                 {
                     // Direct binding to DependencyProperty - this works best
                     try
@@ -195,7 +195,7 @@ namespace OpenWizz.UI.Helpers
     public sealed class LocalizationBindingSource : INotifyPropertyChanged
     {
         private static LocalizationBindingSource? _instance;
-        private static readonly object _lock = new();
+        private static readonly Lock _lock = new();
         
         private int _version = 1;
 
@@ -327,7 +327,7 @@ namespace OpenWizz.UI.Helpers
     public sealed class Translations : INotifyPropertyChanged
     {
         private static Translations? _instance;
-        private static readonly object _lock = new();
+        private static readonly Lock _lock = new();
         private static bool _initializationFailed;
         
         /// <summary>

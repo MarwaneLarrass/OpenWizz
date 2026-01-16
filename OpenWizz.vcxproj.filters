@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Source Files">
@@ -25,6 +25,18 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="main\util\OperationLogger.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\io\CompressionUtils.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\io\ArchiveValidation.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\io\Compression.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\io\Compression_new.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -152,6 +164,12 @@
     <ClInclude Include="main\header\ProcessRunner.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="main\header\CompressionUtils.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ArchiveValidation.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="build.ps1" />
@@ -166,5 +184,6 @@
     <None Include="scripts\FixSanitizationFilter.ps1" />
     <None Include="scripts\FixIntegrityVerifier.ps1" />
     <None Include="scripts\CleanBuildArtifacts.ps1" />
+    <None Include="BUG_REPORT_AND_RECOMMENDATIONS.md" />
   </ItemGroup>
 </Project>

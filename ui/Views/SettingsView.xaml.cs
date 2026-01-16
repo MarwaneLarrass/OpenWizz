@@ -83,7 +83,7 @@ namespace OpenWizz.UI.Views
             });
         }
 
-        private void OnThemeChanged(object? sender, AppTheme newTheme)
+        private static void OnThemeChanged(object? sender, AppTheme newTheme)
         {
             System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme changed to: {newTheme}");
         }
@@ -253,7 +253,6 @@ namespace OpenWizz.UI.Views
                     else
                     {
                         LocalizationService.Instance.SetLanguage(langCode);
-                        actualLang = langCode;
                         System.Diagnostics.Debug.WriteLine($"[SettingsView] Specific language applied: {langCode}");
                     }
                     
@@ -300,7 +299,7 @@ namespace OpenWizz.UI.Views
                 settings.Save();
                 
                 // Notify listeners (MainWindow) about the change
-                ShowSystemProfilesChanged?.Invoke(this, showSystemProfiles);
+                ShowSystemProfilesChanged?.Invoke(null, showSystemProfiles);
                 
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles saved and event raised");
             }
@@ -310,7 +309,7 @@ namespace OpenWizz.UI.Views
             }
         }
 
-        private void RestartApplication()
+        private static void RestartApplication()
         {
             try
             {
@@ -416,7 +415,7 @@ namespace OpenWizz.UI.Views
                     _isInitializing = false;
                     
                     // Notify listeners about ShowSystemProfiles reset
-                    ShowSystemProfilesChanged?.Invoke(this, false);
+                    ShowSystemProfilesChanged?.Invoke(null, false);
                     
                     ThemedMessageBoxWindow.Show(
                         L("Settings.ResetComplete"), 

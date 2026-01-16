@@ -24,6 +24,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using OpenWizz.UI.Models;
+using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.Views
@@ -36,7 +37,7 @@ namespace OpenWizz.UI.Views
         private QueueManager? _queueManager;
         private DateTime _operationStartTime;
         private System.Windows.Threading.DispatcherTimer? _progressTimer;
-        private ILocalizationService? _loc;
+        private readonly LocalizationService? _loc;
 
         // Localization shortcut
         private string L(string key) => _loc?.GetString(key) ?? key;
@@ -173,7 +174,7 @@ namespace OpenWizz.UI.Views
         {
             if (_queueManager == null || !_queueManager.IsProcessing) return;
 
-            var elapsed = DateTime.Now - _operationStartTime;
+            var elapsed = DateTime.UtcNow - _operationStartTime;
             var progress = _queueManager.OverallProgress;
 
             string timeInfo;
@@ -238,7 +239,7 @@ namespace OpenWizz.UI.Views
             {
                 if (_queueManager == null) return;
 
-                var elapsed = DateTime.Now - _operationStartTime;
+                var elapsed = DateTime.UtcNow - _operationStartTime;
                 StatusText.Text = L("Queue.Completed", FormatTimeRemaining(elapsed.TotalSeconds));
                 
                 ThemedMessageBoxWindow.Show(
@@ -313,7 +314,7 @@ namespace OpenWizz.UI.Views
             ProgressPercentText.Text = $"{_queueManager.OverallProgress}%";
         }
 
-        private string FormatTimeRemaining(double seconds)
+        private static string FormatTimeRemaining(double seconds)
         {
             if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0)
                 return "calculating...";
@@ -432,11 +433,6 @@ namespace OpenWizz.UI.Views
         private void ClearCompletedButton_Click(object sender, RoutedEventArgs e)
         {
             if (_queueManager == null) return;
-
-            var completedCount = _queueManager.Queue.Count(op => 
-                op.Status == OperationStatus.Completed || 
-                op.Status == OperationStatus.Failed ||
-                op.Status == OperationStatus.Cancelled);
 
             _queueManager.ClearCompleted();
             StatusText.Text = L("Queue.Cleared");

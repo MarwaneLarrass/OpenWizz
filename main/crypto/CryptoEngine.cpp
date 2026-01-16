@@ -183,7 +183,10 @@ namespace Crypto {
     }
 
     size_t EncryptionHeader::SerializedSize(bool withRecovery) {
-        size_t base = sizeof(uint32_t) * 4 + sizeof(uint16_t) * 2 + sizeof(bool) +
+        // Explicit size calculation for cross-platform consistency:
+        // magic(4) + version(2) + reserved(2) + argon2Memory(4) + argon2Iterations(4) + 
+        // argon2Parallelism(4) + salt(32) + wrappedKey(48) + keyWrapIv(12) + hasRecoveryKey(1)
+        size_t base = sizeof(uint32_t) * 4 + sizeof(uint16_t) * 2 + sizeof(uint8_t) +
                       SALT_SIZE + (AES_KEY_SIZE + AES_TAG_SIZE) + AES_IV_SIZE;
         if (withRecovery) {
             base += (AES_KEY_SIZE + AES_TAG_SIZE) + AES_IV_SIZE + SALT_SIZE;

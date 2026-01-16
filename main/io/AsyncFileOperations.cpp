@@ -135,9 +135,11 @@ static DiskType DetectDiskType(const std::wstring& path) {
             void* data;
             size_t size;
             BufferPool* pool;
+            bool isValid;
 
-            BufferHandle() : data(nullptr), size(0), pool(nullptr) {}
-            BufferHandle(void* d, size_t s, BufferPool* p) : data(d), size(s), pool(p) {}
+            BufferHandle() : data(nullptr), size(0), pool(nullptr), isValid(false) {}
+            BufferHandle(void* d, size_t s, BufferPool* p, bool valid = true) 
+                : data(d), size(s), pool(p), isValid(valid) {}
             
             ~BufferHandle() {
                 if (pool && data) {
@@ -149,10 +151,32 @@ static DiskType DetectDiskType(const std::wstring& path) {
             BufferHandle& operator=(const BufferHandle&) = delete;
             
             BufferHandle(BufferHandle&& other) noexcept 
-                : data(other.data), size(other.size), pool(other.pool) {
+                : data(other.data), size(other.size), pool(other.pool), isValid(other.isValid) {
                 other.data = nullptr;
                 other.pool = nullptr;
+                other.isValid = false;
             }
+            
+            BufferHandle& operator=(BufferHandle&& other) noexcept {
+                if (this != &other) {
+                    // Release current buffer if any
+                    if (pool && data) {
+                        pool->Release(data, size);
+                    }
+                    // Take ownership of other's buffer
+                    data = other.data;
+                    size = other.size;
+                    pool = other.pool;
+                    isValid = other.isValid;
+                    // Invalidate other
+                    other.data = nullptr;
+                    other.pool = nullptr;
+                    other.isValid = false;
+                }
+                return *this;
+            }
+            
+            explicit operator bool() const { return isValid && data != nullptr; }
         };
 
         BufferHandle Acquire(size_t requestedSize) {
@@ -170,17 +194,20 @@ static DiskType DetectDiskType(const std::wstring& path) {
             if (!pool.empty()) {
                 void* buf = pool.back();
                 pool.pop_back();
-                return BufferHandle(buf, poolSize, this);
+                return BufferHandle(buf, poolSize, this, true);
             }
 
             // Allocate new buffer with VirtualAlloc for alignment
-            void* buf = VirtualAlloc(nullptr, poolSize, MEM_COMMIT, PAGE_READWRITE);
+            // No fallback - VirtualAlloc is the only allocator used, ensuring consistent deallocation
+            void* buf = VirtualAlloc(nullptr, poolSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
             if (!buf) {
-                // Fallback to heap
-                buf = malloc(poolSize);
+                // Memory pressure - return invalid handle rather than risking inconsistent allocation
+                OwLog::Error(L"BufferPool: VirtualAlloc failed for size " + 
+                    std::to_wstring(poolSize) + L", system may be under memory pressure", L"AsyncFileOps");
+                return BufferHandle(nullptr, 0, nullptr, false);
             }
 
-            return BufferHandle(buf, poolSize, this);
+            return BufferHandle(buf, poolSize, this, true);
         }
 
         void Release(void* buffer, size_t size) {

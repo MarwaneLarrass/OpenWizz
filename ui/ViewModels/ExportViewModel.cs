@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Services;
 using OpenWizz.UI.Views;
 using System;
@@ -11,13 +12,13 @@ using System.Windows;
 
 namespace OpenWizz.UI.ViewModels
 {
-    public partial class ExportViewModel : ObservableObject
+    public partial class ExportViewModel(ICoreApiService coreApi, QueueManager? queueManager = null) : ObservableObject
     {
-        private readonly ICoreApiService _coreApi;
-        private readonly QueueManager? _queueManager;
+        private readonly ICoreApiService _coreApi = coreApi;
+        private readonly QueueManager? _queueManager = queueManager;
 
         [ObservableProperty]
-        private ObservableCollection<string> _selectedProfiles = new();
+        private ObservableCollection<string> _selectedProfiles = [];
 
         [ObservableProperty]
         private string _destinationPath = string.Empty;
@@ -69,12 +70,6 @@ namespace OpenWizz.UI.ViewModels
 
         [ObservableProperty]
         private int _failCount;
-
-        public ExportViewModel(ICoreApiService coreApi, QueueManager? queueManager = null)
-        {
-            _coreApi = coreApi;
-            _queueManager = queueManager;
-        }
 
         [RelayCommand(CanExecute = nameof(CanExport))]
         private async Task ExportAsync()
@@ -161,19 +156,17 @@ namespace OpenWizz.UI.ViewModels
                 CanExport = true;
                 
                 // SECURITY: Clear password from memory
-                if (password != null)
-                {
-                    // Overwrite string in memory (best effort)
-                    unsafe
-                    {
-                        fixed (char* ptr = password)
-                        {
-                            for (int i = 0; i < password.Length; i++)
-                                ptr[i] = '\0';
-                        }
-                    }
-                }
+                // Note: This is best-effort only. .NET strings are immutable and may have copies in memory.
+                // The SecureString in EncryptionDialogResult provides the actual security.
+                // The plain string exists only briefly for P/Invoke marshalling to native code,
+                // where it's immediately used and the native code handles secure zeroing.
+                password = null;
+                
+                // Dispose the SecureString which is the source of truth for the password
                 encryptionResult.ClearPassword();
+                
+                // Request garbage collection to reduce window of exposure (optional, may impact perf)
+                // GC.Collect(0, GCCollectionMode.Optimized);
             }
         }
 

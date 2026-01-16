@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -172,6 +172,10 @@
   </ItemDefinitionGroup>
   <!-- Only main.cpp - all other code comes from Core library -->
   <ItemGroup>
+    <ClCompile Include="main\io\ArchiveValidation.cpp" />
+    <ClCompile Include="main\io\CompressionUtils.cpp" />
+    <ClCompile Include="main\io\Compression.cpp" />
+    <ClCompile Include="main\io\Compression_new.cpp" />
     <ClCompile Include="main\io\ProcessRunner.cpp" />
     <ClCompile Include="main\main.cpp" />
     <ClCompile Include="main\util\DomainResolutionCache.cpp" />
@@ -179,8 +183,10 @@
   </ItemGroup>
   <!-- Header Files (for IntelliSense) -->
   <ItemGroup>
+    <ClInclude Include="main\header\ArchiveValidation.hpp" />
     <ClInclude Include="main\header\Common.hpp" />
     <ClInclude Include="main\header\Compression.hpp" />
+    <ClInclude Include="main\header\CompressionUtils.hpp" />
     <ClInclude Include="main\header\Config.hpp" />
     <ClInclude Include="main\header\CoreApi.hpp" />
     <ClInclude Include="main\header\CoreApiInterop.hpp" />
@@ -229,6 +235,7 @@
   </ItemGroup>
   <!-- Documentation Files -->
   <ItemGroup>
+    <None Include="BUG_REPORT_AND_RECOMMENDATIONS.md" />
     <None Include="README.md" />
     <None Include="Directory.Build.props" />
     <None Include="build.ps1" />

@@ -12,24 +12,31 @@
 #include <sstream>
 #include <iomanip>
 #include <chrono>
+#include <bcrypt.h>
+#include <atomic>
+#include <mutex>
 
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "bcrypt.lib")
 
 namespace fs = std::filesystem;
 
 namespace MigrationTool {
 
     // =========================================================================
-    // WinSock Initialization Helper
+    // WinSock Initialization Helper (Thread-Safe)
     // =========================================================================
 
     namespace P2PUtils {
-        static bool g_wsaInitialized = false;
-        static int g_wsaRefCount = 0;
+        static std::atomic<bool> g_wsaInitialized{false};
+        static std::atomic<int> g_wsaRefCount{0};
+        static std::mutex g_wsaMutex;
 
         bool InitializeWinSock() {
-            if (g_wsaInitialized) {
-                g_wsaRefCount++;
+            std::lock_guard<std::mutex> lock(g_wsaMutex);
+            
+            if (g_wsaInitialized.load()) {
+                g_wsaRefCount.fetch_add(1);
                 return true;
             }
 
@@ -40,18 +47,21 @@ namespace MigrationTool {
                 return false;
             }
 
-            g_wsaInitialized = true;
-            g_wsaRefCount = 1;
+            g_wsaInitialized.store(true);
+            g_wsaRefCount.store(1);
             return true;
         }
 
         void CleanupWinSock() {
-            if (g_wsaRefCount > 0) {
-                g_wsaRefCount--;
+            std::lock_guard<std::mutex> lock(g_wsaMutex);
+            
+            int currentCount = g_wsaRefCount.load();
+            if (currentCount > 0) {
+                g_wsaRefCount.store(currentCount - 1);
             }
-            if (g_wsaRefCount == 0 && g_wsaInitialized) {
+            if (g_wsaRefCount.load() == 0 && g_wsaInitialized.load()) {
                 WSACleanup();
-                g_wsaInitialized = false;
+                g_wsaInitialized.store(false);
             }
         }
 
@@ -108,13 +118,26 @@ namespace MigrationTool {
 
         std::wstring GeneratePassword(int length) {
             static const wchar_t chars[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            constexpr size_t charsLen = (sizeof(chars) / sizeof(wchar_t)) - 1;
             std::wstring password;
             password.reserve(length);
 
-            srand(static_cast<unsigned>(time(nullptr)));
-            for (int i = 0; i < length; i++) {
-                password += chars[rand() % (sizeof(chars) / sizeof(wchar_t) - 1)];
+            // Use cryptographically secure random number generator
+            std::vector<uint8_t> randomBytes(length);
+            NTSTATUS status = BCryptGenRandom(nullptr, randomBytes.data(), 
+                static_cast<ULONG>(length), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+            
+            if (!BCRYPT_SUCCESS(status)) {
+                OwLog::Error(L"BCryptGenRandom failed for password generation", L"P2P");
+                return L"";
             }
+
+            for (int i = 0; i < length; i++) {
+                password += chars[randomBytes[i] % charsLen];
+            }
+
+            // Zero the random bytes
+            SecureZeroMemory(randomBytes.data(), randomBytes.size());
 
             return password;
         }

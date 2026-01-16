@@ -40,7 +40,7 @@ namespace OpenWizz.UI.Views
     /// </summary>
     public partial class DashboardView : UserControl
     {
-        private LocalizationService? _loc;
+        private readonly LocalizationService? _loc;
         private ICoreApiService? _coreApi;
         private QueueManager? _queueManager;
         
@@ -48,6 +48,7 @@ namespace OpenWizz.UI.Views
         private CancellationTokenSource? _cancellationTokenSource;
         private bool _isOperationRunning = false;
         private bool _isExportMode = true;
+        private bool _isLoaded = false;
         
         // State tracking for validation
         private UserProfile? _selectedProfile;
@@ -116,6 +117,9 @@ namespace OpenWizz.UI.Views
             await LoadProfilesAsync();
             LoadTargetAccounts();
             UpdateValidationState();
+            
+            // Mark as loaded to allow event handlers to execute
+            _isLoaded = true;
         }
 
         #region Profile Loading
@@ -124,25 +128,45 @@ namespace OpenWizz.UI.Views
         {
             try
             {
-                if (_coreApi == null) return;
+                if (_coreApi == null)
+                {
+                    System.Diagnostics.Debug.WriteLine("[DashboardView] LoadProfilesAsync: _coreApi is null");
+                    return;
+                }
 
+                System.Diagnostics.Debug.WriteLine("[DashboardView] Initializing CoreAPI...");
                 await Task.Run(() => _coreApi.Initialize());
                 
-                _profiles = await Task.Run(() => _coreApi.GetProfiles()
-                    .Where(p => p.CanExport && !p.IsSystemProfile)
-                    .OrderBy(p => p.Username)
-                    .ToList());
-
-                ProfileCombo.ItemsSource = _profiles;
+                System.Diagnostics.Debug.WriteLine("[DashboardView] Fetching profiles...");
+                var allProfiles = await Task.Run(() => _coreApi.GetProfiles());
                 
-                if (_profiles.Count > 0)
+                if (allProfiles == null)
                 {
-                    ProfileCombo.SelectedIndex = 0;
+                    System.Diagnostics.Debug.WriteLine("[DashboardView] GetProfiles returned null");
+                    _profiles = [];
+                }
+                else
+                {
+                    _profiles = [.. allProfiles
+                        .Where(p => p != null && p.CanExport && !p.IsSystemProfile)
+                        .OrderBy(p => p.Username)];
+                    System.Diagnostics.Debug.WriteLine($"[DashboardView] Loaded {_profiles.Count} profiles");
+                }
+
+                if (ProfileCombo != null)
+                {
+                    ProfileCombo.ItemsSource = _profiles;
+                    
+                    if (_profiles.Count > 0)
+                    {
+                        ProfileCombo.SelectedIndex = 0;
+                    }
                 }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Failed to load profiles: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[DashboardView] Failed to load profiles: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[DashboardView] Stack trace: {ex.StackTrace}");
             }
         }
 
@@ -150,6 +174,8 @@ namespace OpenWizz.UI.Views
         {
             try
             {
+                if (TargetAccountCombo == null) return;
+                
                 var accounts = new List<string>();
                 
                 // Add existing profiles as targets
@@ -174,7 +200,7 @@ namespace OpenWizz.UI.Views
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Failed to load target accounts: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[DashboardView] Failed to load target accounts: {ex.Message}");
             }
         }
 
@@ -184,8 +210,20 @@ namespace OpenWizz.UI.Views
 
         private void OperationMode_Changed(object sender, RoutedEventArgs e)
         {
+
+            // Prevent running before controls are loaded
+            if (!_isLoaded)
+                return;
+            // Null checks for all referenced UI elements
+            if (ExportModeRadio == null || ExportSourcePanel == null || ImportSourcePanel == null ||
+                ExportOptionsPanel == null || ImportOptionsPanel == null || StartButtonText == null || _loc == null)
+            {
+                System.Diagnostics.Debug.WriteLine("[DashboardView] OperationMode_Changed: One or more UI elements are null.");
+                return;
+            }
+
             _isExportMode = ExportModeRadio.IsChecked == true;
-            
+
             // Toggle panels
             ExportSourcePanel.Visibility = _isExportMode ? Visibility.Visible : Visibility.Collapsed;
             ImportSourcePanel.Visibility = _isExportMode ? Visibility.Collapsed : Visibility.Visible;
@@ -193,9 +231,9 @@ namespace OpenWizz.UI.Views
             ImportOptionsPanel.Visibility = _isExportMode ? Visibility.Collapsed : Visibility.Visible;
 
             // Update button text
-            StartButtonText.Text = _isExportMode 
-                ? _loc["Dashboard.StartExport"] 
-                : _loc["Dashboard.StartImport"];
+            StartButtonText.Text = _isExportMode
+                ? L("Dashboard.StartExport")
+                : L("Dashboard.StartImport");
 
             UpdateValidationState();
         }
@@ -206,12 +244,14 @@ namespace OpenWizz.UI.Views
 
         private void ProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isLoaded || ProfileCombo == null) return;
             _selectedProfile = ProfileCombo.SelectedItem as UserProfile;
             UpdateValidationState();
         }
 
         private void DestinationBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isLoaded || ExportDestinationBox == null) return;
             _exportDestination = ExportDestinationBox.Text?.Trim() ?? string.Empty;
             UpdateValidationState();
         }
@@ -221,10 +261,10 @@ namespace OpenWizz.UI.Views
             // Use WPF-compatible folder browser using OpenFileDialog with directory selection
             var dialog = new OpenFolderDialog
             {
-                Title = _loc["Dialog.SelectDestination"]
+                Title = L("Dialog.SelectDestination")
             };
 
-            if (dialog.ShowDialog() == true)
+            if (dialog.ShowDialog() == true && ExportDestinationBox != null)
             {
                 ExportDestinationBox.Text = dialog.FolderName;
             }
@@ -232,14 +272,18 @@ namespace OpenWizz.UI.Views
 
         private void EncryptCheck_Changed(object sender, RoutedEventArgs e)
         {
+            if (!_isLoaded) return;
+            if (EncryptExportCheck == null || ExportPasswordPanel == null) return;
+            
             bool isEncryptEnabled = EncryptExportCheck.IsChecked == true;
             ExportPasswordPanel.Visibility = isEncryptEnabled ? Visibility.Visible : Visibility.Collapsed;
             
             if (!isEncryptEnabled)
             {
-                ExportPasswordBox.Clear();
-                ExportConfirmPasswordBox.Clear();
-                PasswordMatchText.Visibility = Visibility.Collapsed;
+                ExportPasswordBox?.Clear();
+                ExportConfirmPasswordBox?.Clear();
+                if (PasswordMatchText is not null)
+                    PasswordMatchText.Visibility = Visibility.Collapsed;
             }
             
             UpdateValidationState();
@@ -247,13 +291,15 @@ namespace OpenWizz.UI.Views
 
         private void PasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
         {
+            if (!_isLoaded) return;
             UpdatePasswordMatchIndicator();
             UpdateValidationState();
         }
 
         private void UpdatePasswordMatchIndicator()
         {
-            if (EncryptExportCheck.IsChecked != true) return;
+            if (EncryptExportCheck?.IsChecked != true) return;
+            if (ExportPasswordBox == null || ExportConfirmPasswordBox == null || PasswordMatchText == null) return;
 
             var password = ExportPasswordBox.Password;
             var confirm = ExportConfirmPasswordBox.Password;
@@ -268,13 +314,13 @@ namespace OpenWizz.UI.Views
 
             if (password == confirm)
             {
-                PasswordMatchText.Text = _loc["Settings.PasswordsMatch"];
-                PasswordMatchText.Foreground = (Brush)FindResource("SuccessBrush");
+                PasswordMatchText.Text = L("Settings.PasswordsMatch");
+                PasswordMatchText.Foreground = FindResource("SuccessBrush") as Brush ?? Brushes.Green;
             }
             else
             {
-                PasswordMatchText.Text = _loc["Settings.PasswordsNoMatch"];
-                PasswordMatchText.Foreground = (Brush)FindResource("DangerBrush");
+                PasswordMatchText.Text = L("Settings.PasswordsNoMatch");
+                PasswordMatchText.Foreground = FindResource("DangerBrush") as Brush ?? Brushes.Red;
             }
         }
 
@@ -284,16 +330,20 @@ namespace OpenWizz.UI.Views
 
         private void ImportArchivePath_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isLoaded || ImportArchivePathBox == null) return;
+            
             _importArchivePath = ImportArchivePathBox.Text?.Trim() ?? string.Empty;
             
             if (!string.IsNullOrEmpty(_importArchivePath) && File.Exists(_importArchivePath))
             {
                 UpdateArchiveInfo(_importArchivePath);
-                ArchiveInfoBorder.Visibility = Visibility.Visible;
+                if (ArchiveInfoBorder != null)
+                    ArchiveInfoBorder.Visibility = Visibility.Visible;
             }
             else
             {
-                ArchiveInfoBorder.Visibility = Visibility.Collapsed;
+                if (ArchiveInfoBorder != null)
+                    ArchiveInfoBorder.Visibility = Visibility.Collapsed;
             }
 
             UpdateValidationState();
@@ -303,12 +353,12 @@ namespace OpenWizz.UI.Views
         {
             var dialog = new OpenFileDialog
             {
-                Title = _loc["Dialog.SelectArchive"],
+                Title = L("Dialog.SelectArchive"),
                 Filter = "Profile Archives (*.wizz;*.wizz.zip;*.zip;*.7z)|*.wizz;*.wizz.zip;*.zip;*.7z|All Files (*.*)|*.*",
                 CheckFileExists = true
             };
 
-            if (dialog.ShowDialog() == true)
+            if (dialog.ShowDialog() == true && ImportArchivePathBox != null)
             {
                 ImportArchivePathBox.Text = dialog.FileName;
             }
@@ -331,8 +381,8 @@ namespace OpenWizz.UI.Views
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                if (files?.Length > 0)
+                string[]? files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files?.Length > 0 && ImportArchivePathBox != null)
                 {
                     ImportArchivePathBox.Text = files[0];
                 }
@@ -343,6 +393,9 @@ namespace OpenWizz.UI.Views
         {
             try
             {
+                if (ArchiveSizeText == null || ArchiveFormatText == null || ArchiveCreatedText == null)
+                    return;
+                
                 var fileInfo = new FileInfo(archivePath);
                 
                 ArchiveSizeText.Text = FormatSize(fileInfo.Length);
@@ -354,35 +407,43 @@ namespace OpenWizz.UI.Views
                 if (_isArchiveEncrypted)
                 {
                     ArchiveFormatText.Text = "7-Zip (Encrypted)";
-                    ImportPasswordPanel.Visibility = Visibility.Visible;
+                    if (ImportPasswordPanel != null)
+                        ImportPasswordPanel.Visibility = Visibility.Visible;
                 }
                 else if (ext == ".zip" || archivePath.EndsWith(".wizz.zip", StringComparison.OrdinalIgnoreCase))
                 {
                     ArchiveFormatText.Text = "ZIP";
-                    ImportPasswordPanel.Visibility = Visibility.Collapsed;
+                    if (ImportPasswordPanel != null)
+                        ImportPasswordPanel.Visibility = Visibility.Collapsed;
                 }
                 else
                 {
                     ArchiveFormatText.Text = "OpenWizz";
-                    ImportPasswordPanel.Visibility = Visibility.Collapsed;
+                    if (ImportPasswordPanel != null)
+                        ImportPasswordPanel.Visibility = Visibility.Collapsed;
                 }
             }
             catch
             {
-                ArchiveSizeText.Text = "-";
-                ArchiveFormatText.Text = "-";
-                ArchiveCreatedText.Text = "-";
+                if (ArchiveSizeText != null)
+                    ArchiveSizeText.Text = "-";
+                if (ArchiveFormatText != null)
+                    ArchiveFormatText.Text = "-";
+                if (ArchiveCreatedText != null)
+                    ArchiveCreatedText.Text = "-";
             }
         }
 
         private void TargetAccountCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isLoaded || TargetAccountCombo == null) return;
             _selectedTargetAccount = TargetAccountCombo.SelectedItem?.ToString() ?? string.Empty;
             UpdateValidationState();
         }
 
         private void ImportPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
         {
+            if (!_isLoaded) return;
             UpdateValidationState();
         }
 
@@ -392,93 +453,74 @@ namespace OpenWizz.UI.Views
 
         private void UpdateValidationState()
         {
-            bool canStart = false;
-            string validationMessage;
-            string validationIcon = "\uE946"; // Info icon
-            Brush iconBrush = (Brush)FindResource("TextSecondaryBrush");
-
-            if (_isExportMode)
-            {
-                // Export mode validation
-                if (_selectedProfile == null)
-                {
-                    validationMessage = L("Dashboard.SelectProfileToStart");
-                }
-                else if (string.IsNullOrWhiteSpace(_exportDestination))
-                {
-                    validationMessage = L("Dashboard.SelectDestinationToStart");
-                }
-                else if (!Directory.Exists(_exportDestination))
-                {
-                    validationMessage = L("Dashboard.DestinationNotFound");
-                    validationIcon = "\uE7BA"; // Warning
-                    iconBrush = (Brush)FindResource("WarningBrush");
-                }
-                else if (EncryptExportCheck.IsChecked == true)
-                {
-                    if (string.IsNullOrEmpty(ExportPasswordBox.Password))
-                    {
-                        validationMessage = L("Dashboard.EnterPasswordToStart");
-                    }
-                    else if (ExportPasswordBox.Password != ExportConfirmPasswordBox.Password)
-                    {
-                        validationMessage = L("Dashboard.PasswordsMustMatch");
-                        validationIcon = "\uE7BA";
-                        iconBrush = (Brush)FindResource("WarningBrush");
-                    }
-                    else
-                    {
-                        canStart = true;
-                        validationMessage = L("Dashboard.ReadyToExport");
-                        validationIcon = "\uE73E"; // Check
-                        iconBrush = (Brush)FindResource("SuccessBrush");
-                    }
-                }
-                else
-                {
-                    canStart = true;
-                    validationMessage = L("Dashboard.ReadyToExport");
-                    validationIcon = "\uE73E";
-                    iconBrush = (Brush)FindResource("SuccessBrush");
-                }
-            }
-            else
-            {
-                // Import mode validation
-                if (string.IsNullOrWhiteSpace(_importArchivePath))
-                {
-                    validationMessage = L("Dashboard.SelectArchiveToStart");
-                }
-                else if (!File.Exists(_importArchivePath))
-                {
-                    validationMessage = L("Dashboard.ArchiveNotFound");
-                    validationIcon = "\uE7BA";
-                    iconBrush = (Brush)FindResource("DangerBrush");
-                }
-                else if (string.IsNullOrWhiteSpace(_selectedTargetAccount))
-                {
-                    validationMessage = L("Dashboard.SelectTargetAccountToStart");
-                }
-                else if (_isArchiveEncrypted && string.IsNullOrEmpty(ImportPasswordBox.Password))
-                {
-                    validationMessage = L("Dashboard.EnterArchivePasswordToStart");
-                    validationIcon = "\uE72E"; // Lock
-                    iconBrush = (Brush)FindResource("WarningBrush");
-                }
-                else
-                {
-                    canStart = true;
-                    validationMessage = L("Dashboard.ReadyToImport");
-                    validationIcon = "\uE73E";
-                    iconBrush = (Brush)FindResource("SuccessBrush");
-                }
-            }
+            // Guard against running before UI is fully initialized
+            if (!_isLoaded || StartButton == null || ValidationText == null || ValidationIcon == null) return;
+            
+            var (canStart, message, icon, brush) = _isExportMode 
+                ? ValidateExportState() 
+                : ValidateImportState();
 
             // Update UI
             StartButton.IsEnabled = canStart && !_isOperationRunning;
-            ValidationText.Text = validationMessage;
-            ValidationIcon.Text = validationIcon;
-            ValidationIcon.Foreground = iconBrush;
+            ValidationText.Text = message;
+            ValidationIcon.Text = icon;
+            ValidationIcon.Foreground = brush;
+        }
+
+        private (bool canStart, string message, string icon, Brush brush) ValidateExportState()
+        {
+            string icon = "\uE946"; // Info icon
+            Brush brush = FindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
+
+            if (_selectedProfile == null)
+                return (false, L("Dashboard.SelectProfileToStart"), icon, brush);
+
+            if (string.IsNullOrWhiteSpace(_exportDestination))
+                return (false, L("Dashboard.SelectDestinationToStart"), icon, brush);
+
+            if (!Directory.Exists(_exportDestination))
+                return (false, L("Dashboard.DestinationNotFound"), "\uE7BA", 
+                    FindResource("WarningBrush") as Brush ?? Brushes.Orange);
+
+            if (EncryptExportCheck?.IsChecked != true)
+            {
+                return (true, L("Dashboard.ReadyToExport"), "\uE73E", 
+                    FindResource(StringConstants.SuccessBrush) as Brush ?? Brushes.Green);
+            }
+
+            // Validate encryption password
+            if (string.IsNullOrEmpty(ExportPasswordBox?.Password))
+                return (false, L("Dashboard.EnterPasswordToStart"), icon, brush);
+
+            if (ExportPasswordBox.Password != ExportConfirmPasswordBox?.Password)
+                return (false, L("Dashboard.PasswordsMustMatch"), "\uE7BA", 
+                    FindResource("WarningBrush") as Brush ?? Brushes.Orange);
+
+            return (true, L("Dashboard.ReadyToExport"), "\uE73E", 
+                FindResource(StringConstants.SuccessBrush) as Brush ?? Brushes.Green);
+        }
+
+        private (bool canStart, string message, string icon, Brush brush) ValidateImportState()
+        {
+            string icon = "\uE946"; // Info icon
+            Brush brush = FindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
+
+            if (string.IsNullOrWhiteSpace(_importArchivePath))
+                return (false, L("Dashboard.SelectArchiveToStart"), icon, brush);
+
+            if (!File.Exists(_importArchivePath))
+                return (false, L("Dashboard.ArchiveNotFound"), "\uE7BA", 
+                    FindResource(StringConstants.DangerBrush) as Brush ?? Brushes.Red);
+
+            if (string.IsNullOrWhiteSpace(_selectedTargetAccount))
+                return (false, L("Dashboard.SelectTargetAccountToStart"), icon, brush);
+
+            if (_isArchiveEncrypted && string.IsNullOrEmpty(ImportPasswordBox?.Password))
+                return (false, L("Dashboard.EnterArchivePasswordToStart"), "\uE72E", 
+                    FindResource("WarningBrush") as Brush ?? Brushes.Orange);
+
+            return (true, L("Dashboard.ReadyToImport"), "\uE73E", 
+                FindResource(StringConstants.SuccessBrush) as Brush ?? Brushes.Green);
         }
 
         #endregion
@@ -530,7 +572,9 @@ namespace OpenWizz.UI.Views
 
             var username = _selectedProfile.Username;
             var destination = _exportDestination;
-            var password = EncryptExportCheck.IsChecked == true ? ExportPasswordBox.Password : null;
+            var password = (EncryptExportCheck?.IsChecked == true && ExportPasswordBox != null) 
+                ? ExportPasswordBox.Password 
+                : null;
 
             UpdateProgress(0, _loc?.GetString("Status.Exporting", username) ?? $"Exporting {username}...", string.Empty);
 
@@ -547,7 +591,7 @@ namespace OpenWizz.UI.Views
             }
             else
             {
-                throw new Exception(result.ErrorMessage ?? L("Error.ExportFailed"));
+                throw new InvalidOperationException(result.ErrorMessage ?? L("Error.ExportFailed"));
             }
         }
 
@@ -557,7 +601,9 @@ namespace OpenWizz.UI.Views
 
             var archivePath = _importArchivePath;
             var targetUser = _selectedTargetAccount;
-            var password = _isArchiveEncrypted ? ImportPasswordBox.Password : null;
+            var password = (_isArchiveEncrypted && ImportPasswordBox != null) 
+                ? ImportPasswordBox.Password 
+                : null;
 
             UpdateProgress(0, _loc?.GetString("Status.Importing", targetUser) ?? $"Importing to {targetUser}...", string.Empty);
 
@@ -574,7 +620,7 @@ namespace OpenWizz.UI.Views
             }
             else
             {
-                throw new Exception(result.ErrorMessage ?? L("Error.ImportFailed"));
+                throw new InvalidOperationException(result.ErrorMessage ?? L("Error.ImportFailed"));
             }
         }
 
@@ -595,17 +641,26 @@ namespace OpenWizz.UI.Views
         {
             Dispatcher.Invoke(() =>
             {
-                ProgressArea.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
-                CancelButton.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
-                StartButton.IsEnabled = !isRunning;
+                if (ProgressArea != null)
+                    ProgressArea.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
+                if (CancelButton != null)
+                    CancelButton.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
+                if (StartButton != null)
+                    StartButton.IsEnabled = !isRunning;
                 
                 // Disable inputs during operation
-                ProfileCombo.IsEnabled = !isRunning;
-                ExportDestinationBox.IsEnabled = !isRunning;
-                ImportArchivePathBox.IsEnabled = !isRunning;
-                TargetAccountCombo.IsEnabled = !isRunning;
-                ExportModeRadio.IsEnabled = !isRunning;
-                ImportModeRadio.IsEnabled = !isRunning;
+                if (ProfileCombo != null)
+                    ProfileCombo.IsEnabled = !isRunning;
+                if (ExportDestinationBox != null)
+                    ExportDestinationBox.IsEnabled = !isRunning;
+                if (ImportArchivePathBox != null)
+                    ImportArchivePathBox.IsEnabled = !isRunning;
+                if (TargetAccountCombo != null)
+                    TargetAccountCombo.IsEnabled = !isRunning;
+                if (ExportModeRadio != null)
+                    ExportModeRadio.IsEnabled = !isRunning;
+                if (ImportModeRadio != null)
+                    ImportModeRadio.IsEnabled = !isRunning;
             });
         }
 
@@ -613,10 +668,14 @@ namespace OpenWizz.UI.Views
         {
             Dispatcher.Invoke(() =>
             {
-                OperationProgressBar.Value = percent;
-                ProgressPercentText.Text = $"{percent}%";
-                ProgressStatusText.Text = status;
-                CurrentFileText.Text = currentFile;
+                if (OperationProgressBar != null)
+                    OperationProgressBar.Value = percent;
+                if (ProgressPercentText != null)
+                    ProgressPercentText.Text = $"{percent}%";
+                if (ProgressStatusText != null)
+                    ProgressStatusText.Text = status;
+                if (CurrentFileText != null)
+                    CurrentFileText.Text = currentFile;
             });
         }
 

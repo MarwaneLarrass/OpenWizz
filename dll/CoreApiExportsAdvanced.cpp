@@ -42,9 +42,10 @@ namespace {
     };
     std::unordered_map<void*, std::unique_ptr<DeadDiskState>> g_deadDiskScanners;
     
-    // Progress callback storage
+    // Progress callback storage (thread-safe)
     using NativeProgressCallback = void(__stdcall*)(const wchar_t* status, int percent);
-    NativeProgressCallback g_currentProgressCallback = nullptr;
+    std::atomic<NativeProgressCallback> g_currentProgressCallback{nullptr};
+    std::mutex g_progressCallbackMutex;
 }
 
 extern "C" {
@@ -125,7 +126,8 @@ extern "C" {
     typedef void(__stdcall *AdvancedProgressCallback)(const wchar_t* status, int32_t percent);
 
     __declspec(dllexport) void __stdcall Advanced_SetProgressCallback(AdvancedProgressCallback callback) {
-        g_currentProgressCallback = callback;
+        std::lock_guard<std::mutex> lock(g_progressCallbackMutex);
+        g_currentProgressCallback.store(callback);
     }
 
     // =========================================================================
@@ -177,12 +179,25 @@ extern "C" {
             
             auto& state = it->second;
             
-            // Set progress callback
+            // Set progress callback with null-check protection
+            // Store callback in a thread-safe manner and validate before each invocation
             if (progressCallback) {
                 state->filter->SetScanProgressCallback(
-                    [progressCallback](const std::wstring& path, int percent) {
-                        progressCallback(path.c_str(), percent);
+                    [cb = progressCallback](const std::wstring& path, int percent) {
+                        // The callback is captured by value, so it's safe to use
+                        // But we still wrap in try-catch in case the managed delegate was collected
+                        try {
+                            if (cb) {
+                                cb(path.c_str(), percent);
+                            }
+                        } catch (...) {
+                            // Callback invocation failed - managed code may have been unloaded
+                            // Silently ignore to prevent crash
+                        }
                     });
+            } else {
+                // Clear any existing callback
+                state->filter->SetScanProgressCallback(nullptr);
             }
             
             // Perform scan

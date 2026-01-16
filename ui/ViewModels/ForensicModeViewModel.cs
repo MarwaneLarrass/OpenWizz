@@ -21,6 +21,7 @@
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Services;
 using System;
 using System.Collections.ObjectModel;
@@ -32,19 +33,19 @@ namespace OpenWizz.UI.ViewModels
     /// ViewModel for Dead Disk Recovery feature.
     /// Allows recovery of user profiles from non-bootable Windows disks.
     /// </summary>
-    public partial class DeadDiskRecoveryViewModel : ObservableObject
+    public partial class DeadDiskRecoveryViewModel(IAdvancedCoreApiService coreApi) : ObservableObject
     {
-        private readonly IAdvancedCoreApiService _coreApi;
-        private readonly ILocalizationService _localization;
+        private readonly IAdvancedCoreApiService _coreApi = coreApi;
+        private readonly LocalizationService _localization = LocalizationService.Instance;
 
         [ObservableProperty]
-        private ObservableCollection<DiskInfo> _availableDisks = new();
+        private ObservableCollection<DiskInfo> _availableDisks = [];
 
         [ObservableProperty]
         private DiskInfo? _selectedDisk;
 
         [ObservableProperty]
-        private ObservableCollection<OfflineProfile> _offlineProfiles = new();
+        private ObservableCollection<OfflineProfile> _offlineProfiles = [];
 
         [ObservableProperty]
         private OfflineProfile? _selectedProfile;
@@ -59,7 +60,7 @@ namespace OpenWizz.UI.ViewModels
         private bool _isExporting;
 
         [ObservableProperty]
-        private string _statusText = string.Empty;
+        private string _statusText = LocalizationService.Instance["DeadDisk.SelectDisk"];
 
         [ObservableProperty]
         private int _progress;
@@ -73,12 +74,7 @@ namespace OpenWizz.UI.ViewModels
         public bool CanScan => SelectedDisk != null && !IsScanning && !IsExporting;
         public bool CanExport => SelectedProfile != null && !string.IsNullOrEmpty(DestinationPath) && !IsScanning && !IsExporting;
 
-        public DeadDiskRecoveryViewModel(IAdvancedCoreApiService coreApi)
-        {
-            _coreApi = coreApi;
-            _localization = LocalizationService.Instance;
-            StatusText = _localization["DeadDisk.SelectDisk"];
-        }
+        public string InitialStatus => _localization["DeadDisk.SelectDisk"];
 
         [RelayCommand]
         private async Task RefreshDisksAsync()
@@ -218,8 +214,5 @@ namespace OpenWizz.UI.ViewModels
     }
 
     // Backward compatibility alias
-    public class ForensicModeViewModel : DeadDiskRecoveryViewModel
-    {
-        public ForensicModeViewModel(IAdvancedCoreApiService coreApi) : base(coreApi) { }
-    }
+    public class ForensicModeViewModel(IAdvancedCoreApiService coreApi) : DeadDiskRecoveryViewModel(coreApi);
 }

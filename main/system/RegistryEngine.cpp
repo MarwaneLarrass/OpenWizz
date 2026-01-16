@@ -76,6 +76,12 @@ public:
             throw std::runtime_error("RegLoadKey failed");
         }
     }
+    
+    // Non-copyable, non-movable - hive mount point is a system-wide resource
+    ScopedHiveLoader(const ScopedHiveLoader&) = delete;
+    ScopedHiveLoader& operator=(const ScopedHiveLoader&) = delete;
+    ScopedHiveLoader(ScopedHiveLoader&&) = delete;
+    ScopedHiveLoader& operator=(ScopedHiveLoader&&) = delete;
 
     ~ScopedHiveLoader() {
         if (m_loaded) {
@@ -189,8 +195,13 @@ bool RegistryEngine::PerformFixup(const std::wstring& profileDir,
         FixRegistryPathsRecursive(hKeyRoot.get(), oldPathStr, newPathStr);
 
     } catch (const std::exception& e) {
-        std::string s(e.what());
-        std::wstring ws(s.begin(), s.end());
+        // Convert UTF-8 exception message to wide string using Windows API
+        const char* what = e.what();
+        int len = MultiByteToWideChar(CP_UTF8, 0, what, -1, nullptr, 0);
+        std::wstring ws(len > 0 ? len - 1 : 0, L'\0');
+        if (len > 0) {
+            MultiByteToWideChar(CP_UTF8, 0, what, -1, ws.data(), len);
+        }
         LogError(L"Exception during registry fixup: " + ws);
         return false;
     }

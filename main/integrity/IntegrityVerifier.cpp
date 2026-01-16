@@ -921,7 +921,7 @@ namespace Integrity {
             return false;
         }
 
-        return m_levels[0][blockIndex] == blockHash;
+        return m_levels[0][static_cast<size_t>(blockIndex)] == blockHash;
     }
 
     std::vector<Hash256> MerkleTree::GetProofPath(uint64_t blockIndex) const {

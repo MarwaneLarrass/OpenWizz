@@ -52,18 +52,42 @@ namespace Security {
             L"\\\\.\\",  // Device namespace
         };
 
-        // Simple check for ".." - more sophisticated check below
+        // Comprehensive check for ".." traversal
         if (path.find(L"..") != std::wstring::npos) {
-            // Allow if it's not a traversal attempt (e.g., part of filename)
-            size_t pos = path.find(L"..");
-            if (pos > 0) {
-                wchar_t before = path[pos - 1];
-                if (before == L'\\' || before == L'/') {
+            size_t pos = 0;
+            while ((pos = path.find(L"..", pos)) != std::wstring::npos) {
+                bool isTraversal = false;
+                
+                // Check if at start of path (e.g., "..\foo")
+                if (pos == 0) {
+                    isTraversal = true;
+                } else {
+                    // Check character before ".."
+                    wchar_t before = path[pos - 1];
+                    if (before == L'\\' || before == L'/' || before == L':') {
+                        isTraversal = true;
+                    }
+                }
+                
+                // Also check character after ".." if it exists
+                size_t afterPos = pos + 2;
+                if (isTraversal && afterPos < path.length()) {
+                    wchar_t after = path[afterPos];
+                    // Valid traversal if followed by separator or end
+                    isTraversal = (after == L'\\' || after == L'/' || after == L'\0');
+                } else if (isTraversal && afterPos == path.length()) {
+                    // ".." at end of path is also traversal
+                    isTraversal = true;
+                }
+                
+                if (isTraversal) {
                     result.errorMessage = L"Path contains directory traversal";
                     LogAuditEvent(AuditEventType::SecurityViolation,
                         L"Directory traversal attempt: " + path);
                     return result;
                 }
+                
+                pos++; // Continue searching
             }
         }
 

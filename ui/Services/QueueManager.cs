@@ -23,6 +23,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,168 +32,17 @@ using OpenWizz.UI.Models;
 
 namespace OpenWizz.UI.Services
 {
-    /// <summary>
-    /// Detailed progress information for operations
-    /// </summary>
-    public class DetailedProgress : INotifyPropertyChanged
-    {
-        private string _currentOperation = string.Empty;
-        private string _currentFile = string.Empty;
-        private long _bytesProcessed;
-        private long _totalBytes;
-        private int _filesProcessed;
-        private int _totalFiles;
-        private double _speedMBps;
-        private int _estimatedSecondsRemaining = -1;
-        private string _currentStage = string.Empty;
-        private int _currentStageNumber;
-        private int _totalStages;
-        
-        public string CurrentOperation
-        {
-            get => _currentOperation;
-            set { _currentOperation = value; OnPropertyChanged(nameof(CurrentOperation)); }
-        }
-        
-        public string CurrentFile
-        {
-            get => _currentFile;
-            set { _currentFile = value; OnPropertyChanged(nameof(CurrentFile)); OnPropertyChanged(nameof(CurrentFileName)); }
-        }
-        
-        public string CurrentFileName => string.IsNullOrEmpty(CurrentFile) 
-            ? string.Empty 
-            : System.IO.Path.GetFileName(CurrentFile);
-        
-        public long BytesProcessed
-        {
-            get => _bytesProcessed;
-            set { _bytesProcessed = value; OnPropertyChanged(nameof(BytesProcessed)); OnPropertyChanged(nameof(BytesProgressText)); }
-        }
-        
-        public long TotalBytes
-        {
-            get => _totalBytes;
-            set { _totalBytes = value; OnPropertyChanged(nameof(TotalBytes)); OnPropertyChanged(nameof(BytesProgressText)); }
-        }
-        
-        public string BytesProgressText
-        {
-            get
-            {
-                if (TotalBytes <= 0) return "Calculating...";
-                return $"{FormatSize(BytesProcessed)} / {FormatSize(TotalBytes)}";
-            }
-        }
-        
-        public int FilesProcessed
-        {
-            get => _filesProcessed;
-            set { _filesProcessed = value; OnPropertyChanged(nameof(FilesProcessed)); OnPropertyChanged(nameof(FilesProgressText)); }
-        }
-        
-        public int TotalFiles
-        {
-            get => _totalFiles;
-            set { _totalFiles = value; OnPropertyChanged(nameof(TotalFiles)); OnPropertyChanged(nameof(FilesProgressText)); }
-        }
-        
-        public string FilesProgressText => TotalFiles > 0 
-            ? $"{FilesProcessed:N0} / {TotalFiles:N0} files" 
-            : "Processing...";
-        
-        public double SpeedMBps
-        {
-            get => _speedMBps;
-            set { _speedMBps = value; OnPropertyChanged(nameof(SpeedMBps)); OnPropertyChanged(nameof(SpeedText)); }
-        }
-        
-        public string SpeedText => SpeedMBps > 0 ? $"{SpeedMBps:F1} MB/s" : string.Empty;
-        
-        public int EstimatedSecondsRemaining
-        {
-            get => _estimatedSecondsRemaining;
-            set { _estimatedSecondsRemaining = value; OnPropertyChanged(nameof(EstimatedSecondsRemaining)); OnPropertyChanged(nameof(TimeRemainingText)); }
-        }
-        
-        public string TimeRemainingText
-        {
-            get
-            {
-                if (EstimatedSecondsRemaining < 0) return string.Empty;
-                if (EstimatedSecondsRemaining < 60) return $"{EstimatedSecondsRemaining}s remaining";
-                if (EstimatedSecondsRemaining < 3600) return $"{EstimatedSecondsRemaining / 60}m remaining";
-                return $"{EstimatedSecondsRemaining / 3600}h {(EstimatedSecondsRemaining % 3600) / 60}m remaining";
-            }
-        }
-        
-        public string CurrentStage
-        {
-            get => _currentStage;
-            set { _currentStage = value; OnPropertyChanged(nameof(CurrentStage)); OnPropertyChanged(nameof(StageText)); }
-        }
-        
-        public int CurrentStageNumber
-        {
-            get => _currentStageNumber;
-            set { _currentStageNumber = value; OnPropertyChanged(nameof(CurrentStageNumber)); OnPropertyChanged(nameof(StageText)); }
-        }
-        
-        public int TotalStages
-        {
-            get => _totalStages;
-            set { _totalStages = value; OnPropertyChanged(nameof(TotalStages)); OnPropertyChanged(nameof(StageText)); }
-        }
-        
-        public string StageText => TotalStages > 0 
-            ? $"Stage {CurrentStageNumber}/{TotalStages}: {CurrentStage}" 
-            : CurrentStage;
-        
-        private static string FormatSize(long bytes)
-        {
-            const long KB = 1024;
-            const long MB = KB * 1024;
-            const long GB = MB * 1024;
-            
-            return bytes switch
-            {
-                >= GB => $"{bytes / (double)GB:F1} GB",
-                >= MB => $"{bytes / (double)MB:F1} MB",
-                >= KB => $"{bytes / (double)KB:F0} KB",
-                _ => $"{bytes} B"
-            };
-        }
-        
-        public void Reset()
-        {
-            CurrentOperation = string.Empty;
-            CurrentFile = string.Empty;
-            BytesProcessed = 0;
-            TotalBytes = 0;
-            FilesProcessed = 0;
-            TotalFiles = 0;
-            SpeedMBps = 0;
-            EstimatedSecondsRemaining = -1;
-            CurrentStage = string.Empty;
-            CurrentStageNumber = 0;
-            TotalStages = 0;
-        }
-        
-        public event PropertyChangedEventHandler? PropertyChanged;
-        
-        protected void OnPropertyChanged(string propertyName)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
-    }
+    // DetailedProgress and QueueOperationResult have been moved to QueueTypes.cs
 
     /// <summary>
     /// Manages queues for export and import operations
     /// </summary>
-    public class QueueManager : INotifyPropertyChanged
+    public class QueueManager(ICoreApiService coreApi) : INotifyPropertyChanged
     {
-        private readonly ICoreApiService _coreApi;
-        private readonly ObservableCollection<QueuedOperation> _queue = new();
+        private const string FailedStatus = "Failed";
+        
+        private readonly ICoreApiService _coreApi = coreApi ?? throw new ArgumentNullException(nameof(coreApi));
+        private readonly ObservableCollection<QueuedOperation> _queue = [];
         private bool _isProcessing;
         private CancellationTokenSource? _cancellationTokenSource;
         private int _totalOperations;
@@ -277,11 +127,6 @@ namespace OpenWizz.UI.Services
         public event EventHandler<QueuedOperation>? OperationFailed;
         public event EventHandler? QueueCompleted;
 
-        public QueueManager(ICoreApiService coreApi)
-        {
-            _coreApi = coreApi ?? throw new ArgumentNullException(nameof(coreApi));
-        }
-
         /// <summary>
         /// Check if a profile is already in the export queue
         /// </summary>
@@ -339,40 +184,6 @@ namespace OpenWizz.UI.Services
 
             _queue.Add(operation);
             OnPropertyChanged(nameof(CanStartQueue));
-        }
-        
-        /// <summary>
-        /// Get list of all local user accounts
-        /// </summary>
-        private List<string> GetLocalUserAccounts()
-        {
-            var users = new List<string>();
-            
-            try
-            {
-                using (var context = new System.DirectoryServices.AccountManagement.PrincipalContext(
-                    System.DirectoryServices.AccountManagement.ContextType.Machine))
-                {
-                    using (var searcher = new System.DirectoryServices.AccountManagement.PrincipalSearcher(
-                        new System.DirectoryServices.AccountManagement.UserPrincipal(context)))
-                    {
-                        foreach (var result in searcher.FindAll())
-                        {
-                            if (result is System.DirectoryServices.AccountManagement.UserPrincipal user && 
-                                !string.IsNullOrEmpty(user.Name))
-                            {
-                                users.Add(user.Name);
-                            }
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                // Return empty list if we can't enumerate users
-            }
-            
-            return users;
         }
 
         /// <summary>
@@ -468,17 +279,16 @@ namespace OpenWizz.UI.Services
             var importOperations = pendingOperations.OfType<ImportOperation>().ToList();
             if (importOperations.Count > 0)
             {
-                var missingUsers = new List<string>();
-                foreach (var importOp in importOperations)
-                {
-                    if (!UserAccountExists(importOp.TargetUsername))
+                var missingUsers = importOperations
+                    .Where(importOp => !UserAccountExists(importOp.TargetUsername))
+                    .Select(importOp =>
                     {
-                        missingUsers.Add(importOp.TargetUsername);
                         // Just log a warning - accounts should have been created by UI
                         System.Diagnostics.Debug.WriteLine(
                             $"Warning: Target user '{importOp.TargetUsername}' may need to be created during import");
-                    }
-                }
+                        return importOp.TargetUsername;
+                    })
+                    .ToList();
                 
                 if (missingUsers.Count > 0)
                 {
@@ -586,17 +396,15 @@ namespace OpenWizz.UI.Services
         /// <summary>
         /// Check if a Windows user account exists on the system
         /// </summary>
-        private bool UserAccountExists(string username)
+        private static bool UserAccountExists(string username)
         {
             try
             {
-                using (var context = new System.DirectoryServices.AccountManagement.PrincipalContext(
-                    System.DirectoryServices.AccountManagement.ContextType.Machine))
-                {
-                    var user = System.DirectoryServices.AccountManagement.UserPrincipal.FindByIdentity(
-                        context, username);
-                    return user != null;
-                }
+                using var context = new System.DirectoryServices.AccountManagement.PrincipalContext(
+                    System.DirectoryServices.AccountManagement.ContextType.Machine);
+                var user = System.DirectoryServices.AccountManagement.UserPrincipal.FindByIdentity(
+                    context, username);
+                return user != null;
             }
             catch
             {
@@ -774,7 +582,7 @@ namespace OpenWizz.UI.Services
                 
                 // Progress reporter that updates operation progress in UI-friendly increments
                 var lastReportedProgress = 0;
-                var startTime = DateTime.Now;
+                var stopwatch = Stopwatch.StartNew();
                 var progress = new Progress<int>(value =>
                 {
                     // Only update if progress changed meaningfully (reduces UI updates)
@@ -788,8 +596,8 @@ namespace OpenWizz.UI.Services
                         {
                             _detailedProgress.BytesProcessed = (long)(_detailedProgress.TotalBytes * value / 100.0);
                             
-                            // Calculate speed and ETA
-                            var elapsed = (DateTime.Now - startTime).TotalSeconds;
+                            // Calculate speed and ETA using Stopwatch for accurate timing
+                            var elapsed = stopwatch.Elapsed.TotalSeconds;
                             if (elapsed > 0 && value > 0)
                             {
                                 _detailedProgress.SpeedMBps = _detailedProgress.BytesProcessed / (1024.0 * 1024.0) / elapsed;
@@ -882,7 +690,7 @@ namespace OpenWizz.UI.Services
                     }
                 });
 
-                OpenWizz.UI.Services.OperationResult result;
+                OpenWizz.UI.Models.OperationResult result;
 
                 if (operation is ExportOperation expOp)
                 {
@@ -914,8 +722,8 @@ namespace OpenWizz.UI.Services
                 {
                     operation.CompletedAt = DateTime.Now;
                     _detailedProgress.CurrentStageNumber = _detailedProgress.TotalStages;
-                    _detailedProgress.CurrentStage = result.Success ? "Complete!" : "Failed";
-                    _detailedProgress.CurrentOperation = result.Success ? "Complete" : "Failed";
+                    _detailedProgress.CurrentStage = result.Success ? "Complete!" : FailedStatus;
+                    _detailedProgress.CurrentOperation = result.Success ? "Complete" : FailedStatus;
                     _detailedProgress.EstimatedSecondsRemaining = 0;
 
                     if (result.Success)
@@ -955,8 +763,8 @@ namespace OpenWizz.UI.Services
                     operation.ErrorMessage = ex.Message;
                     operation.CompletedAt = DateTime.Now;
                     operation.Progress = 0; // Reset progress on failure
-                    _detailedProgress.CurrentStage = "Failed";
-                    _detailedProgress.CurrentOperation = "Failed";
+                    _detailedProgress.CurrentStage = FailedStatus;
+                    _detailedProgress.CurrentOperation = FailedStatus;
                     FailedOperations++;
                     OperationFailed?.Invoke(this, operation);
                 });
@@ -969,13 +777,5 @@ namespace OpenWizz.UI.Services
         }
     }
     
-    /// <summary>
-    /// Result of a queue operation execution
-    /// </summary>
-    public class QueueOperationResult
-    {
-        public bool Success { get; set; }
-        public string? ErrorMessage { get; set; }
-        public QueuedOperation? Operation { get; set; }
-    }
+    // QueueOperationResult has been moved to QueueTypes.cs
 }

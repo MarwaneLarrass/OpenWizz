@@ -395,8 +395,8 @@ namespace OpenWizz.UI.Views
 
         private void Button3_Click(object sender, RoutedEventArgs e)
         {
-            _result = ModernMessageBoxResult.Cancel;
-            Close();
+            // Uses same logic as CloseButton_Click - returns Cancel result
+            CloseButton_Click(sender, e);
         }
 
         #endregion

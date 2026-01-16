@@ -208,6 +208,8 @@
     <ClCompile Include="..\main\system\MigrationAuditor.cpp" />
     <!-- I/O Operations -->
     <ClCompile Include="..\main\io\Compression.cpp" />
+    <ClCompile Include="..\main\io\CompressionUtils.cpp" />
+    <ClCompile Include="..\main\io\ArchiveValidation.cpp" />
     <ClCompile Include="..\main\io\Config.cpp" />
     <ClCompile Include="..\main\io\DependencyManager.cpp" />
     <ClCompile Include="..\main\io\Paths.cpp" />
@@ -244,6 +246,8 @@
   <ItemGroup>
     <ClInclude Include="..\main\header\Common.hpp" />
     <ClInclude Include="..\main\header\Compression.hpp" />
+    <ClInclude Include="..\main\header\CompressionUtils.hpp" />
+    <ClInclude Include="..\main\header\ArchiveValidation.hpp" />
     <ClInclude Include="..\main\header\Config.hpp" />
     <ClInclude Include="..\main\header\CoreApi.hpp" />
     <ClInclude Include="..\main\header\CoreApiInterop.hpp" />

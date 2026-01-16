@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Models;
 using OpenWizz.UI.Services;
 using System;
 using System.Collections.ObjectModel;
@@ -8,9 +9,9 @@ using System.Threading.Tasks;
 
 namespace OpenWizz.UI.ViewModels
 {
-    public partial class MainViewModel : ObservableObject
+    public partial class MainViewModel(ICoreApiService coreApi) : ObservableObject
     {
-        private readonly ICoreApiService _coreApi;
+        private readonly ICoreApiService _coreApi = coreApi;
 
         [ObservableProperty]
         private string _title = "OpenWizz";
@@ -22,7 +23,7 @@ namespace OpenWizz.UI.ViewModels
         private bool _isBusy;
 
         [ObservableProperty]
-        private ObservableCollection<UserProfile> _profiles = new();
+        private ObservableCollection<UserProfile> _profiles = [];
 
         [ObservableProperty]
         private UserProfile? _selectedProfile;
@@ -41,11 +42,6 @@ namespace OpenWizz.UI.ViewModels
 
         [ObservableProperty]
         private string _totalSize = "0 MB";
-
-        public MainViewModel(ICoreApiService coreApi)
-        {
-            _coreApi = coreApi;
-        }
 
         [RelayCommand]
         private async Task RefreshAsync()

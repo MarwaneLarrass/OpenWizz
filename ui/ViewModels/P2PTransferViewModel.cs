@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Services;
 using System;
 using System.Collections.ObjectModel;
@@ -88,8 +89,8 @@ namespace OpenWizz.UI.ViewModels
         {
             const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
             var random = new Random();
-            ServerPassword = new string(Enumerable.Range(0, 6)
-                .Select(_ => chars[random.Next(chars.Length)]).ToArray());
+            ServerPassword = new string([.. Enumerable.Range(0, 6)
+                .Select(_ => chars[random.Next(chars.Length)])]);
         }
 
         [RelayCommand(CanExecute = nameof(CanStartServer))]

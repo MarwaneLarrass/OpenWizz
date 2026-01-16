@@ -34,7 +34,7 @@ namespace OpenWizz.UI.Services
     public sealed class ThemeService : IThemeService, IDisposable
     {
         private static ThemeService? _instance;
-        private static readonly object _lock = new();
+        private static readonly Lock _lock = new();
 
         private AppTheme _currentTheme = AppTheme.System;
         private bool _isSystemDark;
@@ -229,7 +229,7 @@ namespace OpenWizz.UI.Services
                 textPrimaryColor, textSecondaryColor, shadowColor);
         }
 
-        private void UpdateThemeResources(ResourceDictionary resources,
+        private static void UpdateThemeResources(ResourceDictionary resources,
             Color primaryColor, Color primaryDarkColor, Color primaryLightColor,
             Color secondaryColor, Color secondaryDarkColor,
             Color successColor, Color successDarkColor, Color successLightColor,
