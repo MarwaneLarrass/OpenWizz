@@ -1,3 +1,23 @@
+ï»¿// ============================================================================
+// RegistryEngine.cpp - Engine implementation
+// OpenWizz Profile Migration Tool
+//
+// Copyright (C) 2024-2026 OpenWizz Contributors
+// This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
+// ============================================================================
 #include "../header/RegistryEngine.hpp"
 #include "../header/Privileges.hpp"
 #include <iostream>
@@ -119,7 +139,7 @@ void RegistryEngine::SetDryRun(bool enabled) {
 }
 
 void RegistryEngine::EnablePrivileges() {
-    // Déléguer au module central OwSecurity afin d'éviter
+    // Dï¿½lï¿½guer au module central OwSecurity afin d'ï¿½viter
     // duplication et messages en double.
     if (OwSecurity::EnableCorePrivileges()) {
         LogInfo(L"RegistryEngine: core privileges enabled via OwSecurity.");
@@ -310,7 +330,7 @@ void RegistryEngine::FixRegistryPathsRecursive(HKEY hKey, const std::wstring& ol
             if (res == ERROR_SUCCESS) {
                 try {
                     FixRegistryPathsRecursive(hSubKey.get(), oldPath, newPath);
-                } catch (const std::exception&) { // variable d'exception non nommée pour éviter warning C4101
+                } catch (const std::exception&) { // variable d'exception non nommï¿½e pour ï¿½viter warning C4101
                     LogVerbose(L"Error in subkey: " + subKeyName);
                     m_stats.errors++;
                 }

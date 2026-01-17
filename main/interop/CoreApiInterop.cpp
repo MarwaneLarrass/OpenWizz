@@ -1,3 +1,23 @@
+ï»¿// ============================================================================
+// CoreApiInterop.cpp - Native interop layer
+// OpenWizz Profile Migration Tool
+//
+// Copyright (C) 2024-2026 OpenWizz Contributors
+// This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
+// ============================================================================
 #include "../header/CoreApiInterop.hpp"
 #include <new>
 #include <iostream>
@@ -5,7 +25,7 @@
 using namespace MigrationTool;
 
 // ============================================================================
-// Factory functions - Création/Suppression d'instances
+// Factory functions - Crï¿½ation/Suppression d'instances
 // ============================================================================
 
 /// <summary>
@@ -42,7 +62,7 @@ void __stdcall CoreApi_Delete(void* pApi) {
 }
 
 // ============================================================================
-// Lifecycle - Initialisation/Arrêt
+// Lifecycle - Initialisation/Arrï¿½t
 // ============================================================================
 
 /// <summary>
@@ -74,7 +94,7 @@ bool __stdcall CoreApi_Initialize(void* pApi) {
 }
 
 /// <summary>
-/// Arrête proprement l'instance CoreApi
+/// Arrï¿½te proprement l'instance CoreApi
 /// </summary>
 void __stdcall CoreApi_Shutdown(void* pApi) {
     if (!pApi) {
@@ -155,7 +175,7 @@ int __stdcall CoreApi_ScanProfiles(
 // ============================================================================
 
 /// <summary>
-/// Lance une opération d'export de profil
+/// Lance une opï¿½ration d'export de profil
 /// </summary>
 OwResult __stdcall CoreApi_StartExport(
     void* pApi,
@@ -210,7 +230,7 @@ OwResult __stdcall CoreApi_StartExport(
 // ============================================================================
 
 /// <summary>
-/// Lance une opération d'import de profil
+/// Lance une opï¿½ration d'import de profil
 /// </summary>
 OwResult __stdcall CoreApi_StartImport(
     void* pApi,

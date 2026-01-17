@@ -1,3 +1,22 @@
+ï»¿// ============================================================================
+// DialogService.cs - Service implementation
+//
+// Copyright (C) 2024-2026 OpenWizz Contributors
+// This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
+// ============================================================================
 using System.Windows;
 using OpenWizz.UI.Views;
 using OpenWizz.UI.Services;
@@ -70,15 +89,15 @@ namespace OpenWizz.UI.Services
             // Build the dialog message
             string message = $"A profile for user '{conflictInfo.Username}' already exists.\n\n" +
                             $"Existing Profile:\n" +
-                            $"  • Path: {conflictInfo.ExistingProfilePath}\n" +
-                            $"  • Size: {conflictInfo.FormattedSize}\n" +
-                            $"  • Last Modified: {conflictInfo.LastModifiedText}\n" +
-                            $"  • Currently Loaded: {(conflictInfo.IsProfileLoaded ? "Yes (logged in)" : "No")}\n\n" +
+                            $"  ï¿½ Path: {conflictInfo.ExistingProfilePath}\n" +
+                            $"  ï¿½ Size: {conflictInfo.FormattedSize}\n" +
+                            $"  ï¿½ Last Modified: {conflictInfo.LastModifiedText}\n" +
+                            $"  ï¿½ Currently Loaded: {(conflictInfo.IsProfileLoaded ? "Yes (logged in)" : "No")}\n\n" +
                             $"Import Source: {archiveName}\n\n" +
                             "How would you like to proceed?\n\n" +
-                            "• Yes = Overwrite (replace existing files)\n" +
-                            "• No = Skip (keep existing files)\n" +
-                            "• Cancel = Abort import";
+                            "ï¿½ Yes = Overwrite (replace existing files)\n" +
+                            "ï¿½ No = Skip (keep existing files)\n" +
+                            "ï¿½ Cancel = Abort import";
 
             // Show warning if profile is currently loaded
             if (conflictInfo.IsProfileLoaded)

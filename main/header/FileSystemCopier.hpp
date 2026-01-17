@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <filesystem>
 #include <windows.h>
 
 namespace MigrationTool {
@@ -34,7 +35,7 @@ namespace MigrationTool {
     using FsProgressCallback = std::function<void(const std::wstring&, uint64_t, uint64_t)>;
 
     /// <summary>
-    /// File copy options
+    /// File copy options with adaptive performance settings
     /// </summary>
     struct FsCopyOptions {
         bool dryRun = false;
@@ -44,6 +45,13 @@ namespace MigrationTool {
         bool copyJunctions = false;   // true = copy junction targets, false = skip junctions
         int maxRetries = 3;
         int retryDelayMs = 1000;
+        
+        // Phase 1 Performance Options (Adaptive for backward compatibility)
+        bool enableParallelCopy = true;       // Auto-detects hardware capabilities
+        int maxParallelThreads = 0;           // 0 = auto-detect based on CPU/disk
+        bool enableIntegrityVerification = true; // Can disable for trusted operations
+        bool adaptiveBufferSize = true;       // Auto-adjust buffer based on disk type
+        int manualBufferSizeMB = 0;           // Override buffer size (0 = auto)
 
         FsCopyOptions() = default;
     };
@@ -77,8 +85,8 @@ namespace MigrationTool {
         FileSystemCopier& operator=(const FileSystemCopier&) = delete;
 
         bool CopyDirectoryTree(
-            const std::wstring& sourceRoot,
-            const std::wstring& targetRoot,
+            const std::filesystem::path& sourceRoot,
+            const std::filesystem::path& targetRoot,
             const FsCopyOptions& options,
             VssHelper* vssHelper,
             FsCopyStats& outStats,

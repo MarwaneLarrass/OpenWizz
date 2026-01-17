@@ -186,5 +186,16 @@
     <None Include="scripts\CleanBuildArtifacts.ps1" />
     <None Include="BUG_REPORT_AND_RECOMMENDATIONS.md" />
     <None Include="REFACTORING_FINAL_REPORT.md" />
+    <None Include="PERFORMANCE_ANALYSIS.md" />
+    <None Include="PHASE1_IMPLEMENTATION_SUMMARY.md" />
+    <None Include="PHASE1_COMPLETE_SUMMARY.md" />
+    <None Include="FILESYSTEMCOPIER_REFACTORING_SUMMARY.md" />
+    <None Include="scripts\check_license_compliance.ps1" />
+    <None Include="scripts\add_gpl_headers.ps1" />
+    <None Include="scripts\backup_before_license.ps1" />
+    <None Include="scripts\README-License-Scripts.md" />
+    <None Include="docs\GPL3_APPLICATION_GUIDE.md" />
+    <None Include="QUICK_START_GPL3.md" />
+    <None Include="docs\GPL3_AUTOMATION_SUMMARY.md" />
   </ItemGroup>
 </Project>

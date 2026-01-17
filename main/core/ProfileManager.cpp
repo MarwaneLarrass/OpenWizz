@@ -23,6 +23,9 @@
 #include <fstream>
 #include <format>
 #include <array>
+#include <future>   // PHASE 1: For parallel folder restore
+#include <atomic>   // PHASE 1: For atomic counters
+#include <mutex>    // PHASE 1: For thread-safe progress reporting
 #include <Windows.h>
 #include <lm.h>
 
@@ -812,20 +815,78 @@ namespace MigrationTool {
                 int currentFolder = 0;
                 const auto totalFolders = static_cast<int>(folders.size());  // S5827
                 
-                for (const auto& folderName : folders) {
-                    currentFolder++;
-                    const auto progressPercent = 30 + (currentFolder * 30 / std::max(totalFolders, 1));  // S5827
+                // PHASE 1 OPTIMIZATION: Parallel folder restore
+                // Folders are independent, can be restored concurrently
+                // Use std::async for simple parallelism (2-3x speedup)
+                
+                if (totalFolders > 1 && totalFolders <= 8) {
+                    // Parallel restore for 2-8 folders (typical profile)
+                    OwLog::Info(std::format(L"Parallel restore: {} folders", totalFolders), L"Import");
                     
-                    ReportProgress(progressPercent, std::format(L"Restoring {}...", folderName));
+                    std::vector<std::future<RestoreFolderResult>> futures;
+                    std::mutex progressMutex;
+                    std::atomic<int> completedFolders{0};
+                    
+                    for (const auto& folderName : folders) {
+                        // S5019/S3608: Explicit captures for thread safety
+                        futures.push_back(std::async(std::launch::async, 
+                            [&filesDir, &profilePath, &options, &progressMutex, &completedFolders, &totalFolders, this, folderName]() {
+                            auto result = RestoreFolder(folderName, filesDir, profilePath, options.overwriteExisting);
+                            
+                            // Update progress atomically
+                            const int completed = completedFolders.fetch_add(1, std::memory_order_relaxed) + 1;
+                            const auto progressPercent = 30 + (completed * 30 / totalFolders);
+                            
+                            {
+                                std::lock_guard<std::mutex> lock(progressMutex);
+                                ReportProgress(progressPercent, std::format(L"Restored {}...", folderName));
+                            }
+                            
+                            return result;
+                        }));
+                    }
+                    
+                    // Collect results
+                    for (auto& future : futures) {
+                        try {
+                            auto folderResult = future.get();
+                            filesRestored += folderResult.filesRestored;
+                            bytesRestored += folderResult.bytesRestored;
+                            filesFailed += folderResult.filesFailed;
+                            
+                            if (!folderResult.success) {
+                                importResult.failedFiles.push_back(L"<folder>");
+                            }
+                        }
+                        catch (const std::exception& ex) {
+                            OwLog::Error(std::format(L"Parallel restore error: {}", 
+                                std::wstring(ex.what(), ex.what() + strlen(ex.what()))), L"Import");
+                            filesFailed++;
+                        }
+                    }
+                }
+                else {
+                    // Sequential restore for single folder or many folders (>8)
+                    // Many folders (>8) = sequential to avoid too much parallelism
+                    if (totalFolders > 8) {
+                        OwLog::Info(std::format(L"Sequential restore: {} folders (too many for parallel)", totalFolders), L"Import");
+                    }
+                    
+                    for (const auto& folderName : folders) {
+                        currentFolder++;
+                        const auto progressPercent = 30 + (currentFolder * 30 / std::max(totalFolders, 1));  // S5827
+                        
+                        ReportProgress(progressPercent, std::format(L"Restoring {}...", folderName));
 
-                    auto folderResult = RestoreFolder(folderName, filesDir, profilePath, options.overwriteExisting);
-                    
-                    filesRestored += folderResult.filesRestored;
-                    bytesRestored += folderResult.bytesRestored;
-                    filesFailed += folderResult.filesFailed;
-                    
-                    if (!folderResult.success) {
-                        importResult.failedFiles.push_back(folderName);
+                        auto folderResult = RestoreFolder(folderName, filesDir, profilePath, options.overwriteExisting);
+                        
+                        filesRestored += folderResult.filesRestored;
+                        bytesRestored += folderResult.bytesRestored;
+                        filesFailed += folderResult.filesFailed;
+                        
+                        if (!folderResult.success) {
+                            importResult.failedFiles.push_back(folderName);
+                        }
                     }
                 }
             }

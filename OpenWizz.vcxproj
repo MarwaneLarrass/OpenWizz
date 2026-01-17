@@ -236,16 +236,27 @@
   <!-- Documentation Files -->
   <ItemGroup>
     <None Include="BUG_REPORT_AND_RECOMMENDATIONS.md" />
+    <None Include="docs\GPL3_APPLICATION_GUIDE.md" />
+    <None Include="docs\GPL3_AUTOMATION_SUMMARY.md" />
+    <None Include="FILESYSTEMCOPIER_REFACTORING_SUMMARY.md" />
+    <None Include="PERFORMANCE_ANALYSIS.md" />
+    <None Include="PHASE1_COMPLETE_SUMMARY.md" />
+    <None Include="PHASE1_IMPLEMENTATION_SUMMARY.md" />
+    <None Include="QUICK_START_GPL3.md" />
     <None Include="README.md" />
     <None Include="Directory.Build.props" />
     <None Include="build.ps1" />
     <None Include="REFACTORING_FINAL_REPORT.md" />
+    <None Include="scripts\add_gpl_headers.ps1" />
+    <None Include="scripts\backup_before_license.ps1" />
+    <None Include="scripts\check_license_compliance.ps1" />
     <None Include="scripts\CleanBuildArtifacts.ps1" />
     <None Include="scripts\clean_build.ps1" />
     <None Include="scripts\FixCryptoEngine.ps1" />
     <None Include="scripts\FixIntegrityVerifier.ps1" />
     <None Include="scripts\FixSanitizationFilter.ps1" />
     <None Include="scripts\GenerateFilters.ps1" />
+    <None Include="scripts\README-License-Scripts.md" />
     <None Include="scripts\UpdateVcxproj.ps1" />
     <None Include="tests\OpenWizz.Tests\CompressionStressTests.cs" />
     <None Include="tests\OpenWizz.Tests\OpenWizz.Tests.csproj" />

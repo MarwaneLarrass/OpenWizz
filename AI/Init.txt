@@ -24,3 +24,4 @@ architectur : dll - dll, openwiz - c++ consol app, openwizz.core - c++ app, open
 
 3.  **ERROR HANDLING:**
     * Fix advertissements when you can, they are as important as errors
+    * BE CAREFULL AND CHECK SonarQube WARNINGS AND OPTIMISATION SUGGESTION, do it the proper way if possible (dont hide the error but fix it in priority if its possible) *

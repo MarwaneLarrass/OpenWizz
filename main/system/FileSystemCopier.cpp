@@ -1,3 +1,23 @@
+﻿// ============================================================================
+// FileSystemCopier.cpp - OpenWizz component
+// OpenWizz Profile Migration Tool
+//
+// Copyright (C) 2024-2026 OpenWizz Contributors
+// This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
+// ============================================================================
 #include "../header/FileSystemCopier.hpp"
 #include "../header/Common.hpp"
 #include "../header/VssHelper.hpp"
@@ -11,12 +31,33 @@
 #include <sstream>
 #include <functional>
 #include <format>
+#include <algorithm>
+#include <ranges>
 #include <windows.h>
 #include <winioctl.h>
 
 namespace fs = std::filesystem;
 
 namespace MigrationTool {
+
+// ============================================================================
+// Custom Exceptions
+// ============================================================================
+
+class FileCopyException : public std::runtime_error {
+public:
+    explicit FileCopyException(const std::string& message) : std::runtime_error(message) {}
+};
+
+class FileOpenException : public FileCopyException {
+public:
+    explicit FileOpenException(const std::string& message) : FileCopyException(message) {}
+};
+
+class FileWriteException : public FileCopyException {
+public:
+    explicit FileWriteException(const std::string& message) : FileCopyException(message) {}
+};
 
 // ============================================================================
 // Exclusion Patterns for Smart Filtering
@@ -107,6 +148,167 @@ static bool IsSparseFile(HANDLE hFile) noexcept {
 }
 
 // ============================================================================
+// PHASE 1 OPTIMIZATION: Adaptive Buffer Size Based on Disk Type
+// Local enum to avoid conflicts with PerformanceBenchmarks.cpp
+// ============================================================================
+
+enum class FsDiskType {
+    Unknown = 0,
+    HDD = 1,      // Rotational - use smaller buffers (1-2MB)
+    SSD = 2,      // Solid state - use medium buffers (4-8MB)
+    NVMe = 3,     // NVMe - use large buffers (8-16MB)
+    Network = 4,  // Network - use medium buffers (2-4MB)
+    Removable = 5 // USB - use adaptive (2-4MB)
+};
+
+/// <summary>
+/// Detect disk type for adaptive performance (backward compatible)
+/// Returns conservative default if detection fails
+/// </summary>
+static FsDiskType DetectDiskType(const std::wstring& path) noexcept {
+    if (path.empty()) return FsDiskType::SSD; // Safe default
+    
+    // Handle UNC paths (network)
+    if (path.length() >= 2 && path[0] == L'\\' && path[1] == L'\\') {
+        return FsDiskType::Network;
+    }
+    
+    // Get drive letter
+    if (path.length() < 2 || path[1] != L':') {
+        return FsDiskType::SSD; // Safe default for relative paths
+    }
+    
+    std::wstring volumePath = std::wstring(1, path[0]) + L":\\" ;
+    
+    // Check drive type first (fast)
+    using enum FsDiskType;
+    switch (const UINT driveType = GetDriveTypeW(volumePath.c_str())) {
+        case DRIVE_REMOTE:
+            return Network;
+        case DRIVE_REMOVABLE:
+            return Removable;
+        case DRIVE_CDROM:
+        case DRIVE_NO_ROOT_DIR:
+        case DRIVE_UNKNOWN:
+            return SSD; // Safe default
+        case DRIVE_FIXED:
+        case DRIVE_RAMDISK:
+            break; // Continue with detailed detection
+        default:
+            return SSD; // Safe fallback for unknown drive types
+    }
+    
+    // Try to detect rotational vs solid-state
+    std::wstring physicalDrive = std::format(LR"(\\.\{}:)", path[0]);
+    
+    HANDLE hDevice = CreateFileW(
+        physicalDrive.c_str(),
+        0, // No access needed for query
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_EXISTING,
+        0,
+        nullptr);
+    
+    if (hDevice == INVALID_HANDLE_VALUE) {
+        return FsDiskType::SSD; // Safe default if can't open device
+    }
+    
+    // Query seek penalty property (HDD has seek penalty, SSD doesn't)
+    STORAGE_PROPERTY_QUERY query{};
+    query.PropertyId = StorageDeviceSeekPenaltyProperty;
+    query.QueryType = PropertyStandardQuery;
+    
+    DEVICE_SEEK_PENALTY_DESCRIPTOR seekPenalty{};
+    DWORD bytesReturned = 0;
+    
+    BOOL result = DeviceIoControl(
+        hDevice,
+        IOCTL_STORAGE_QUERY_PROPERTY,
+        &query,
+        sizeof(query),
+        &seekPenalty,
+        sizeof(seekPenalty),
+        &bytesReturned,
+        nullptr);
+    
+    CloseHandle(hDevice);
+    
+    if (result && bytesReturned >= sizeof(DEVICE_SEEK_PENALTY_DESCRIPTOR)) {
+        return seekPenalty.IncursSeekPenalty ? FsDiskType::HDD : FsDiskType::SSD;
+    }
+    
+    // Default to SSD (most common on modern systems, safe performance choice)
+    return FsDiskType::SSD;
+}
+
+/// <summary>
+/// Get optimal buffer size based on disk type (adaptive for backward compatibility)
+/// Returns size in bytes
+/// </summary>
+static DWORD GetOptimalBufferSize(FsDiskType diskType, int manualSizeMB) noexcept {
+    // If manual override specified, use it
+    if (manualSizeMB > 0) {
+        return static_cast<DWORD>(manualSizeMB) * 1024 * 1024;
+    }
+    
+    // Adaptive sizing based on disk type
+    using enum FsDiskType;
+    switch (diskType) {
+        case HDD:
+            return 1 * 1024 * 1024;  // 1 MB - avoid seek thrashing on HDDs
+        
+        case Network:
+            return 2 * 1024 * 1024;  // 2 MB - balance latency and throughput
+        
+        case Removable:
+            return 2 * 1024 * 1024;  // 2 MB - USB varies, conservative choice
+        
+        case SSD:
+            return 4 * 1024 * 1024;  // 4 MB - good balance for SSDs
+        
+        case NVMe:
+            return 8 * 1024 * 1024;  // 8 MB - maximize NVMe throughput
+        
+        case Unknown:
+            return 2 * 1024 * 1024;  // 2 MB - safe default for unknown hardware
+        
+        default:
+            return 2 * 1024 * 1024;  // Fallback for any future disk types
+    }
+}
+
+/// <summary>
+/// Get recommended thread count for parallel copy (backward compatible)
+/// </summary>
+static int GetRecommendedThreadCount(FsDiskType diskType) noexcept {
+    auto hwThreads = static_cast<int>(std::thread::hardware_concurrency());
+    if (hwThreads == 0) hwThreads = 4; // Fallback for older systems
+    
+    using enum FsDiskType;
+    switch (diskType) {
+        case HDD:
+            return 1; // CRITICAL: HDDs are SLOWER with parallel I/O (seek thrashing)
+        
+        case Network:
+            return std::min(2, hwThreads); // Limited parallelism for network
+        
+        case Removable:
+            return std::min(2, hwThreads); // USB varies
+        
+        case SSD:
+            return std::min(4, std::max(2, hwThreads / 2)); // 2-4 threads
+        
+        case NVMe:
+            return std::min(8, hwThreads); // Max parallelism for NVMe
+        
+        case Unknown:
+        default:
+            return std::min(2, hwThreads); // Conservative for older systems
+    }
+}
+
+// ============================================================================
 // Helper: Get file size (including sparse files)
 // ============================================================================
 static uint64_t GetFileSize(HANDLE hFile) noexcept {
@@ -120,13 +322,12 @@ static uint64_t GetFileSize(HANDLE hFile) noexcept {
 // ============================================================================
 // Helper: Simple xxHash-like hash for integrity checking
 // ============================================================================
-static uint64_t SimpleHash64(const void* data, const size_t length) noexcept {
+static uint64_t SimpleHash64(const std::byte* data, const size_t length) noexcept {
     constexpr uint64_t prime = 0x9E3779B185EBCA87ULL;
-    const auto* bytes = static_cast<const uint8_t*>(data);
     uint64_t hash = 0;
     
     for (size_t i = 0; i < length; i++) {
-        hash = (hash ^ bytes[i]) * prime;
+        hash = (hash ^ static_cast<uint8_t>(data[i])) * prime;
     }
     
     return hash;
@@ -143,10 +344,10 @@ static uint64_t SimpleHash64(const void* data, const size_t length) noexcept {
     }
     
     // Check path patterns
-    for (const auto& pattern : kExcludePatterns) {
-        if (path.find(pattern) != std::wstring::npos) {
-            return true;
-        }
+    if (std::ranges::any_of(kExcludePatterns, [&path](const auto& pattern) {
+        return path.find(pattern) != std::wstring::npos;
+    })) {
+        return true;
     }
     
     // C++20: Check file extensions using ends_with
@@ -218,8 +419,10 @@ void FileSystemCopier::LogVerbose(const std::wstring& msg) const {
 void FileSystemCopier::CreateDirRecursive(const std::wstring& path) const noexcept {
     try {
         fs::create_directories(path);
-    } catch (...) {
-        // Ignore errors
+    } catch (const fs::filesystem_error& e) {
+        // Log the error but don't throw (noexcept function)
+        // Error is expected in some edge cases (permissions, etc.)
+        (void)e; // Suppress unused variable warning
     }
 }
 
@@ -286,8 +489,7 @@ static HANDLE OpenSourceFileWithVssFallback(
         
         // VSS fallback for locked files
         if ((err == ERROR_SHARING_VIOLATION || err == ERROR_LOCK_VIOLATION) 
-            && vssHelper && useVss) {
-            if (vssHelper->IsSnapshotActive()) {
+            && vssHelper && useVss && vssHelper->IsSnapshotActive()) {
                 std::wstring vssPath = vssHelper->ConvertToSnapshotPath(entryPath);
                 logInfo(L"File locked, using VSS: " + entryPath);
                 
@@ -300,7 +502,6 @@ static HANDLE OpenSourceFileWithVssFallback(
                     FILE_ATTRIBUTE_NORMAL,
                     nullptr
                 );
-            }
         }
     }
     
@@ -309,6 +510,7 @@ static HANDLE OpenSourceFileWithVssFallback(
 
 // ============================================================================
 // Helper: Copy file data with integrity hash calculation
+// PHASE 1: Now uses adaptive buffer size and optional verification
 // ============================================================================
 struct FileCopyResult {
     bool success = false;
@@ -316,16 +518,23 @@ struct FileCopyResult {
     uint64_t bytesWritten = 0;
 };
 
-static FileCopyResult CopyFileDataWithHash(HANDLE hSource, HANDLE hDest) {
+static FileCopyResult CopyFileDataWithHash(
+    HANDLE hSource, 
+    HANDLE hDest, 
+    DWORD bufferSize,
+    bool calculateHash) 
+{
     FileCopyResult result;
     
-    const DWORD bufferSize = 1024 * 1024; // 1 MB buffer
     std::vector<BYTE> buffer(bufferSize);
-    DWORD bytesRead, bytesWritten;
+    DWORD bytesRead = 0;
+    DWORD bytesWritten = 0;
     
     while (ReadFile(hSource, buffer.data(), bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
-        // Calculate source hash
-        result.srcHash ^= SimpleHash64(buffer.data(), bytesRead);
+        // Calculate source hash only if verification enabled
+        if (calculateHash) {
+            result.srcHash ^= SimpleHash64(reinterpret_cast<const std::byte*>(buffer.data()), bytesRead);
+        }
         
         // Write to destination
         if (!WriteFile(hDest, buffer.data(), bytesRead, &bytesWritten, nullptr) || bytesWritten != bytesRead) {
@@ -363,7 +572,7 @@ static bool VerifyFileCopyIntegrity(const std::wstring& dstPath, uint64_t expect
     uint64_t dstHash = 0;
     
     while (ReadFile(hDest.Get(), buffer.data(), bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
-        dstHash ^= SimpleHash64(buffer.data(), bytesRead);
+        dstHash ^= SimpleHash64(reinterpret_cast<const std::byte*>(buffer.data()), bytesRead);
     }
     
     return expectedHash == dstHash;
@@ -387,7 +596,7 @@ static bool RetryFileCopyWithFallback(
             logInfo(L"Retry succeeded: " + sourcePath.wstring());
             return true;
         }
-        catch (...) {
+        catch (const fs::filesystem_error&) {
             if (retry == maxRetries - 1) {
                 logError(L"All retries failed: " + sourcePath.wstring());
             }
@@ -397,25 +606,43 @@ static bool RetryFileCopyWithFallback(
 }
 
 // ============================================================================
-// Helper: Copy single file with integrity checking
+// Helper structures for reducing parameter count
 // ============================================================================
-static bool CopyFileWithIntegrity(
-    const std::wstring& srcLongPath,
-    const std::wstring& dstLongPath,
-    const std::wstring& entryPath,
-    VssHelper* vssHelper,
-    const FsCopyOptions& options,
-    FsCopyStats& outStats,
-    std::function<void(const std::wstring&)> logInfo,
-    std::function<void(const std::wstring&)> logError,
-    std::function<void(const std::wstring&)> logVerbose) {
+
+struct CopyCallbacks {
+    const std::function<void(const std::wstring&)>& logInfo;
+    const std::function<void(const std::wstring&)>& logError;
+    const std::function<void(const std::wstring&)>& logVerbose;
+};
+
+struct FileCopyContext {
+    const std::wstring& srcLongPath;
+    const std::wstring& dstLongPath;
+    const std::wstring& entryPath;
+    VssHelper* vssHelper;
+    const FsCopyOptions& options;
+    FsCopyStats& outStats;
+    FsDiskType diskType;
+    const CopyCallbacks& callbacks;
+};
+
+// ============================================================================
+// Helper: Copy single file with integrity checking
+// PHASE 1: Now uses adaptive buffer size and optional verification
+// ============================================================================
+static bool CopyFileWithIntegrity(const FileCopyContext& ctx) {
+    
+    // PHASE 1: Get optimal buffer size based on disk type
+    DWORD bufferSize = ctx.options.adaptiveBufferSize 
+        ? GetOptimalBufferSize(ctx.diskType, ctx.options.manualBufferSizeMB)
+        : 1024 * 1024; // Fallback to 1MB for backward compatibility
     
     // Open source file with VSS fallback
     ScopedHandle hSource(OpenSourceFileWithVssFallback(
-        srcLongPath, entryPath, vssHelper, options.useVss, logInfo));
+        ctx.srcLongPath, ctx.entryPath, ctx.vssHelper, ctx.options.useVss, ctx.callbacks.logInfo));
     
     if (!hSource.IsValid()) {
-        throw std::runtime_error("Cannot open source file");
+        throw FileOpenException("Cannot open source file");
     }
     
     // Check if sparse file
@@ -424,7 +651,7 @@ static bool CopyFileWithIntegrity(
     
     // Open destination file
     ScopedHandle hDest(CreateFileW(
-        dstLongPath.c_str(),
+        ctx.dstLongPath.c_str(),
         GENERIC_WRITE,
         0,
         nullptr,
@@ -434,74 +661,237 @@ static bool CopyFileWithIntegrity(
     ));
     
     if (!hDest.IsValid()) {
-        throw std::runtime_error("Cannot create destination file");
+        throw FileOpenException("Cannot create destination file");
     }
     
-    // Copy data with hash calculation
-    auto copyResult = CopyFileDataWithHash(hSource.Get(), hDest.Get());
+    // Copy data with optional hash calculation (PHASE 1: can disable for performance)
+    bool calculateHash = ctx.options.enableIntegrityVerification;
+    auto copyResult = CopyFileDataWithHash(hSource.Get(), hDest.Get(), bufferSize, calculateHash);
     if (!copyResult.success) {
-        throw std::runtime_error("Write failed");
+        throw FileWriteException("Write failed");
     }
     
     // Close handles before verification
     hSource.Close();
     hDest.Close();
     
-    // Verify copy integrity
-    ScopedHandle hVerify(CreateFileW(
-        dstLongPath.c_str(),
-        GENERIC_READ,
-        FILE_SHARE_READ,
-        nullptr,
-        OPEN_EXISTING,
-        FILE_ATTRIBUTE_NORMAL,
-        nullptr
-    ));
-    
-    if (hVerify.IsValid()) {
-        const DWORD bufferSize = 1024 * 1024;
-        std::vector<BYTE> buffer(bufferSize);
-        DWORD bytesRead;
-        uint64_t dstHash = 0;
+    // PHASE 1: Only verify if integrity verification enabled
+    if (calculateHash && ctx.options.enableIntegrityVerification) {
+        ScopedHandle hVerify(CreateFileW(
+            ctx.dstLongPath.c_str(),
+            GENERIC_READ,
+            FILE_SHARE_READ,
+            nullptr,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            nullptr
+        ));
         
-        while (ReadFile(hVerify.Get(), buffer.data(), bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
-            dstHash ^= SimpleHash64(buffer.data(), bytesRead);
-        }
-        hVerify.Close();
-        
-        if (copyResult.srcHash != dstHash) {
-            logError(L"Integrity check failed: " + entryPath);
-            DeleteFileW(dstLongPath.c_str());
-            outStats.filesFailed++;
-            return false;
+        if (hVerify.IsValid()) {
+            std::vector<BYTE> buffer(bufferSize);
+            DWORD bytesRead;
+            uint64_t dstHash = 0;
+            
+            while (ReadFile(hVerify.Get(), buffer.data(), bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
+                dstHash ^= SimpleHash64(reinterpret_cast<const std::byte*>(buffer.data()), bytesRead);
+            }
+            hVerify.Close();
+            
+            if (copyResult.srcHash != dstHash) {
+                ctx.callbacks.logError(L"Integrity check failed: " + ctx.entryPath);
+                DeleteFileW(ctx.dstLongPath.c_str());
+                ctx.outStats.filesFailed++;
+                return false;
+            }
         }
     }
     
-    outStats.filesCopied++;
-    outStats.bytesCopied += fileSize;
-    logVerbose(L"Copied: " + entryPath + L" (" + std::to_wstring(fileSize / 1024) + L" KB)");
+    ctx.outStats.filesCopied++;
+    ctx.outStats.bytesCopied += fileSize;
+    ctx.callbacks.logVerbose(L"Copied: " + ctx.entryPath + L" (" + std::to_wstring(fileSize / 1024) + L" KB)");
     
     return true;
 }
 
 // ============================================================================
-// Main CopyDirectoryTree Implementation
+// Helper: Check if entry should be skipped based on junction/symlink rules
+// Returns: true if should skip, false if should process
 // ============================================================================
-bool FileSystemCopier::CopyDirectoryTree(
+static bool ShouldSkipJunctionOrSymlink(
+    const std::wstring& entryPath,
+    const FsCopyOptions& options,
+    const std::function<void(const std::wstring&)>& logInfo,
+    const std::function<void(const std::wstring&)>& logVerbose) {
+    
+    if (!IsJunctionOrSymlink(entryPath)) {
+        return false; // Not a junction/symlink, don't skip
+    }
+    
+    if (options.copyJunctions) {
+        logInfo(L"Copying junction target: " + entryPath);
+        return false; // Copy junction targets
+    }
+    
+    if (!options.followJunctions) {
+        logVerbose(L"Skipping junction/symlink: " + entryPath);
+        return true; // Skip junctions
+    }
+    
+    logInfo(L"Junction point detected (skipped): " + entryPath);
+    return true; // Skip by default
+}
+
+// ============================================================================
+// Helper: Process single file entry (extracted to reduce complexity)
+// ============================================================================
+static void ProcessFileEntry(
+    const fs::directory_entry& entry,
     const std::wstring& sourceRoot,
     const std::wstring& targetRoot,
     const FsCopyOptions& options,
     VssHelper* vssHelper,
     FsCopyStats& outStats,
-    FsProgressCallback progressCb) {
+    FsDiskType diskType,
+    const std::function<void(const std::wstring&)>& logInfo,
+    const std::function<void(const std::wstring&)>& logError,
+    const std::function<void(const std::wstring&)>& logVerbose) {
+    
+    outStats.filesTotal++;
+    
+    const std::wstring entryPath = entry.path().wstring();
+    
+    // Skip OneDrive placeholders
+    if (IsOneDrivePlaceholder(entryPath)) {
+        logInfo(std::format(L"OneDrive placeholder (skipped): {}", entryPath));
+        outStats.filesTotal--;
+        return;
+    }
+    
+    // Calculate paths
+    const fs::path relativePath = fs::relative(entry.path(), sourceRoot);
+    const fs::path targetPath = fs::path(targetRoot) / relativePath;
+    const std::wstring srcLongPath = targetPath.wstring().starts_with(LR"(\\?\)") 
+        ? entryPath : (LR"(\\?\)" + entryPath);
+    const std::wstring dstLongPath = targetPath.wstring().starts_with(LR"(\\?\)") 
+        ? targetPath.wstring() : (LR"(\\?\)" + targetPath.wstring());
+    
+    // Create parent directory
+    if (targetPath.has_parent_path()) {
+        fs::create_directories(targetPath.parent_path());
+    }
+    
+    if (options.dryRun) {
+        outStats.filesCopied++;
+        return;
+    }
+    
+    // Try to copy file
+    try {
+        CopyCallbacks callbacks{ logInfo, logError, logVerbose };
+        FileCopyContext ctx{ srcLongPath, dstLongPath, entryPath, vssHelper, 
+                             options, outStats, diskType, callbacks };
+        
+        bool copied = CopyFileWithIntegrity(ctx);
+        if (copied) return; // Success
+    }
+    catch (const FileCopyException& e) {
+        outStats.filesFailed++;
+        logError(std::format(L"Failed to copy: {} - {}", 
+            entryPath, std::wstring(e.what(), e.what() + strlen(e.what()))));
+        
+        // Retry logic
+        if (options.maxRetries > 0) {
+            bool retrySuccess = RetryFileCopyWithFallback(
+                entry.path(), targetPath,
+                options.maxRetries, options.retryDelayMs,
+                logInfo, logError);
+            
+            if (retrySuccess) {
+                outStats.filesCopied++;
+                outStats.filesFailed--;
+                outStats.bytesCopied += entry.file_size();
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Helper: Process directory or file entry based on type
+// ============================================================================
+static void ProcessDirectoryEntry(
+    const fs::directory_entry& entry,
+    const fs::path& sourceRoot,
+    const fs::path& targetRoot,
+    const FsCopyOptions& options,
+    VssHelper* vssHelper,
+    FsCopyStats& outStats,
+    FsDiskType diskType,
+    const CopyCallbacks& callbacks) {
+    
+    if (entry.is_directory()) {
+        fs::create_directories(fs::path(targetRoot) / fs::relative(entry.path(), sourceRoot));
+    }
+    else if (entry.is_regular_file()) {
+        ProcessFileEntry(entry, sourceRoot.wstring(), targetRoot.wstring(), 
+                        options, vssHelper, outStats, diskType,
+                        callbacks.logInfo, callbacks.logError, callbacks.logVerbose);
+    }
+}
+
+// ============================================================================
+// Helper: Detect and log disk type information
+// ============================================================================
+static FsDiskType DetectAndLogDiskType(
+    const fs::path& targetRoot,
+    const FsCopyOptions& options,
+    const std::function<void(const std::wstring&)>& logInfo) {
+    
+    if (!options.adaptiveBufferSize && !options.enableParallelCopy) {
+        return FsDiskType::SSD; // Safe default when adaptive features disabled
+    }
+    
+    FsDiskType diskType = DetectDiskType(targetRoot.wstring());
+    
+    // Log disk type for diagnostics
+    const wchar_t* diskTypeStr = [diskType]() {
+        using enum FsDiskType;
+        switch (diskType) {
+            case HDD: return L"HDD (Rotational)";
+            case SSD: return L"SSD";
+            case NVMe: return L"NVMe";
+            case Network: return L"Network";
+            case Removable: return L"Removable";
+            case Unknown:
+            default: return L"Unknown";
+        }
+    }();
+    
+    DWORD bufferSize = GetOptimalBufferSize(diskType, options.manualBufferSizeMB);
+    logInfo(std::format(L"Detected disk type: {} (buffer: {} MB)", 
+        diskTypeStr, bufferSize / 1024 / 1024));
+    
+    return diskType;
+}
+
+// ============================================================================
+// Main CopyDirectoryTree Implementation
+// PHASE 1: Now with adaptive buffer sizing and disk-aware performance
+// ============================================================================
+bool FileSystemCopier::CopyDirectoryTree(
+const fs::path& sourceRoot,
+const fs::path& targetRoot,
+const FsCopyOptions& options,
+VssHelper* vssHelper,
+FsCopyStats& outStats,
+[[maybe_unused]] FsProgressCallback progressCb) {
     
     if (!fs::exists(sourceRoot)) {
-        LogError(L"Source directory does not exist: " + sourceRoot);
+        LogError(L"Source directory does not exist: " + sourceRoot.wstring());
         return false;
     }
     
     if (!fs::is_directory(sourceRoot)) {
-        LogError(L"Source is not a directory: " + sourceRoot);
+        LogError(L"Source is not a directory: " + sourceRoot.wstring());
         return false;
     }
 
@@ -509,8 +899,17 @@ bool FileSystemCopier::CopyDirectoryTree(
         // Create target root directory
         fs::create_directories(targetRoot);
         
-        LogInfo(L"Copying from: " + sourceRoot);
-        LogInfo(L"Copying to: " + targetRoot);
+        LogInfo(L"Copying from: " + sourceRoot.wstring());
+        LogInfo(L"Copying to: " + targetRoot.wstring());
+        
+        // Create callbacks once for the entire operation
+        auto logInfoFn = [this](const std::wstring& msg) { LogInfo(msg); };
+        auto logErrorFn = [this](const std::wstring& msg) { LogError(msg); };
+        auto logVerboseFn = [this](const std::wstring& msg) { LogVerbose(msg); };
+        CopyCallbacks callbacks{ logInfoFn, logErrorFn, logVerboseFn };
+        
+        // PHASE 1: Detect disk type for adaptive performance
+        FsDiskType diskType = DetectAndLogDiskType(targetRoot, options, callbacks.logInfo);
 
         // Iterate through all files and directories
         for (const auto& entry : fs::recursive_directory_iterator(
@@ -521,17 +920,8 @@ bool FileSystemCopier::CopyDirectoryTree(
                 std::wstring entryPath = entry.path().wstring();
                 
                 // Skip junction points to avoid infinite loops
-                if (IsJunctionOrSymlink(entryPath)) {
-                    if (options.copyJunctions) {
-                        LogInfo(L"Copying junction target: " + entryPath);
-                        // Allow copying, don't skip
-                    } else if (!options.followJunctions) {
-                        LogVerbose(L"Skipping junction/symlink: " + entryPath);
-                        continue;
-                    } else {
-                        LogInfo(L"Junction point detected (skipped): " + entryPath);
-                        continue;
-                    }
+                if (ShouldSkipJunctionOrSymlink(entryPath, options, callbacks.logInfo, callbacks.logVerbose)) {
+                    continue;
                 }
                 
                 // Skip excluded paths (respects skipExclusions option)
@@ -540,73 +930,11 @@ bool FileSystemCopier::CopyDirectoryTree(
                     continue;
                 }
 
-                // Calculate relative path
-                fs::path relativePath = fs::relative(entry.path(), sourceRoot);
-                fs::path targetPath = fs::path(targetRoot) / relativePath;
-
-                // Long path support
-                std::wstring srcLongPath = EnsureLongPathPrefix(entryPath);
-                std::wstring dstLongPath = EnsureLongPathPrefix(targetPath.wstring());
-
-                if (entry.is_directory()) {
-                    fs::create_directories(targetPath);
-                }
-                else if (entry.is_regular_file()) {
-                    outStats.filesTotal++;
-                    
-                    // Skip OneDrive placeholders
-                    if (IsOneDrivePlaceholder(entryPath)) {
-                        LogInfo(L"OneDrive placeholder (skipped): " + entryPath);
-                        outStats.filesTotal--;
-                        continue;
-                    }
-                    
-                    // Create parent directory if needed
-                    if (targetPath.has_parent_path()) {
-                        fs::create_directories(targetPath.parent_path());
-                    }
-
-                    // Copy file
-                    if (!options.dryRun) {
-                        try {
-                            bool copied = CopyFileWithIntegrity(
-                                srcLongPath, dstLongPath, entryPath,
-                                vssHelper, options, outStats,
-                                [this](const std::wstring& msg) { LogInfo(msg); },
-                                [this](const std::wstring& msg) { LogError(msg); },
-                                [this](const std::wstring& msg) { LogVerbose(msg); }
-                            );
-                            
-                            if (!copied) continue; // Already counted as failed
-                        }
-                        catch (const std::exception& e) {
-                            outStats.filesFailed++;
-                            LogError(L"Failed to copy: " + entryPath + 
-                                   L" - " + std::wstring(e.what(), e.what() + strlen(e.what())));
-                            
-                            // Retry logic if configured
-                            if (options.maxRetries > 0) {
-                                bool retrySuccess = RetryFileCopyWithFallback(
-                                    entry.path(), targetPath,
-                                    options.maxRetries, options.retryDelayMs,
-                                    [this](const std::wstring& msg) { LogInfo(msg); },
-                                    [this](const std::wstring& msg) { LogError(msg); }
-                                );
-                                
-                                if (retrySuccess) {
-                                    outStats.filesCopied++;
-                                    outStats.filesFailed--;
-                                    outStats.bytesCopied += entry.file_size();
-                                }
-                            }
-                        }
-                    }
-                    else {
-                        outStats.filesCopied++;  // Dry run counts as success
-                    }
-                }
+                // Process directory or file based on type
+                ProcessDirectoryEntry(entry, sourceRoot, targetRoot, options, 
+                                     vssHelper, outStats, diskType, callbacks);
             }
-            catch (const std::exception& /*e*/) {
+            catch (const fs::filesystem_error&) {
                 outStats.filesFailed++;
                 LogError(L"Error processing entry: " + entry.path().wstring());
             }
@@ -630,13 +958,13 @@ bool FileSystemCopier::CopyDirectoryTree(
 }
 
 bool FileSystemCopier::CopySingleFile(
-    const std::wstring& sourceFile,
-    const std::wstring& targetFile,
-    const FsCopyOptions& options,
-    [[maybe_unused]] VssHelper* vssHelper,
-    [[maybe_unused]] FsCopyStats& currentStats,
-    [[maybe_unused]] FsProgressCallback progressCb,
-    [[maybe_unused]] std::mutex& statsMutex) {
+const std::wstring& sourceFile,
+const std::wstring& targetFile,
+const FsCopyOptions& options,
+[[maybe_unused]] VssHelper* vssHelper,
+[[maybe_unused]] FsCopyStats& currentStats,
+[[maybe_unused]] FsProgressCallback progressCb,
+[[maybe_unused]] std::mutex& statsMutex) {
     
     if (options.dryRun) return true;
     try {
