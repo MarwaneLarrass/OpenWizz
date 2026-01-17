@@ -185,5 +185,6 @@
     <None Include="scripts\FixIntegrityVerifier.ps1" />
     <None Include="scripts\CleanBuildArtifacts.ps1" />
     <None Include="BUG_REPORT_AND_RECOMMENDATIONS.md" />
+    <None Include="REFACTORING_FINAL_REPORT.md" />
   </ItemGroup>
 </Project>

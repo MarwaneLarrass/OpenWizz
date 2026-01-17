@@ -239,6 +239,7 @@
     <None Include="README.md" />
     <None Include="Directory.Build.props" />
     <None Include="build.ps1" />
+    <None Include="REFACTORING_FINAL_REPORT.md" />
     <None Include="scripts\CleanBuildArtifacts.ps1" />
     <None Include="scripts\clean_build.ps1" />
     <None Include="scripts\FixCryptoEngine.ps1" />

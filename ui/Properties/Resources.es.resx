@@ -1329,4 +1329,14 @@ Algunos elementos se han actualizado automáticamente. Para que todos los cambio
   <data name="Button_Refresh" xml:space="preserve">
     <value>Actualizar</value>
   </data>
+  <data name="Import.FullCopyMode" xml:space="preserve">
+    <value>Modo Copia Completa (1:1)</value>
+    <comment>Opción para habilitar copia completa 1:1 sin exclusiones</comment>
+  </data>
+  <data name="Import.FullCopyModeTooltip" xml:space="preserve">
+    <value>Modo Copia 1:1 - Sin exclusiones (temp, caché, logs)
+Incluye TODOS los archivos para réplica exacta del perfil
+Puede resultar en un tamaño de copia de seguridad mayor</value>
+    <comment>Información sobre el modo de copia completa</comment>
+  </data>
 </root>

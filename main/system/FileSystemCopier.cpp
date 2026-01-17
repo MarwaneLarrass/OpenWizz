@@ -10,6 +10,7 @@
 #include <memory>
 #include <sstream>
 #include <functional>
+#include <format>
 #include <windows.h>
 #include <winioctl.h>
 
@@ -68,8 +69,8 @@ static const std::vector<std::wstring> kExcludeFileNames = {
 // ============================================================================
 // Helper: Check if path is a junction point or symbolic link
 // ============================================================================
-bool IsJunctionOrSymlink(const std::wstring& path) {
-    DWORD attrs = GetFileAttributesW(path.c_str());
+static bool IsJunctionOrSymlink(const std::wstring& path) noexcept {
+    const DWORD attrs = GetFileAttributesW(path.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
         return false;
     }
@@ -81,8 +82,8 @@ bool IsJunctionOrSymlink(const std::wstring& path) {
 // ============================================================================
 // Helper: Check if file is OneDrive placeholder
 // ============================================================================
-bool IsOneDrivePlaceholder(const std::wstring& path) {
-    DWORD attrs = GetFileAttributesW(path.c_str());
+static bool IsOneDrivePlaceholder(const std::wstring& path) noexcept {
+    const DWORD attrs = GetFileAttributesW(path.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
         return false;
     }
@@ -96,7 +97,7 @@ bool IsOneDrivePlaceholder(const std::wstring& path) {
 // ============================================================================
 // Helper: Check if file is sparse
 // ============================================================================
-bool IsSparseFile(HANDLE hFile) {
+static bool IsSparseFile(HANDLE hFile) noexcept {
     BY_HANDLE_FILE_INFORMATION fileInfo;
     if (!GetFileInformationByHandle(hFile, &fileInfo)) {
         return false;
@@ -108,7 +109,7 @@ bool IsSparseFile(HANDLE hFile) {
 // ============================================================================
 // Helper: Get file size (including sparse files)
 // ============================================================================
-uint64_t GetFileSize(HANDLE hFile) {
+static uint64_t GetFileSize(HANDLE hFile) noexcept {
     LARGE_INTEGER size;
     if (!GetFileSizeEx(hFile, &size)) {
         return 0;
@@ -119,9 +120,9 @@ uint64_t GetFileSize(HANDLE hFile) {
 // ============================================================================
 // Helper: Simple xxHash-like hash for integrity checking
 // ============================================================================
-uint64_t SimpleHash64(const void* data, size_t length) {
-    const uint64_t prime = 0x9E3779B185EBCA87ULL;
-    const uint8_t* bytes = static_cast<const uint8_t*>(data);
+static uint64_t SimpleHash64(const void* data, const size_t length) noexcept {
+    constexpr uint64_t prime = 0x9E3779B185EBCA87ULL;
+    const auto* bytes = static_cast<const uint8_t*>(data);
     uint64_t hash = 0;
     
     for (size_t i = 0; i < length; i++) {
@@ -133,8 +134,14 @@ uint64_t SimpleHash64(const void* data, size_t length) {
 
 // ============================================================================
 // Helper: Check if path should be excluded from copy
+// Now respects skipExclusions option for full copy mode
 // ============================================================================
-static bool ShouldExcludePath(const std::wstring& path) {
+[[nodiscard]] static bool ShouldExcludePath(const std::wstring& path, const bool skipExclusions) noexcept {
+    // If skipExclusions is true (full copy mode), don't exclude anything
+    if (skipExclusions) {
+        return false;
+    }
+    
     // Check path patterns
     for (const auto& pattern : kExcludePatterns) {
         if (path.find(pattern) != std::wstring::npos) {
@@ -149,9 +156,9 @@ static bool ShouldExcludePath(const std::wstring& path) {
         }
     }
     
-    // Check exact file names
-    fs::path filePath(path);
-    std::wstring fileName = filePath.filename().wstring();
+    // C++20: Use std::filesystem::path for filename extraction (S6185)
+    const fs::path filePath(path);
+    const std::wstring fileName = filePath.filename().wstring();
     for (const auto& excludeName : kExcludeFileNames) {
         if (_wcsicmp(fileName.c_str(), excludeName.c_str()) == 0) {
             return true;
@@ -165,61 +172,62 @@ static bool ShouldExcludePath(const std::wstring& path) {
 // FileSystemCopier Implementation
 // ============================================================================
 
-FileSystemCopier::FileSystemCopier() {}
-FileSystemCopier::~FileSystemCopier() {}
+FileSystemCopier::FileSystemCopier() = default;
+FileSystemCopier::~FileSystemCopier() = default;
 
-void FileSystemCopier::LogError(const std::wstring& msg) {
+void FileSystemCopier::LogError(const std::wstring& msg) const {
     OwLog::Error(msg, L"FileSystemCopier");
 }
 
-void FileSystemCopier::LogInfo(const std::wstring& msg) {
+void FileSystemCopier::LogInfo(const std::wstring& msg) const {
     OwLog::Info(msg, L"FileSystemCopier");
 }
 
-void FileSystemCopier::LogVerbose(const std::wstring& msg) {
+void FileSystemCopier::LogVerbose(const std::wstring& msg) const {
     OwLog::Debug(msg, L"FileSystemCopier");
 }
 
-std::wstring FileSystemCopier::GetErrorMessage(DWORD errorCode) {
-    return L"Error: " + std::to_wstring(errorCode);
+[[nodiscard]] std::wstring FileSystemCopier::GetErrorMessage(const DWORD errorCode) const noexcept {
+    return std::format(L"Error: {}", errorCode);
 }
 
 // ============================================================================
 // Long Path Support: Add \\?\ prefix for paths > 260 characters
 // C++20: Using starts_with for cleaner code
 // ============================================================================
-std::wstring FileSystemCopier::EnsureLongPathPrefix(const std::wstring& path) {
-    // C++20: starts_with
-    if (path.starts_with(L"\\\\?\\")) {
+[[nodiscard]] std::wstring FileSystemCopier::EnsureLongPathPrefix(const std::wstring& path) const noexcept {
+    // C++20: starts_with (S3628: raw string for readability)
+    if (path.starts_with(LR"(\\?\)")) {
         return path;
     }
     
-    // UNC path: \\server\share -> \\?\UNC\server\share
-    if (path.starts_with(L"\\\\")) {
-        return L"\\\\?\\UNC\\" + path.substr(2);
+    // UNC path: \\server\share -> \\?\UNC\server\share (S3628)
+    if (path.starts_with(LR"(\\)")) {
+        return std::format(LR"(\\?\UNC\{})", path.substr(2));
     }
     
-    // Regular path: C:\path -> \\?\C:\path
+    // Regular path: C:\path -> \\?\C:\path (S3628)
     if (path.length() >= 2 && path[1] == L':') {
-        return L"\\\\?\\" + path;
+        return std::format(LR"(\\?\{})", path);
     }
     
     // Already absolute
     return path;
 }
 
-void FileSystemCopier::CreateDirRecursive(const std::wstring& path) {
+void FileSystemCopier::CreateDirRecursive(const std::wstring& path) const noexcept {
     try {
         fs::create_directories(path);
     } catch (...) {
+        // Ignore errors
     }
 }
 
-bool FileSystemCopier::IsFileLocked(DWORD errorCode) {
+[[nodiscard]] bool FileSystemCopier::IsFileLocked(const DWORD errorCode) const noexcept {
     return (errorCode == ERROR_SHARING_VIOLATION || errorCode == ERROR_LOCK_VIOLATION);
 }
 
-bool FileSystemCopier::IsAccessDenied(DWORD errorCode) {
+[[nodiscard]] bool FileSystemCopier::IsAccessDenied(const DWORD errorCode) const noexcept {
     return (errorCode == ERROR_ACCESS_DENIED || errorCode == ERROR_PRIVILEGE_NOT_HELD);
 }
 
@@ -228,13 +236,13 @@ bool FileSystemCopier::IsAccessDenied(DWORD errorCode) {
 // ============================================================================
 class ScopedHandle {
 public:
-    explicit ScopedHandle(HANDLE h = INVALID_HANDLE_VALUE) noexcept : m_handle(h) {}
+    constexpr explicit ScopedHandle(HANDLE h = INVALID_HANDLE_VALUE) noexcept : m_handle(h) {}
     ~ScopedHandle() { Close(); }
     
     ScopedHandle(const ScopedHandle&) = delete;
     ScopedHandle& operator=(const ScopedHandle&) = delete;
     
-    ScopedHandle(ScopedHandle&& other) noexcept : m_handle(other.m_handle) {
+    constexpr ScopedHandle(ScopedHandle&& other) noexcept : m_handle(other.m_handle) {
         other.m_handle = INVALID_HANDLE_VALUE;
     }
     
@@ -245,9 +253,9 @@ public:
         }
     }
     
-    HANDLE Get() const noexcept { return m_handle; }
+    [[nodiscard]] constexpr HANDLE Get() const noexcept { return m_handle; }
     void Reset(HANDLE h) noexcept { Close(); m_handle = h; }
-    bool IsValid() const noexcept { return m_handle != INVALID_HANDLE_VALUE; }
+    [[nodiscard]] constexpr bool IsValid() const noexcept { return m_handle != INVALID_HANDLE_VALUE; }
 
 private:
     HANDLE m_handle;
@@ -267,10 +275,10 @@ static HANDLE OpenSourceFileWithVssFallback(
         srcLongPath.c_str(),
         GENERIC_READ,
         FILE_SHARE_READ | FILE_SHARE_WRITE,
-        NULL,
+        nullptr,
         OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL,
-        NULL
+        nullptr
     );
     
     if (hSource == INVALID_HANDLE_VALUE) {
@@ -287,10 +295,10 @@ static HANDLE OpenSourceFileWithVssFallback(
                     vssPath.c_str(),
                     GENERIC_READ,
                     FILE_SHARE_READ | FILE_SHARE_WRITE,
-                    NULL,
+                    nullptr,
                     OPEN_EXISTING,
                     FILE_ATTRIBUTE_NORMAL,
-                    NULL
+                    nullptr
                 );
             }
         }
@@ -315,12 +323,12 @@ static FileCopyResult CopyFileDataWithHash(HANDLE hSource, HANDLE hDest) {
     std::vector<BYTE> buffer(bufferSize);
     DWORD bytesRead, bytesWritten;
     
-    while (ReadFile(hSource, buffer.data(), bufferSize, &bytesRead, NULL) && bytesRead > 0) {
+    while (ReadFile(hSource, buffer.data(), bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
         // Calculate source hash
         result.srcHash ^= SimpleHash64(buffer.data(), bytesRead);
         
         // Write to destination
-        if (!WriteFile(hDest, buffer.data(), bytesRead, &bytesWritten, NULL) || bytesWritten != bytesRead) {
+        if (!WriteFile(hDest, buffer.data(), bytesRead, &bytesWritten, nullptr) || bytesWritten != bytesRead) {
             return result; // failure
         }
         
@@ -339,10 +347,10 @@ static bool VerifyFileCopyIntegrity(const std::wstring& dstPath, uint64_t expect
         dstPath.c_str(),
         GENERIC_READ,
         FILE_SHARE_READ,
-        NULL,
+        nullptr,
         OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL,
-        NULL
+        nullptr
     ));
     
     if (!hDest.IsValid()) {
@@ -354,7 +362,7 @@ static bool VerifyFileCopyIntegrity(const std::wstring& dstPath, uint64_t expect
     DWORD bytesRead;
     uint64_t dstHash = 0;
     
-    while (ReadFile(hDest.Get(), buffer.data(), bufferSize, &bytesRead, NULL) && bytesRead > 0) {
+    while (ReadFile(hDest.Get(), buffer.data(), bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
         dstHash ^= SimpleHash64(buffer.data(), bytesRead);
     }
     
@@ -419,10 +427,10 @@ static bool CopyFileWithIntegrity(
         dstLongPath.c_str(),
         GENERIC_WRITE,
         0,
-        NULL,
+        nullptr,
         CREATE_ALWAYS,
         FILE_ATTRIBUTE_NORMAL | (isSparse ? FILE_ATTRIBUTE_SPARSE_FILE : 0),
-        NULL
+        nullptr
     ));
     
     if (!hDest.IsValid()) {
@@ -444,10 +452,10 @@ static bool CopyFileWithIntegrity(
         dstLongPath.c_str(),
         GENERIC_READ,
         FILE_SHARE_READ,
-        NULL,
+        nullptr,
         OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL,
-        NULL
+        nullptr
     ));
     
     if (hVerify.IsValid()) {
@@ -456,7 +464,7 @@ static bool CopyFileWithIntegrity(
         DWORD bytesRead;
         uint64_t dstHash = 0;
         
-        while (ReadFile(hVerify.Get(), buffer.data(), bufferSize, &bytesRead, NULL) && bytesRead > 0) {
+        while (ReadFile(hVerify.Get(), buffer.data(), bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
             dstHash ^= SimpleHash64(buffer.data(), bytesRead);
         }
         hVerify.Close();
@@ -514,16 +522,20 @@ bool FileSystemCopier::CopyDirectoryTree(
                 
                 // Skip junction points to avoid infinite loops
                 if (IsJunctionOrSymlink(entryPath)) {
-                    if (!options.followJunctions) {
+                    if (options.copyJunctions) {
+                        LogInfo(L"Copying junction target: " + entryPath);
+                        // Allow copying, don't skip
+                    } else if (!options.followJunctions) {
                         LogVerbose(L"Skipping junction/symlink: " + entryPath);
                         continue;
+                    } else {
+                        LogInfo(L"Junction point detected (skipped): " + entryPath);
+                        continue;
                     }
-                    LogInfo(L"Junction point detected (skipped): " + entryPath);
-                    continue;
                 }
                 
-                // Skip excluded paths
-                if (ShouldExcludePath(entryPath)) {
+                // Skip excluded paths (respects skipExclusions option)
+                if (ShouldExcludePath(entryPath, options.skipExclusions)) {
                     LogVerbose(L"Excluded: " + entryPath);
                     continue;
                 }
@@ -600,10 +612,10 @@ bool FileSystemCopier::CopyDirectoryTree(
             }
         }
 
-        LogInfo(L"Copy complete: " + std::to_wstring(outStats.filesCopied) + 
-               L" files copied, " + std::to_wstring(outStats.filesFailed) + L" failed");
+        LogInfo(std::format(L"Copy complete: {} files copied, {} failed",
+               outStats.filesCopied, outStats.filesFailed));
         
-        LogInfo(L"Data copied: " + std::to_wstring(outStats.bytesCopied / 1024 / 1024) + L" MB");
+        LogInfo(std::format(L"Data copied: {} MB", outStats.bytesCopied / 1024 / 1024));
         
         return outStats.filesFailed == 0;
     }
@@ -621,10 +633,10 @@ bool FileSystemCopier::CopySingleFile(
     const std::wstring& sourceFile,
     const std::wstring& targetFile,
     const FsCopyOptions& options,
-    VssHelper* vssHelper,
-    FsCopyStats& currentStats,
-    FsProgressCallback progressCb,
-    std::mutex& statsMutex) {
+    [[maybe_unused]] VssHelper* vssHelper,
+    [[maybe_unused]] FsCopyStats& currentStats,
+    [[maybe_unused]] FsProgressCallback progressCb,
+    [[maybe_unused]] std::mutex& statsMutex) {
     
     if (options.dryRun) return true;
     try {

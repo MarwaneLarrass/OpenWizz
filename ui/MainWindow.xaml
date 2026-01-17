@@ -962,6 +962,18 @@
                                                         <TextBlock Text="Auto-Repair Windows Apps" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
+                                                
+                                                <CheckBox x:Name="FullImportCheck" IsChecked="False" Margin="0,0,0,8">
+                                                    <CheckBox.ToolTip>
+                                                        <ToolTip>
+                                                            <TextBlock Text="{loc:LocalizedString Key=Import.FullCopyModeTooltip}"/>
+                                                        </ToolTip>
+                                                    </CheckBox.ToolTip>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}"/>
+                                                        <TextBlock Text="{loc:LocalizedString Key=Import.FullCopyMode}" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </CheckBox>
 
                                                 <!-- Quick Presets -->
                                                 <TextBlock Text="Quick Presets" FontSize="13" FontWeight="SemiBold"

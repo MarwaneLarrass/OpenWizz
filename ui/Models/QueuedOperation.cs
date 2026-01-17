@@ -467,6 +467,8 @@ namespace OpenWizz.UI.Models
         public bool OverwriteExisting { get; set; } = false;
         /// <summary>Create backup before importing</summary>
         public bool CreateBackup { get; set; } = true;
+        /// <summary>Full import mode - no exclusions for 1:1 copy (temp, cache, logs included)</summary>
+        public bool FullImport { get; set; } = false;
 
         /// <inheritdoc/>
         public override OperationType Type => OperationType.Import;
@@ -484,15 +486,22 @@ namespace OpenWizz.UI.Models
             {
                 var items = new List<string>(12);
                 
-                if (RestoreDocuments) items.Add("Documents");
-                if (RestoreDesktop) items.Add("Desktop");
-                if (RestoreDownloads) items.Add("Downloads");
-                if (RestorePictures) items.Add("Pictures");
-                if (RestoreVideos) items.Add("Videos");
-                if (RestoreMusic) items.Add("Music");
-                if (RestoreAppData) items.Add("Settings");
-                if (RestoreRegistry) items.Add("Registry");
-                if (RestoreWiFiProfiles) items.Add("WiFi");
+                if (FullImport)
+                {
+                    items.Add("Full 1:1 Copy");
+                }
+                else
+                {
+                    if (RestoreDocuments) items.Add("Documents");
+                    if (RestoreDesktop) items.Add("Desktop");
+                    if (RestoreDownloads) items.Add("Downloads");
+                    if (RestorePictures) items.Add("Pictures");
+                    if (RestoreVideos) items.Add("Videos");
+                    if (RestoreMusic) items.Add("Music");
+                    if (RestoreAppData) items.Add("Settings");
+                    if (RestoreRegistry) items.Add("Registry");
+                    if (RestoreWiFiProfiles) items.Add("WiFi");
+                }
                 
                 if (items.Count == 0) return "Nothing to restore";
                 

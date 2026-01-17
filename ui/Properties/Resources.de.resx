@@ -1329,4 +1329,14 @@ Would you like to restart now?</value>
   <data name="Import_ConflictDetection" xml:space="preserve">
     <value>Conflict Detection</value>
   </data>
+  <data name="Import.FullCopyMode" xml:space="preserve">
+    <value>Vollständiger Kopiermodus (1:1)</value>
+    <comment>Option zum Aktivieren der vollständigen 1:1-Kopie ohne Ausschlüsse</comment>
+  </data>
+  <data name="Import.FullCopyModeTooltip" xml:space="preserve">
+    <value>1:1-Kopiermodus - Keine Ausschlüsse (temp, cache, logs)
+Enthält ALLE Dateien für exakte Profilreplik
+Kann zu größerer Sicherungsgröße führen</value>
+    <comment>Tooltip zur Erklärung des vollständigen Kopiermodus</comment>
+  </data>
 </root>

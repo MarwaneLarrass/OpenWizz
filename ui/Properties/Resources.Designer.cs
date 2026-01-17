@@ -1483,6 +1483,26 @@ namespace OpenWizz.UI.Properties {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Full Copy Mode (1:1).
+        /// </summary>
+        internal static string Import_FullCopyMode {
+            get {
+                return ResourceManager.GetString("Import.FullCopyMode", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à 1:1 Copy Mode - No exclusions (temp, cache, logs)
+        ///Includes ALL files for exact profile replica
+        ///May result in larger backup size.
+        /// </summary>
+        internal static string Import_FullCopyModeTooltip {
+            get {
+                return ResourceManager.GetString("Import.FullCopyModeTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Go to Queue.
         /// </summary>
         internal static string Import_GoToQueue {

@@ -84,11 +84,20 @@ extern "C" {
     );
 
     // =========================================================================
-    // Global state for dependency manager
+    // Global state for dependency manager (S5421 - fixed with getter)
     // =========================================================================
 
-    static std::unique_ptr<DependencyManager> g_dependencyManager = nullptr;
-    static ExportedDependencyProgressCallback g_progressCallback = nullptr;
+    namespace {
+        struct DependencyState {
+            std::unique_ptr<DependencyManager> manager;
+            ExportedDependencyProgressCallback progressCallback = nullptr;
+        };
+        
+        DependencyState& GetState() {
+            static DependencyState state;
+            return state;
+        }
+    }
 
     // =========================================================================
     // Lifecycle Management
@@ -100,8 +109,8 @@ extern "C" {
     /// <returns>1 on success, 0 on failure</returns>
     __declspec(dllexport) int32_t __stdcall DependencyManager_Initialize() {
         try {
-            if (g_dependencyManager == nullptr) {
-                g_dependencyManager = std::make_unique<DependencyManager>();
+            if (GetState().manager == nullptr) {
+                GetState().manager = std::make_unique<DependencyManager>();
             }
             return 1;
         }
@@ -115,10 +124,11 @@ extern "C" {
     /// </summary>
     __declspec(dllexport) void __stdcall DependencyManager_Shutdown() {
         try {
-            g_dependencyManager.reset();
-            g_progressCallback = nullptr;
+            GetState().manager.reset();
+            GetState().progressCallback = nullptr;
         }
         catch (...) {
+            // Empty catch for shutdown safety (S2486)
         }
     }
 
@@ -129,13 +139,13 @@ extern "C" {
     __declspec(dllexport) void __stdcall DependencyManager_SetProgressCallback(
         ExportedDependencyProgressCallback callback)
     {
-        g_progressCallback = callback;
+        GetState().progressCallback = callback;
         
-        if (g_dependencyManager && callback) {
-            g_dependencyManager->SetProgressCallback(
+        if (GetState().manager && callback) {
+            GetState().manager->SetProgressCallback(
                 [](const std::wstring& operation, int current, int total, int percent) {
-                    if (g_progressCallback) {
-                        g_progressCallback(operation.c_str(), current, total, percent);
+                    if (GetState().progressCallback) {
+                        GetState().progressCallback(operation.c_str(), current, total, percent);
                     }
                 }
             );
@@ -164,13 +174,13 @@ extern "C" {
         memset(dependencies, 0, sizeof(ExportedDependencyInfo) * maxDependencies);
 
         try {
-            if (!g_dependencyManager) {
+            if (!GetState().manager) {
                 if (!DependencyManager_Initialize()) {
                     return 0;
                 }
             }
 
-            auto checkResult = g_dependencyManager->CheckDependencies();
+            auto checkResult = GetState().manager->CheckDependencies();
 
             result->success = checkResult.success ? 1 : 0;
             result->internetAvailable = checkResult.internetAvailable ? 1 : 0;
@@ -182,6 +192,7 @@ extern "C" {
             // Copy dependency information
             int32_t count = 0;
             for (const auto& dep : checkResult.dependencies) {
+                // Explicit bounds check for static analyzer
                 if (count >= maxDependencies || dependencies == nullptr) break;
 
                 wcsncpy_s(dependencies[count].name, _countof(dependencies[count].name),
@@ -237,14 +248,12 @@ extern "C" {
         }
 
         try {
-            if (!g_dependencyManager) {
-                if (!DependencyManager_Initialize()) {
-                    wcscpy_s(result->message, L"Failed to initialize dependency manager");
-                    return 0;
-                }
+            if (!GetState().manager && !DependencyManager_Initialize()) {
+                wcscpy_s(result->message, L"Failed to initialize dependency manager");
+                return 0;
             }
 
-            auto installResult = g_dependencyManager->InstallDependencies(
+            auto installResult = GetState().manager->InstallDependencies(
                 interactive != 0,
                 updateExisting != 0
             );
@@ -296,14 +305,12 @@ extern "C" {
         memset(result, 0, sizeof(ExportedDependencyInstallResult));
 
         try {
-            if (!g_dependencyManager) {
-                if (!DependencyManager_Initialize()) {
-                    wcscpy_s(result->message, L"Failed to initialize dependency manager");
-                    return 0;
-                }
+            if (!GetState().manager && !DependencyManager_Initialize()) {
+                wcscpy_s(result->message, L"Failed to initialize dependency manager");
+                return 0;
             }
 
-            auto owResult = g_dependencyManager->InstallDependency(
+            auto owResult = GetState().manager->InstallDependency(
                 dependencyName,
                 forceUpdate != 0
             );
@@ -338,12 +345,10 @@ extern "C" {
     /// <returns>1 if available, 0 if not</returns>
     __declspec(dllexport) int32_t __stdcall DependencyManager_IsInternetAvailable() {
         try {
-            if (!g_dependencyManager) {
-                if (!DependencyManager_Initialize()) {
-                    return 0;
-                }
+            if (!GetState().manager && !DependencyManager_Initialize()) {
+                return 0;
             }
-            return g_dependencyManager->IsInternetAvailable() ? 1 : 0;
+            return GetState().manager->IsInternetAvailable() ? 1 : 0;
         }
         catch (...) {
             return 0;
@@ -356,13 +361,11 @@ extern "C" {
     /// <returns>Package manager enum value</returns>
     __declspec(dllexport) ExportedPackageManager __stdcall DependencyManager_GetPackageManager() {
         try {
-            if (!g_dependencyManager) {
-                if (!DependencyManager_Initialize()) {
-                    return ExportedPackageManager::None;
-                }
+            if (!GetState().manager && !DependencyManager_Initialize()) {
+                return ExportedPackageManager::None;
             }
             return static_cast<ExportedPackageManager>(
-                g_dependencyManager->GetAvailablePackageManager()
+                GetState().manager->GetAvailablePackageManager()
             );
         }
         catch (...) {
@@ -436,13 +439,11 @@ extern "C" {
         memset(message, 0, bufferSize * sizeof(wchar_t));
 
         try {
-            if (!g_dependencyManager) {
-                if (!DependencyManager_Initialize()) {
-                    return 0;
-                }
+            if (!GetState().manager && !DependencyManager_Initialize()) {
+                return 0;
             }
 
-            auto checkResult = g_dependencyManager->CheckDependencies();
+            auto checkResult = GetState().manager->CheckDependencies();
             
             for (const auto& dep : checkResult.dependencies) {
                 if (_wcsicmp(dep.name.c_str(), dependencyName) == 0) {

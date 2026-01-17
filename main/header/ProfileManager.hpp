@@ -16,6 +16,9 @@ namespace MigrationTool {
 
     // Forward declarations
     class VssHelper;
+    struct UserManifest;  // Forward declaration for helper methods
+    struct ExportOptions;
+    struct ImportOptions;
 
     // =========================================================================
     // Security Options (detailed settings)
@@ -92,6 +95,10 @@ namespace MigrationTool {
         bool includeProductKeys = true;
         bool includeDrivers = false;
         
+        // Full copy mode (v3.1) - Disables all exclusions for 1:1 copy
+        bool fullCopy = false;  // true = no exclusions (temp, cache, junctions copied)
+        bool copyJunctions = false;  // true = copy junction point targets
+        
         // Smart filter settings
         std::vector<std::wstring> excludedPaths;
         std::vector<std::wstring> excludedExtensions;
@@ -112,6 +119,10 @@ namespace MigrationTool {
         
         // Advanced features (v2.3.0)
         bool repairAppX = true;  // Auto-repair Windows Store apps
+        
+        // Full import mode (v3.1) - Disables all exclusions for 1:1 copy
+        bool fullImport = false;  // true = no exclusions, exact replica
+        bool copyJunctions = false;  // true = copy junction point targets
         
         // NEW: Security options (v3.0)
         MigrationSecurityOptions security;
@@ -170,7 +181,7 @@ namespace MigrationTool {
             const std::wstring& destinationPath,
             VssHelper* vss = nullptr,
             const ExportOptions& options = ExportOptions(),
-            ProgressCallback progress = nullptr);
+            const ProgressCallback& progress = nullptr);
 
         /// <summary>
         /// Imports a user profile from an archive
@@ -184,23 +195,28 @@ namespace MigrationTool {
             const std::wstring& archivePath,
             const std::wstring& targetUser,
             const ImportOptions& options = ImportOptions(),
-            ProgressCallback progress = nullptr);
+            const ProgressCallback& progress = nullptr);
 
         /// <summary>
         /// Sets global progress callback
         /// </summary>
-        void SetProgressCallback(ProgressCallback callback);
+        void SetProgressCallback(const ProgressCallback& callback);
 
         /// <summary>
         /// Get last migration result with detailed info
         /// </summary>
         const MigrationResult& GetLastResult() const { return m_lastResult; }
 
+        /// <summary>
+        /// Static helper: Get profile path for username (for modules)
+        /// </summary>
+        static std::wstring GetProfilePathStatic(const std::wstring& username);
+
     private:
         ProgressCallback m_progressCallback;
         MigrationResult m_lastResult;
 
-        void ReportProgress(int percent, const std::wstring& status);
+        void ReportProgress(int percent, const std::wstring& status) const;
 
         OwResult ExportUserFiles(const std::wstring& profilePath, 
                                  const std::wstring& destPath,
@@ -211,7 +227,22 @@ namespace MigrationTool {
                                  const std::wstring& profilePath,
                                  const ImportOptions& options);
 
-        std::wstring GetProfilePath(const std::wstring& username);
+        std::wstring GetProfilePath(const std::wstring& username) const;
+        
+        // Export helpers (reduce cognitive complexity S3776)
+        UserManifest CreateExportManifest(const std::wstring& username, 
+                                         const ExportOptions& options) const;
+        std::wstring CreateExportStagingDirectory(const std::wstring& username) const;
+        bool ExportWiFiProfilesHelper(const std::wstring& stagingDir, 
+                                     UserManifest& manifest) const;
+        
+        // Import helpers (reduce cognitive complexity S3776)
+        UserManifest LoadImportManifest(const std::wstring& extractDir) const;
+        bool RestoreUserFilesHelper(const std::wstring& extractDir,
+                                   const std::wstring& profilePath,
+                                   const ImportOptions& options,
+                                   uint64_t& filesRestored,
+                                   uint64_t& bytesRestored) const;
         
         // NEW: Security-related methods
         bool ExportSddlManifest(const std::wstring& profilePath, 

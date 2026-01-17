@@ -1329,4 +1329,14 @@ Voulez-vous redemarrer maintenant ?</value>
   <data name="Button_Delete" xml:space="preserve">
     <value>Supprimer</value>
   </data>
+  <data name="Import.FullCopyMode" xml:space="preserve">
+    <value>Mode Copie Intégrale (1:1)</value>
+    <comment>Option pour activer la copie 1:1 complète sans exclusions</comment>
+  </data>
+  <data name="Import.FullCopyModeTooltip" xml:space="preserve">
+    <value>Mode Copie 1:1 - Aucune exclusion (temp, cache, logs)
+Inclut TOUS les fichiers pour une réplique exacte du profil
+Peut entraîner une taille de sauvegarde plus importante</value>
+    <comment>Info-bulle expliquant le mode de copie intégrale</comment>
+  </data>
 </root>

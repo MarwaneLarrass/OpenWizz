@@ -1329,4 +1329,14 @@ Would you like to restart now?</value>
   <data name="Button_Refresh" xml:space="preserve">
     <value>Refresh</value>
   </data>
+  <data name="Import.FullCopyMode" xml:space="preserve">
+    <value>Full Copy Mode (1:1)</value>
+    <comment>Option to enable full 1:1 copy without exclusions</comment>
+  </data>
+  <data name="Import.FullCopyModeTooltip" xml:space="preserve">
+    <value>1:1 Copy Mode - No exclusions (temp, cache, logs)
+Includes ALL files for exact profile replica
+May result in larger backup size</value>
+    <comment>Tooltip explaining full copy mode</comment>
+  </data>
 </root>

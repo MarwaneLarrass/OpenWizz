@@ -45,6 +45,9 @@ namespace OpenWizz.UI.ViewModels
         [ObservableProperty]
         private bool _overwriteExisting = false;
 
+        [ObservableProperty]
+        private bool _fullImport = false;  // Full import mode - no exclusions for 1:1 restore
+
         // NOTE: Password is no longer stored - obtained per-operation via dialog
         // and cleared from memory immediately after use
 
@@ -275,66 +278,6 @@ namespace OpenWizz.UI.ViewModels
             }
         }
 
-        private async Task ProcessBatchImport()
-        {
-            int totalFiles = BatchArchiveFiles.Count;
-            int completed = 0;
-            int failed = 0;
-
-            StatusText = $"Batch import: Processing {totalFiles} archives.";
-
-            foreach (var archiveFile in BatchArchiveFiles.ToList())
-            {
-                try
-                {
-                    if (!File.Exists(archiveFile))
-                    {
-                        failed++;
-                        continue;
-                    }
-
-                    // Prompt for password for each encrypted archive
-                    string? password = PromptForPassword(archiveFile);
-                    if (password == null)
-                    {
-                        // User cancelled - skip this archive
-                        failed++;
-                        continue;
-                    }
-
-                    StatusText = $"Processing {Path.GetFileName(archiveFile)} ({completed + 1}/{totalFiles})...";
-
-                    var progressReporter = new Progress<int>(value =>
-                    {
-                        int overallProgress = ((completed * 100) + value) / totalFiles;
-                        Progress = overallProgress;
-                    });
-
-                    var result = await Task.Run(() =>
-                        _coreApi.ImportProfile(archiveFile, TargetUser, progressReporter, password));
-
-                    // Clear password after use
-                    ClearPasswordFromMemory(ref password);
-
-                    if (result.Success)
-                    {
-                        completed++;
-                    }
-                    else
-                    {
-                        failed++;
-                    }
-                }
-                catch
-                {
-                    failed++;
-                }
-            }
-
-            Progress = 100;
-            StatusText = $"Batch import completed: {completed} succeeded, {failed} failed.";
-            _dialogService.ShowInfo($"Batch import finished.\n\nSuccessful: {completed}\nFailed: {failed}");
-        }
 
         private async Task<bool> CreateNewUserAccount(string username, string domain)
         {
@@ -342,85 +285,21 @@ namespace OpenWizz.UI.ViewModels
             {
                 try
                 {
-                    // Only support local accounts
-                    bool isLocalAccount = string.IsNullOrEmpty(domain) || 
-                                        domain.Contains("(Local)") ||
-                                        domain.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase);
-
-                    if (!isLocalAccount)
+                    // Validate local account only (S3776 - extracted)
+                    if (!IsLocalAccount(domain))
                     {
                         _dialogService.ShowError("Only local account creation is supported.\n\nDomain accounts must be created through Active Directory.");
                         return false;
                     }
 
-                    // Check if user already exists using C++ DLL
-                    if (ManagedCoreApi.UserAccountExists(username))
+                    // Check if user already exists (S3776 - extracted)
+                    if (TryHandleExistingUser(username))
                     {
-                        _dialogService.ShowInfo($"User account '{username}' already exists. Will import into existing account.");
-                        
-                        // Ensure profile directory exists and is initialized
-                        if (!EnsureProfileInitialized(username))
-                        {
-                            _dialogService.ShowWarning($"Account exists but profile may not be fully initialized.\nPlease log in as '{username}' once before importing.");
-                            return false;
-                        }
                         return true;
                     }
 
-                    // Create new user using C++ DLL
-                    StatusText = $"Creating Windows account '{username}'...";
-                    
-                    // Generate a random secure password
-                    string tempPassword = GenerateRandomPassword();
-                    
-                    bool created = ManagedCoreApi.CreateUserAccount(
-                        username,
-                        tempPassword,
-                        MakeAdministrator,
-                        out string errorMessage);
-                    
-                    if (!created)
-                    {
-                        // Check specific error conditions
-                        if (errorMessage.Contains("already exists", StringComparison.OrdinalIgnoreCase))
-                        {
-                            _dialogService.ShowInfo($"User account '{username}' already exists. Will import into existing account.");
-                            return EnsureProfileInitialized(username);
-                        }
-                        else if (errorMessage.Contains("Access denied", StringComparison.OrdinalIgnoreCase) ||
-                                 errorMessage.Contains("Administrator", StringComparison.OrdinalIgnoreCase))
-                        {
-                            _dialogService.ShowError("Access denied. Please ensure OpenWizz is running as Administrator.");
-                            return false;
-                        }
-                        else if (errorMessage.Contains("password", StringComparison.OrdinalIgnoreCase))
-                        {
-                            _dialogService.ShowError($"Password policy error: {errorMessage}\n\nThe account could not be created due to password requirements.");
-                            return false;
-                        }
-                        else
-                        {
-                            _dialogService.ShowError($"Failed to create account '{username}':\n\n{errorMessage}");
-                            Debug.WriteLine($"Account creation error: {errorMessage}");
-                            return false;
-                        }
-                    }
-                    
-                    StatusText = $"Account '{username}' created. Initializing profile...";
-                    
-                    // Initialize the profile directory structure using C++ DLL
-                    if (!InitializeProfileDirectory(username))
-                    {
-                        _dialogService.ShowWarning(
-                            $"Account '{username}' created successfully, but profile initialization may be incomplete.\n\n" +
-                            $"The import will attempt to proceed, but you may need to log in as '{username}' once if issues occur.");
-                        return true; // Still proceed with import
-                    }
-                    
-                    var accountType = MakeAdministrator ? "Administrator" : "Standard User";
-                    StatusText = $"Account '{username}' created as {accountType}. Profile initialized.";
-                    
-                    return true;
+                    // Create new user account (S3776 - extracted)
+                    return CreateAndInitializeUser(username);
                 }
                 catch (Exception ex)
                 {
@@ -429,6 +308,101 @@ namespace OpenWizz.UI.ViewModels
                     return false;
                 }
             });
+        }
+
+        /// <summary>
+        /// Helper: Check if account is local (S3776 - reduce cognitive complexity)
+        /// </summary>
+        private static bool IsLocalAccount(string domain)
+        {
+            return string.IsNullOrEmpty(domain) || 
+                   domain.Contains("(Local)") ||
+                   domain.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Helper: Handle existing user account (S3776 - reduce cognitive complexity)
+        /// </summary>
+        private bool TryHandleExistingUser(string username)
+        {
+            if (!ManagedCoreApi.UserAccountExists(username))
+            {
+                return false;
+            }
+
+            _dialogService.ShowInfo($"User account '{username}' already exists. Will import into existing account.");
+            
+            if (!EnsureProfileInitialized(username))
+            {
+                _dialogService.ShowWarning($"Account exists but profile may not be fully initialized.\nPlease log in as '{username}' once before importing.");
+            }
+            
+            return true;
+        }
+
+        /// <summary>
+        /// Helper: Create and initialize new user (S3776 - reduce cognitive complexity)
+        /// </summary>
+        private bool CreateAndInitializeUser(string username)
+        {
+            StatusText = $"Creating Windows account '{username}'...";
+            
+            string tempPassword = GenerateRandomPassword();
+            
+            bool created = ManagedCoreApi.CreateUserAccount(
+                username,
+                tempPassword,
+                MakeAdministrator,
+                out string errorMessage);
+            
+            if (!created)
+            {
+                return HandleUserCreationError(username, errorMessage);
+            }
+            
+            StatusText = $"Account '{username}' created. Initializing profile...";
+            
+            if (!InitializeProfileDirectory(username))
+            {
+                _dialogService.ShowWarning(
+                    $"Account '{username}' created successfully, but profile initialization may be incomplete.\n\n" +
+                    $"The import will attempt to proceed, but you may need to log in as '{username}' once if issues occur.");
+                return true;
+            }
+            
+            var accountType = MakeAdministrator ? "Administrator" : "Standard User";
+            StatusText = $"Account '{username}' created as {accountType}. Profile initialized.";
+            
+            return true;
+        }
+
+        /// <summary>
+        /// Helper: Handle user creation errors (S3776 - reduce cognitive complexity)
+        /// </summary>
+        private bool HandleUserCreationError(string username, string errorMessage)
+        {
+            if (errorMessage.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+            {
+                _dialogService.ShowInfo($"User account '{username}' already exists. Will import into existing account.");
+                return EnsureProfileInitialized(username);
+            }
+            
+            if (errorMessage.Contains("Access denied", StringComparison.OrdinalIgnoreCase) ||
+                errorMessage.Contains("Administrator", StringComparison.OrdinalIgnoreCase))
+            {
+                _dialogService.ShowError("Access denied. Please ensure OpenWizz is running as Administrator.");
+                return false;
+            }
+            
+            if (errorMessage.Contains("password", StringComparison.OrdinalIgnoreCase))
+            {
+                _dialogService.ShowError($"Password policy error: {errorMessage}\n\nThe account could not be created due to password requirements.");
+                return false;
+            }
+            
+            _dialogService.ShowError($"Failed to create account '{username}':\n\n{errorMessage}");
+            Debug.WriteLine($"Account creation error: {errorMessage}");
+            return false;
         }
 
         /// <summary>

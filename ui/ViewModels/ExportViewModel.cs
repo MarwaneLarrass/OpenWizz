@@ -50,6 +50,9 @@ namespace OpenWizz.UI.ViewModels
         [ObservableProperty]
         private bool _compressOutput = true;
 
+        [ObservableProperty]
+        private bool _fullCopy = false;  // Full copy mode - no exclusions for 1:1 backup
+
         // NOTE: Password is no longer stored as property - it's obtained per-operation via dialog
         // and cleared from memory immediately after use
 
@@ -164,9 +167,6 @@ namespace OpenWizz.UI.ViewModels
                 
                 // Dispose the SecureString which is the source of truth for the password
                 encryptionResult.ClearPassword();
-                
-                // Request garbage collection to reduce window of exposure (optional, may impact perf)
-                // GC.Collect(0, GCCollectionMode.Optimized);
             }
         }
 

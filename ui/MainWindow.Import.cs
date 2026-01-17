@@ -217,19 +217,25 @@ namespace OpenWizz.UI
             }
         }
 
-        /// <summary>
+    /// <summary>
         /// Adds an import operation to the queue
         /// </summary>
         /// <param name="password">Reserved for future password-protected archive support</param>
         private void AddImportOperationToQueue(
             string archivePath, 
             string targetUsername, 
-            string? _,  // Reserved for future password support
+            string? password,  // Reserved for future password support (S1172)
             bool overwriteExisting)
         {
+            // Note: password parameter currently unused but kept for API stability
+            _ = password; // Explicitly discard to suppress warning
+            
             try
             {
                 var archiveSize = File.Exists(archivePath) ? new FileInfo(archivePath).Length : 0;
+                
+                // Read options from UI checkboxes
+                bool fullImport = FullImportCheck?.IsChecked == true;
 
                 // Create configured import operation with password
                 var importOperation = new ImportOperation
@@ -237,12 +243,19 @@ namespace OpenWizz.UI
                     ArchivePath = archivePath,
                     TargetUsername = targetUsername,
                     ArchiveSize = archiveSize,
-                    RestoreDocuments = true,
-                    RestoreDesktop = true,
-                    RestoreDownloads = true,
-                    RestoreAppData = true,
-                    RestoreRegistry = false,
-                    OverwriteExisting = overwriteExisting
+                    RestoreDocuments = ImportDocumentsCheck?.IsChecked ?? true,
+                    RestoreDesktop = ImportDesktopCheck?.IsChecked ?? true,
+                    RestoreDownloads = ImportDownloadsCheck?.IsChecked ?? true,
+                    RestorePictures = ImportPicturesCheck?.IsChecked ?? true,
+                    RestoreVideos = ImportVideosCheck?.IsChecked ?? true,
+                    RestoreMusic = ImportMusicCheck?.IsChecked ?? true,
+                    RestoreAppData = (ImportAppDataRoamingCheck?.IsChecked ?? true) || 
+                                     (ImportAppDataLocalCheck?.IsChecked ?? true),
+                    RestoreRegistry = ImportRegistryCheck?.IsChecked ?? false,
+                    RestoreWiFiProfiles = ImportWiFiCheck?.IsChecked ?? true,
+                    OverwriteExisting = overwriteExisting,
+                    CreateBackup = CreateBackupCheck?.IsChecked ?? true,
+                    FullImport = fullImport
                 };
 
                 _queueManager?.AddImportOperation(
@@ -252,11 +265,11 @@ namespace OpenWizz.UI
                     importOperation);
 
                 var archiveName = Path.GetFileName(archivePath);
-                UpdateImportStatus($"{L("Status.AddedToQueue")}: {archiveName} ? {targetUsername}");
+                UpdateImportStatus($"{L("Status.AddedToQueue")}: {archiveName} ? {targetUsername}" + 
+                    (fullImport ? " (1:1 Mode)" : ""));
                 
-                // Switch to Queue tab to show added operation
-                if (MainTabControl is not null)
-                    MainTabControl.SelectedIndex = 3; // Queue tab (Dashboard=0, Profiles=1, Import=2, Queue=3)
+                // Switch to Queue tab to show added operation (IDE0031)
+                MainTabControl?.SelectedIndex = 3; // Queue tab (Dashboard=0, Profiles=1, Import=2, Queue=3)
             }
             catch (Exception ex)
             {
@@ -798,14 +811,14 @@ namespace OpenWizz.UI
 
             if (allPassed)
             {
-                if (summaryIcon is not null) summaryIcon.Text = "?";
-                if (summaryText is not null) summaryText.Text = "All checks passed. Ready to import!";
+                if (summaryIcon != null) summaryIcon.Text = "?";
+                if (summaryText != null) summaryText.Text = "All checks passed. Ready to import!";
                 SetStatus("Validation passed - ready to import", false);
             }
             else
             {
-                if (summaryIcon is not null) summaryIcon.Text = "?";
-                if (summaryText is not null) summaryText.Text = "Validation failed. Please fix the issues above before importing.";
+                if (summaryIcon != null) summaryIcon.Text = "?";
+                if (summaryText != null) summaryText.Text = "Validation failed. Please fix the issues above before importing.";
                 SetStatus("Validation failed - please fix issues", false, true);
             }
         }
@@ -816,7 +829,7 @@ namespace OpenWizz.UI
 
         private void UpdateImportStatus(string message)
         {
-            if (ImportStatusText is not null)
+            if (ImportStatusText != null)
                 ImportStatusText.Text = message;
             
             Debug.WriteLine($"Import Status: {message}");
@@ -850,13 +863,13 @@ namespace OpenWizz.UI
 
         private void UpdateImportUIState()
         {
-            // Update UI based on selected account mode
+            // Update UI based on selected account mode (IDE0031)
             bool isNewAccount = CreateNewAccountRadio?.IsChecked == true;
             
-            if (NewAccountPanel is not null)
+            if (NewAccountPanel != null)
                 NewAccountPanel.Visibility = isNewAccount ? Visibility.Visible : Visibility.Collapsed;
             
-            if (ExistingAccountPanel is not null)
+            if (ExistingAccountPanel != null)
                 ExistingAccountPanel.Visibility = isNewAccount ? Visibility.Collapsed : Visibility.Visible;
         }
 

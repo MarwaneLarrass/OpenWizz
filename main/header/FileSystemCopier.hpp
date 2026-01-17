@@ -40,6 +40,8 @@ namespace MigrationTool {
         bool dryRun = false;
         bool useVss = true;
         bool followJunctions = false;
+        bool skipExclusions = false;  // true = full copy (no exclusions), false = smart filtering
+        bool copyJunctions = false;   // true = copy junction targets, false = skip junctions
         int maxRetries = 3;
         int retryDelayMs = 1000;
 
@@ -94,15 +96,15 @@ namespace MigrationTool {
 
         bool CopyViaRobocopy(const std::wstring& src, const std::wstring& dest);
 
-        std::wstring EnsureLongPathPrefix(const std::wstring& path);
-        void CreateDirRecursive(const std::wstring& path);
-        bool IsFileLocked(DWORD errorCode);
-        bool IsAccessDenied(DWORD errorCode);
-        std::wstring GetErrorMessage(DWORD errorCode);
+        [[nodiscard]] std::wstring EnsureLongPathPrefix(const std::wstring& path) const noexcept;
+        void CreateDirRecursive(const std::wstring& path) const noexcept;
+        [[nodiscard]] bool IsFileLocked(DWORD errorCode) const noexcept;
+        [[nodiscard]] bool IsAccessDenied(DWORD errorCode) const noexcept;
+        [[nodiscard]] std::wstring GetErrorMessage(DWORD errorCode) const noexcept;
 
-        void LogError(const std::wstring& msg);
-        void LogInfo(const std::wstring& msg);
-        void LogVerbose(const std::wstring& msg);
+        void LogError(const std::wstring& msg) const;
+        void LogInfo(const std::wstring& msg) const;
+        void LogVerbose(const std::wstring& msg) const;
     };
 
 } // namespace MigrationTool
