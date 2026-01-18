@@ -184,10 +184,10 @@ namespace OpenWizz.UI.Services
         // P/Invoke for MoveFileEx (mark for deletion on reboot)
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool MoveFileEx(string lpExistingFileName, string? lpNewFileName, MoveFileFlags dwFlags);
+        private static extern bool MoveFileEx(string lpExistingFileName, string? lpNewFileName, MoveFileOptions dwFlags);
         
         [Flags]
-        private enum MoveFileFlags : uint
+        private enum MoveFileOptions : uint
         {
             ReplaceExisting = 0x00000001,
             CopyAllowed = 0x00000002,
@@ -451,7 +451,7 @@ namespace OpenWizz.UI.Services
         /// <summary>
         /// Helper: Try optimized C++ parallel scan (S3776 - extracted to reduce complexity)
         /// </summary>
-        private async Task<bool> TryOptimizedScanAsync(
+        private static async Task<bool> TryOptimizedScanAsync(
             List<UserProfile> profileList,
             IProgress<UserProfile>? progress,
             CancellationToken cancellationToken)
@@ -720,10 +720,19 @@ namespace OpenWizz.UI.Services
                 }
                 
                 // Delete the profile directory
+                bool folderDeleted = false;
                 try
                 {
-                    // Try to delete normally first
-                    Directory.Delete(profile.Path, recursive: true);
+                    // CRITICAL FIX: Use DirectoryInfo with EnumerateFileSystemInfos to handle junction points
+                    // Standard Directory.Delete fails on "Application Data" and other junction points
+                    folderDeleted = DeleteDirectoryRecursive(profile.Path);
+                    
+                    // Some files/folders couldn't be deleted - check if folder still exists and try mark for reboot deletion
+                    if (!folderDeleted && Directory.Exists(profile.Path) && 
+                        MoveFileEx(profile.Path, null, MoveFileOptions.DelayUntilReboot))
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Profile folder marked for deletion on reboot: {profile.Path}");
+                    }
                 }
                 catch (UnauthorizedAccessException)
                 {
@@ -731,38 +740,91 @@ namespace OpenWizz.UI.Services
                 }
                 catch (IOException ex) when (ex.Message.Contains("being used by another process"))
                 {
-                    // Try to force delete by marking for deletion on reboot
-                    try
-                    {
-                        // Mark the directory for deletion on next reboot
-                        if (!MoveFileEx(profile.Path, null, MoveFileFlags.DelayUntilReboot))
-                        {
-                            return OperationResult.Failed($"Profile folder is in use. It has been marked for deletion on next restart.", (int)ErrorCode.FILE_IO_ERROR);
-                        }
-                        
-                        // Still remove from registry now
-                        RemoveProfileFromRegistry(profile.Sid);
-                        
-                        // Return success with special error code to indicate reboot needed
-                        return OperationResult.Failed($"Profile marked for deletion on next restart.", (int)ErrorCode.PROFILE_IN_USE);
-                    }
-                    catch
-                    {
-                        return OperationResult.Failed($"Cannot delete profile folder: {ex.Message}", (int)ErrorCode.FILE_IO_ERROR);
-                    }
+                    return HandleProfileInUse(profile.Path, profile.Sid);
                 }
                 catch (IOException ex)
                 {
                     return OperationResult.Failed($"Cannot delete profile folder: {ex.Message}", (int)ErrorCode.FILE_IO_ERROR);
                 }
+                catch (Exception ex)
+                {
+                    return OperationResult.Failed($"Failed to delete profile folder: {ex.Message}", (int)ErrorCode.FILE_IO_ERROR);
+                }
                 
                 // Remove from registry
-                return RemoveProfileFromRegistry(profile.Sid);
+                var registryResult = RemoveProfileFromRegistry(profile.Sid);
+                
+                // CRITICAL: Delete the user account from SAM (Security Account Manager)
+                // This removes the account from login screen and user list
+                var accountResult = DeleteUserAccount(username);
+                if (!accountResult.Success)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Warning: Could not delete user account: {accountResult.ErrorMessage}");
+                    // Don't fail the entire operation - profile data is already deleted
+                }
+                
+                return registryResult;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Error deleting profile: {ex.Message}");
                 return OperationResult.Failed($"Failed to delete profile: {ex.Message}");
+            }
+        }
+        
+        /// <summary>
+        /// Delete the Windows user account from SAM (Security Account Manager)
+        /// Calls native C++ function for maximum performance (no P/Invoke overhead)
+        /// CRITICAL for complete profile deletion - removes account identity
+        /// </summary>
+        private static OperationResult DeleteUserAccount(string username)
+        {
+            try
+            {
+                System.Diagnostics.Debug.WriteLine($"[DeleteUserAccount] Calling native C++ function for: {username}");
+                
+                // Call native C++ function - maximum performance, zero managed overhead!
+                int result = CoreApiNative.UserAccount_DeleteLocalUser(username, out NativeResult nativeResult);
+                
+                if (result == 0 || nativeResult.SuccessInt == 0)
+                {
+                    var errorMsg = nativeResult.Error.Message ?? "Unknown error";
+                    System.Diagnostics.Debug.WriteLine($"[DeleteUserAccount] Native function failed: {errorMsg}");
+                    return OperationResult.Failed(errorMsg, nativeResult.Error.Code);
+                }
+                
+                System.Diagnostics.Debug.WriteLine($"[DeleteUserAccount] Successfully deleted user account via native C++: {username}");
+                return OperationResult.Succeeded();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[DeleteUserAccount] Exception: {ex.Message}");
+                return OperationResult.Failed($"Failed to delete user account: {ex.Message}");
+            }
+        }
+        
+        /// <summary>
+        /// Handle profile folder that is in use (extracted to reduce complexity)
+        /// </summary>
+        private OperationResult HandleProfileInUse(string profilePath, string sid)
+        {
+            try
+            {
+                // Mark the directory for deletion on next reboot
+                if (!MoveFileEx(profilePath, null, MoveFileOptions.DelayUntilReboot))
+                {
+                    return OperationResult.Failed($"Profile folder is in use. It has been marked for deletion on next restart.", (int)ErrorCode.FILE_IO_ERROR);
+                }
+                
+                // Still remove from registry now
+                RemoveProfileFromRegistry(sid);
+                
+                // Return success with special message
+                return OperationResult.Failed($"Profile marked for deletion on next restart.", (int)ErrorCode.PROFILE_IN_USE);
+            }
+            catch
+            {
+                return OperationResult.Failed($"Cannot delete profile folder: in use by another process", (int)ErrorCode.FILE_IO_ERROR);
             }
         }
         
@@ -807,6 +869,141 @@ namespace OpenWizz.UI.Services
         // =========================================================================
         // Advanced Migration Methods
         // =========================================================================
+
+        /// <summary>
+        /// Recursively delete directory handling junction points and symbolic links
+        /// Fixes "Paramètre incorrect : 'Application Data'" error
+        /// Handles access denied errors by skipping protected folders
+        /// Returns true if directory was completely deleted
+        /// </summary>
+        private static bool DeleteDirectoryRecursive(string path)
+        {
+            if (!Directory.Exists(path))
+                return true; // Already gone
+
+            var directory = new DirectoryInfo(path);
+            
+            // Handle junction points and symbolic links - don't recurse into them
+            if (TryDeleteReparsePoint(directory))
+                return true;
+
+            // Process all files and subdirectories
+            foreach (var info in directory.EnumerateFileSystemInfos("*", SearchOption.TopDirectoryOnly))
+            {
+                ProcessFileSystemInfo(info);
+            }
+
+            // Try to delete the directory itself
+            return TryDeleteDirectory(directory, path);
+        }
+        
+        /// <summary>
+        /// Try to delete a reparse point (junction or symbolic link) without recursion
+        /// </summary>
+        private static bool TryDeleteReparsePoint(DirectoryInfo directory)
+        {
+            if ((directory.Attributes & FileAttributes.ReparsePoint) == 0)
+                return false; // Not a reparse point
+                
+            try
+            {
+                // It's a junction point or symbolic link - delete it directly without recursion
+                directory.Delete(false);
+                return true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Skip junction points we can't delete (system-protected)
+                System.Diagnostics.Debug.WriteLine($"Access denied to junction point: {directory.FullName}");
+                return true; // Consider it handled even if failed
+            }
+        }
+        
+        /// <summary>
+        /// Process a file system info (file or directory)
+        /// </summary>
+        private static void ProcessFileSystemInfo(FileSystemInfo info)
+        {
+            try
+            {
+                if (info is DirectoryInfo subDir)
+                {
+                    ProcessDirectory(subDir);
+                }
+                else if (info is FileInfo file)
+                {
+                    ProcessFile(file);
+                }
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                // Skip files/folders we don't have permission to delete
+                System.Diagnostics.Debug.WriteLine($"Access denied: {info.FullName} - {ex.Message}");
+            }
+            catch (IOException ex)
+            {
+                // Skip files that are in use
+                System.Diagnostics.Debug.WriteLine($"IO error: {info.FullName} - {ex.Message}");
+            }
+        }
+        
+        /// <summary>
+        /// Process a directory (delete junction point or recurse into regular directory)
+        /// </summary>
+        private static void ProcessDirectory(DirectoryInfo subDir)
+        {
+            // Check if it's a reparse point (junction/symlink)
+            if ((subDir.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                // Delete junction point without recursing
+                subDir.Delete(false);
+            }
+            else
+            {
+                // Regular directory - recurse
+                DeleteDirectoryRecursive(subDir.FullName);
+            }
+        }
+        
+        /// <summary>
+        /// Process a file (remove read-only and delete)
+        /// </summary>
+        private static void ProcessFile(FileInfo file)
+        {
+            // Remove read-only attribute if set
+            if ((file.Attributes & FileAttributes.ReadOnly) != 0)
+            {
+                file.Attributes &= ~FileAttributes.ReadOnly;
+            }
+            file.Delete();
+        }
+        
+        /// <summary>
+        /// Try to delete the directory itself after contents have been processed
+        /// </summary>
+        private static bool TryDeleteDirectory(DirectoryInfo directory, string path)
+        {
+            try
+            {
+                // Refresh to ensure we see the current state
+                directory.Refresh();
+                
+                // Try to delete - this will fail if directory is not empty
+                directory.Delete(false);
+                return true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Access denied to delete folder: {path}");
+                return false;
+            }
+            catch (IOException ex)
+            {
+                // Directory might not be empty or in use
+                System.Diagnostics.Debug.WriteLine($"Could not delete folder: {path} - {ex.Message}");
+                return false;
+            }
+        }
 
         /// <summary>
         /// Get current domain information
@@ -942,29 +1139,19 @@ namespace OpenWizz.UI.Services
         /// </summary>
         protected virtual void Dispose(bool disposing)
         {
-            if (!_disposed)
+            if (_disposed)
+                return;
+                
+            if (disposing)
             {
-                if (disposing)
-                {
-                    // Dispose managed resources
-                    _coreApi?.Dispose();
-                    _cachedProfiles?.Clear();
-                    _cachedProfiles = null;
-                }
-                
-                // Dispose unmanaged resources (none currently, but pattern is complete)
-                
-                _disposed = true;
+                // Dispose managed resources
+                _coreApi?.Dispose();
+                _cachedProfiles?.Clear();
             }
-        }
-        
-        /// <summary>
-        /// Finalizer for IDisposable pattern (S3881)
-        /// Called by GC if Dispose() was not called
-        /// </summary>
-        ~CoreApiService()
-        {
-            Dispose(disposing: false);
+            
+            // Dispose unmanaged resources (none currently)
+            
+            _disposed = true;
         }
     }
 }

@@ -354,6 +354,19 @@ namespace MigrationTool {
 
     std::wstring GetExistingUserSid(const std::wstring& username);
     std::wstring GetOrCreateProfilePath(const std::wstring& username);
+    
+    /// <summary>
+    /// Registers a user profile path in Windows ProfileList registry
+    /// This is CRITICAL to prevent Windows from creating .COMPUTERNAME suffixed directories
+    /// </summary>
+    /// <param name="username">Username</param>
+    /// <param name="sid">User SID (must be valid)</param>
+    /// <param name="profilePath">Full path to profile directory (e.g., C:\Users\username)</param>
+    /// <returns>True if registration succeeded</returns>
+    bool RegisterProfileInRegistry(
+        const std::wstring& username,
+        const std::wstring& sid,
+        const std::wstring& profilePath);
 
     // =========================================================================
     // Helper Function

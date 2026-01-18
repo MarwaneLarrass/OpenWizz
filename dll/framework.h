@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // framework.h - Fichiers d'en-tête Windows
 // OpenWizz Profile Migration Tool
 //
@@ -23,3 +23,5 @@
 // WIN32_LEAN_AND_MEAN is defined via project settings/command line
 // Fichiers d'en-tête Windows
 #include <windows.h>
+#include <psapi.h>  // For PROCESS_MEMORY_COUNTERS_EX
+

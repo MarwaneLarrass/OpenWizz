@@ -39,6 +39,27 @@
     <ClCompile Include="main\io\Compression_new.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="main\core\ProfileHelpers.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\FileOperations.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\ProfileSizeCalculator.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\RegistryOperations.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\CompressionEngine.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\system\SecurityUtils.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\system\ProfileSecurityManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="main\header\Common.hpp">
@@ -170,6 +191,27 @@
     <ClInclude Include="main\header\ArchiveValidation.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="main\header\ProfileHelpers.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\FileOperations.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ProfileSizeCalculator.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\RegistryOperations.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\CompressionEngine.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\SecurityUtils.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ProfileSecurityManager.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="build.ps1" />
@@ -197,5 +239,55 @@
     <None Include="docs\GPL3_APPLICATION_GUIDE.md" />
     <None Include="QUICK_START_GPL3.md" />
     <None Include="docs\GPL3_AUTOMATION_SUMMARY.md" />
+    <None Include="scripts\Update-DotNetVersion.ps1" />
+    <None Include="scripts\migrate-to-net10.bat">
+      <Filter>Source Files</Filter>
+    </None>
+    <None Include="scripts\README.md" />
+    <None Include="scripts\QUICK-START.md" />
+    <None Include="scripts\Rollback-DotNetMigration.ps1" />
+    <None Include="scripts\rollback.bat">
+      <Filter>Source Files</Filter>
+    </None>
+    <None Include="scripts\INDEX.md" />
+    <None Include="scripts\INSTALLATION-SUCCESS.md" />
+    <None Include="docs\GROUP_POLICY_TROUBLESHOOTING_FR.md" />
+    <None Include="docs\GROUP_POLICY_TROUBLESHOOTING_EN.md" />
+    <None Include="docs\TECHNICAL_GROUP_POLICY_FIX.md" />
+    <None Include="docs\CHANGELOG_GROUP_POLICY_FIX.md" />
+    <None Include="docs\TEST_GROUP_POLICY_FIX.md" />
+    <None Include="docs\FIX_COMPLETE_PROFILE_DELETION.md" />
+    <None Include="docs\OPTIMIZATION_CPP_OVER_CSHARP.md" />
+    <None Include="docs\MIGRATION_CSHARP_TO_CPP.md" />
+    <None Include="docs\SONARQUBE_COMPLIANCE.md" />
+    <None Include=".editorconfig" />
+    <None Include="scripts\Check-CodeQuality.ps1" />
+    <None Include="docs\CODE_QUALITY_IMPLEMENTATION.md" />
+    <None Include="docs\CHECKLIST_FINALE.md" />
+    <None Include="docs\SUMMARY.md" />
+    <None Include="docs\QUICK_START_5MIN.md" />
+    <None Include="docs\INDEX_DOCUMENTATION.md" />
+    <None Include="docs\REFACTORING_COREAPIEXPORTS.md" />
+    <None Include="docs\REFACTORING_COMPLETE.md" />
+    <None Include="docs\FIX_ALL_WARNINGS_PLAN.md" />
+    <None Include="scripts\Fix-All-Warnings.ps1" />
+    <None Include="docs\WARNINGS_FIX_COMPLETE.md" />
+    <None Include="docs\DOTNET10_SUPPORT.md" />
+    <None Include="docs\DOTNET10_CORRECTIONS.md" />
+    <None Include="temp_fix_vcxproj.ps1" />
+    <None Include="exclude_coreapi.ps1" />
+    <None Include="add_core_files.ps1" />
+    <None Include="add_core_headers.ps1" />
+    <None Include="fix_include_paths.ps1" />
+    <None Include="REFACTORING_SUMMARY.md" />
+    <None Include="CONFIGURATION_QUALITE_CODE.md" />
+    <None Include="GUIDE_SUPPRESSIONS_SONAR.md" />
+    <None Include="fix_dll_vcxproj.ps1" />
+    <None Include="add_security_file.ps1" />
+    <None Include="fix_vcxproj_corruption.ps1" />
+    <None Include="docs\ARCHITECTURE_CPP_COMPLETE.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="docs\VISUAL_SUMMARY.txt" />
   </ItemGroup>
 </Project>

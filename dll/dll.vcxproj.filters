@@ -9,12 +9,10 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="framework.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="pch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="CoreApiExports_Internal.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
@@ -29,36 +27,19 @@
     <ClCompile Include="CrashHandler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\main\core\CoreApi.cpp" />
-    <ClCompile Include="..\main\core\ProfileManager.cpp" />
-    <ClCompile Include="..\main\core\UserAccountManager.cpp" />
-    <ClCompile Include="..\main\core\SessionEnumerator.cpp" />
-    <ClCompile Include="..\main\system\FileSystemCopier.cpp" />
-    <ClCompile Include="..\main\system\Privileges.cpp" />
-    <ClCompile Include="..\main\system\RegistryEngine.cpp" />
-    <ClCompile Include="..\main\system\VssManager.cpp" />
-    <ClCompile Include="..\main\system\WifiExporter.cpp" />
-    <ClCompile Include="..\main\io\Compression.cpp" />
-    <ClCompile Include="..\main\io\Paths.cpp" />
-    <ClCompile Include="..\main\io\Config.cpp" />
-    <ClCompile Include="..\main\util\ErrorHandling.cpp" />
-    <ClCompile Include="..\main\util\Logging.cpp" />
-    <ClCompile Include="..\main\util\StringUtils.cpp" />
-    <ClCompile Include="..\main\util\ValidationUtils.cpp" />
-    <ClCompile Include="..\main\util\RegistryExporter.cpp" />
     <ClCompile Include="CoreApiPerformance.cpp" />
     <ClCompile Include="MigrationExports.cpp" />
     <ClCompile Include="LocalizationExports.cpp" />
     <ClCompile Include="DependencyManagerExports.cpp" />
-    <ClCompile Include="..\main\io\DependencyManager.cpp" />
     <ClCompile Include="CoreApiExportsAdvanced.cpp" />
-    <ClCompile Include="..\main\system\P2PTransfer.cpp" />
-    <ClCompile Include="..\main\util\SmartFilter.cpp" />
-    <ClCompile Include="..\main\util\ForensicMode.cpp" />
-    <ClCompile Include="..\main\util\MigrationReportGenerator.cpp" />
-    <ClCompile Include="..\main\io\AsyncFileOperations.cpp" />
-    <ClCompile Include="..\main\core\UserManifest.cpp" />
     <ClCompile Include="PerformanceBenchmarks.cpp" />
+    <ClCompile Include="CoreApiExports_Core.cpp" />
+    <ClCompile Include="CoreApiExports_Profile.cpp" />
+    <ClCompile Include="CoreApiExports_FileSystem.cpp" />
+    <ClCompile Include="CoreApiExports_ImportExport.cpp" />
+    <ClCompile Include="CoreApiExports_UserAccount.cpp" />
+    <ClCompile Include="CoreApiExports_Utilities.cpp" />
+    <ClCompile Include="CoreApiExports_Security.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="add_migration_files.ps1" />

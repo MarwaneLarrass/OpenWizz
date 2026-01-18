@@ -158,6 +158,71 @@ namespace MigrationTool {
     };
 
     // =========================================================================
+    // User Deletion Options
+    // =========================================================================
+
+    struct UserDeletionOptions {
+        bool forceLogoff = true;               // Force logoff if user is connected
+        bool killProcesses = true;             // Kill user processes if logoff fails
+        bool deleteSamAccount = true;          // Delete account from SAM database
+        bool deleteRegistryProfile = true;     // Delete profile from registry
+        bool deleteProfileFolder = true;       // Delete C:\Users\username and variations
+        bool deleteRelatedFolders = true;      // Delete folders with username.SUFFIX
+        bool secureErase = false;              // Use secure deletion (slower)
+        bool createBackup = false;             // Create backup before deletion
+        std::wstring backupPath;               // Backup destination if createBackup=true
+        bool dryRun = false;                   // Simulate without actual deletion
+    };
+
+    // =========================================================================
+    // User Trace Information (Radar Detection Results)
+    // =========================================================================
+
+    struct UserTraceInfo {
+        std::wstring username;
+        bool foundInSam = false;               // Found in SAM database
+        bool foundInRegistry = false;          // Found in ProfileList registry
+        std::vector<std::wstring> registrySids;// All SIDs found in registry for this user
+        std::vector<std::wstring> diskFolders; // All folders found on disk (including .SUFFIX)
+        bool isCurrentUser = false;            // Is the currently logged in user
+        bool isSystemAccount = false;          // Is a protected system account
+        bool isConnected = false;              // Has active session
+        DWORD sessionId = 0;                   // Session ID if connected
+        std::vector<DWORD> processIds;         // List of process IDs owned by user
+        std::wstring primaryProfilePath;       // Main profile path (C:\Users\username)
+    };
+
+    // =========================================================================
+    // User Deletion Result
+    // =========================================================================
+
+    struct UserDeletionResult {
+        bool success = false;
+        std::wstring errorMessage;
+        
+        // Detection phase
+        UserTraceInfo tracesFound;
+        
+        // Deletion statistics
+        bool samAccountDeleted = false;
+        uint32_t registryKeysDeleted = 0;
+        uint32_t foldersDeleted = 0;
+        uint64_t bytesDeleted = 0;
+        
+        // Process cleanup
+        bool userLoggedOff = false;
+        uint32_t processesKilled = 0;
+        
+        // Safety checks
+        bool safetyChecksPassed = false;
+        std::vector<std::wstring> warnings;
+        
+        // Backup info
+        bool backupCreated = false;
+        std::wstring backupPath;
+    };
+
+    // =========================================================================
     // Profile Manager
     // Note: Uses ProgressCallback from CoreApi.hpp (status, percent)
     // =========================================================================
@@ -196,6 +261,28 @@ namespace MigrationTool {
             const std::wstring& targetUser,
             const ImportOptions& options = ImportOptions(),
             const ProgressCallback& progress = nullptr);
+
+        /// <summary>
+        /// Completely deletes a user account and all traces from the system
+        /// CRITICAL: Uses multi-source detection (SAM + Registry + Disk) to find all traces
+        /// including orphaned profiles and .SUFFIX folders
+        /// </summary>
+        /// <param name="username">Username to delete</param>
+        /// <param name="options">Deletion options</param>
+        /// <param name="progress">Progress callback (optional)</param>
+        /// <returns>Deletion result with detailed statistics</returns>
+        UserDeletionResult DeleteUserCompletely(
+            const std::wstring& username,
+            const UserDeletionOptions& options = UserDeletionOptions(),
+            const ProgressCallback& progress = nullptr);
+
+        /// <summary>
+        /// Detects all traces of a user without deleting (dry run mode)
+        /// Useful for preview before deletion
+        /// </summary>
+        /// <param name="username">Username to scan for</param>
+        /// <returns>Trace information</returns>
+        UserTraceInfo DetectUserTraces(const std::wstring& username);
 
         /// <summary>
         /// Sets global progress callback

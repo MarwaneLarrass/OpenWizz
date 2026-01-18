@@ -835,18 +835,33 @@ namespace MigrationTool {
                 if (RegOpenKeyExW(hKey, subkeyName, 0, KEY_READ, &hSubKey) == ERROR_SUCCESS) {
                     wchar_t profilePath[MAX_PATH] = {0};
                     DWORD pathLen = sizeof(profilePath);
+                    DWORD pathType = 0;
                     
-                    if (RegQueryValueExW(hSubKey, L"ProfileImagePath", nullptr, nullptr,
+                    if (RegQueryValueExW(hSubKey, L"ProfileImagePath", nullptr, &pathType,
                         reinterpret_cast<LPBYTE>(profilePath), &pathLen) == ERROR_SUCCESS) {
                         
+                        // Handle REG_EXPAND_SZ (environment variables like %SystemDrive%)
+                        std::wstring pathStr;
+                        if (pathType == REG_EXPAND_SZ) {
+                            wchar_t expandedPath[MAX_PATH] = {0};
+                            DWORD expandResult = ExpandEnvironmentStringsW(profilePath, expandedPath, MAX_PATH);
+                            if (expandResult > 0 && expandResult <= MAX_PATH) {
+                                pathStr = expandedPath;
+                            } else {
+                                pathStr = profilePath;
+                            }
+                        } else {
+                            pathStr = profilePath;
+                        }
+                        
                         // Check if this is our user
-                        std::wstring pathStr = profilePath;
                         size_t lastSlash = pathStr.find_last_of(L"\\/");
                         if (lastSlash != std::wstring::npos) {
                             std::wstring pathUsername = pathStr.substr(lastSlash + 1);
                             if (_wcsicmp(pathUsername.c_str(), username.c_str()) == 0) {
                                 RegCloseKey(hSubKey);
                                 RegCloseKey(hKey);
+                                OwLog::Info(L"Found existing profile path in registry: " + pathStr, L"GetOrCreateProfilePath");
                                 return pathStr;
                             }
                         }
@@ -857,29 +872,158 @@ namespace MigrationTool {
             RegCloseKey(hKey);
         }
 
-        // Default path
+        // CRITICAL FIX: Return default path WITHOUT creating directories
+        // Let Windows create the profile properly to avoid duplicates (test! vs test!.COMPUTERNAME)
         std::wstring defaultPath = L"C:\\Users\\" + username;
-        
-        // Create if doesn't exist
-        if (!std::filesystem::exists(defaultPath)) {
-            try {
-                std::filesystem::create_directories(defaultPath);
-                std::filesystem::create_directories(defaultPath + L"\\Desktop");
-                std::filesystem::create_directories(defaultPath + L"\\Documents");
-                std::filesystem::create_directories(defaultPath + L"\\Downloads");
-                std::filesystem::create_directories(defaultPath + L"\\Pictures");
-                std::filesystem::create_directories(defaultPath + L"\\Music");
-                std::filesystem::create_directories(defaultPath + L"\\Videos");
-                std::filesystem::create_directories(defaultPath + L"\\AppData\\Local");
-                std::filesystem::create_directories(defaultPath + L"\\AppData\\Roaming");
-                std::filesystem::create_directories(defaultPath + L"\\AppData\\LocalLow");
-            }
-            catch (...) {
-                // Ignore errors
-            }
-        }
+        OwLog::Info(L"Profile not in registry yet, returning default path (not creating): " + defaultPath, L"GetOrCreateProfilePath");
         
         return defaultPath;
+    }
+
+    // =========================================================================
+    // RegisterProfileInRegistry - CRITICAL FIX for profile path registration
+    // =========================================================================
+    
+    /// <summary>
+    /// Registers a user profile in Windows ProfileList registry
+    /// This prevents Windows from creating .COMPUTERNAME suffixed directories
+    /// when the user first logs in.
+    /// 
+    /// MUST be called BEFORE copying any files to the profile directory.
+    /// </summary>
+    bool RegisterProfileInRegistry(
+        const std::wstring& username,
+        const std::wstring& sid,
+        const std::wstring& profilePath)
+    {
+        auto* logger = OpLogger::UserAccount();
+        logger->Info(L"Registering profile in registry: " + username, L"RegisterProfileInRegistry");
+        logger->Debug(L"  SID: " + sid, L"RegisterProfileInRegistry");
+        logger->Debug(L"  Path: " + profilePath, L"RegisterProfileInRegistry");
+        
+        if (sid.empty() || profilePath.empty()) {
+            logger->Error(L"Cannot register profile: SID or path is empty", L"RegisterProfileInRegistry");
+            return false;
+        }
+        
+        // Ensure SID is a valid user SID (S-1-5-21-...)
+        if (sid.length() < 9 || sid.substr(0, 9) != L"S-1-5-21-") {
+            logger->Error(L"Invalid SID format: " + sid, L"RegisterProfileInRegistry");
+            return false;
+        }
+        
+        // Open ProfileList registry key
+        HKEY hProfileList = nullptr;
+        LONG result = RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
+            0,
+            KEY_READ | KEY_WRITE,
+            &hProfileList);
+        
+        if (result != ERROR_SUCCESS) {
+            logger->LogWinError(L"RegOpenKeyEx (ProfileList)", result, L"RegisterProfileInRegistry");
+            OwLog::Error(L"Failed to open ProfileList registry key: " + std::to_wstring(result), L"RegisterProfileInRegistry");
+            return false;
+        }
+        
+        // RAII cleanup
+        struct KeyGuard {
+            HKEY key;
+            ~KeyGuard() { if (key) RegCloseKey(key); }
+        } guard{ hProfileList };
+        
+        // Create or open the SID subkey
+        HKEY hUserProfile = nullptr;
+        DWORD disposition = 0;
+        result = RegCreateKeyExW(
+            hProfileList,
+            sid.c_str(),
+            0,
+            nullptr,
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            nullptr,
+            &hUserProfile,
+            &disposition);
+        
+        if (result != ERROR_SUCCESS) {
+            logger->LogWinError(L"RegCreateKeyEx (User SID)", result, L"RegisterProfileInRegistry");
+            OwLog::Error(L"Failed to create/open user profile key: " + std::to_wstring(result), L"RegisterProfileInRegistry");
+            return false;
+        }
+        
+        KeyGuard userGuard{ hUserProfile };
+        
+        if (disposition == REG_CREATED_NEW_KEY) {
+            logger->Success(L"Created new profile registry key for SID: " + sid, L"RegisterProfileInRegistry");
+        } else {
+            logger->Info(L"Opened existing profile registry key for SID: " + sid, L"RegisterProfileInRegistry");
+        }
+        
+        // Set ProfileImagePath (REG_EXPAND_SZ to support %SystemDrive% etc.)
+        result = RegSetValueExW(
+            hUserProfile,
+            L"ProfileImagePath",
+            0,
+            REG_EXPAND_SZ,
+            reinterpret_cast<const BYTE*>(profilePath.c_str()),
+            static_cast<DWORD>((profilePath.length() + 1) * sizeof(wchar_t)));
+        
+        if (result != ERROR_SUCCESS) {
+            logger->LogWinError(L"RegSetValueEx (ProfileImagePath)", result, L"RegisterProfileInRegistry");
+            OwLog::Error(L"Failed to set ProfileImagePath: " + std::to_wstring(result), L"RegisterProfileInRegistry");
+            return false;
+        }
+        
+        logger->Success(L"Set ProfileImagePath: " + profilePath, L"RegisterProfileInRegistry");
+        
+        // Set State = 0 (profile is valid and loaded)
+        DWORD state = 0;
+        result = RegSetValueExW(
+            hUserProfile,
+            L"State",
+            0,
+            REG_DWORD,
+            reinterpret_cast<const BYTE*>(&state),
+            sizeof(DWORD));
+        
+        if (result == ERROR_SUCCESS) {
+            logger->Debug(L"Set State = 0", L"RegisterProfileInRegistry");
+        }
+        
+        // Set RefCount = 0 (profile is not currently in use)
+        DWORD refCount = 0;
+        result = RegSetValueExW(
+            hUserProfile,
+            L"RefCount",
+            0,
+            REG_DWORD,
+            reinterpret_cast<const BYTE*>(&refCount),
+            sizeof(DWORD));
+        
+        if (result == ERROR_SUCCESS) {
+            logger->Debug(L"Set RefCount = 0", L"RegisterProfileInRegistry");
+        }
+        
+        // Set Flags = 0 (normal profile)
+        DWORD flags = 0;
+        result = RegSetValueExW(
+            hUserProfile,
+            L"Flags",
+            0,
+            REG_DWORD,
+            reinterpret_cast<const BYTE*>(&flags),
+            sizeof(DWORD));
+        
+        if (result == ERROR_SUCCESS) {
+            logger->Debug(L"Set Flags = 0", L"RegisterProfileInRegistry");
+        }
+        
+        OwLog::Success(L"Profile registered in registry: " + username + L" -> " + profilePath, L"RegisterProfileInRegistry");
+        logger->Success(L"Profile registration complete", L"RegisterProfileInRegistry");
+        
+        return true;
     }
 
     // =========================================================================

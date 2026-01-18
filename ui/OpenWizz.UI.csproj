@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -13,7 +13,7 @@
     <Company>Sartome</Company>
     <Product>OpenWizz</Product>
     <Description>Professional Windows Profile Migration Tool with modern UI</Description>
-    <Copyright>Copyright © 2026 OpenWizz</Copyright>
+    <Copyright>Copyright Â© 2026 OpenWizz</Copyright>
     <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
     <PackageIcon>OpenWizz.png</PackageIcon>
     <!-- Suppress trimming warnings from WPF generated code that cannot be fixed -->
@@ -100,7 +100,7 @@
     <!-- Updated to .NET 10 compatible versions -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageReference Include="System.DirectoryServices.AccountManagement" Version="10.0.2" />
+    <!-- System.DirectoryServices.AccountManagement removed - using native C++ for performance -->
     <PackageReference Include="System.Management" Version="10.0.2" />
   </ItemGroup>
 
@@ -201,25 +201,27 @@
     <Copy SourceFiles="$(DllProjectOutput)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="Exists('$(DllProjectOutput)')">
       <Output TaskParameter="CopiedFiles" ItemName="CopiedDll" />
     </Copy>
-    <Message Text="✓ Copied native OpenWizz.dll ($(NativeArch)) from DLL project" Importance="$(MessageImportance)" Condition="'@(CopiedDll)' != ''" />
+    <Message Text="âœ“ Copied native OpenWizz.dll ($(NativeArch)) from DLL project" Importance="$(MessageImportance)" Condition="'@(CopiedDll)' != ''" />
     
     <!-- Fallback to Win32 folder for x86 -->
     <Copy SourceFiles="$(Win32Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x86' AND !Exists('$(DllProjectOutput)') AND Exists('$(Win32Output)')">
       <Output TaskParameter="CopiedFiles" ItemName="CopiedDllWin32" />
     </Copy>
-    <Message Text="✓ Copied native OpenWizz.dll from Win32 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllWin32)' != ''" />
+    <Message Text="âœ“ Copied native OpenWizz.dll from Win32 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllWin32)' != ''" />
     
     <!-- Fallback to x64 folder -->
     <Copy SourceFiles="$(X64Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x64' AND !Exists('$(DllProjectOutput)') AND Exists('$(X64Output)')">
       <Output TaskParameter="CopiedFiles" ItemName="CopiedDllX64" />
     </Copy>
-    <Message Text="✓ Copied native OpenWizz.dll from x64 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllX64)' != ''" />
+    <Message Text="âœ“ Copied native OpenWizz.dll from x64 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllX64)' != ''" />
     
     <!-- Success message when DLL is found -->
-    <Message Text="✓ Native library ready ($(NativeArch))" Importance="low" Condition="Exists('$(NativeDllDest)')" />
+    <Message Text="âœ“ Native library ready ($(NativeArch))" Importance="low" Condition="Exists('$(NativeDllDest)')" />
     
     <!-- Info message if DLL not found -->
-    <Message Text="ℹ Native OpenWizz.dll not found for $(NativeArch) - UI will use mock data. Build the 'dll' project for the target architecture." Importance="low" Condition="!Exists('$(NativeDllDest)')" />
+    <Message Text="â„¹ Native OpenWizz.dll not found for $(NativeArch) - UI will use mock data. Build the 'dll' project for the target architecture." Importance="low" Condition="!Exists('$(NativeDllDest)')" />
   </Target>
 
 </Project>
+
+

@@ -1,0 +1,264 @@
+// ============================================================================
+// ProfilesView.xaml.cs
+// User Profiles List and Management View Code-Behind
+//
+// Copyright (C) 2024-2026 OpenWizz Contributors
+// This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
+// ============================================================================
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using OpenWizz.UI.Models;
+using OpenWizz.UI.Services;
+
+namespace OpenWizz.UI.Views
+{
+    /// <summary>
+    /// User Profiles List and Management View
+    /// </summary>
+    public partial class ProfilesView : UserControl
+    {
+        private readonly LocalizationService? _loc;
+        private ICoreApiService? _coreApi;
+        private QueueManager? _queueManager;
+        
+        private List<UserProfile> _allProfiles = [];
+        private List<UserProfile> _filteredProfiles = [];
+        private CancellationTokenSource? _sizeCts;
+        private bool _isLoaded;
+
+        /// <summary>
+        /// Event raised when user requests to configure import
+        /// </summary>
+        public event EventHandler? ConfigureImportRequested;
+
+        /// <summary>
+        /// Event raised when profiles are added to export queue
+        /// </summary>
+        public event EventHandler<List<UserProfile>>? ProfilesAddedToQueue;
+
+        private string L(string key) => _loc?.GetString(key) ?? key;
+
+        public ProfilesView()
+        {
+            try
+            {
+                _loc = LocalizationService.Instance;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ProfilesView] LocalizationService init failed: {ex.Message}");
+            }
+
+            InitializeComponent();
+            Loaded += ProfilesView_Loaded;
+        }
+
+        /// <summary>
+        /// Initialize the view with services
+        /// </summary>
+        public void Initialize(ICoreApiService coreApi, QueueManager queueManager)
+        {
+            _coreApi = coreApi;
+            _queueManager = queueManager;
+        }
+
+        private async void ProfilesView_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (_isLoaded) return;
+            _isLoaded = true;
+
+            if (_coreApi == null)
+            {
+                try
+                {
+                    _coreApi = new CoreApiService();
+                    _queueManager = new QueueManager(_coreApi);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[ProfilesView] CoreAPI init failed: {ex.Message}");
+                }
+            }
+
+            await RefreshProfilesAsync();
+        }
+
+        /// <summary>
+        /// Refresh profiles list
+        /// </summary>
+        public async Task RefreshProfilesAsync()
+        {
+            try
+            {
+                _sizeCts?.Cancel();
+                _sizeCts = new CancellationTokenSource();
+
+                if (_coreApi == null) return;
+
+                await Task.Run(() => _coreApi.Initialize());
+                _allProfiles = await Task.Run(() => _coreApi.GetProfiles());
+
+                ApplyFilter();
+                UpdateStats();
+
+                // Calculate sizes in background
+                var progress = new Progress<UserProfile>(p =>
+                {
+                    Dispatcher.Invoke(() => ProfilesDataGrid?.Items.Refresh());
+                });
+
+                await _coreApi.CalculateProfileSizesAsync(_allProfiles, progress, _sizeCts.Token);
+                UpdateStats();
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelled, ignore
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ProfilesView] RefreshProfilesAsync error: {ex.Message}");
+            }
+        }
+
+        private void ApplyFilter()
+        {
+            var searchText = SearchBox?.Text?.Trim().ToLowerInvariant() ?? "";
+            var filterIndex = FilterCombo?.SelectedIndex ?? 0;
+
+            _filteredProfiles = _allProfiles.Where(p =>
+            {
+                // Search filter
+                if (!string.IsNullOrEmpty(searchText))
+                {
+                    if (!p.Username.Contains(searchText, StringComparison.OrdinalIgnoreCase) &&
+                        !p.Path.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+
+                // Status filter
+                return filterIndex switch
+                {
+                    1 => p.IsLoaded, // Active
+                    2 => !p.IsLoaded, // Inactive
+                    3 => p.IsDomain, // Domain
+                    4 => !p.IsDomain, // Local
+                    5 => !p.CanExport, // Disabled
+                    _ => true // All
+                };
+            }).ToList();
+
+            if (ProfilesDataGrid != null)
+            {
+                ProfilesDataGrid.ItemsSource = _filteredProfiles;
+            }
+        }
+
+        private void UpdateStats()
+        {
+            if (TotalProfilesText != null)
+                TotalProfilesText.Text = _allProfiles.Count.ToString();
+
+            if (ActiveProfilesText != null)
+                ActiveProfilesText.Text = _allProfiles.Count(p => p.IsLoaded).ToString();
+
+            if (DomainProfilesText != null)
+                DomainProfilesText.Text = _allProfiles.Count(p => p.IsDomain).ToString();
+
+            if (TotalSizeText != null)
+            {
+                var totalSize = _allProfiles.Sum(p => p.ProfileSize);
+                var sizeGb = totalSize / (1024.0 * 1024.0 * 1024.0);
+                TotalSizeText.Text = sizeGb >= 1 ? $"{sizeGb:F1} GB" : $"{totalSize / (1024.0 * 1024.0):F0} MB";
+            }
+        }
+
+        private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ApplyFilter();
+        }
+
+        private void FilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isLoaded) ApplyFilter();
+        }
+
+        private void ProfilesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            var selected = ProfilesDataGrid?.SelectedItems.Cast<UserProfile>().ToList() ?? [];
+            var count = selected.Count;
+
+            if (DeleteProfileButton != null)
+                DeleteProfileButton.IsEnabled = count > 0;
+
+            if (AddToExportQueueButton != null)
+                AddToExportQueueButton.IsEnabled = count > 0 && selected.All(p => p.CanExport);
+
+            if (SelectedProfileText != null)
+            {
+                SelectedProfileText.Text = count switch
+                {
+                    0 => L("Profiles.NoSelection"),
+                    1 => string.Format(L("Profiles.OneSelected"), selected[0].Username),
+                    _ => string.Format(L("Profiles.MultipleSelected"), count)
+                };
+            }
+        }
+
+        private async void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
+        {
+            var selected = ProfilesDataGrid?.SelectedItems.Cast<UserProfile>().ToList() ?? [];
+            if (selected.Count == 0) return;
+
+            var message = selected.Count == 1
+                ? $"Delete profile '{selected[0].Username}'? This cannot be undone."
+                : $"Delete {selected.Count} profiles? This cannot be undone.";
+
+            if (MessageBox.Show(message, "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+
+            foreach (var profile in selected)
+            {
+                if (_coreApi == null) continue;
+                var result = _coreApi.DeleteProfile(profile.Username);
+                if (!result.Success)
+                {
+                    MessageBox.Show($"Failed to delete {profile.Username}: {result.ErrorMessage}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+
+            await RefreshProfilesAsync();
+        }
+
+        private void AddToExportQueueButton_Click(object sender, RoutedEventArgs e)
+        {
+            var selected = ProfilesDataGrid?.SelectedItems.Cast<UserProfile>().ToList() ?? [];
+            if (selected.Count == 0) return;
+
+            ProfilesAddedToQueue?.Invoke(this, selected);
+        }
+
+        private void ConfigureImportButton_Click(object sender, RoutedEventArgs e)
+        {
+            ConfigureImportRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+}

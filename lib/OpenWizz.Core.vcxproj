@@ -105,7 +105,7 @@
       <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -124,7 +124,7 @@
       <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor /fp:fast /GL /Gw /Gy %(AdditionalOptions)</AdditionalOptions>
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
@@ -148,7 +148,7 @@
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -167,7 +167,7 @@
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor /fp:fast /GL /Gw /Gy %(AdditionalOptions)</AdditionalOptions>
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
@@ -194,12 +194,19 @@
     <ClCompile Include="..\main\core\OperationCallback.cpp" />
     <ClCompile Include="..\main\core\UserAccountManager.cpp" />
     <ClCompile Include="..\main\core\UserManifest.cpp" />
+    <ClCompile Include="..\main\core\ProfileHelpers.cpp" />
+    <ClCompile Include="..\main\core\FileOperations.cpp" />
+    <ClCompile Include="..\main\core\RegistryOperations.cpp" />
+    <ClCompile Include="..\main\core\ProfileSizeCalculator.cpp" />
+    <ClCompile Include="..\main\core\CompressionEngine.cpp" />
     <!-- System Operations -->
     <ClCompile Include="..\main\system\FileSystemCopier.cpp" />
     <ClCompile Include="..\main\system\Privileges.cpp" />
     <ClCompile Include="..\main\system\RegistryEngine.cpp" />
     <ClCompile Include="..\main\system\RegistryRemapping.cpp" />
     <ClCompile Include="..\main\system\SecurityValidator.cpp" />
+    <ClCompile Include="..\main\system\SecurityUtils.cpp" />
+    <ClCompile Include="..\main\system\ProfileSecurityManager.cpp" />
     <ClCompile Include="..\main\system\ShellFolderRedirection.cpp" />
     <ClCompile Include="..\main\system\SidTranslation.cpp" />
     <ClCompile Include="..\main\system\VssManager.cpp" />
@@ -271,6 +278,8 @@
     <ClInclude Include="..\main\header\RegistryRemapping.hpp" />
     <ClInclude Include="..\main\header\ScopedHandle.hpp" />
     <ClInclude Include="..\main\header\SecurityValidator.hpp" />
+    <ClInclude Include="..\main\header\SecurityUtils.hpp" />
+    <ClInclude Include="..\main\header\ProfileSecurityManager.hpp" />
     <ClInclude Include="..\main\header\SessionEnumerator.hpp" />
     <ClInclude Include="..\main\header\SettingsManager.hpp" />
     <ClInclude Include="..\main\header\ShellFolderRedirection.hpp" />
@@ -289,6 +298,10 @@
     <ClInclude Include="..\main\header\ProcessRunner.hpp" />
     <ClInclude Include="..\main\header\OperationLogger.hpp" />
     <ClInclude Include="..\main\header\DomainResolutionCache.hpp" />
+    <ClInclude Include="..\main\header\CompressionEngine.hpp" />
+    <ClInclude Include="..\main\header\FileOperations.hpp" />
+    <ClInclude Include="..\main\header\ProfileSizeCalculator.hpp" />
+    <ClInclude Include="..\main\header\RegistryOperations.hpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

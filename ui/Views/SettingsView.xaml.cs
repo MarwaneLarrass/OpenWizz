@@ -309,6 +309,54 @@ namespace OpenWizz.UI.Views
             }
         }
 
+        private void CompressionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded) return;
+            
+            if (CompressionCombo.SelectedItem is ComboBoxItem item)
+            {
+                var compressionLevel = item.Tag?.ToString() ?? "Normal";
+                
+                try
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Compression level changed to: {compressionLevel}");
+                    
+                    // Save to settings
+                    var settings = AppSettings.Load();
+                    settings.CompressionLevel = compressionLevel;
+                    settings.Save();
+                    
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Compression level saved: {compressionLevel}");
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Compression level change error: {ex.Message}");
+                }
+            }
+        }
+
+        private void CreateArchiveCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded) return;
+            
+            try
+            {
+                var createArchive = CreateArchiveCheck?.IsChecked ?? true;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive changed to: {createArchive}");
+                
+                // Save to settings
+                var settings = AppSettings.Load();
+                settings.CreateArchive = createArchive;
+                settings.Save();
+                
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive saved: {createArchive}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive change error: {ex.Message}");
+            }
+        }
+
         private static void RestartApplication()
         {
             try

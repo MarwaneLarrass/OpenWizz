@@ -1,0 +1,42 @@
+// ============================================================================
+// AdvancedView.xaml.cs (MODERNISÉ)
+// Code-behind minimal suivant le pattern MVVM strict
+// Conforme SonarQube et .NET 10
+//
+// Copyright (C) 2024-2026 OpenWizz Contributors
+// ============================================================================
+
+namespace OpenWizz.UI.Views;
+
+/// <summary>
+/// Vue avancée pour l'exécution de commandes en ligne
+/// </summary>
+/// <remarks>
+/// Code-behind minimal - Toute la logique est dans AdvancedViewModel
+/// Utilise le pattern MVVM pour séparation UI/logique
+/// </remarks>
+public sealed partial class AdvancedView : UserControl
+{
+    public AdvancedView()
+    {
+        InitializeComponent();
+        
+        // Injection du ViewModel
+        DataContext = new AdvancedViewModel();
+    }
+
+    /// <summary>
+    /// Initialise avec un service CoreAPI spécifique (pour tests)
+    /// </summary>
+    /// <param name="coreApi">Service CoreAPI à utiliser</param>
+    public void Initialize(ICoreApiService? coreApi)
+    {
+        if (coreApi is null)
+            return;
+
+        DataContext = new AdvancedViewModel(coreApi);
+    }
+
+    // NOTE: Plus d'event handlers ici - tout est géré par Commands dans le ViewModel
+    // Cela améliore la testabilité et respecte MVVM
+}

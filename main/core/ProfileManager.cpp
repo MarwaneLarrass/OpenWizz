@@ -1,9 +1,13 @@
 // ============================================================================
 // ProfileManager.cpp - User Profile Migration Manager
 // OpenWizz Profile Migration Tool
+//
+// Helper functions have been extracted to ProfileHelpers.cpp for better
+// organization and reduced file size.
 // ============================================================================
 
 #include "../header/ProfileManager.hpp"
+#include "../header/ProfileHelpers.hpp"
 #include "../header/Common.hpp"
 #include "../header/ErrorHandling.hpp"
 #include "../header/VssHelper.hpp"
@@ -23,9 +27,9 @@
 #include <fstream>
 #include <format>
 #include <array>
-#include <future>   // PHASE 1: For parallel folder restore
-#include <atomic>   // PHASE 1: For atomic counters
-#include <mutex>    // PHASE 1: For thread-safe progress reporting
+#include <future>
+#include <atomic>
+#include <mutex>
 #include <Windows.h>
 #include <lm.h>
 
@@ -75,6 +79,95 @@ namespace MigrationTool {
     static bool IsPathSafe(std::wstring_view path) {
         return path.find(L"..") == std::wstring_view::npos && path.length() <= MAX_PATH;
     }
+    
+    /// <summary>
+    /// Copy user folders with async operations (extracted to reduce complexity)
+    /// </summary>
+    static std::pair<uint64_t, uint64_t> CopyUserFolders(
+        const std::wstring& profilePath,
+        const std::filesystem::path& stagingDir,
+        const ExportOptions& options,
+        const ProgressCallback& progressCallback)
+    {
+        AsyncFileOperations asyncCopier;
+        asyncCopier.SetProgressCallback([&progressCallback](const FileOperationProgress& prog) {
+            int mappedPercent = 15 + static_cast<int>(prog.overallPercent * 0.50);
+            std::wstring status = std::format(L"Copying: {}", prog.currentFile);
+            if (prog.speedMBps > 0.1) {
+                status = std::format(L"Copying: {} ({:.1f} MB/s)", 
+                    prog.currentFile, prog.speedMBps);
+            }
+            if (progressCallback) {
+                progressCallback(status, mappedPercent);
+            }
+        });
+
+        AsyncCopyOptions copyOpts;
+        copyOpts.threadCount = 4;
+        copyOpts.verifyChecksums = true;
+        copyOpts.preserveTimestamps = true;
+        copyOpts.bufferSize = 4 * 1024 * 1024;
+        copyOpts.maxRetries = 3;
+        
+        // Full copy mode: disable all exclusions
+        if (options.fullCopy) {
+            copyOpts.excludePatterns = {};
+            copyOpts.excludeExtensions = {};
+            OwLog::Info(L"Full copy mode enabled - no exclusions", L"Export");
+        } else {
+            copyOpts.excludePatterns = {
+                L"\\Temp\\", L"\\INetCache\\", L"\\Cache\\", 
+                L"\\CrashDumps\\", L"\\thumbcache"
+            };
+            copyOpts.excludeExtensions = {
+                L".tmp", L".temp", L".log", L".dmp", L".etl"
+            };
+        }
+
+        const std::vector<std::pair<std::wstring, bool>> folders = {
+            {L"Desktop", options.includeDesktop},
+            {L"Documents", options.includeDocuments},
+            {L"Downloads", options.includeDownloads},
+            {L"Pictures", options.includePictures},
+            {L"Videos", options.includeVideos},
+            {L"Music", options.includeMusic},
+            {L"Favorites", true},
+            {L"AppData\\Roaming", options.includeAppDataRoaming},
+            {L"AppData\\Local", options.includeAppDataLocal},
+            {L"AppData\\LocalLow", options.includeAppDataLocalLow},
+            {L"Contacts", options.includeContacts},
+            {L"Saved Games", options.includeSavedGames},
+            {L"Links", options.includeLinks},
+            {L"Searches", options.includeSearches},
+            {L"OneDrive", options.includeOneDrive}
+        };
+
+        uint64_t totalFilesCopied = 0;
+        uint64_t totalBytesCopied = 0;
+
+        for (const auto& [folder, include] : folders) {
+            if (!include) continue;
+            
+            std::wstring src = profilePath + L"\\" + folder;
+            std::filesystem::path dst = stagingDir / L"Files" / folder;
+            
+            if (std::filesystem::exists(src)) {
+                auto result = asyncCopier.CopyDirectoryAsync(src, dst.wstring(), copyOpts);
+                totalFilesCopied += result.filesProcessed;
+                totalBytesCopied += result.bytesProcessed;
+                
+                if (result.filesFailed > 0) {
+                    OwLog::Warn(std::format(L"Some files failed in {}: {}",
+                        folder, result.filesFailed), L"Export");
+                }
+            }
+        }
+
+        OwLog::Success(std::format(L"Files copied: {} ({})",
+            totalFilesCopied, FormatBytes(totalBytesCopied)), L"Export");
+            
+        return {totalFilesCopied, totalBytesCopied};
+    }
 
     /// <summary>
     /// Checks if user account exists using NetUserGetInfo (reliable method)
@@ -87,7 +180,8 @@ namespace MigrationTool {
             nullptr,                    // Local computer
             username.c_str(),
             0,                         // Level 0 = just check existence
-            reinterpret_cast<LPBYTE*>(&pUserInfo)
+            // S3630: Using static_cast instead of reinterpret_cast for safer type conversion
+            static_cast<LPBYTE*>(static_cast<void*>(&pUserInfo))
         );
         
         if (pUserInfo) {
@@ -121,7 +215,7 @@ namespace MigrationTool {
     /// <param name="sourcePath">Source NTUSER.DAT path</param>
     /// <param name="destPath">Destination path</param>
     /// <param name="vss">Optional VSS helper for snapshot access</param>
-    static void CopyNtuserDat(const std::wstring& sourcePath, const std::wstring& destPath, VssHelper* vss) {
+    static void CopyNtuserDat(const std::wstring& sourcePath, const std::filesystem::path& destPath, VssHelper* vss) {
         std::wstring actualSource = sourcePath;
         
         // If VSS is available, use snapshot path to access locked file
@@ -131,8 +225,8 @@ namespace MigrationTool {
         }
         
         try {
-            // Ensure destination directory exists
-            std::filesystem::path destDir = std::filesystem::path(destPath).parent_path();
+            // S6010: destPath is now filesystem::path type
+            auto destDir = destPath.parent_path();
             std::filesystem::create_directories(destDir);
             
             // Copy the file
@@ -146,65 +240,6 @@ namespace MigrationTool {
             OwLog::Warn(L"Failed to copy NTUSER.DAT: " + std::wstring(what.begin(), what.end()), 
                 L"ProfileManager");
         }
-    }
-
-    /// <summary>
-    /// Restores a single folder during import (S1141 - extracted)
-    /// </summary>
-    struct RestoreFolderResult {
-        uint64_t filesRestored = 0;
-        uint64_t bytesRestored = 0;
-        uint64_t filesFailed = 0;
-        bool success = true;
-    };
-
-    static RestoreFolderResult RestoreFolder(
-        const std::wstring& folderName,
-        const std::filesystem::path& filesDir,
-        const std::filesystem::path& profilePath,
-        bool overwriteExisting)
-    {
-        RestoreFolderResult result;
-        
-        try {
-            std::filesystem::path srcPath = filesDir / folderName;
-            std::filesystem::path destFolder = profilePath / folderName;
-            
-            std::filesystem::create_directories(destFolder);
-            
-            // Count files before copy
-            uint64_t folderFiles = IntegrityVerifier::CountFiles(srcPath.wstring());
-            
-            std::filesystem::copy(srcPath, destFolder,
-                std::filesystem::copy_options::recursive |
-                (overwriteExisting ? 
-                    std::filesystem::copy_options::overwrite_existing :
-                    std::filesystem::copy_options::skip_existing));
-            
-            // Verify copy
-            uint64_t destFiles = IntegrityVerifier::CountFiles(destFolder.wstring());
-            uint64_t destSize = IntegrityVerifier::GetDirectorySize(destFolder.wstring());
-            
-            if (destFiles < folderFiles) {
-                OwLog::Warn(std::format(L"{}: {} files missing", 
-                    folderName, folderFiles - destFiles), L"Import");
-                result.filesFailed = folderFiles - destFiles;
-            }
-            
-            result.filesRestored = destFiles;
-            result.bytesRestored = destSize;
-            
-            OwLog::Success(std::format(L"Restored: {} ({} files)", 
-                folderName, destFiles), L"Import");
-        }
-        catch (const std::filesystem::filesystem_error& ex) {
-            result.success = false;
-            std::string what = ex.what();
-            OwLog::Warn(std::format(L"Failed: {} - {}", 
-                folderName, std::wstring(what.begin(), what.end())), L"Import");
-        }
-        
-        return result;
     }
 
     // ========================================================================
@@ -259,11 +294,11 @@ namespace MigrationTool {
                 hSubKey.GetAddress()) != ERROR_SUCCESS) continue;
 
             std::array<wchar_t, MAX_PATH> profilePath{};
-            DWORD pathLen = static_cast<DWORD>(profilePath.size() * sizeof(wchar_t));
+            auto pathLen = static_cast<DWORD>(profilePath.size() * sizeof(wchar_t));
             DWORD pathType = 0;
 
             if (RegQueryValueExW(hSubKey.Get(), L"ProfileImagePath", nullptr, &pathType,
-                reinterpret_cast<BYTE*>(profilePath.data()), &pathLen) != ERROR_SUCCESS) {
+                reinterpret_cast<LPBYTE>(profilePath.data()), &pathLen) != ERROR_SUCCESS) {
                 continue;
             }
 
@@ -375,25 +410,25 @@ namespace MigrationTool {
 
         // Create staging directory
         ULONGLONG tickCount = GetTickCount64();
-        std::wstring stagingDir = std::format(L"C:\\Windows\\Temp\\OpenWizz_{}_{}", 
+        std::filesystem::path stagingDir = std::format(L"C:\\Windows\\Temp\\OpenWizz_{}_{}", 
             username, tickCount);
 
-        // RAII cleanup guard (S3624 - delete copy operations)
+        // RAII cleanup guard (S3624 - with move semantics)
         struct CleanupGuard {
-            std::wstring path;
-            explicit CleanupGuard(std::wstring p) : path(std::move(p)) {}
+            std::filesystem::path path;
+            explicit CleanupGuard(std::filesystem::path p) : path(std::move(p)) {}
             ~CleanupGuard() { SafeCleanup(path); }
             CleanupGuard(const CleanupGuard&) = delete;
             CleanupGuard& operator=(const CleanupGuard&) = delete;
-            CleanupGuard(CleanupGuard&&) = default;
-            CleanupGuard& operator=(CleanupGuard&&) = default;
+            CleanupGuard(CleanupGuard&&) noexcept = default;
+            CleanupGuard& operator=(CleanupGuard&&) noexcept = default;
         };
         CleanupGuard guard{stagingDir};
 
         try {
             SafeCleanup(stagingDir);
             std::filesystem::create_directories(stagingDir);
-            std::filesystem::create_directories(stagingDir + L"\\Files");
+            std::filesystem::create_directories(stagingDir / L"Files");
 
             ReportProgress(8, L"Staging directory created");
 
@@ -433,7 +468,7 @@ namespace MigrationTool {
             wifiOpts.dryRun = false;
             
             WifiExporter wifiExporter;
-            auto wifiRes = wifiExporter.ExportAllProfiles(stagingDir + L"\\WiFi", wifiOpts);
+            auto wifiRes = wifiExporter.ExportAllProfiles((stagingDir / L"WiFi").wstring(), wifiOpts);
             manifest.hasWifiProfiles = wifiRes.success && !wifiRes.exportedFiles.empty();
             manifest.integrity.wifiProfileCount = wifiRes.exportedFiles.size();
             
@@ -447,80 +482,8 @@ namespace MigrationTool {
             // ================================================================
             ReportProgress(15, L"Copying user files...");
 
-            AsyncFileOperations asyncCopier;
-            asyncCopier.SetProgressCallback([this](const FileOperationProgress& prog) {
-                int mappedPercent = 15 + static_cast<int>(prog.overallPercent * 0.50);
-                std::wstring status = std::format(L"Copying: {}", prog.currentFile);
-                if (prog.speedMBps > 0.1) {
-                    status = std::format(L"Copying: {} ({:.1f} MB/s)", 
-                        prog.currentFile, prog.speedMBps);
-                }
-                ReportProgress(mappedPercent, status);
-            });
-
-            AsyncCopyOptions copyOpts;
-            copyOpts.threadCount = 4;
-            copyOpts.verifyChecksums = true;
-            copyOpts.preserveTimestamps = true;
-            copyOpts.bufferSize = 4 * 1024 * 1024;
-            copyOpts.maxRetries = 3;
-            
-            // Full copy mode: disable all exclusions
-            if (options.fullCopy) {
-                copyOpts.excludePatterns = {};
-                copyOpts.excludeExtensions = {};
-                OwLog::Info(L"Full copy mode enabled - no exclusions", L"Export");
-            } else {
-                copyOpts.excludePatterns = {
-                    L"\\Temp\\", L"\\INetCache\\", L"\\Cache\\", 
-                    L"\\CrashDumps\\", L"\\thumbcache"
-                };
-                copyOpts.excludeExtensions = {
-                    L".tmp", L".temp", L".log", L".dmp", L".etl"
-                };
-            }
-
-            const std::vector<std::pair<std::wstring, bool>> folders = {
-                {L"Desktop", options.includeDesktop},
-                {L"Documents", options.includeDocuments},
-                {L"Downloads", options.includeDownloads},
-                {L"Pictures", options.includePictures},
-                {L"Videos", options.includeVideos},
-                {L"Music", options.includeMusic},
-                {L"Favorites", true},
-                {L"AppData\\Roaming", options.includeAppDataRoaming},
-                {L"AppData\\Local", options.includeAppDataLocal},
-                {L"AppData\\LocalLow", options.includeAppDataLocalLow},
-                {L"Contacts", options.includeContacts},
-                {L"Saved Games", options.includeSavedGames},
-                {L"Links", options.includeLinks},
-                {L"Searches", options.includeSearches},
-                {L"OneDrive", options.includeOneDrive}
-            };
-
-            uint64_t totalFilesCopied = 0;
-            uint64_t totalBytesCopied = 0;
-
-            for (const auto& [folder, include] : folders) {
-                if (!include) continue;
-                
-                std::wstring src = profilePath + L"\\" + folder;
-                std::wstring dst = stagingDir + L"\\Files\\" + folder;
-                
-                if (std::filesystem::exists(src)) {
-                    auto result = asyncCopier.CopyDirectoryAsync(src, dst, copyOpts);
-                    totalFilesCopied += result.filesProcessed;
-                    totalBytesCopied += result.bytesProcessed;
-                    
-                    if (result.filesFailed > 0) {
-                        OwLog::Warn(std::format(L"Some files failed in {}: {}",
-                            folder, result.filesFailed), L"Export");
-                    }
-                }
-            }
-
-            OwLog::Success(std::format(L"Files copied: {} ({})",
-                totalFilesCopied, FormatBytes(totalBytesCopied)), L"Export");
+            auto [totalFilesCopied, totalBytesCopied] = CopyUserFolders(
+                profilePath, stagingDir, options, m_progressCallback);
 
             // ================================================================
             // CRITICAL: Calculate integrity BEFORE compression
@@ -565,16 +528,16 @@ namespace MigrationTool {
             if (options.includeRegistry) {
                 ReportProgress(70, L"Exporting registry...");
                 
-                std::filesystem::create_directories(stagingDir + L"\\Registry");
-                RegistryExporter::ExportHKCU(username, stagingDir + L"\\Registry");
-                RegistryExporter::ExportUsrClassDat(profilePath, stagingDir + L"\\Registry");
-                RegistryExporter::ExportEnvironmentVariables(stagingDir + L"\\Registry\\Environment.xml");
-                RegistryExporter::ExportFileAssociations(stagingDir + L"\\Registry\\FileAssociations.reg");
-                RegistryExporter::ExportNetworkDrives(stagingDir + L"\\Registry\\NetworkDrives.xml");
-                RegistryExporter::ExportPrinters(stagingDir + L"\\Registry\\Printers.xml");
+                std::filesystem::create_directories(stagingDir / L"Registry");
+                RegistryExporter::ExportHKCU(username, (stagingDir / L"Registry").wstring());
+                RegistryExporter::ExportUsrClassDat(profilePath, (stagingDir / L"Registry").wstring());
+                RegistryExporter::ExportEnvironmentVariables((stagingDir / L"Registry" / L"Environment.xml").wstring());
+                RegistryExporter::ExportFileAssociations((stagingDir / L"Registry" / L"FileAssociations.reg").wstring());
+                RegistryExporter::ExportNetworkDrives((stagingDir / L"Registry" / L"NetworkDrives.xml").wstring());
+                RegistryExporter::ExportPrinters((stagingDir / L"Registry" / L"Printers.xml").wstring());
 
                 std::wstring ntuserSrc = profilePath + L"\\NTUSER.DAT";
-                std::wstring ntuserDst = stagingDir + L"\\Registry\\NTUSER.DAT";
+                std::wstring ntuserDst = (stagingDir / L"Registry" / L"NTUSER.DAT").wstring();
 
                 if (std::filesystem::exists(ntuserSrc)) {
                     CopyNtuserDat(ntuserSrc, ntuserDst, vss);  // S1141 - extracted
@@ -690,8 +653,8 @@ namespace MigrationTool {
             ~CleanupGuard() { SafeCleanup(path); }
             CleanupGuard(const CleanupGuard&) = delete;
             CleanupGuard& operator=(const CleanupGuard&) = delete;
-            CleanupGuard(CleanupGuard&&) = default;
-            CleanupGuard& operator=(CleanupGuard&&) = default;
+            CleanupGuard(CleanupGuard&&) noexcept = default;
+            CleanupGuard& operator=(CleanupGuard&&) noexcept = default;
         };
         CleanupGuard guard{extractDir};
 
@@ -781,24 +744,47 @@ namespace MigrationTool {
             // ================================================================
             // STEP 3: Get/Create profile directory
             // ================================================================
-            std::wstring profilePath = userResult.profilePath;
+            std::filesystem::path profilePath = userResult.profilePath;
             if (profilePath.empty()) {
                 profilePath = GetOrCreateProfilePath(targetUser);
             }
             
             if (profilePath.empty() || !std::filesystem::exists(profilePath)) {
-                profilePath = L"C:\\Users\\" + targetUser;
+                profilePath = std::filesystem::path(L"C:\\Users") / targetUser;
                 std::filesystem::create_directories(profilePath);
             }
             
-            OwLog::Success(L"Profile path: " + profilePath, L"Import");
+            OwLog::Success(L"Profile path: " + profilePath.wstring(), L"Import");
+
+            // ================================================================
+            // STEP 3.5: CRITICAL - Register profile in Windows registry
+            // This prevents Windows from creating .COMPUTERNAME suffixed directories
+            // ================================================================
+            ReportProgress(27, L"Registering profile in Windows...");
+            
+            if (!importResult.targetSid.empty()) {
+                bool registrationSuccess = RegisterProfileInRegistry(
+                    targetUser,
+                    importResult.targetSid,
+                    profilePath.wstring());
+                
+                if (!registrationSuccess) {
+                    OwLog::Warn(L"Failed to register profile in registry - user may get .COMPUTERNAME suffix", L"Import");
+                    importResult.warnings.emplace_back(L"Profile registration in registry failed");
+                } else {
+                    OwLog::Success(L"Profile registered in Windows registry", L"Import");
+                }
+            } else {
+                OwLog::Warn(L"No SID available - cannot register profile in registry", L"Import");
+                importResult.warnings.emplace_back(L"No SID available for profile registration");
+            }
 
             // ================================================================
             // STEP 4: Copy files with tracking
             // ================================================================
             ReportProgress(30, L"Restoring files...");
             
-            std::wstring filesDir = extractDir + L"\\Files";
+            std::filesystem::path filesDir = std::filesystem::path(extractDir) / L"Files";
             uint64_t bytesRestored = 0;
             uint64_t filesRestored = 0;
             uint64_t filesFailed = 0;
@@ -812,83 +798,22 @@ namespace MigrationTool {
                     }
                 }
                 
-                int currentFolder = 0;
-                const auto totalFolders = static_cast<int>(folders.size());  // S5827
+                const auto totalFolders = static_cast<int>(folders.size());
                 
-                // PHASE 1 OPTIMIZATION: Parallel folder restore
-                // Folders are independent, can be restored concurrently
-                // Use std::async for simple parallelism (2-3x speedup)
-                
+                // Choose parallel or sequential restore based on folder count
+                RestoreStats stats;
                 if (totalFolders > 1 && totalFolders <= 8) {
-                    // Parallel restore for 2-8 folders (typical profile)
-                    OwLog::Info(std::format(L"Parallel restore: {} folders", totalFolders), L"Import");
-                    
-                    std::vector<std::future<RestoreFolderResult>> futures;
-                    std::mutex progressMutex;
-                    std::atomic<int> completedFolders{0};
-                    
-                    for (const auto& folderName : folders) {
-                        // S5019/S3608: Explicit captures for thread safety
-                        futures.push_back(std::async(std::launch::async, 
-                            [&filesDir, &profilePath, &options, &progressMutex, &completedFolders, &totalFolders, this, folderName]() {
-                            auto result = RestoreFolder(folderName, filesDir, profilePath, options.overwriteExisting);
-                            
-                            // Update progress atomically
-                            const int completed = completedFolders.fetch_add(1, std::memory_order_relaxed) + 1;
-                            const auto progressPercent = 30 + (completed * 30 / totalFolders);
-                            
-                            {
-                                std::lock_guard<std::mutex> lock(progressMutex);
-                                ReportProgress(progressPercent, std::format(L"Restored {}...", folderName));
-                            }
-                            
-                            return result;
-                        }));
-                    }
-                    
-                    // Collect results
-                    for (auto& future : futures) {
-                        try {
-                            auto folderResult = future.get();
-                            filesRestored += folderResult.filesRestored;
-                            bytesRestored += folderResult.bytesRestored;
-                            filesFailed += folderResult.filesFailed;
-                            
-                            if (!folderResult.success) {
-                                importResult.failedFiles.push_back(L"<folder>");
-                            }
-                        }
-                        catch (const std::exception& ex) {
-                            OwLog::Error(std::format(L"Parallel restore error: {}", 
-                                std::wstring(ex.what(), ex.what() + strlen(ex.what()))), L"Import");
-                            filesFailed++;
-                        }
-                    }
+                    stats = RestoreFoldersParallel(folders, filesDir, profilePath, 
+                        options.overwriteExisting, totalFolders, m_progressCallback, importResult);
                 }
                 else {
-                    // Sequential restore for single folder or many folders (>8)
-                    // Many folders (>8) = sequential to avoid too much parallelism
-                    if (totalFolders > 8) {
-                        OwLog::Info(std::format(L"Sequential restore: {} folders (too many for parallel)", totalFolders), L"Import");
-                    }
-                    
-                    for (const auto& folderName : folders) {
-                        currentFolder++;
-                        const auto progressPercent = 30 + (currentFolder * 30 / std::max(totalFolders, 1));  // S5827
-                        
-                        ReportProgress(progressPercent, std::format(L"Restoring {}...", folderName));
-
-                        auto folderResult = RestoreFolder(folderName, filesDir, profilePath, options.overwriteExisting);
-                        
-                        filesRestored += folderResult.filesRestored;
-                        bytesRestored += folderResult.bytesRestored;
-                        filesFailed += folderResult.filesFailed;
-                        
-                        if (!folderResult.success) {
-                            importResult.failedFiles.push_back(folderName);
-                        }
-                    }
+                    stats = RestoreFoldersSequential(folders, filesDir, profilePath,
+                        options.overwriteExisting, totalFolders, m_progressCallback, importResult);
                 }
+                
+                filesRestored = stats.filesRestored;
+                bytesRestored = stats.bytesRestored;
+                filesFailed = stats.filesFailed;
             }
 
             importResult.bytesRestored = bytesRestored;
@@ -897,6 +822,11 @@ namespace MigrationTool {
             
             OwLog::Success(std::format(L"Files restored: {} ({} MB)",
                 filesRestored, bytesRestored / 1024 / 1024), L"Import");
+
+            // ================================================================
+            // CRITICAL FIX: Restore NTUSER.DAT if available
+            // ================================================================
+            RestoreNtuserDat(extractDir, profilePath.wstring());
 
             ReportProgress(60, L"Files restored");
 
@@ -907,7 +837,7 @@ namespace MigrationTool {
             
             if (manifest.integrity.totalUncompressedSize > 0) {
                 auto verifyResult = UserManifestManager::ValidateIntegrity(
-                    manifest, profilePath, importResult);
+                    manifest, profilePath.wstring(), importResult);
                 
                 if (!importResult.integrityPassed) {
                     // Log detailed size comparison
@@ -945,7 +875,7 @@ namespace MigrationTool {
             aclOptions.makeAdministrator = hasManifest && manifest.isAdmin;
             
             if (auto aclResult = UserAccountManager::FinalizeProfileImport(
-                targetUser, profilePath, aclOptions); !aclResult.success) {
+                targetUser, profilePath.wstring(), aclOptions); !aclResult.success) {
                 OwLog::Warn(L"ACL issues: " + aclResult.error.message, L"Import");
             } else {
                 OwLog::Success(L"Permissions applied", L"Import");
@@ -987,7 +917,7 @@ namespace MigrationTool {
             }
             
             // Verify profile access
-            if (UserAccountManager::VerifyProfileAccess(targetUser, profilePath)) {
+            if (UserAccountManager::VerifyProfileAccess(targetUser, profilePath.wstring())) {
                 OwLog::Success(L"Profile access verified", L"Import");
             }
 
@@ -1008,10 +938,10 @@ namespace MigrationTool {
             
             // Generate the report
             MigrationReport report = MigrationReportGenerator::CreateImportReport(
-                manifest, importResult, profilePath);
+                manifest, importResult, profilePath.wstring());
             
             // Write report to user's Desktop
-            if (auto reportResult = MigrationReportGenerator::WriteReportToDesktop(report, profilePath); 
+            if (auto reportResult = MigrationReportGenerator::WriteReportToDesktop(report, profilePath.wstring()); 
                 reportResult.success) {
                 OwLog::Success(L"Migration report saved to Desktop", L"Import");
                 importResult.reportPath = report.reportPath;
@@ -1026,7 +956,7 @@ namespace MigrationTool {
             
             OwLog::Success(L"=== IMPORT SUMMARY ===", L"Import");
             OwLog::Info(L"Username: " + targetUser, L"Import");
-            OwLog::Info(L"Profile: " + profilePath, L"Import");
+            OwLog::Info(L"Profile: " + profilePath.wstring(), L"Import");
             OwLog::Info(std::format(L"SID: {}", importResult.targetSid), L"Import");
             OwLog::Info(std::format(L"Files: {} ({} MB)",
                 filesRestored, bytesRestored / 1024 / 1024), L"Import");
@@ -1183,6 +1113,281 @@ namespace MigrationTool {
             filesRestored, bytesRestored / 1024 / 1024), L"Import");
 
         return result.success;
+    }
+
+    // ========================================================================
+    // User Deletion Implementation (Phase 4: Destruction Sequence)
+    // ========================================================================
+
+    UserTraceInfo ProfileManager::DetectUserTraces(const std::wstring& username) {
+        return DetectAllUserTraces(username);
+    }
+
+    UserDeletionResult ProfileManager::DeleteUserCompletely(
+        const std::wstring& username,
+        const UserDeletionOptions& options,
+        const ProgressCallback& progress)
+    {
+        if (progress) m_progressCallback = progress;
+
+        UserDeletionResult result;
+        
+        OwLog::Info(L"?????????????????????????????????????????????????????????????????", L"DeleteUser");
+        OwLog::Info(L"?       USER DELETION - TOTAL CLEANUP SEQUENCE                  ?", L"DeleteUser");
+        OwLog::Info(L"?????????????????????????????????????????????????????????????????", L"DeleteUser");
+        OwLog::Info(L"Target: " + username, L"DeleteUser");
+
+        // ================================================================
+        // PHASE 1: RADAR DETECTION (Multi-Source Triangulation)
+        // ================================================================
+        ReportProgress(5, L"Phase 1: Detecting all user traces...");
+        
+        result.tracesFound = DetectAllUserTraces(username);
+        
+        OwLog::Info(L"Detection Summary:", L"DeleteUser");
+        OwLog::Info(std::format(L"  SAM: {}", result.tracesFound.foundInSam ? L"Yes" : L"No"), L"DeleteUser");
+        OwLog::Info(std::format(L"  Registry SIDs: {}", result.tracesFound.registrySids.size()), L"DeleteUser");
+        OwLog::Info(std::format(L"  Disk Folders: {}", result.tracesFound.diskFolders.size()), L"DeleteUser");
+        OwLog::Info(std::format(L"  Active Session: {}", result.tracesFound.isConnected ? L"Yes" : L"No"), L"DeleteUser");
+        OwLog::Info(std::format(L"  Running Processes: {}", result.tracesFound.processIds.size()), L"DeleteUser");
+
+        // Nothing found?
+        if (!result.tracesFound.foundInSam && 
+            result.tracesFound.registrySids.empty() && 
+            result.tracesFound.diskFolders.empty()) {
+            
+            OwLog::Warn(L"No traces found for user: " + username, L"DeleteUser");
+            result.success = true;  // Not an error - user doesn't exist
+            result.errorMessage = L"User not found";
+            return result;
+        }
+
+        // ================================================================
+        // PHASE 2: SAFETY VALIDATION (Critical Checks)
+        // ================================================================
+        ReportProgress(10, L"Phase 2: Safety validation...");
+        
+        result.safetyChecksPassed = ValidateDeletionSafety(result.tracesFound, result.warnings);
+        
+        if (!result.safetyChecksPassed) {
+            OwLog::Error(L"SAFETY VALIDATION FAILED - Deletion aborted", L"DeleteUser");
+            result.success = false;
+            result.errorMessage = L"Safety validation failed - cannot delete protected account";
+            
+            for (const auto& warning : result.warnings) {
+                OwLog::Error(L"  " + warning, L"DeleteUser");
+            }
+            
+            return result;
+        }
+
+        // Dry run mode?
+        if (options.dryRun) {
+            OwLog::Info(L"DRY RUN MODE - No actual deletion performed", L"DeleteUser");
+            result.success = true;
+            return result;
+        }
+
+        // ================================================================
+        // OPTIONAL: Create Backup
+        // ================================================================
+        if (options.createBackup && !result.tracesFound.diskFolders.empty()) {
+            ReportProgress(15, L"Creating backup...");
+            
+            try {
+                std::wstring backupDest = options.backupPath.empty() 
+                    ? std::format(L"C:\\Backups\\UserDeletion_{}_{}", username, GetTickCount64())
+                    : options.backupPath;
+                
+                std::filesystem::create_directories(backupDest);
+                
+                // Backup first folder (primary profile)
+                if (!result.tracesFound.diskFolders.empty()) {
+                    std::filesystem::path srcPath = result.tracesFound.diskFolders[0];
+                    std::filesystem::path dstPath = std::filesystem::path(backupDest) / srcPath.filename();
+                    
+                    std::filesystem::copy(srcPath, dstPath, 
+                        std::filesystem::copy_options::recursive);
+                    
+                    result.backupCreated = true;
+                    result.backupPath = backupDest;
+                    OwLog::Success(L"Backup created: " + backupDest, L"DeleteUser");
+                }
+            }
+            catch (const std::exception& e) {
+                std::string what = e.what();
+                OwLog::Warn(L"Backup failed: " + std::wstring(what.begin(), what.end()), L"DeleteUser");
+                result.warnings.emplace_back(L"Backup creation failed");
+            }
+        }
+
+        // ================================================================
+        // PHASE 3: DISCONNECTION & PROCESS CLEANUP (The "Kick")
+        // ================================================================
+        if (result.tracesFound.isConnected && options.forceLogoff) {
+            ReportProgress(20, L"Phase 3: Logging off user session...");
+            
+            result.userLoggedOff = ForceLogoffUser(username, result.tracesFound.sessionId);
+            
+            if (!result.userLoggedOff) {
+                OwLog::Warn(L"Logoff failed - will attempt process kill", L"DeleteUser");
+            }
+        }
+
+        // Kill user processes
+        if (!result.tracesFound.processIds.empty() && options.killProcesses) {
+            ReportProgress(25, L"Phase 3: Terminating user processes...");
+            
+            result.processesKilled = KillUserProcesses(username, result.tracesFound.processIds);
+            
+            OwLog::Info(std::format(L"Processes killed: {}/{}", 
+                result.processesKilled, result.tracesFound.processIds.size()), L"DeleteUser");
+        }
+
+        // Wait for cleanup
+        if (result.userLoggedOff || result.processesKilled > 0) {
+            OwLog::Info(L"Waiting for system cleanup...", L"DeleteUser");
+            Sleep(3000);  // Give Windows time to release file locks
+        }
+
+        // ================================================================
+        // PHASE 4: DESTRUCTION SEQUENCE (The Bulldozer)
+        // ================================================================
+        OwLog::Info(L"=== PHASE 4: DESTRUCTION SEQUENCE ===", L"DeleteUser");
+
+        // STEP 4.1: Delete SAM Account (prevents re-login immediately)
+        if (result.tracesFound.foundInSam && options.deleteSamAccount) {
+            ReportProgress(30, L"Phase 4.1: Deleting SAM account...");
+            
+            NET_API_STATUS status = NetUserDel(nullptr, username.c_str());
+            
+            if (status == NERR_Success) {
+                result.samAccountDeleted = true;
+                OwLog::Success(L"? SAM account deleted", L"DeleteUser");
+            } else if (status == NERR_UserNotFound) {
+                OwLog::Info(L"SAM account already gone", L"DeleteUser");
+            } else {
+                OwLog::Error(std::format(L"NetUserDel failed: {} - {}", 
+                    status, GetNetApiErrorMessage(status)), L"DeleteUser");
+                result.warnings.emplace_back(L"Failed to delete SAM account");
+            }
+        }
+
+        // STEP 4.2: Delete Registry Profiles (WMI + Manual Cleanup)
+        if (!result.tracesFound.registrySids.empty() && options.deleteRegistryProfile) {
+            ReportProgress(40, L"Phase 4.2: Deleting registry profiles...");
+            
+            for (const auto& sid : result.tracesFound.registrySids) {
+                std::wstring keyPath = std::format(L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\{}", sid);
+                
+                HKEY hKey;
+                LONG result_reg = RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyPath.c_str(), 0, KEY_ALL_ACCESS, &hKey);
+                
+                if (result_reg == ERROR_SUCCESS) {
+                    RegCloseKey(hKey);
+                    
+                    // Delete the key
+                    result_reg = RegDeleteTreeW(HKEY_LOCAL_MACHINE, keyPath.c_str());
+                    
+                    if (result_reg == ERROR_SUCCESS) {
+                        result.registryKeysDeleted++;
+                        OwLog::Success(L"? Registry key deleted: " + sid, L"DeleteUser");
+                    } else {
+                        OwLog::Warn(std::format(L"Failed to delete registry key (error: {}): {}", 
+                            result_reg, sid), L"DeleteUser");
+                    }
+                }
+            }
+            
+            OwLog::Success(std::format(L"Registry keys deleted: {}/{}", 
+                result.registryKeysDeleted, result.tracesFound.registrySids.size()), L"DeleteUser");
+        }
+
+        // STEP 4.3: Delete Disk Folders (with ACL takeover)
+        if (!result.tracesFound.diskFolders.empty() && options.deleteProfileFolder) {
+            ReportProgress(50, L"Phase 4.3: Deleting profile folders...");
+            
+            for (const auto& folderPath : result.tracesFound.diskFolders) {
+                OwLog::Info(L"Deleting folder: " + folderPath, L"DeleteUser");
+                
+                try {
+                    // CRITICAL: Take ownership first (files have old user's ACLs)
+                    ReportProgress(55, L"Taking ownership: " + std::filesystem::path(folderPath).filename().wstring());
+                    
+                    if (!TakeOwnershipRecursive(folderPath)) {
+                        OwLog::Warn(L"Failed to take ownership (attempting anyway): " + folderPath, L"DeleteUser");
+                    }
+                    
+                    // Grant ourselves full control
+                    if (!GrantFullControlRecursive(folderPath)) {
+                        OwLog::Warn(L"Failed to grant permissions (attempting anyway): " + folderPath, L"DeleteUser");
+                    }
+                    
+                    // Calculate size before deletion
+                    uint64_t folderSize = 0;
+                    try {
+                        for (const auto& entry : std::filesystem::recursive_directory_iterator(
+                            folderPath, std::filesystem::directory_options::skip_permission_denied)) {
+                            
+                            if (entry.is_regular_file()) {
+                                try {
+                                    folderSize += entry.file_size();
+                                } catch (...) {}
+                            }
+                        }
+                    } catch (...) {}
+                    
+                    // Delete the folder
+                    ReportProgress(60, L"Deleting: " + std::filesystem::path(folderPath).filename().wstring());
+                    
+                    std::filesystem::remove_all(folderPath);
+                    
+                    result.foldersDeleted++;
+                    result.bytesDeleted += folderSize;
+                    
+                    OwLog::Success(std::format(L"? Folder deleted: {} ({} MB)", 
+                        folderPath, folderSize / 1024 / 1024), L"DeleteUser");
+                }
+                catch (const std::filesystem::filesystem_error& e) {
+                    std::string what = e.what();
+                    OwLog::Error(L"Failed to delete folder: " + folderPath + L" - " + 
+                        std::wstring(what.begin(), what.end()), L"DeleteUser");
+                    result.warnings.emplace_back(L"Failed to delete: " + folderPath);
+                }
+            }
+        }
+
+        // ================================================================
+        // FINAL SUMMARY
+        // ================================================================
+        ReportProgress(100, L"Deletion complete");
+        
+        OwLog::Info(L"?????????????????????????????????????????????????????????????????", L"DeleteUser");
+        OwLog::Info(L"?                    DELETION SUMMARY                           ?", L"DeleteUser");
+        OwLog::Info(L"?????????????????????????????????????????????????????????????????", L"DeleteUser");
+        OwLog::Info(L"Username: " + username, L"DeleteUser");
+        OwLog::Info(std::format(L"SAM Account Deleted: {}", result.samAccountDeleted ? L"Yes" : L"No"), L"DeleteUser");
+        OwLog::Info(std::format(L"Registry Keys Deleted: {}", result.registryKeysDeleted), L"DeleteUser");
+        OwLog::Info(std::format(L"Folders Deleted: {}", result.foldersDeleted), L"DeleteUser");
+        OwLog::Info(std::format(L"Bytes Deleted: {} MB", result.bytesDeleted / 1024 / 1024), L"DeleteUser");
+        OwLog::Info(std::format(L"Processes Killed: {}", result.processesKilled), L"DeleteUser");
+        OwLog::Info(std::format(L"User Logged Off: {}", result.userLoggedOff ? L"Yes" : L"No"), L"DeleteUser");
+        
+        if (result.backupCreated) {
+            OwLog::Info(L"Backup: " + result.backupPath, L"DeleteUser");
+        }
+        
+        if (!result.warnings.empty()) {
+            OwLog::Warn(std::format(L"Warnings: {}", result.warnings.size()), L"DeleteUser");
+            for (const auto& warning : result.warnings) {
+                OwLog::Warn(L"  " + warning, L"DeleteUser");
+            }
+        }
+
+        result.success = true;
+        OwLog::Success(L"? USER DELETION COMPLETE", L"DeleteUser");
+        
+        return result;
     }
 
 } // namespace MigrationTool

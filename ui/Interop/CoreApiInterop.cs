@@ -860,6 +860,15 @@ namespace OpenWizz.UI.Interop
         public static partial int UserAccount_InitializeProfile(
             string username,
             out NativeResult result);
+
+        /// <summary>
+        /// Delete a local user account from SAM (native C++ for maximum performance)
+        /// </summary>
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static partial int UserAccount_DeleteLocalUser(
+            string username,
+            out NativeResult result);
     }
 
     /// <summary>

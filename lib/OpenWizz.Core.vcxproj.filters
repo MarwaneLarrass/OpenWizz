@@ -54,6 +54,9 @@
     <ClCompile Include="..\main\core\ProfileManager.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
+    <ClCompile Include="..\main\core\ProfileHelpers.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
     <ClCompile Include="..\main\core\SessionEnumerator.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
@@ -298,6 +301,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\ProfileManager.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\ProfileHelpers.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\ProgressCallback.hpp">

@@ -1,0 +1,228 @@
+<!--
+ProfilesView.xaml
+User Profiles List and Management View
+
+Copyright (C) 2024-2026 OpenWizz Contributors
+This file is part of OpenWizz.
+
+OpenWizz is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+OpenWizz is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with OpenWizz.  If not, see https://www.gnu.org/licenses/
+-->
+<UserControl x:Class="OpenWizz.UI.Views.ProfilesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:OpenWizz.UI.Helpers"
+             Background="{DynamicResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Profile Stats -->
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{DynamicResource CardBorder}" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="{loc:LocalizedString Key=Profiles.TotalProfiles}" FontSize="12" 
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock x:Name="TotalProfilesText" Text="0" FontSize="28" 
+                               FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Style="{DynamicResource CardBorder}" Margin="8,0">
+                <StackPanel>
+                    <TextBlock Text="{loc:LocalizedString Key=Profiles.Active}" FontSize="12" 
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock x:Name="ActiveProfilesText" Text="0" FontSize="28" 
+                               FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{DynamicResource CardBorder}" Margin="8,0">
+                <StackPanel>
+                    <TextBlock Text="{loc:LocalizedString Key=Profiles.Domain}" FontSize="12" 
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock x:Name="DomainProfilesText" Text="0" FontSize="28" 
+                               FontWeight="Bold" Foreground="{DynamicResource PrimaryBrush}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="3" Style="{DynamicResource CardBorder}" Margin="8,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="{loc:LocalizedString Key=Profiles.TotalSize}" FontSize="12" 
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock x:Name="TotalSizeText" Text="0 GB" FontSize="28" 
+                               FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Profile List -->
+        <Border Grid.Row="1" Style="{DynamicResource CardBorder}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Search and Filter -->
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBox x:Name="SearchBox"
+                             Grid.Column="0" Margin="0,0,12,0"
+                             Style="{DynamicResource ModernTextBox}"
+                             TextChanged="SearchBox_TextChanged"/>
+
+                    <ComboBox x:Name="FilterCombo" Grid.Column="1" Width="180"
+                              SelectionChanged="FilterCombo_SelectionChanged"
+                              SelectedIndex="0">
+                        <ComboBoxItem Content="{loc:LocalizedString Key=Profiles.Filter.All}"/>
+                        <ComboBoxItem Content="{loc:LocalizedString Key=Profiles.Filter.Active}"/>
+                        <ComboBoxItem Content="{loc:LocalizedString Key=Profiles.Filter.Inactive}"/>
+                        <ComboBoxItem Content="{loc:LocalizedString Key=Profiles.Filter.Domain}"/>
+                        <ComboBoxItem Content="{loc:LocalizedString Key=Profiles.Filter.Local}"/>
+                        <ComboBoxItem Content="{loc:LocalizedString Key=Profiles.Filter.Disabled}"/>
+                    </ComboBox>
+                </Grid>
+
+                <!-- DataGrid -->
+                <DataGrid x:Name="ProfilesDataGrid" Grid.Row="1"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          SelectionMode="Extended"
+                          SelectionChanged="ProfilesDataGrid_SelectionChanged"
+                          HeadersVisibility="Column"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          GridLinesVisibility="None"
+                          RowHeight="40">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{loc:LocalizedString Key=Profiles.Column.Username}" Binding="{Binding Username}" Width="150">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="FontWeight" Value="Medium"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="{loc:LocalizedString Key=Profiles.Column.Status}" Binding="{Binding StatusDisplay}" Width="130">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="{loc:LocalizedString Key=Profiles.Column.Type}" Binding="{Binding TypeText}" Width="150">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="{loc:LocalizedString Key=Profiles.Column.Size}" Binding="{Binding FormattedSize}" Width="100">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter Property="Padding" Value="0,0,8,0"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="{loc:LocalizedString Key=Profiles.Column.LastLogin}" Binding="{Binding LastLoginText}" Width="110">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="{loc:LocalizedString Key=Profiles.Column.Path}" Binding="{Binding Path}" Width="*">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                    <Setter Property="FontSize" Value="11"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+
+        <!-- Quick Actions -->
+        <Grid Grid.Row="2" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="SelectedProfileText" Grid.Column="0" 
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Text="{loc:LocalizedString Key=Profiles.NoSelection}"/>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button x:Name="DeleteProfileButton" 
+                        Style="{DynamicResource DangerButton}"
+                        Margin="0,0,8,0" 
+                        IsEnabled="False"
+                        Click="DeleteProfileButton_Click"
+                        ToolTip="{loc:LocalizedString Key=Profiles.DeleteProfileTooltip}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{loc:LocalizedString Key=Profiles.DeleteProfile}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                
+                <Button x:Name="AddToExportQueueButton" 
+                        Style="{DynamicResource ModernButton}"
+                        Margin="0,0,8,0" 
+                        IsEnabled="False"
+                        Click="AddToExportQueueButton_Click"
+                        ToolTip="{loc:LocalizedString Key=Profiles.AddToExportQueueTooltip}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{loc:LocalizedString Key=Profiles.AddToExportQueue}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ConfigureImportButton" 
+                        Style="{DynamicResource SecondaryButton}"
+                        Click="ConfigureImportButton_Click"
+                        ToolTip="{loc:LocalizedString Key=Profiles.ConfigureImportTooltip}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{loc:LocalizedString Key=Profiles.ConfigureImport}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

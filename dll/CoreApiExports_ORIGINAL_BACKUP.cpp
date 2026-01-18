@@ -21,7 +21,7 @@
 #include <vector>
 #include <array>
 #include <format>
-#include <Lm.h>
+#include <lm.h>
 
 #pragma comment(lib, "netapi32.lib")
 
@@ -633,7 +633,7 @@ extern "C" {
             result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
             
             // Secure conversion using helper (S5945)
-            const std::wstring msg = std::format(L"Exception: {}", SecureCharToWString(ex.what()));
+            std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
             wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
             wcscpy_s(result->error.context, L"CoreApi_ExportProfile");
             return 0;
@@ -719,7 +719,7 @@ extern "C" {
             result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
             
             // Secure conversion (S5945)
-            const std::wstring msg = std::format(L"Exception: {}", SecureCharToWString(ex.what()));
+            std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
             wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
             wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithProgress");
             return 0;
@@ -762,7 +762,7 @@ extern "C" {
             result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
             
             // Secure conversion (S5945)
-            const std::wstring msg = std::format(L"Exception: {}", SecureCharToWString(ex.what()));
+            std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
             wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
             wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithPassword");
             return 0;
@@ -819,7 +819,7 @@ extern "C" {
             result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
             
             // Secure conversion (S5945)
-            const std::wstring msg = std::format(L"Exception: {}", SecureCharToWString(ex.what()));
+            std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
             wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
             wcscpy_s(result->error.context, L"CoreApi_ExportProfileWithPasswordAndProgress");
             return 0;
@@ -935,7 +935,7 @@ extern "C" {
             result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
             
             // Secure conversion (S5945)
-            const std::wstring msg = std::format(L"Exception: {}", SecureCharToWString(ex.what()));
+            std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
             wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
             wcscpy_s(result->error.context, L"CoreApi_ImportProfileWithProgress");
             return 0;
@@ -1026,7 +1026,7 @@ extern "C" {
             result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
             
             // Secure conversion (S5945)
-            const std::wstring msg = std::format(L"Exception: {}", SecureCharToWString(ex.what()));
+            std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
             wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
             wcscpy_s(result->error.context, L"CoreApi_ImportProfileWithPasswordAndProgress");
             return 0;
@@ -1070,7 +1070,7 @@ extern "C" {
         bool IsUserAdministrator(const wchar_t* username) noexcept {
             if (!username || username[0] == L'\0') return false;
             
-            LPGROUP_USERS_INFO_0 pGroupBuf = nullptr;
+            LPLOCALGROUP_USERS_INFO_0 pGroupBuf = nullptr;
             DWORD dwGroupEntriesRead = 0;
             DWORD dwGroupTotalEntries = 0;
             
@@ -1082,13 +1082,13 @@ extern "C" {
             if (status != NERR_Success) return false;
             
             bool isAdmin = false;
-            auto* pGroupTmp = (LPLOCALGROUP_USERS_INFO_0)pGroupBuf;
+            const auto* pGroupTmp = pGroupBuf;
             for (DWORD j = 0; j < dwGroupEntriesRead; j++) {
-                if (pGroupTmp && pGroupTmp->lgrui0_name) {
-                    if (_wcsicmp(pGroupTmp->lgrui0_name, L"Administrators") == 0) {
-                        isAdmin = true;
-                        break;
-                    }
+                // S1066: Merged if statements
+                if (pGroupTmp && pGroupTmp->lgrui0_name &&
+                    _wcsicmp(pGroupTmp->lgrui0_name, L"Administrators") == 0) {
+                    isAdmin = true;
+                    break;
                 }
                 pGroupTmp++;
             }
@@ -1207,7 +1207,7 @@ extern "C" {
             result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
             
             // Secure conversion (S5945)
-            const std::wstring msg = std::format(L"Exception: {}", SecureCharToWString(ex.what()));
+            std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
             wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
             wcscpy_s(result->error.context, L"UserAccount_Create");
             return 0;
@@ -1419,6 +1419,59 @@ extern "C" {
             result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
             wcscpy_s(result->error.message, L"Unhandled exception");
             wcscpy_s(result->error.context, L"UserAccount_InitializeProfile");
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Delete a local user account from SAM (Security Account Manager)
+    /// Removes the account identity completely - CRITICAL for complete profile deletion
+    /// Uses native C++ for maximum performance (no P/Invoke overhead)
+    /// </summary>
+    /// <param name="username">Username to delete</param>
+    /// <param name="result">Operation result</param>
+    /// <returns>1 on success, 0 on failure</returns>
+    __declspec(dllexport) int32_t __stdcall UserAccount_DeleteLocalUser(
+        const wchar_t* username,
+        ExportedResult* result)
+    {
+        if (!username || !result) return 0;
+        
+        memset(result, 0, sizeof(ExportedResult));
+        
+        try {
+            // Use native UserAccountManager for maximum performance
+            auto deleteResult = UserAccountManager::DeleteLocalUser(username);
+            
+            result->success = deleteResult.success ? 1 : 0;
+            if (!deleteResult.success) {
+                result->error.code = static_cast<int32_t>(deleteResult.error.code);
+                wcsncpy_s(result->error.message, _countof(result->error.message),
+                         deleteResult.error.message.c_str(), _TRUNCATE);
+                wcsncpy_s(result->error.context, _countof(result->error.context),
+                         deleteResult.error.context.c_str(), _TRUNCATE);
+            }
+            else {
+                wcscpy_s(result->error.context, L"UserAccount_DeleteLocalUser");
+            }
+            
+            return deleteResult.success ? 1 : 0;
+        }
+        catch (const std::exception& ex) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            
+            // Secure conversion (S5945)
+            std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+            wcscpy_s(result->error.context, L"UserAccount_DeleteLocalUser");
+            return 0;
+        }
+        catch (...) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+            wcscpy_s(result->error.message, L"Unhandled exception");
+            wcscpy_s(result->error.context, L"UserAccount_DeleteLocalUser");
             return 0;
         }
     }

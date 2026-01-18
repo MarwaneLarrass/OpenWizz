@@ -199,6 +199,12 @@ namespace OpenWizz.UI
                             });
                         };
                     }
+                    
+                    // Initialize AdvancedView with CoreApiService
+                    if (_coreApi != null)
+                    {
+                        AdvancedViewControl.Initialize(_coreApi);
+                    }
                 }
                 catch (Exception ex)
                 {

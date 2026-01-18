@@ -124,6 +124,15 @@ namespace MigrationTool {
             const std::wstring& username);
 
         /// <summary>
+        /// Forces correct permissions on critical profile files (NTUSER.DAT, etc.)
+        /// These files are often hidden/system and may have protected ACLs
+        /// CRITICAL for fixing "Denied by group policy" login errors
+        /// </summary>
+        static OwResult ForcePermissionsOnCriticalFiles(
+            const std::wstring& profilePath,
+            const std::wstring& username);
+
+        /// <summary>
         /// Complete profile import finalization:
         /// 1. Creates user account if needed
         /// 2. Gets user SID
@@ -147,6 +156,75 @@ namespace MigrationTool {
         static bool VerifyProfileAccess(
             const std::wstring& username,
             const std::wstring& profilePath);
+
+        // =====================================================================
+        // NEW: Logon Rights and Account State Management
+        // =====================================================================
+
+        /// <summary>
+        /// Grants "Allow log on locally" right to a user
+        /// Required for users to log in interactively on the machine
+        /// </summary>
+        /// <param name="username">Username to grant logon right</param>
+        /// <returns>Operation result</returns>
+        static OwResult GrantLogonLocally(const std::wstring& username);
+
+        /// <summary>
+        /// Grants "Allow log on through Remote Desktop Services" right
+        /// </summary>
+        static OwResult GrantRemoteDesktopLogon(const std::wstring& username);
+
+        /// <summary>
+        /// Enables a user account (clears UF_ACCOUNTDISABLE flag)
+        /// </summary>
+        /// <param name="username">Username to enable</param>
+        /// <returns>Operation result</returns>
+        static OwResult EnableAccount(const std::wstring& username);
+
+        /// <summary>
+        /// Unlocks a locked user account
+        /// </summary>
+        /// <param name="username">Username to unlock</param>
+        /// <returns>Operation result</returns>
+        static OwResult UnlockAccount(const std::wstring& username);
+
+        /// <summary>
+        /// Checks if a user has "Allow log on locally" right
+        /// </summary>
+        /// <param name="username">Username to check</param>
+        /// <returns>True if user has logon right</returns>
+        static bool HasLogonLocally(const std::wstring& username);
+
+        /// <summary>
+        /// Gets user account flags (disabled, locked, password expired, etc.)
+        /// </summary>
+        /// <param name="username">Username to query</param>
+        /// <param name="flags">Output: User account flags (UF_* constants)</param>
+        /// <returns>True if successful</returns>
+        static bool GetAccountFlags(const std::wstring& username, DWORD& flags);
+
+        /// <summary>
+        /// Configures all necessary rights for a newly imported user:
+        /// - Enables account
+        /// - Unlocks if locked
+        /// - Grants logon locally right
+        /// - Optionally grants remote desktop logon
+        /// </summary>
+        /// <param name="username">Username to configure</param>
+        /// <param name="enableRemoteDesktop">Also grant RDP logon right</param>
+        /// <returns>Operation result</returns>
+        static OwResult ConfigureImportedUserRights(
+            const std::wstring& username, 
+            bool enableRemoteDesktop = false);
+
+        /// <summary>
+        /// Delete a Windows local user account from SAM (Security Account Manager)
+        /// This removes the account from login screen and user management
+        /// CRITICAL for complete profile deletion - removes account identity
+        /// </summary>
+        /// <param name="username">Username to delete</param>
+        /// <returns>Operation result</returns>
+        static OwResult DeleteLocalUser(const std::wstring& username);
 
     private:
         /// <summary>

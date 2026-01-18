@@ -199,6 +199,7 @@
   <!-- DLL-specific source files only -->
   <ItemGroup>
     <ClInclude Include="pch.h" />
+    <ClInclude Include="CoreApiExports_Internal.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp" />
@@ -208,7 +209,12 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="CoreApiExports.cpp" />
+    <ClCompile Include="CoreApiExports.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="CoreApiExportsAdvanced.cpp" />
     <ClCompile Include="MigrationExports.cpp" />
     <ClCompile Include="LocalizationExports.cpp" />
@@ -216,7 +222,14 @@
     <ClCompile Include="CoreApiPerformance.cpp" />
     <ClCompile Include="PerformanceBenchmarks.cpp" />
     <ClCompile Include="CrashHandler.cpp" />
-  </ItemGroup>
+    <ClCompile Include="CoreApiExports_Core.cpp" />
+    <ClCompile Include="CoreApiExports_Profile.cpp" />
+    <ClCompile Include="CoreApiExports_FileSystem.cpp" />
+    <ClCompile Include="CoreApiExports_ImportExport.cpp" />
+    <ClCompile Include="CoreApiExports_UserAccount.cpp" />
+    <ClCompile Include="CoreApiExports_Utilities.cpp" />
+    <ClCompile Include="CoreApiExports_Security.cpp" />
+    </ItemGroup>
   <!-- Project Reference to Core Library -->
   <ItemGroup>
     <ProjectReference Include="..\lib\OpenWizz.Core.vcxproj">

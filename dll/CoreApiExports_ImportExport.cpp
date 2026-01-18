@@ -1,0 +1,475 @@
+// ============================================================================
+// CoreApiExports_ImportExport.cpp
+// Import/Export operations exports (conforme SonarQube)
+//
+// Copyright (C) 2024-2026 OpenWizz Contributors
+// This file is part of OpenWizz.
+// ============================================================================
+
+#include "pch.h"
+#include "CoreApiExports_Internal.hpp"
+#include "../main/header/CoreApi.hpp"
+
+using namespace MigrationTool;
+
+extern "C" {
+
+// =========================================================================
+// Export Operations
+// =========================================================================
+
+/// <summary>
+/// Export profile (basic version)
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ExportProfile(
+    void* handle,
+    const wchar_t* username,
+    const wchar_t* destinationPath,
+    ExportedResult* result)
+{
+    if (!handle || !username || !destinationPath || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        auto owResult = apiHandle->get()->StartExport(username, destinationPath);
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfile");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Export profile with extended options
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileEx(
+    void* handle,
+    const wchar_t* username,
+    const wchar_t* destinationPath,
+    const ExportedExportOptions* options,
+    ExportedResult* result)
+{
+    if (!handle || !username || !destinationPath || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        auto exportOpts = ConvertToExportOptions(
+            reinterpret_cast<const ExportOptionsData*>(options));
+        auto owResult = apiHandle->get()->StartExport(username, destinationPath, exportOpts);
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileEx");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Export profile with progress callback
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithProgress(
+    void* handle,
+    const wchar_t* username,
+    const wchar_t* destinationPath,
+    SimpleProgressCallback progressCallback,
+    ExportedResult* result)
+{
+    if (!handle || !username || !destinationPath || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        CoreApi* api = apiHandle->get();
+        
+        // Set up progress callback (SonarQube S1141 - extracted)
+        if (progressCallback != nullptr) {
+            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
+            });
+        }
+        
+        auto owResult = api->StartExport(username, destinationPath);
+        api->SetProgressCallback(nullptr);  // Clear callback
+        
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        
+        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
+        wcsncpy_s(result->error.message, _countof(result->error.message), 
+                 msg.c_str(), _TRUNCATE);
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithProgress");
+        return 0;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithProgress");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Export profile with password protection
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithPassword(
+    void* handle,
+    const wchar_t* username,
+    const wchar_t* destinationPath,
+    const wchar_t* password,
+    ExportedResult* result)
+{
+    if (!handle || !username || !destinationPath || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        ExportOptions opts;
+        opts.password = password ? password : L"";
+        auto owResult = apiHandle->get()->StartExport(username, destinationPath, opts);
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithPassword");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Export profile with password and progress
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithPasswordAndProgress(
+    void* handle,
+    const wchar_t* username,
+    const wchar_t* destinationPath,
+    const wchar_t* password,
+    SimpleProgressCallback progressCallback,
+    ExportedResult* result)
+{
+    if (!handle || !username || !destinationPath || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        CoreApi* api = apiHandle->get();
+        
+        if (progressCallback != nullptr) {
+            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
+            });
+        }
+        
+        ExportOptions opts;
+        opts.password = password ? password : L"";
+        auto owResult = api->StartExport(username, destinationPath, opts);
+        api->SetProgressCallback(nullptr);
+        
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        
+        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
+        wcsncpy_s(result->error.message, _countof(result->error.message), 
+                 msg.c_str(), _TRUNCATE);
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithPasswordAndProgress");
+        return 0;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithPasswordAndProgress");
+        return 0;
+    }
+}
+
+// =========================================================================
+// Import Operations
+// =========================================================================
+
+/// <summary>
+/// Import profile (basic version)
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ImportProfile(
+    void* handle,
+    const wchar_t* archivePath,
+    const wchar_t* destinationUser,
+    ExportedResult* result)
+{
+    if (!handle || !archivePath || !destinationUser || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser);
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfile");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Import profile with extended options
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileEx(
+    void* handle,
+    const wchar_t* archivePath,
+    const wchar_t* destinationUser,
+    const ExportedImportOptions* options,
+    ExportedResult* result)
+{
+    if (!handle || !archivePath || !destinationUser || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        auto importOpts = ConvertToImportOptions(
+            reinterpret_cast<const ImportOptionsData*>(options));
+        auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser, importOpts);
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileEx");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Import profile with progress callback
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithProgress(
+    void* handle,
+    const wchar_t* archivePath,
+    const wchar_t* destinationUser,
+    SimpleProgressCallback progressCallback,
+    ExportedResult* result)
+{
+    if (!handle || !archivePath || !destinationUser || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        CoreApi* api = apiHandle->get();
+        
+        if (progressCallback != nullptr) {
+            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
+            });
+        }
+        
+        auto owResult = api->StartImport(archivePath, destinationUser);
+        api->SetProgressCallback(nullptr);
+        
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        
+        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
+        wcsncpy_s(result->error.message, _countof(result->error.message), 
+                 msg.c_str(), _TRUNCATE);
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithProgress");
+        return 0;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithProgress");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Import profile with password
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPassword(
+    void* handle,
+    const wchar_t* archivePath,
+    const wchar_t* destinationUser,
+    const wchar_t* password,
+    ExportedResult* result)
+{
+    if (!handle || !archivePath || !destinationUser || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        ImportOptions opts;
+        opts.password = password ? password : L"";
+        auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser, opts);
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithPassword");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Import profile with password and progress
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPasswordAndProgress(
+    void* handle,
+    const wchar_t* archivePath,
+    const wchar_t* destinationUser,
+    const wchar_t* password,
+    SimpleProgressCallback progressCallback,
+    ExportedResult* result)
+{
+    if (!handle || !archivePath || !destinationUser || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+        
+        CoreApi* api = apiHandle->get();
+        
+        if (progressCallback != nullptr) {
+            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
+            });
+        }
+        
+        ImportOptions opts;
+        opts.password = password ? password : L"";
+        auto owResult = api->StartImport(archivePath, destinationUser, opts);
+        api->SetProgressCallback(nullptr);
+        
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        
+        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
+        wcsncpy_s(result->error.message, _countof(result->error.message), 
+                 msg.c_str(), _TRUNCATE);
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithPasswordAndProgress");
+        return 0;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithPasswordAndProgress");
+        return 0;
+    }
+}
+
+// =========================================================================
+// Options Initialization
+// =========================================================================
+
+/// <summary>
+/// Initialize export options with defaults
+/// </summary>
+__declspec(dllexport) void __stdcall CoreApi_InitExportOptions(
+    ExportedExportOptions* options)
+{
+    if (!options) return;
+    
+    memset(options, 0, sizeof(ExportedExportOptions));
+    options->includeDocuments = 1;
+    options->includeDesktop = 1;
+    options->includeDownloads = 1;
+    options->includePictures = 1;
+    options->includeVideos = 1;
+    options->includeMusic = 1;
+    options->includeAppDataRoaming = 1;
+    options->includeAppDataLocal = 1;
+    options->includeAppDataLocalLow = 1;
+    options->includeContacts = 1;
+    options->includeSavedGames = 1;
+    options->includeLinks = 1;
+    options->includeSearches = 1;
+    options->includeRegistry = 1;
+    options->compressOutput = 1;
+}
+
+/// <summary>
+/// Initialize import options with defaults
+/// </summary>
+__declspec(dllexport) void __stdcall CoreApi_InitImportOptions(
+    ExportedImportOptions* options)
+{
+    if (!options) return;
+    
+    memset(options, 0, sizeof(ExportedImportOptions));
+    options->restoreDocuments = 1;
+    options->restoreDesktop = 1;
+    options->restoreDownloads = 1;
+    options->restoreAppData = 1;
+    options->restoreRegistry = 0;
+    options->overwriteExisting = 0;
+}
+
+} // extern "C"

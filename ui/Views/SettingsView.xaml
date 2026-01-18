@@ -421,7 +421,8 @@
                     <ComboBox x:Name="CompressionCombo" 
                               Height="Auto" 
                               Margin="0,0,0,16" 
-                              SelectedIndex="2">
+                              SelectedIndex="2"
+                              SelectionChanged="CompressionCombo_SelectionChanged">
                         <ComboBoxItem Content="No Compression" Tag="None">
                             <ComboBoxItem.ContentTemplate>
                                 <DataTemplate>
@@ -508,7 +509,9 @@
 
                     <CheckBox x:Name="CreateArchiveCheck" Content="{loc:LocalizedString Key=Settings.CreateArchive}" 
                               IsChecked="True" Style="{StaticResource DarkCheckBox}"
-                              ToolTip="{loc:LocalizedString Key=Settings.CreateArchiveTooltip}"/>
+                              ToolTip="{loc:LocalizedString Key=Settings.CreateArchiveTooltip}"
+                              Checked="CreateArchiveCheck_Changed"
+                              Unchecked="CreateArchiveCheck_Changed"/>
 
                     <!-- Password protection note - moved to per-operation -->
                     <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="0,16,0,0">

@@ -116,10 +116,44 @@ namespace OpenWizz.UI.Views
             
             await LoadProfilesAsync();
             LoadTargetAccounts();
+            
+            // Set default export destination
+            SetDefaultExportDestination();
+            
             UpdateValidationState();
             
             // Mark as loaded to allow event handlers to execute
             _isLoaded = true;
+        }
+        
+        /// <summary>
+        /// Sets a default export destination path
+        /// </summary>
+        private void SetDefaultExportDestination()
+        {
+            try
+            {
+                if (ExportDestinationBox == null) return;
+                
+                // Use user's Desktop or Documents folder as default
+                string defaultPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                if (string.IsNullOrEmpty(defaultPath))
+                {
+                    defaultPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                }
+                
+                // Create OpenWizz subfolder path
+                if (!string.IsNullOrEmpty(defaultPath))
+                {
+                    defaultPath = Path.Combine(defaultPath, "OpenWizz Exports");
+                    ExportDestinationBox.Text = defaultPath;
+                    _exportDestination = defaultPath;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[DashboardView] Failed to set default destination: {ex.Message}");
+            }
         }
 
         #region Profile Loading
