@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -17,7 +17,8 @@
     <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
     <PackageIcon>OpenWizz.png</PackageIcon>
     <!-- Suppress trimming warnings from WPF generated code that cannot be fixed -->
-    <NoWarn>$(NoWarn);IL2026;IL2067;IL2075</NoWarn>
+    <!-- CS0618: LocalizationService deprecated but still in use during migration -->
+    <NoWarn>$(NoWarn);IL2026;IL2067;IL2075;CS0618</NoWarn>
     <!-- Platform support: Build for specific platform or AnyCPU -->
     <Platforms>AnyCPU;x86;x64</Platforms>
     <!-- Application manifest for UAC elevation (requireAdministrator) -->
@@ -48,6 +49,26 @@
     
     <!-- Enable dynamic PGO for runtime optimization -->
     <TieredPGO>true</TieredPGO>
+    
+    <!-- STANDALONE CONFIGURATION -->
+    <!-- Build as self-contained application with embedded runtime -->
+    <PublishSelfContained>true</PublishSelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    
+    <!-- Single-file deployment -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    
+    <!-- Trimming DISABLED for WPF compatibility -->
+    <PublishTrimmed>false</PublishTrimmed>
+    
+    <!-- Compression -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    
+    <!-- ReadyToRun for faster startup -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunShowWarnings>true</PublishReadyToRunShowWarnings>
     
     <!-- Enable source-generated marshalling for P/Invoke (faster than runtime) -->
     <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
@@ -130,7 +151,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>Languages\%(Filename)%(Extension)</Link>
     </Content>
-    <Content Include="OWizz.ico" />
+    <Content Include="OWizz.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <Compile Update="Properties\Settings.Designer.cs">

@@ -18,12 +18,20 @@
 #include <userenv.h>
 #include <lm.h>
 #include <format>
+#include <array>
 
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "userenv.lib")
 #pragma comment(lib, "Netapi32.lib")
 
 using namespace MigrationTool;
+
+// Forward declarations
+extern "C" {
+    __declspec(dllexport) int32_t __stdcall VerifyProfileListRegistry(
+        const wchar_t* profilePath,
+        const wchar_t* targetUsername);
+}
 
 namespace {
 
@@ -131,7 +139,10 @@ using UniqueLocalPtr = std::unique_ptr<void, LocalMemoryDeleter>;
 
 /// <summary>
 /// Build an ACL with full control for specified SIDs
-/// CRITICAL FIX: Now includes Interactive and Authenticated Users for successful logon
+/// CRITICAL: Includes 6 SIDs for Windows 10/11 compatibility
+/// - User, SYSTEM, Administrators (Full Control)
+/// - Interactive, Authenticated Users (Read/Execute)
+/// - ALL APPLICATION PACKAGES (Read/Execute) - Required for UWP apps
 /// </summary>
 [[nodiscard]] PACL BuildFullControlAcl(
     PSID userSid,
@@ -142,9 +153,7 @@ using UniqueLocalPtr = std::unique_ptr<void, LocalMemoryDeleter>;
     if (!userSid || !systemSid || !adminsSid) return nullptr;
     
     // ========================================================================
-    // CRITICAL FIX: Add Interactive and Authenticated Users for successful logon
-    // Without these, the user will experience instant disconnect after login.
-    // These SIDs allow the Windows logon process to read NTUSER.DAT and shell config.
+    // CRITICAL FIX: 6 SIDs required for Windows 10/11
     // ========================================================================
     
     // Get Interactive Users SID (S-1-5-4)
@@ -157,66 +166,96 @@ using UniqueLocalPtr = std::unique_ptr<void, LocalMemoryDeleter>;
         GetWellKnownSid(WinAuthenticatedUserSid), 
         LocalMemoryDeleter{});
     
-    if (!interactiveSid || !authenticatedSid) {
-        // Continue anyway - better to have partial ACL than none
-        // But this should not happen in normal circumstances
-    }
+    // Get ALL APPLICATION PACKAGES SID (S-1-15-2-1) - CRITICAL for Windows 10/11 UWP apps!
+    // Without this, Start Menu, Settings, modern apps will fail
+    UniqueLocalPtr allAppPackagesSid(
+        GetWellKnownSid(WinBuiltinAnyPackageSid), 
+        LocalMemoryDeleter{});
+    
+    // Count valid SIDs - minimum 3 (User, SYSTEM, Admins)
+    size_t numEntries = 3;
+    if (interactiveSid) ++numEntries;
+    if (authenticatedSid) ++numEntries;
+    if (allAppPackagesSid) ++numEntries;
     
     // Access flags
-    const DWORD fullControlMask = GENERIC_ALL;
-    const DWORD readExecuteMask = GENERIC_READ | GENERIC_EXECUTE;
+    constexpr DWORD fullControlMask = GENERIC_ALL;
+    constexpr DWORD readExecuteMask = GENERIC_READ | GENERIC_EXECUTE;
     
     // Inheritance flags for containers (folders)
     const DWORD inheritFlags = enableInheritance 
         ? (CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE) 
         : 0;
     
-    // Build EXPLICIT_ACCESS entries (now 5 entries instead of 3)
-    EXPLICIT_ACCESS_W ea[5] = {};
+    // Build EXPLICIT_ACCESS entries (max 6 entries)
+    constexpr size_t MAX_ACES = 6;
+    std::array<EXPLICIT_ACCESS_W, MAX_ACES> ea{};
+    size_t aceIndex = 0;
     
-    // Entry 1: User - Full Control
-    ea[0].grfAccessPermissions = fullControlMask;
-    ea[0].grfAccessMode = SET_ACCESS;
-    ea[0].grfInheritance = inheritFlags;
-    ea[0].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    ea[0].Trustee.TrusteeType = TRUSTEE_IS_USER;
-    ea[0].Trustee.ptstrName = static_cast<LPWSTR>(userSid);
+    // Entry 0: User - Full Control
+    ea[aceIndex].grfAccessPermissions = fullControlMask;
+    ea[aceIndex].grfAccessMode = SET_ACCESS;
+    ea[aceIndex].grfInheritance = inheritFlags;
+    ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_USER;
+    ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(userSid);
+    ++aceIndex;
     
-    // Entry 2: SYSTEM - Full Control (Critical for GPSVC!)
-    ea[1].grfAccessPermissions = fullControlMask;
-    ea[1].grfAccessMode = SET_ACCESS;
-    ea[1].grfInheritance = inheritFlags;
-    ea[1].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    ea[1].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    ea[1].Trustee.ptstrName = static_cast<LPWSTR>(systemSid);
+    // Entry 1: SYSTEM - Full Control (Critical for GPSVC!)
+    ea[aceIndex].grfAccessPermissions = fullControlMask;
+    ea[aceIndex].grfAccessMode = SET_ACCESS;
+    ea[aceIndex].grfInheritance = inheritFlags;
+    ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(systemSid);
+    ++aceIndex;
     
-    // Entry 3: Administrators - Full Control
-    ea[2].grfAccessPermissions = fullControlMask;
-    ea[2].grfAccessMode = SET_ACCESS;
-    ea[2].grfInheritance = inheritFlags;
-    ea[2].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    ea[2].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    ea[2].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid);
+    // Entry 2: Administrators - Full Control
+    ea[aceIndex].grfAccessPermissions = fullControlMask;
+    ea[aceIndex].grfAccessMode = SET_ACCESS;
+    ea[aceIndex].grfInheritance = inheritFlags;
+    ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid);
+    ++aceIndex;
     
-    // Entry 4: Interactive - Read/Execute (CRITICAL for user logon!)
-    ea[3].grfAccessPermissions = readExecuteMask;
-    ea[3].grfAccessMode = SET_ACCESS;
-    ea[3].grfInheritance = inheritFlags;
-    ea[3].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    ea[3].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    ea[3].Trustee.ptstrName = static_cast<LPWSTR>(interactiveSid.get());
+    // Entry 3: Interactive - Read/Execute (CRITICAL for user logon!)
+    if (interactiveSid) {
+        ea[aceIndex].grfAccessPermissions = readExecuteMask;
+        ea[aceIndex].grfAccessMode = SET_ACCESS;
+        ea[aceIndex].grfInheritance = inheritFlags;
+        ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(interactiveSid.get());
+        ++aceIndex;
+    }
     
-    // Entry 5: Authenticated Users - Read/Execute (CRITICAL for user logon!)
-    ea[4].grfAccessPermissions = readExecuteMask;
-    ea[4].grfAccessMode = SET_ACCESS;
-    ea[4].grfInheritance = inheritFlags;
-    ea[4].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    ea[4].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    ea[4].Trustee.ptstrName = static_cast<LPWSTR>(authenticatedSid.get());
+    // Entry 4: Authenticated Users - Read/Execute (CRITICAL for user logon!)
+    if (authenticatedSid) {
+        ea[aceIndex].grfAccessPermissions = readExecuteMask;
+        ea[aceIndex].grfAccessMode = SET_ACCESS;
+        ea[aceIndex].grfInheritance = inheritFlags;
+        ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(authenticatedSid.get());
+        ++aceIndex;
+    }
     
-    // Create the ACL with all 5 entries
+    // Entry 5: ALL APPLICATION PACKAGES - Read/Execute (CRITICAL for Windows 10/11 UWP!)
+    // Without this: Start Menu, Settings, Photos, Calculator won't work
+    if (allAppPackagesSid) {
+        ea[aceIndex].grfAccessPermissions = readExecuteMask;
+        ea[aceIndex].grfAccessMode = SET_ACCESS;
+        ea[aceIndex].grfInheritance = inheritFlags;
+        ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(allAppPackagesSid.get());
+        ++aceIndex;
+    }
+    
+    // Create the ACL with actual number of entries
     PACL acl = nullptr;
-    DWORD result = ::SetEntriesInAclW(5, ea, nullptr, &acl);
+    const DWORD result = ::SetEntriesInAclW(static_cast<ULONG>(aceIndex), ea.data(), nullptr, &acl);
     
     if (result != ERROR_SUCCESS) {
         return nullptr;
@@ -1156,37 +1195,91 @@ static DWORD RepairSingleFileNuclear(
     }
     
     // =========================================================================
-    // Step 3: Build new ACL with the "Trinity" (User + SYSTEM + Administrators)
+    // Step 3: Build new ACL with 6 entries (User + SYSTEM + Admins + Interactive + Auth Users + AppPackages)
     // =========================================================================
-    EXPLICIT_ACCESS_W ea[3] = {};
+    // CRITICAL FIX: Add Interactive, Authenticated Users, and ALL APPLICATION PACKAGES
+    // Without these, GPSVC and UWP apps (Start Menu, Settings, etc.) will fail
+    
+    // Get well-known SIDs
+    UniqueLocalPtr interactiveSid(GetWellKnownSid(WinInteractiveSid), LocalMemoryDeleter{});
+    UniqueLocalPtr authenticatedSid(GetWellKnownSid(WinAuthenticatedUserSid), LocalMemoryDeleter{});
+    UniqueLocalPtr allAppPackagesSid(GetWellKnownSid(WinBuiltinAnyPackageSid), LocalMemoryDeleter{});
+    
+    // Count valid SIDs
+    size_t numEntries = 3; // User, SYSTEM, Admins always present
+    if (interactiveSid) ++numEntries;
+    if (authenticatedSid) ++numEntries;
+    if (allAppPackagesSid) ++numEntries;
+    
+    // Build EXPLICIT_ACCESS entries (max 6)
+    constexpr size_t MAX_ACES = 6;
+    std::array<EXPLICIT_ACCESS_W, MAX_ACES> ea{};
+    size_t aceIndex = 0;
     
     // Entry 0: User - Full Control
-    ea[0].grfAccessPermissions = GENERIC_ALL;
-    ea[0].grfAccessMode = SET_ACCESS;
-    ea[0].grfInheritance = NO_INHERITANCE;  // No inheritance for files
-    ea[0].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    ea[0].Trustee.TrusteeType = TRUSTEE_IS_USER;
-    ea[0].Trustee.ptstrName = static_cast<LPWSTR>(userSid);
+    ea[aceIndex].grfAccessPermissions = GENERIC_ALL;
+    ea[aceIndex].grfAccessMode = SET_ACCESS;
+    ea[aceIndex].grfInheritance = NO_INHERITANCE;  // No inheritance for files
+    ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_USER;
+    ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(userSid);
+    ++aceIndex;
     
     // Entry 1: SYSTEM - Full Control (CRITICAL FOR GPSVC!)
-    ea[1].grfAccessPermissions = GENERIC_ALL;
-    ea[1].grfAccessMode = SET_ACCESS;
-    ea[1].grfInheritance = NO_INHERITANCE;
-    ea[1].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    ea[1].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    ea[1].Trustee.ptstrName = static_cast<LPWSTR>(systemSid);
+    ea[aceIndex].grfAccessPermissions = GENERIC_ALL;
+    ea[aceIndex].grfAccessMode = SET_ACCESS;
+    ea[aceIndex].grfInheritance = NO_INHERITANCE;
+    ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(systemSid);
+    ++aceIndex;
     
     // Entry 2: Administrators - Full Control
-    ea[2].grfAccessPermissions = GENERIC_ALL;
-    ea[2].grfAccessMode = SET_ACCESS;
-    ea[2].grfInheritance = NO_INHERITANCE;
-    ea[2].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    ea[2].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    ea[2].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid);
+    ea[aceIndex].grfAccessPermissions = GENERIC_ALL;
+    ea[aceIndex].grfAccessMode = SET_ACCESS;
+    ea[aceIndex].grfInheritance = NO_INHERITANCE;
+    ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid);
+    ++aceIndex;
     
-    // Create new ACL
+    // Entry 3: INTERACTIVE - Read/Execute (CRITICAL FOR USER LOGON!)
+    if (interactiveSid) {
+        ea[aceIndex].grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+        ea[aceIndex].grfAccessMode = SET_ACCESS;
+        ea[aceIndex].grfInheritance = NO_INHERITANCE;
+        ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(interactiveSid.get());
+        ++aceIndex;
+    }
+    
+    // Entry 4: Authenticated Users - Read/Execute (CRITICAL FOR USER LOGON!)
+    if (authenticatedSid) {
+        ea[aceIndex].grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+        ea[aceIndex].grfAccessMode = SET_ACCESS;
+        ea[aceIndex].grfInheritance = NO_INHERITANCE;
+        ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(authenticatedSid.get());
+        ++aceIndex;
+    }
+    
+    // Entry 5: ALL APPLICATION PACKAGES - Read/Execute (CRITICAL FOR UWP APPS!)
+    // Without this: Start Menu, Settings, Photos, Calculator won't work on Win10/11
+    if (allAppPackagesSid) {
+        ea[aceIndex].grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+        ea[aceIndex].grfAccessMode = SET_ACCESS;
+        ea[aceIndex].grfInheritance = NO_INHERITANCE;
+        ea[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        ea[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(allAppPackagesSid.get());
+        ++aceIndex;
+    }
+    
+    // Create new ACL with actual number of entries
     PACL newDacl = nullptr;
-    result = ::SetEntriesInAclW(3, ea, nullptr, &newDacl);
+    result = ::SetEntriesInAclW(static_cast<ULONG>(aceIndex), ea.data(), nullptr, &newDacl);
     
     if (result != ERROR_SUCCESS) {
         if (attrsModified) {
@@ -1216,9 +1309,14 @@ static DWORD RepairSingleFileNuclear(
     }
     
     // =========================================================================
-    // Step 5: Restore original file attributes
+    // Step 5: DON'T restore file attributes for NTUSER.DAT files!
     // =========================================================================
-    if (attrsModified) {
+    // CRITICAL FIX: NTUSER.DAT must remain accessible (no Hidden/System)
+    // If we restore Hidden/System, GPSVC (which runs as SYSTEM) might still
+    // have trouble accessing the file during logon
+    // Only restore attributes if the repair failed
+    if (attrsModified && finalResult != ERROR_SUCCESS) {
+        // Only restore on error - if repair succeeded, keep attributes clean
         ::SetFileAttributesW(filePath, originalAttrs);
     }
     
@@ -1325,36 +1423,89 @@ __declspec(dllexport) int32_t __stdcall RepairProfileACLs_Nuclear(
     }
     
     // =========================================================================
-    // Step 4: Build and apply folder ACL (with inheritance flags)
+    // Step 4: Build and apply folder ACL (with inheritance flags + 6 entries)
     // =========================================================================
-    EXPLICIT_ACCESS_W folderEa[3] = {};
+    // CRITICAL FIX: Add Interactive, Authenticated Users, and ALL APPLICATION PACKAGES
     
-    // User
-    folderEa[0].grfAccessPermissions = GENERIC_ALL;
-    folderEa[0].grfAccessMode = SET_ACCESS;
-    folderEa[0].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
-    folderEa[0].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    folderEa[0].Trustee.TrusteeType = TRUSTEE_IS_USER;
-    folderEa[0].Trustee.ptstrName = static_cast<LPWSTR>(userSid.get());
+    // Get well-known SIDs
+    UniqueLocalPtr interactiveSid(GetWellKnownSid(WinInteractiveSid), LocalMemoryDeleter{});
+    UniqueLocalPtr authenticatedSid(GetWellKnownSid(WinAuthenticatedUserSid), LocalMemoryDeleter{});
+    UniqueLocalPtr allAppPackagesSid(GetWellKnownSid(WinBuiltinAnyPackageSid), LocalMemoryDeleter{});
     
-    // SYSTEM
-    folderEa[1].grfAccessPermissions = GENERIC_ALL;
-    folderEa[1].grfAccessMode = SET_ACCESS;
-    folderEa[1].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
-    folderEa[1].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    folderEa[1].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    folderEa[1].Trustee.ptstrName = static_cast<LPWSTR>(systemSid.get());
+    // Count valid SIDs
+    size_t numEntries = 3; // User, SYSTEM, Admins always present
+    if (interactiveSid) ++numEntries;
+    if (authenticatedSid) ++numEntries;
+    if (allAppPackagesSid) ++numEntries;
     
-    // Administrators
-    folderEa[2].grfAccessPermissions = GENERIC_ALL;
-    folderEa[2].grfAccessMode = SET_ACCESS;
-    folderEa[2].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
-    folderEa[2].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    folderEa[2].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    folderEa[2].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid.get());
+    // Build EXPLICIT_ACCESS entries (max 6)
+    constexpr size_t MAX_ACES = 6;
+    std::array<EXPLICIT_ACCESS_W, MAX_ACES> folderEa{};
+    size_t aceIndex = 0;
+    
+    // User - Full Control
+    folderEa[aceIndex].grfAccessPermissions = GENERIC_ALL;
+    folderEa[aceIndex].grfAccessMode = SET_ACCESS;
+    folderEa[aceIndex].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+    folderEa[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    folderEa[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_USER;
+    folderEa[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(userSid.get());
+    ++aceIndex;
+    
+    // SYSTEM - Full Control
+    folderEa[aceIndex].grfAccessPermissions = GENERIC_ALL;
+    folderEa[aceIndex].grfAccessMode = SET_ACCESS;
+    folderEa[aceIndex].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+    folderEa[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    folderEa[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    folderEa[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(systemSid.get());
+    ++aceIndex;
+    
+    // Administrators - Full Control
+    folderEa[aceIndex].grfAccessPermissions = GENERIC_ALL;
+    folderEa[aceIndex].grfAccessMode = SET_ACCESS;
+    folderEa[aceIndex].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+    folderEa[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    folderEa[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    folderEa[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid.get());
+    ++aceIndex;
+    
+    // INTERACTIVE - Read/Execute (CRITICAL FOR USER LOGON!)
+    if (interactiveSid) {
+        folderEa[aceIndex].grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+        folderEa[aceIndex].grfAccessMode = SET_ACCESS;
+        folderEa[aceIndex].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+        folderEa[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        folderEa[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        folderEa[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(interactiveSid.get());
+        ++aceIndex;
+    }
+    
+    // Authenticated Users - Read/Execute (CRITICAL FOR USER LOGON!)
+    if (authenticatedSid) {
+        folderEa[aceIndex].grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+        folderEa[aceIndex].grfAccessMode = SET_ACCESS;
+        folderEa[aceIndex].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+        folderEa[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        folderEa[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        folderEa[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(authenticatedSid.get());
+        ++aceIndex;
+    }
+    
+    // ALL APPLICATION PACKAGES - Read/Execute (CRITICAL FOR UWP APPS!)
+    // Without this: Start Menu, Settings, Photos, Calculator won't work on Win10/11
+    if (allAppPackagesSid) {
+        folderEa[aceIndex].grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+        folderEa[aceIndex].grfAccessMode = SET_ACCESS;
+        folderEa[aceIndex].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+        folderEa[aceIndex].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        folderEa[aceIndex].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        folderEa[aceIndex].Trustee.ptstrName = static_cast<LPWSTR>(allAppPackagesSid.get());
+        ++aceIndex;
+    }
     
     PACL folderDacl = nullptr;
-    DWORD aclResult = ::SetEntriesInAclW(3, folderEa, nullptr, &folderDacl);
+    DWORD aclResult = ::SetEntriesInAclW(static_cast<ULONG>(aceIndex), folderEa.data(), nullptr, &folderDacl);
     
     if (aclResult == ERROR_SUCCESS && folderDacl) {
         aclResult = ::SetNamedSecurityInfoW(
@@ -1461,7 +1612,133 @@ __declspec(dllexport) int32_t __stdcall RepairProfileACLs_Nuclear_Simple(
     const wchar_t* targetUsername)
 {
     NuclearRepairResult result = {};
-    return RepairProfileACLs_Nuclear(profilePath, targetUsername, &result);
+    int32_t aclResult = RepairProfileACLs_Nuclear(profilePath, targetUsername, &result);
+    
+    // CRITICAL FIX: Also verify and repair ProfileList registry after ACL repair
+    // This ensures the registry points to the correct path and has Flags=0
+    (void)VerifyProfileListRegistry(profilePath, targetUsername);
+    
+    return aclResult;
+}
+
+/// <summary>
+/// Verify and repair ProfileList registry entry
+/// Ensures ProfileImagePath is correct and Flags=0 (not temporary profile)
+/// </summary>
+/// <param name="profilePath">Full path to profile (e.g., C:\Users\John)</param>
+/// <param name="targetUsername">Username or SID string</param>
+/// <returns>1 on success, 0 on failure</returns>
+__declspec(dllexport) int32_t __stdcall VerifyProfileListRegistry(
+    const wchar_t* profilePath,
+    const wchar_t* targetUsername)
+{
+    if (!profilePath || !targetUsername) return 0;
+    
+    // Resolve user SID
+    UniqueLocalPtr userSid(GetUserSid(targetUsername), LocalMemoryDeleter{});
+    if (!userSid) {
+        userSid.reset(GetSidFromString(targetUsername));
+    }
+    if (!userSid) return 0;
+    
+    // Convert SID to string
+    LPWSTR sidString = nullptr;
+    if (!::ConvertSidToStringSidW(userSid.get(), &sidString)) {
+        return 0;
+    }
+    
+    // Build registry path
+    wchar_t regPath[512];
+    _snwprintf_s(regPath, _countof(regPath), _TRUNCATE,
+                L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\%s",
+                sidString);
+    ::LocalFree(sidString);
+    
+    // Open registry key
+    HKEY hKey = nullptr;
+    LONG result = ::RegOpenKeyExW(
+        HKEY_LOCAL_MACHINE,
+        regPath,
+        0,
+        KEY_READ | KEY_WRITE,
+        &hKey);
+    
+    if (result != ERROR_SUCCESS) {
+        // Key doesn't exist - this might be OK for a newly created user
+        // The profile will be created on first logon
+        return 1;
+    }
+    
+    bool modified = false;
+    
+    // Verify/Correct ProfileImagePath
+    wchar_t currentPath[MAX_PATH] = {0};
+    DWORD pathSize = sizeof(currentPath);
+    DWORD valueType = 0;
+    
+    result = ::RegQueryValueExW(hKey, L"ProfileImagePath", nullptr, &valueType,
+                               reinterpret_cast<LPBYTE>(currentPath), &pathSize);
+    
+    if (result == ERROR_SUCCESS && valueType == REG_SZ) {
+        // Compare paths (case-insensitive)
+        if (_wcsicmp(currentPath, profilePath) != 0) {
+            // Path mismatch - correct it
+            ::RegSetValueExW(hKey, L"ProfileImagePath", 0, REG_SZ,
+                           reinterpret_cast<const BYTE*>(profilePath),
+                           static_cast<DWORD>((wcslen(profilePath) + 1) * sizeof(wchar_t)));
+            modified = true;
+        }
+    }
+    
+    // Verify/Correct Flags (must be 0 for normal profile)
+    DWORD flags = 0;
+    DWORD flagsSize = sizeof(flags);
+    
+    result = ::RegQueryValueExW(hKey, L"Flags", nullptr, &valueType,
+                               reinterpret_cast<LPBYTE>(&flags), &flagsSize);
+    
+    if (result == ERROR_SUCCESS && valueType == REG_DWORD && flags != 0) {
+        // Flags is non-zero - this indicates a temporary profile or error
+        // Set to 0 for normal profile
+        flags = 0;
+        ::RegSetValueExW(hKey, L"Flags", 0, REG_DWORD,
+                       reinterpret_cast<const BYTE*>(&flags), sizeof(flags));
+        modified = true;
+    }
+    
+    // Verify/Correct State (should be 0 when not loaded)
+    DWORD state = 0;
+    DWORD stateSize = sizeof(state);
+    
+    result = ::RegQueryValueExW(hKey, L"State", nullptr, &valueType,
+                               reinterpret_cast<LPBYTE>(&state), &stateSize);
+    
+    if (result == ERROR_SUCCESS && valueType == REG_DWORD && state != 0) {
+        // State should be 0 when profile is not loaded
+        state = 0;
+        ::RegSetValueExW(hKey, L"State", 0, REG_DWORD,
+                       reinterpret_cast<const BYTE*>(&state), sizeof(state));
+        modified = true;
+    }
+    
+    // Verify/Correct RefCount (should be 0 when not in use)
+    DWORD refCount = 0;
+    DWORD refCountSize = sizeof(refCount);
+    
+    result = ::RegQueryValueExW(hKey, L"RefCount", nullptr, &valueType,
+                               reinterpret_cast<LPBYTE>(&refCount), &refCountSize);
+    
+    if (result == ERROR_SUCCESS && valueType == REG_DWORD && refCount != 0) {
+        // RefCount should be 0 when profile is not in use
+        refCount = 0;
+        ::RegSetValueExW(hKey, L"RefCount", 0, REG_DWORD,
+                       reinterpret_cast<const BYTE*>(&refCount), sizeof(refCount));
+        modified = true;
+    }
+    
+    ::RegCloseKey(hKey);
+    
+    return 1;  // Success
 }
 
 } // extern "C"

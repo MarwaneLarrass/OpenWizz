@@ -172,6 +172,7 @@
     <ClCompile Include="MigrationTestSuite.cpp" />
     <ClCompile Include="Test_EdgeCases.cpp" />
     <ClCompile Include="Test_FileSystem.cpp" />
+    <ClCompile Include="Test_GroupPolicyRootCauses.cpp" />
     <ClCompile Include="Test_ManifestLogic.cpp" />
     <ClCompile Include="Test_UserManagement.cpp" />
   </ItemGroup>

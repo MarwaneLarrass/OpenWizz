@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -128,7 +128,7 @@
       <OmitFramePointers>true</OmitFramePointers>
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
       <StringPooling>true</StringPooling>
-      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <FloatingPointModel>Fast</FloatingPointModel>
       <BufferSecurityCheck>false</BufferSecurityCheck>
     </ClCompile>
@@ -181,7 +181,7 @@
       <OmitFramePointers>true</OmitFramePointers>
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
       <StringPooling>true</StringPooling>
-      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <FloatingPointModel>Fast</FloatingPointModel>
       <BufferSecurityCheck>false</BufferSecurityCheck>
     </ClCompile>
@@ -198,22 +198,21 @@
   </ItemDefinitionGroup>
   <!-- DLL-specific source files only -->
   <ItemGroup>
+    <ClInclude Include="CoreApiExports_Security_Internal.hpp" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="CoreApiExports_Internal.hpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="CoreApiExports_Security_FileOps.cpp" />
+    <ClCompile Include="CoreApiExports_Security_Helpers.cpp" />
+    <ClCompile Include="CoreApiExports_Security_Main.cpp" />
+    <ClCompile Include="CoreApiExports_Security_Registry.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="CoreApiExports.cpp">
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="CoreApiExportsAdvanced.cpp" />
     <ClCompile Include="MigrationExports.cpp" />
@@ -228,18 +227,12 @@
     <ClCompile Include="CoreApiExports_ImportExport.cpp" />
     <ClCompile Include="CoreApiExports_UserAccount.cpp" />
     <ClCompile Include="CoreApiExports_Utilities.cpp" />
-    <ClCompile Include="CoreApiExports_Security.cpp" />
-    </ItemGroup>
+  </ItemGroup>
   <!-- Project Reference to Core Library -->
   <ItemGroup>
     <ProjectReference Include="..\lib\OpenWizz.Core.vcxproj">
       <Project>{a1b2c3d4-e5f6-7890-abcd-ef1234567890}</Project>
     </ProjectReference>
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="add_files.cmd" />
-    <None Include="add_migration_files.ps1" />
-    <None Include="setup_migration_files.ps1" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

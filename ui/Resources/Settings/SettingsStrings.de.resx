@@ -277,7 +277,7 @@
     <value>Warteschlangen-Verhalten</value>
   </data>
   <data name="Settings_RefreshDependencies" xml:space="preserve">
-    <value>Aktualisieren Sie den Status der Abhängigkeiten.</value>
+    <value>Aktualisieren Sie den Status der Abhängigkeiten</value>
   </data>
   <data name="Settings_RegistryNtuser" xml:space="preserve">
     <value>Registrierung (NTUSER.DAT)</value>

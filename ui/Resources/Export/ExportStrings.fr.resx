@@ -29,10 +29,10 @@
     <value>Maximum (fichiers plus petits)</value>
   </data>
   <data name="Export_CompressionNormal" xml:space="preserve">
-    <value>Normal (Ã©quilibrÃ©)</value>
+    <value>Normal (\u00E9quilibr\u00E9)</value>
   </data>
   <data name="Export_Description" xml:space="preserve">
-    <value>Configurez les options d&apos;export avant d&apos;ajouter des profils Ã  la file</value>
+    <value>Configurez les options d&apos;export avant d&apos;ajouter des profils \u00E0 la file</value>
   </data>
   <data name="Export_Desktop" xml:space="preserve">
     <value>Bureau</value>
@@ -41,19 +41,19 @@
     <value>Destination de l&apos;export</value>
   </data>
   <data name="Export_DestinationHint" xml:space="preserve">
-    <value>SÃ©lectionnez oÃ¹ enregistrer les profils exportÃ©s</value>
+    <value>S\u00E9lectionnez o\u00F9 enregistrer les profils export\u00E9s</value>
   </data>
   <data name="Export_Documents" xml:space="preserve">
     <value>Documents</value>
   </data>
   <data name="Export_Downloads" xml:space="preserve">
-    <value>TÃ©lÃ©chargements</value>
+    <value>T\u00E9l\u00E9chargements</value>
   </data>
   <data name="Export_Favorites" xml:space="preserve">
     <value>Favoris</value>
   </data>
   <data name="Export_IncludeFolders" xml:space="preserve">
-    <value>Dossiers Ã  inclure</value>
+    <value>Dossiers \u00E0 inclure</value>
   </data>
   <data name="Export_Music" xml:space="preserve">
     <value>Musique</value>
@@ -62,7 +62,7 @@
     <value>Protection par mot de passe</value>
   </data>
   <data name="Export_PasswordHint" xml:space="preserve">
-    <value>Optionnel: DÃ©finir un mot de passe pour chiffrer l&apos;archive</value>
+    <value>Optionnel: D\u00E9finir un mot de passe pour chiffrer l&apos;archive</value>
   </data>
   <data name="Export_PasswordPlaceholder" xml:space="preserve">
     <value>Entrez un mot de passe (vide = pas de chiffrement)</value>
@@ -86,33 +86,33 @@
     <value>Rapide</value>
   </data>
   <data name="Export_PresetQuickHint" xml:space="preserve">
-    <value>Dossiers essentiels sans mÃ©dias</value>
+    <value>Dossiers essentiels sans m\u00E9dias</value>
   </data>
   <data name="Export_Presets" xml:space="preserve">
-    <value>PrÃ©rÃ©glages rapides</value>
+    <value>Pr\u00E9r\u00E9glages rapides</value>
   </data>
   <data name="Export_Registry" xml:space="preserve">
-    <value>ParamÃ¨tres du registre</value>
+    <value>Param\u00E8tres du registre</value>
   </data>
   <data name="Export_RegistryHint" xml:space="preserve">
     <value>Exporter la ruche de registre utilisateur (NTUSER.DAT)</value>
   </data>
   <data name="Export_SaveSettings" xml:space="preserve">
-    <value>Enregistrer par dÃ©faut</value>
+    <value>Enregistrer par d\u00E9faut</value>
   </data>
   <data name="Export_SystemSettings" xml:space="preserve">
-    <value>ParamÃ¨tres systÃ¨me</value>
+    <value>Param\u00E8tres syst\u00E8me</value>
   </data>
   <data name="Export_Title" xml:space="preserve">
-    <value>ParamÃ¨tres d&apos;Export</value>
+    <value>Param\u00E8tres d&apos;Export</value>
   </data>
   <data name="Export_Videos" xml:space="preserve">
-    <value>VidÃ©os</value>
+    <value>Vid\u00E9os</value>
   </data>
   <data name="Export_WiFi" xml:space="preserve">
-    <value>RÃ©seaux WiFi</value>
+    <value>R\u00E9seaux WiFi</value>
   </data>
   <data name="Export_WiFiHint" xml:space="preserve">
-    <value>Exporter les profils de rÃ©seaux WiFi enregistrÃ©s</value>
+    <value>Exporter les profils de r\u00E9seaux WiFi enregistr\u00E9s</value>
   </data>
 </root>

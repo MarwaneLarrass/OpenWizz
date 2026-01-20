@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -197,7 +197,7 @@
     <value>Fichier archive invalide</value>
   </data>
   <data name="Error_LoadProfilesFailed" xml:space="preserve">
-    <value>Ã‰chec du chargement des profils</value>
+    <value>Échec du chargement des profils</value>
   </data>
   <data name="Error_Unknown" xml:space="preserve">
     <value>Une erreur inconnue s&apos;est produite</value>
@@ -206,13 +206,13 @@
     <value>Actualiser la liste des profils (F5)</value>
   </data>
   <data name="Header_Settings" xml:space="preserve">
-    <value>ParamÃ¨tres</value>
+    <value>Paramètres</value>
   </data>
   <data name="Header_SettingsTooltip" xml:space="preserve">
-    <value>Ouvrir les paramÃ¨tres (Ctrl+S)</value>
+    <value>Ouvrir les paramètres (Ctrl+S)</value>
   </data>
   <data name="Menu_Advanced" xml:space="preserve">
-    <value>AvancÃ©</value>
+    <value>Avancé</value>
   </data>
   <data name="Menu_Export" xml:space="preserve">
     <value>Exporter</value>
@@ -236,7 +236,7 @@
     <value>Le compte &apos;{0}&apos; Ã©tait verrouillÃ© et a Ã©tÃ© dÃ©verrouillÃ© automatiquement.</value>
   </data>
   <data name="Message_AddedToQueue" xml:space="preserve">
-    <value>AjoutÃ© Ã  la file</value>
+    <value>&apos;{0}&apos; ajoutÃ© Ã  la file</value>
   </data>
   <data name="Message_AlreadyInQueue" xml:space="preserve">
     <value>&apos;{0}&apos; est dÃ©jÃ  dans la file</value>
@@ -283,10 +283,10 @@ Souhaitez-vous afficher les instructions dÃ©taillÃ©es de dÃ©pannage?</valu
     <value>AVERTISSEMENT: ProblÃ¨me de StratÃ©gie de Groupe</value>
   </data>
   <data name="Message_ImportFailed" xml:space="preserve">
-    <value>Ã‰chec de l&apos;import: {0}</value>
+    <value>Échec de l&apos;import: {0}</value>
   </data>
   <data name="Message_ImportSuccess" xml:space="preserve">
-    <value>Profil importÃ© avec succÃ¨s vers &apos;{0}&apos;</value>
+    <value>Profil importé avec succès vers &apos;{0}&apos;</value>
   </data>
   <data name="Message_Information" xml:space="preserve">
     <value>Information</value>
@@ -320,7 +320,7 @@ Vous devrez peut-Ãªtre configurer manuellement:
 5. Cliquer sur OK et redÃ©marrer</value>
   </data>
   <data name="Message_NoProfiles" xml:space="preserve">
-    <value>Aucun profil trouvÃ©</value>
+    <value>Aucun profil trouvé</value>
   </data>
   <data name="Message_PasswordIncorrect" xml:space="preserve">
     <value>Mot de passe incorrect.</value>
@@ -365,16 +365,16 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Avertissement</value>
   </data>
   <data name="Operation_Cancelled" xml:space="preserve">
-    <value>AnnulÃ©</value>
+    <value>Annulé</value>
   </data>
   <data name="Operation_Completed" xml:space="preserve">
-    <value>TerminÃ©</value>
+    <value>Terminé</value>
   </data>
   <data name="Operation_Export" xml:space="preserve">
     <value>Export</value>
   </data>
   <data name="Operation_Failed" xml:space="preserve">
-    <value>Ã‰chouÃ©</value>
+    <value>Échoué</value>
   </data>
   <data name="Operation_Import" xml:space="preserve">
     <value>Import</value>
@@ -386,7 +386,7 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>En attente</value>
   </data>
   <data name="Splash_AlmostReady" xml:space="preserve">
-    <value>Presque prÃªt!</value>
+    <value>Presque prêt!</value>
   </data>
   <data name="Splash_ConfiguringServices" xml:space="preserve">
     <value>Configuration des services...</value>
@@ -413,19 +413,19 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Chargement de la localisation...</value>
   </data>
   <data name="Splash_LoadingTheme" xml:space="preserve">
-    <value>Chargement du thÃ¨me...</value>
+    <value>Chargement du thème...</value>
   </data>
   <data name="Splash_PreparingWindow" xml:space="preserve">
-    <value>PrÃ©paration de la fenÃªtre principale</value>
+    <value>Préparation de la fenêtre principale</value>
   </data>
   <data name="Splash_Ready" xml:space="preserve">
-    <value>PrÃªt!</value>
+    <value>Prêt!</value>
   </data>
   <data name="Splash_SettingUpDI" xml:space="preserve">
-    <value>Configuration de l&apos;injection de dÃ©pendances</value>
+    <value>Configuration de l&apos;injection de dépendances</value>
   </data>
   <data name="Splash_StartupFailed" xml:space="preserve">
-    <value>Ã‰chec du dÃ©marrage</value>
+    <value>Échec du démarrage</value>
   </data>
   <data name="Status_Calculating" xml:space="preserve">
     <value>Calcul en cours...</value>
@@ -434,13 +434,13 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Calcul des tailles...</value>
   </data>
   <data name="Status_Cancelling" xml:space="preserve">
-    <value>Annulation de l&apos;opÃ©ration...</value>
+    <value>Annulation de l&apos;opération...</value>
   </data>
   <data name="Status_Complete" xml:space="preserve">
-    <value>OpÃ©ration terminÃ©e</value>
+    <value>Opération terminée</value>
   </data>
   <data name="Status_Elapsed" xml:space="preserve">
-    <value>Ã‰coulÃ©</value>
+    <value>Écoulé</value>
   </data>
   <data name="Status_Error" xml:space="preserve">
     <value>Erreur survenue</value>
@@ -449,13 +449,13 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Export de {0}...</value>
   </data>
   <data name="Status_Found" xml:space="preserve">
-    <value>{0} profil(s) trouvÃ©(s)</value>
+    <value>{0} profil(s) trouvé(s)</value>
   </data>
   <data name="Status_Importing" xml:space="preserve">
     <value>Import vers {0}...</value>
   </data>
   <data name="Status_Ready" xml:space="preserve">
-    <value>PrÃªt</value>
+    <value>Prêt</value>
   </data>
   <data name="Status_Remaining" xml:space="preserve">
     <value>Restant</value>
@@ -491,13 +491,13 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Hier</value>
   </data>
   <data name="Validation_ArchiveNotFound" xml:space="preserve">
-    <value>Fichier archive introuvable</value>
+    <value>Fichier archive introuvable.</value>
   </data>
   <data name="Validation_ArchiveReadable" xml:space="preserve">
     <value>Archive lisible</value>
   </data>
   <data name="Validation_Checking" xml:space="preserve">
-    <value>VÃ©rification...</value>
+    <value>Vérification...</value>
   </data>
   <data name="Validation_DiskSpace" xml:space="preserve">
     <value>Espace disque</value>
@@ -506,13 +506,13 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Nom d&apos;utilisateur invalide.</value>
   </data>
   <data name="Validation_PleaseSelectArchive" xml:space="preserve">
-    <value>Veuillez sÃ©lectionner un fichier archive</value>
+    <value>Veuillez sélectionner un fichier archive.</value>
   </data>
   <data name="Validation_PleaseSelectTargetUser" xml:space="preserve">
-    <value>Veuillez sÃ©lectionner un utilisateur cible</value>
+    <value>Veuillez sélectionner un utilisateur cible.</value>
   </data>
   <data name="Validation_ProfileData" xml:space="preserve">
-    <value>DonnÃ©es du profil</value>
+    <value>Données du profil</value>
   </data>
   <data name="Validation_TargetUser" xml:space="preserve">
     <value>Utilisateur cible</value>

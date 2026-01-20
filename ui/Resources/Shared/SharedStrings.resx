@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -236,7 +236,7 @@
     <value>Account &apos;{0}&apos; was locked and has been automatically unlocked.</value>
   </data>
   <data name="Message_AddedToQueue" xml:space="preserve">
-    <value>Added to Queue</value>
+    <value>&apos;{0}&apos; added to queue</value>
   </data>
   <data name="Message_AlreadyInQueue" xml:space="preserve">
     <value>&apos;{0}&apos; is already in the queue</value>

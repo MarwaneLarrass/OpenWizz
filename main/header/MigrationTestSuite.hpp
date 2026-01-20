@@ -20,13 +20,14 @@
 #include <chrono>
 #include <map>
 #include <cstdint>
+#include <format>
 
-namespace MigrationTool {
-namespace Tests {
+namespace MigrationTool::Tests {
 
     // =========================================================================
     // Test Result Enumerations
     // =========================================================================
+
 
     enum class TestStatus {
         NotRun = 0,
@@ -186,45 +187,64 @@ namespace Tests {
     };
 
     // =========================================================================
-    // Export/Import Test Data
+    // Export/Import Test Data - Split into logical sub-structures (S1820)
     // =========================================================================
 
     /// <summary>
-    /// Test data for export/import validation
+    /// Source profile information for testing
     /// </summary>
-    struct MigrationTestData {
-        // Source profile info
-        std::wstring sourceUsername;
-        std::wstring sourceProfilePath;
-        std::wstring sourceSid;
-        bool sourceIsAdmin = false;
-        
-        // Export info
-        std::wstring exportArchivePath;
-        uint64_t exportSizeBytes = 0;
-        uint64_t exportFileCount = 0;
-        std::chrono::milliseconds exportDuration{0};
-        
-        // Import info
+    struct SourceProfileInfo {
+        std::wstring username;
+        std::wstring profilePath;
+        std::wstring sid;
+        bool isAdmin = false;
+    };
+
+    /// <summary>
+    /// Export operation metrics
+    /// </summary>
+    struct ExportMetrics {
+        std::wstring archivePath;
+        uint64_t sizeBytes = 0;
+        uint64_t fileCount = 0;
+        std::chrono::milliseconds duration{0};
+    };
+
+    /// <summary>
+    /// Import operation metrics  
+    /// </summary>
+    struct ImportMetrics {
         std::wstring targetUsername;
         std::wstring targetProfilePath;
         std::wstring targetSid;
-        uint64_t importSizeBytes = 0;
-        uint64_t importFileCount = 0;
-        std::chrono::milliseconds importDuration{0};
-        
-        // Verification
+        uint64_t sizeBytes = 0;
+        uint64_t fileCount = 0;
+        std::chrono::milliseconds duration{0};
+    };
+
+    /// <summary>
+    /// Verification results
+    /// </summary>
+    struct VerificationResults {
         bool integrityPassed = false;
         bool aclsPassed = false;
         bool registryPassed = false;
         bool wifiPassed = false;
-        
-        // Detailed comparison
         uint64_t missingFiles = 0;
         uint64_t extraFiles = 0;
         uint64_t sizeDifference = 0;
         std::vector<std::wstring> missingFilePaths;
         std::vector<std::wstring> failedAclPaths;
+    };
+
+    /// <summary>
+    /// Test data for export/import validation - refactored to use sub-structures
+    /// </summary>
+    struct MigrationTestData {
+        SourceProfileInfo source;
+        ExportMetrics exportInfo;
+        ImportMetrics importInfo;
+        VerificationResults verification;
     };
 
     // =========================================================================
@@ -345,6 +365,20 @@ namespace Tests {
         TestResult Test_Suite_UserManagement();
         TestResult Test_Suite_ManifestLogic();
         TestResult Test_Suite_EdgeCases();
+        TestResult Test_Suite_GroupPolicyRootCauses();
+
+        // =====================================================================
+        // Individual Test Methods - GPSVC Root Cause Tests
+        // =====================================================================
+        
+        /// Tests for "Group Policy Client Service: Access Denied" root causes
+        TestResult Test_GPSVC_AtomicFolderTargeting();
+        TestResult Test_GPSVC_InternalRegistryACLs();
+        TestResult Test_GPSVC_FileAttributeRestoration();
+        TestResult Test_GPSVC_TraversePermissions();
+        TestResult Test_GPSVC_AntivirusSharingViolation();
+        TestResult Test_GPSVC_RegistryHiveCorruption();
+        TestResult Test_GPSVC_OwnerPropagation();
 
         // =====================================================================
         // Individual Test Methods - Stress Tests
@@ -382,7 +416,7 @@ namespace Tests {
                                                         int totalTests,
                                                         TestStatus status)>;
 
-        void SetProgressCallback(TestProgressCallback callback);
+        void SetProgressCallback(const TestProgressCallback& callback);
 
     private:
         // Test registration
@@ -438,5 +472,4 @@ namespace Tests {
     #define TEST_ASSERT_DIR_EXISTS(result, path) \
         AssertDirectoryExists(result, (path))
 
-} // namespace Tests
-} // namespace MigrationTool
+} // namespace MigrationTool::Tests

@@ -41,7 +41,7 @@ namespace MigrationTool {
 // ============================================================================
 
 class AsyncCopyEngine;
-class IoOperation;
+struct IoOperation;
 
 // ============================================================================
 // Constants

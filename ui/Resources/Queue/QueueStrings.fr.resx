@@ -8,10 +8,10 @@
     <value>Annuler</value>
   </data>
   <data name="Queue_Cancelled" xml:space="preserve">
-    <value>File annulÃ©e</value>
+    <value>File annul\u00E9e</value>
   </data>
   <data name="Queue_ClearCompleted" xml:space="preserve">
-    <value>Effacer terminÃ©s</value>
+    <value>Effacer termin\u00E9s</value>
   </data>
   <data name="Queue_ClearPending" xml:space="preserve">
     <value>Effacer en attente</value>
@@ -20,7 +20,7 @@
     <value>Actions</value>
   </data>
   <data name="Queue_Column_Operation" xml:space="preserve">
-    <value>OpÃ©ration</value>
+    <value>Op\u00E9ration</value>
   </data>
   <data name="Queue_Column_Progress" xml:space="preserve">
     <value>Progression</value>
@@ -29,16 +29,16 @@
     <value>Statut</value>
   </data>
   <data name="Queue_Completed" xml:space="preserve">
-    <value>File terminÃ©e en {0}</value>
+    <value>File termin\u00E9e en {0}</value>
   </data>
   <data name="Queue_Empty" xml:space="preserve">
-    <value>Aucune opÃ©ration dans la file</value>
+    <value>Aucune op\u00E9ration dans la file</value>
   </data>
   <data name="Queue_EmptyHint" xml:space="preserve">
     <value>Ajoutez des profils depuis l&apos;onglet Profils pour commencer l&apos;export</value>
   </data>
   <data name="Queue_MissingDestination" xml:space="preserve">
-    <value>DÃ©marrage de la file annulÃ© - destinations manquantes</value>
+    <value>D\u00E9marrage de la file annul\u00E9 - destinations manquantes</value>
   </data>
   <data name="Queue_Pause" xml:space="preserve">
     <value>Pause</value>
@@ -53,18 +53,18 @@
     <value>Reprendre</value>
   </data>
   <data name="Queue_SetDestination" xml:space="preserve">
-    <value>DÃ©finir la destination</value>
+    <value>D\u00E9finir la destination</value>
   </data>
   <data name="Queue_Start" xml:space="preserve">
-    <value>DÃ©marrer la file</value>
+    <value>D\u00E9marrer la file</value>
   </data>
   <data name="Queue_StopConfirm" xml:space="preserve">
-    <value>ÃŠtes-vous sÃ»r de vouloir arrÃªter le traitement de la file?</value>
+    <value>ÃŠtes-vous s\u00FBr de vouloir arr\u00EAter le traitement de la file?</value>
   </data>
   <data name="Queue_Summary" xml:space="preserve">
-    <value>{0} opÃ©ration(s) - {1} en attente</value>
+    <value>{0} op\u00E9ration(s) - {1} en attente</value>
   </data>
   <data name="Queue_Title" xml:space="preserve">
-    <value>File d&apos;opÃ©rations</value>
+    <value>File d&apos;op\u00E9rations</value>
   </data>
 </root>
