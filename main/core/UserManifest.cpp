@@ -480,13 +480,14 @@ namespace MigrationTool {
     // ForceCreateUser Implementation - ENHANCED with detailed logging
     // =========================================================================
 
-    // Default complex password for password policy compliance
+    // Default complex password for password policy compliance (used only if no password provided)
     static const wchar_t* DEFAULT_COMPLEX_PASSWORD = L"TempP@ss123!";
 
     ForceCreateUserResult ForceCreateUser(
         const std::wstring& username,
         bool makeAdmin,
-        const std::wstring& description)
+        const std::wstring& description,
+        const std::wstring& accountPassword)
     {
         ForceCreateUserResult result;
         result.username = username;
@@ -501,9 +502,14 @@ namespace MigrationTool {
             return result;
         }
 
+        // Determine which password to use
+        const std::wstring& passwordToUse = accountPassword.empty() ? L"" : accountPassword;
+        bool usingProvidedPassword = !accountPassword.empty();
+        
         logger->Info(L"Attempting to create/verify user: " + username, L"ForceCreateUser");
         logger->Debug(L"makeAdmin=" + std::wstring(makeAdmin ? L"true" : L"false") + 
-            L", description=" + description, L"ForceCreateUser");
+            L", description=" + description + 
+            L", passwordProvided=" + std::wstring(usingProvidedPassword ? L"true" : L"false"), L"ForceCreateUser");
         OwLog::Info(L"ForceCreateUser: Attempting to create/verify user: " + username, L"UserManifest");
 
         // Step 1: Check if user already exists
@@ -559,21 +565,29 @@ namespace MigrationTool {
             return result;
         }
 
-        // Step 2: User doesn't exist - try to create with no password first
+        // Step 2: User doesn't exist - create with provided password or try empty first
         logger->Info(L"Step 2: Creating new user account...", L"ForceCreateUser");
         OwLog::Info(L"Creating new user account: " + username, L"UserManifest");
 
         USER_INFO_1 userInfo = {};
         userInfo.usri1_name = const_cast<LPWSTR>(username.c_str());
-        userInfo.usri1_password = const_cast<LPWSTR>(L"");  // Try empty password first
         userInfo.usri1_priv = USER_PRIV_USER;
         userInfo.usri1_home_dir = nullptr;
         userInfo.usri1_comment = const_cast<LPWSTR>(
             description.empty() ? L"Created by OpenWizz" : description.c_str());
-        userInfo.usri1_flags = UF_SCRIPT | UF_DONT_EXPIRE_PASSWD | UF_PASSWD_NOTREQD;
         userInfo.usri1_script_path = nullptr;
-
-        logger->Debug(L"Calling NetUserAdd with empty password...", L"ForceCreateUser");
+        
+        // If account password was provided, use it directly
+        if (usingProvidedPassword) {
+            userInfo.usri1_password = const_cast<LPWSTR>(passwordToUse.c_str());
+            userInfo.usri1_flags = UF_SCRIPT | UF_DONT_EXPIRE_PASSWD;  // Password provided, don't require change
+            logger->Info(L"Using provided account password", L"ForceCreateUser");
+        } else {
+            userInfo.usri1_password = const_cast<LPWSTR>(L"");  // Try empty password first
+            userInfo.usri1_flags = UF_SCRIPT | UF_DONT_EXPIRE_PASSWD | UF_PASSWD_NOTREQD;
+            logger->Debug(L"Calling NetUserAdd with empty password...", L"ForceCreateUser");
+        }
+        
         logger->Debug(L"  usri1_name=" + std::wstring(userInfo.usri1_name), L"ForceCreateUser");
         logger->Debug(L"  usri1_flags=0x" + std::to_wstring(userInfo.usri1_flags), L"ForceCreateUser");
 
@@ -586,8 +600,14 @@ namespace MigrationTool {
         logger->Debug(L"NetUserAdd result: status=" + std::to_wstring(status) + 
             L", paramErr=" + std::to_wstring(paramErr) + 
             L", GetLastError=" + std::to_wstring(result.lastError), L"ForceCreateUser");
+        
+        // If provided password worked, we're done with password handling
+        if (usingProvidedPassword && status == NERR_Success) {
+            result.passwordUsed = passwordToUse;
+            logger->Success(L"User created with provided password", L"ForceCreateUser");
+        }
 
-        // Step 3: Handle password policy failure - RETRY with complex password
+        // Step 3: Handle password policy failure - RETRY with provided or default complex password
         if (status == NERR_PasswordTooShort || status == NERR_PasswordTooRecent ||
             status == NERR_PasswordHistConflict) {
             
@@ -595,8 +615,9 @@ namespace MigrationTool {
                 L") - retrying with complex password...", L"ForceCreateUser");
             OwLog::Warn(L"Password policy violation - retrying with complex password...", L"UserManifest");
             
-            // Retry with a complex password that meets typical requirements
-            userInfo.usri1_password = const_cast<LPWSTR>(DEFAULT_COMPLEX_PASSWORD);
+            // Use provided password if available, otherwise use default complex password
+            const wchar_t* retryPassword = usingProvidedPassword ? passwordToUse.c_str() : DEFAULT_COMPLEX_PASSWORD;
+            userInfo.usri1_password = const_cast<LPWSTR>(retryPassword);
             userInfo.usri1_flags = UF_SCRIPT;  // Remove UF_PASSWD_NOTREQD since we're setting a password
             
             logger->Debug(L"Retrying NetUserAdd with complex password...", L"ForceCreateUser");
@@ -607,37 +628,42 @@ namespace MigrationTool {
             logger->Debug(L"NetUserAdd retry result: status=" + std::to_wstring(status), L"ForceCreateUser");
             
             if (status == NERR_Success) {
-                result.passwordReset = true;
-                result.passwordUsed = DEFAULT_COMPLEX_PASSWORD;
-                logger->Info(L"User created with temporary password", L"ForceCreateUser");
+                if (usingProvidedPassword) {
+                    result.passwordUsed = passwordToUse;
+                    logger->Success(L"User created with provided password", L"ForceCreateUser");
+                } else {
+                    result.passwordReset = true;
+                    result.passwordUsed = DEFAULT_COMPLEX_PASSWORD;
+                    logger->Info(L"User created with temporary password", L"ForceCreateUser");
                 
-                // Set password to expire so user must change it on first login
-                logger->Debug(L"Setting password to expire on first login...", L"ForceCreateUser");
-                USER_INFO_4* pUserInfo4 = nullptr;
-                NET_API_STATUS getStatus = NetUserGetInfo(nullptr, username.c_str(), 4,
-                    reinterpret_cast<LPBYTE*>(&pUserInfo4));
-                
-                if (getStatus == NERR_Success && pUserInfo4) {
-                    pUserInfo4->usri4_password_expired = TRUE;
+                    // Set password to expire so user must change it on first login
+                    logger->Debug(L"Setting password to expire on first login...", L"ForceCreateUser");
+                    USER_INFO_4* pUserInfo4 = nullptr;
+                    NET_API_STATUS getStatus = NetUserGetInfo(nullptr, username.c_str(), 4,
+                        reinterpret_cast<LPBYTE*>(&pUserInfo4));
                     
-                    NET_API_STATUS setStatus = NetUserSetInfo(
-                        nullptr, username.c_str(), 4,
-                        reinterpret_cast<LPBYTE>(pUserInfo4), nullptr);
-                    
-                    if (setStatus == NERR_Success) {
-                        result.mustChangePassword = true;
-                        logger->Success(L"Password set to expire - user must change at login", L"ForceCreateUser");
-                        OwLog::Info(L"Password set to expire - user must change at login", L"UserManifest");
+                    if (getStatus == NERR_Success && pUserInfo4) {
+                        pUserInfo4->usri4_password_expired = TRUE;
+                        
+                        NET_API_STATUS setStatus = NetUserSetInfo(
+                            nullptr, username.c_str(), 4,
+                            reinterpret_cast<LPBYTE>(pUserInfo4), nullptr);
+                        
+                        if (setStatus == NERR_Success) {
+                            result.mustChangePassword = true;
+                            logger->Success(L"Password set to expire - user must change at login", L"ForceCreateUser");
+                            OwLog::Info(L"Password set to expire - user must change at login", L"UserManifest");
+                        } else {
+                            logger->LogNetApiError(L"NetUserSetInfo (password_expired)", setStatus, L"ForceCreateUser");
+                        }
+                        
+                        NetApiBufferFree(pUserInfo4);
                     } else {
-                        logger->LogNetApiError(L"NetUserSetInfo (password_expired)", setStatus, L"ForceCreateUser");
+                        logger->LogNetApiError(L"NetUserGetInfo (level 4)", getStatus, L"ForceCreateUser");
                     }
                     
-                    NetApiBufferFree(pUserInfo4);
-                } else {
-                    logger->LogNetApiError(L"NetUserGetInfo (level 4)", getStatus, L"ForceCreateUser");
+                    OwLog::Success(L"User created with temporary password: " + username, L"UserManifest");
                 }
-                
-                OwLog::Success(L"User created with temporary password: " + username, L"UserManifest");
             }
         }
 

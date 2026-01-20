@@ -357,6 +357,19 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             _cancellationTokenSource?.Dispose();
             _cancellationTokenSource = null;
             QueueCompleted?.Invoke(this, EventArgs.Empty);
+            
+            // Show queue completion notification
+            if (CompletedOperations > 0 || FailedOperations > 0)
+            {
+                string title = "Queue Processing Complete";
+                string message = CompletedOperations > 0 && FailedOperations == 0
+                    ? $"All {CompletedOperations} operation(s) completed successfully."
+                    : FailedOperations > 0 && CompletedOperations == 0
+                    ? $"All {FailedOperations} operation(s) failed."
+                    : $"Queue complete: {CompletedOperations} succeeded, {FailedOperations} failed.";
+                
+                NotificationService.ShowNotification(title, message, playSound: true);
+            }
         }
     }
         
@@ -915,6 +928,32 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 operation.Progress = 100;
                 CompletedOperations++;
                 OperationCompleted?.Invoke(this, operation);
+                
+                // Show notification for completed operation
+                string notificationTitle = operation is ExportOperation 
+                    ? "Export Complete" 
+                    : "Import Complete";
+                string notificationMessage = operation is ExportOperation exportOp
+                    ? $"Profile '{exportOp.Username}' has been exported successfully."
+                    : $"Profile has been imported to '{((ImportOperation)operation).TargetUsername}' successfully.";
+                
+                NotificationService.ShowNotification(notificationTitle, notificationMessage, playSound: true);
+                
+                // CRITICAL: Show warning if temporary password was set (fallback scenario)
+                if (operation is ImportOperation importOp && result.TemporaryPasswordSet)
+                {
+                    string message = $"Import completed but a temporary password was set!\n\n" +
+                                    $"Username: {importOp.TargetUsername}\n" +
+                                    $"Password: {result.TemporaryPassword}\n\n" +
+                                    $"IMPORTANT: The user must change this password at first login.\n\n" +
+                                    $"This happened because Windows password policy requires a password but none was provided during import.";
+                    
+                    System.Windows.MessageBox.Show(
+                        message,
+                        "Temporary Password Set",
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Warning);
+                }
             }
             else
             {
@@ -923,6 +962,17 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 operation.Progress = 0;
                 FailedOperations++;
                 OperationFailed?.Invoke(this, operation);
+                
+                // Show notification for failed operation
+                string notificationTitle = operation is ExportOperation 
+                    ? "Export Failed" 
+                    : "Import Failed";
+                string notificationMessage = operation is ExportOperation exportOp
+                    ? $"Failed to export profile '{exportOp.Username}': {result.ErrorMessage}"
+                    : $"Failed to import profile: {result.ErrorMessage}";
+                
+                NotificationService.ShowNotification(notificationTitle, notificationMessage, playSound: true);
+                NotificationService.PlayErrorSound();
             }
         });
     }

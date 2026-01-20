@@ -350,7 +350,8 @@ namespace MigrationTool {
     ForceCreateUserResult ForceCreateUser(
         const std::wstring& username,
         bool makeAdmin = false,
-        const std::wstring& description = L"");
+        const std::wstring& description = L"",
+        const std::wstring& accountPassword = L"");
 
     std::wstring GetExistingUserSid(const std::wstring& username);
     std::wstring GetOrCreateProfilePath(const std::wstring& username);

@@ -72,6 +72,11 @@ namespace OpenWizz.UI.Helpers
         public bool WindowMaximized { get; set; } = false;
 
         /// <summary>
+        /// Whether the user has been notified about missing optional dependencies
+        /// </summary>
+        public bool DependencyNotificationShown { get; set; } = false;
+
+        /// <summary>
         /// Path to settings file
         /// </summary>
         public static string SettingsPath => Path.Combine(

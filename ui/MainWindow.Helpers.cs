@@ -60,10 +60,22 @@ namespace OpenWizz.UI
             const long GB = MB * 1024;
             const long TB = GB * 1024;
 
-            if (bytes >= TB) return $"{bytes / (double)TB:F1} TB";
-            if (bytes >= GB) return $"{bytes / (double)GB:F1} GB";
-            if (bytes >= MB) return $"{bytes / (double)MB:F0} MB";
-            if (bytes >= KB) return $"{bytes / (double)KB:F0} KB";
+            if (bytes >= TB)
+            {
+                return $"{bytes / (double)TB:F1} TB";
+            }
+            if (bytes >= GB)
+            {
+                return $"{bytes / (double)GB:F1} GB";
+            }
+            if (bytes >= MB)
+            {
+                return $"{bytes / (double)MB:F0} MB";
+            }
+            if (bytes >= KB)
+            {
+                return $"{bytes / (double)KB:F0} KB";
+            }
             return $"{bytes} B";
         }
 
@@ -79,7 +91,7 @@ namespace OpenWizz.UI
         private void SetCheckBox(string name, bool isChecked)
         {
             var checkbox = this.FindName(name) as CheckBox;
-            if (checkbox != null)
+            if (checkbox is not null)
             {
                 checkbox.IsChecked = isChecked;
             }
@@ -90,11 +102,11 @@ namespace OpenWizz.UI
             var iconElement = FindName(iconName) as TextBlock;
             var statusElement = FindName(statusName) as TextBlock;
 
-            if (iconElement != null)
+            if (iconElement is not null)
             {
                 iconElement.Text = icon;
                 
-                if (brushName != null)
+                if (brushName is not null)
                 {
                     iconElement.Foreground = FindResource(brushName) as Brush ?? Brushes.Gray;
                 }
@@ -108,11 +120,11 @@ namespace OpenWizz.UI
                 }
             }
 
-            if (statusElement != null)
+            if (statusElement is not null)
             {
                 statusElement.Text = status;
                 
-                if (brushName != null)
+                if (brushName is not null)
                 {
                     statusElement.Foreground = FindResource(brushName) as Brush ?? Brushes.Gray;
                 }

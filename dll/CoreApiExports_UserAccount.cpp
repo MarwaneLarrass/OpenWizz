@@ -152,6 +152,20 @@ __declspec(dllexport) int32_t __stdcall UserAccount_Exists(const wchar_t* userna
 
 /// <summary>
 /// Create a new local user account
+/// 
+/// NOTE ON DOMAIN ACCOUNTS:
+/// This function creates LOCAL accounts only. Domain accounts cannot be created
+/// through this API (they must be created in Active Directory by domain admins).
+/// 
+/// For importing profiles from domain accounts to local accounts:
+/// 1. Create a new local account with this function
+/// 2. Import/copy the profile files from the domain account's profile folder
+/// 3. Fix ACLs using RepairProfileACLs_Nuclear_Simple
+/// 
+/// PASSWORD BEHAVIOR:
+/// - The password provided here is set on the newly created local account
+/// - This does NOT affect or migrate the domain account's password
+/// - If importing from a domain account, the user will log in with the NEW password
 /// </summary>
 __declspec(dllexport) int32_t __stdcall UserAccount_Create(
     const ExportedCreateUserOptions* options,
@@ -175,6 +189,16 @@ __declspec(dllexport) int32_t __stdcall UserAccount_Create(
             return 0;
         }
         
+        // Validate username format - reject domain format (DOMAIN\User)
+        if (username.find(L'\\') != std::wstring::npos) {
+            result->success = 0;
+            result->error.code = static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER);
+            wcscpy_s(result->error.message, 
+                L"Cannot create domain accounts. Use local username only (without DOMAIN\\ prefix).");
+            wcscpy_s(result->error.context, L"UserAccount_Create");
+            return 0;
+        }
+        
         // Default description
         if (description.empty()) {
             description = L"Account created by OpenWizz";
@@ -193,14 +217,38 @@ __declspec(dllexport) int32_t __stdcall UserAccount_Create(
             return 0;
         }
         
-        // Add to Administrators if requested
+        // Add to Administrators if requested - with retry loop to handle SAM race condition
         if (options->makeAdministrator != 0) {
-            auto adminResult = UserAccountManager::AddToAdministrators(username);
-            if (!adminResult.success) {
-                // Account created but admin add failed
+            const int MAX_RETRIES = 5;
+            const int RETRY_DELAY_MS = 500;
+            bool adminAddSuccess = false;
+            std::wstring lastErrorMsg;
+            
+            for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+                auto adminResult = UserAccountManager::AddToAdministrators(username);
+                if (adminResult.success) {
+                    adminAddSuccess = true;
+                    break;
+                }
+                
+                // Store the error message from the last attempt
+                lastErrorMsg = adminResult.error.message;
+                
+                // If this isn't the last attempt, wait before retrying
+                if (attempt < MAX_RETRIES) {
+                    Sleep(RETRY_DELAY_MS);
+                }
+            }
+            
+            if (!adminAddSuccess) {
+                // Account created but admin add failed after all retries
                 result->success = 1;
+                wchar_t warningMsg[512];
+                _snwprintf_s(warningMsg, _countof(warningMsg), _TRUNCATE,
+                            L"Account created but failed to add to Administrators after %d attempts: %s", 
+                            MAX_RETRIES, lastErrorMsg.c_str());
                 wcsncpy_s(result->error.message, _countof(result->error.message),
-                         L"Account created but failed to add to Administrators", _TRUNCATE);
+                         warningMsg, _TRUNCATE);
                 return 1;
             }
         }
@@ -258,6 +306,22 @@ __declspec(dllexport) int32_t __stdcall UserAccount_GetCount() {
 
 /// <summary>
 /// Get list of local user accounts
+/// 
+/// IMPORTANT LIMITATION:
+/// This function uses NetUserEnum with FILTER_NORMAL_ACCOUNT, which ONLY returns
+/// LOCAL SAM accounts. Domain accounts are NOT included in this enumeration.
+/// 
+/// WORKAROUND FOR DOMAIN ACCOUNTS:
+/// For profile migration/import operations involving domain accounts:
+/// 1. Use CoreApi_GetInstalledProfiles() instead - it scans the registry ProfileList
+///    which includes both local AND domain accounts (including cached domain credentials)
+/// 2. OR allow manual entry of username in DOMAIN\User format
+/// 3. Domain accounts can be imported even if not returned by this function
+/// 
+/// TECHNICAL REASON:
+/// NetUserEnum queries the local SAM database only. Domain user enumeration requires:
+/// - NetQueryDisplayInformation (requires DC connectivity)
+/// - Or scanning HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList
 /// </summary>
 __declspec(dllexport) int32_t __stdcall UserAccount_GetList(
     ExportedUserInfo* users,
@@ -274,6 +338,8 @@ __declspec(dllexport) int32_t __stdcall UserAccount_GetList(
         DWORD dwEntriesRead = 0;
         DWORD dwTotalEntries = 0;
         
+        // NOTE: FILTER_NORMAL_ACCOUNT only returns LOCAL accounts
+        // Domain accounts must be enumerated through ProfileList registry
         const NET_API_STATUS nStatus = NetUserEnum(
             nullptr, 1, FILTER_NORMAL_ACCOUNT,
             reinterpret_cast<LPBYTE*>(&pBuf), MAX_PREFERRED_LENGTH,

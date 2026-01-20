@@ -34,8 +34,15 @@ using System.Windows;
 namespace OpenWizz.UI.Services
 {
     /// <summary>
-    /// Professional localization service for WPF applications.
-    /// Features:
+    /// [OBSOLETE] Professional localization service for WPF applications.
+    /// 
+    /// ⚠️ This service is DEPRECATED and will be removed in a future version.
+    /// Please migrate to the new .resx-based system:
+    /// - Use OpenWizz.UI.Resources.LocalizationManager instead
+    /// - Replace {loc:LocalizedString Key=X} with {res:Localized Module.Key}
+    /// - See ui\Resources\README_RESX.md for migration guide
+    /// 
+    /// Old Features (kept for backward compatibility):
     /// - Synchronous initialization before any UI
     /// - System language detection via Windows APIs
     /// - JSON-based translation files
@@ -43,6 +50,7 @@ namespace OpenWizz.UI.Services
     /// - Thread-safe singleton pattern
     /// - FrozenDictionary for optimized read performance
     /// </summary>
+    [Obsolete("This JSON-based localization service is deprecated. Migrate to OpenWizz.UI.Resources.LocalizationManager and .resx files. See ui\\Resources\\README_RESX.md for migration guide.", false)]
     public sealed class LocalizationService : ILocalizationService, INotifyPropertyChanged
     {
         #region Singleton
@@ -88,8 +96,8 @@ namespace OpenWizz.UI.Services
         public IReadOnlyList<LanguageInfo> AvailableLanguages { get; } = new List<LanguageInfo>
         {
             new("en", "English", "English"),
-            new("fr", "Fran�ais", "French"),
-            new("es", "Espa�ol", "Spanish"),
+            new("fr", "Français", "French"),
+            new("es", "Español", "Spanish"),
             new("de", "Deutsch", "German")
         }.AsReadOnly();
 

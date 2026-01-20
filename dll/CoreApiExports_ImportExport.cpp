@@ -9,8 +9,118 @@
 #include "pch.h"
 #include "CoreApiExports_Internal.hpp"
 #include "../main/header/CoreApi.hpp"
+#include <sddl.h>
+#include <userenv.h>
+
+#pragma comment(lib, "userenv.lib")
 
 using namespace MigrationTool;
+
+// External declaration for ACL repair function from CoreApiExports_Security.cpp
+extern "C" int32_t __stdcall RepairProfileACLs_Nuclear_Simple(const wchar_t* profilePath, const wchar_t* targetUsername);
+
+namespace {
+    /// <summary>
+    /// Helper function to get the real profile path from Windows registry
+    /// Falls back to C:\Users\username if registry lookup fails
+    /// </summary>
+    std::wstring GetRealProfilePath(const wchar_t* username) {
+        if (!username || username[0] == L'\0') {
+            return L"";
+        }
+
+        // First try to get the user's SID
+        PSID userSid = nullptr;
+        DWORD sidSize = 0;
+        DWORD domainSize = 0;
+        SID_NAME_USE sidType;
+        
+        // Get required buffer sizes
+        LookupAccountNameW(nullptr, username, nullptr, &sidSize, nullptr, &domainSize, &sidType);
+        if (sidSize == 0) {
+            // Fallback to default path
+            return std::wstring(L"C:\\Users\\") + username;
+        }
+
+        // Allocate buffers
+        std::vector<BYTE> sidBuffer(sidSize);
+        std::vector<wchar_t> domainBuffer(domainSize);
+        userSid = reinterpret_cast<PSID>(sidBuffer.data());
+
+        if (!LookupAccountNameW(nullptr, username, userSid, &sidSize, 
+                               domainBuffer.data(), &domainSize, &sidType)) {
+            // Fallback to default path
+            return std::wstring(L"C:\\Users\\") + username;
+        }
+
+        // Convert SID to string
+        LPWSTR sidStringPtr = nullptr;
+        if (!ConvertSidToStringSidW(userSid, &sidStringPtr)) {
+            // Fallback to default path
+            return std::wstring(L"C:\\Users\\") + username;
+        }
+
+        std::wstring sidString(sidStringPtr);
+        LocalFree(sidStringPtr);
+
+        // Build registry key path: HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\<SID>
+        std::wstring regKeyPath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + sidString;
+        
+        // Open registry key
+        HKEY hKey = nullptr;
+        LONG result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, regKeyPath.c_str(), 0, KEY_READ, &hKey);
+        if (result != ERROR_SUCCESS) {
+            // Fallback to default path
+            return std::wstring(L"C:\\Users\\") + username;
+        }
+
+        // Read ProfileImagePath value
+        wchar_t profilePath[MAX_PATH] = {0};
+        DWORD pathSize = sizeof(profilePath);
+        DWORD valueType = 0;
+        
+        result = RegQueryValueExW(hKey, L"ProfileImagePath", nullptr, &valueType, 
+                                 reinterpret_cast<LPBYTE>(profilePath), &pathSize);
+        RegCloseKey(hKey);
+
+        if (result == ERROR_SUCCESS && valueType == REG_SZ && profilePath[0] != L'\0') {
+            return std::wstring(profilePath);
+        }
+
+        // Fallback to default path
+        return std::wstring(L"C:\\Users\\") + username;
+    }
+
+    /// <summary>
+    /// Helper function to perform ACL repair after successful import
+    /// Updates the result error message if ACL repair fails (as a warning)
+    /// </summary>
+    void PerformPostImportACLRepair(const wchar_t* destinationUser, ExportedResult* result) {
+        if (!destinationUser || !result || !result->success) {
+            return; // Don't repair if import failed
+        }
+
+        // Get the real profile path
+        std::wstring realProfilePath = GetRealProfilePath(destinationUser);
+        if (realProfilePath.empty()) {
+            // ACL repair was skipped - set a warning in error message but keep success = 1
+            wcsncpy_s(result->error.message, _countof(result->error.message),
+                     L"Import succeeded but ACL repair skipped - profile path not found", _TRUNCATE);
+            return;
+        }
+
+        // Call the ACL repair function
+        int32_t repairResult = RepairProfileACLs_Nuclear_Simple(realProfilePath.c_str(), destinationUser);
+        
+        // Update error message based on repair outcome (for warnings)
+        if (repairResult != 1) {
+            // Repair failed - but don't fail the import, just warn
+            wcsncpy_s(result->error.message, _countof(result->error.message),
+                     L"Import succeeded but ACL repair failed - manual repair may be needed for login", _TRUNCATE);
+        }
+        // If repair succeeded, leave error.message empty (success case)
+    }
+}
 
 extern "C" {
 
@@ -243,6 +353,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfile(
         
         auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser);
         ConvertResult(owResult, result);
+        
+        // Perform ACL repair after successful import to fix GPSVC issues
+        PerformPostImportACLRepair(destinationUser, result);
+        
         return 1;
     }
     catch (...) {
@@ -276,6 +390,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileEx(
             reinterpret_cast<const ImportOptionsData*>(options));
         auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser, importOpts);
         ConvertResult(owResult, result);
+        
+        // Perform ACL repair after successful import to fix GPSVC issues
+        PerformPostImportACLRepair(destinationUser, result);
+        
         return 1;
     }
     catch (...) {
@@ -317,6 +435,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithProgress(
         api->SetProgressCallback(nullptr);
         
         ConvertResult(owResult, result);
+        
+        // Perform ACL repair after successful import to fix GPSVC issues
+        PerformPostImportACLRepair(destinationUser, result);
+        
         return 1;
     }
     catch (const std::exception& ex) {
@@ -360,6 +482,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPassword(
         opts.password = password ? password : L"";
         auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser, opts);
         ConvertResult(owResult, result);
+        
+        // Perform ACL repair after successful import to fix GPSVC issues
+        PerformPostImportACLRepair(destinationUser, result);
+        
         return 1;
     }
     catch (...) {
@@ -404,6 +530,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPasswordAndProg
         api->SetProgressCallback(nullptr);
         
         ConvertResult(owResult, result);
+        
+        // Perform ACL repair after successful import to fix GPSVC issues
+        PerformPostImportACLRepair(destinationUser, result);
+        
         return 1;
     }
     catch (const std::exception& ex) {

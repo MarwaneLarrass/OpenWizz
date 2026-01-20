@@ -21,7 +21,17 @@ along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>
 <Application x:Class="OpenWizz.UI.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:converters="clr-namespace:OpenWizz.UI.Converters">
+             xmlns:converters="clr-namespace:OpenWizz.UI.Converters"
+             xmlns:loc="clr-namespace:OpenWizz.UI.Helpers"
+             xmlns:res="clr-namespace:OpenWizz.UI.Resources">
+    <!-- 
+         Namespace declarations:
+         - loc: Old JSON-based localization (DEPRECATED) - Use for backward compatibility only
+         - res: New .resx-based localization (RECOMMENDED) - Use for all new code
+         
+         Migration: Replace {loc:LocalizedString Key=X} with {res:Localized Module.Key}
+         See ui\Resources\README_RESX.md for details
+    -->
     <Application.Resources>
         <ResourceDictionary>
             <!-- Converters -->
@@ -769,7 +779,7 @@ along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>
                                Text="{Binding Icon}"
                                FontFamily="Segoe MDL2 Assets"
                                FontSize="16"
-                               Foreground="{Binding IconColor, FallbackValue={DynamicResource PrimaryBrush}}"
+                               Foreground="{Binding IconColor}"
                                VerticalAlignment="Center"
                                Margin="0,0,12,0"
                                Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibilityConverter}}"/>

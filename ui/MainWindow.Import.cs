@@ -21,23 +21,26 @@ using OpenWizz.UI.Models;
 using OpenWizz.UI.Services;
 using OpenWizz.UI.Views;
 
-namespace OpenWizz.UI
+namespace OpenWizz.UI;
+
+public partial class MainWindow
 {
-    public partial class MainWindow
-    {
-        #region Constants
-        
-        // Static readonly array for string split to avoid repeated allocations (CA1861)
-        private static readonly string[] WizzSeparator = [StringConstants.WizzExtension];
-        
-        #endregion
+    #region Constants
+    
+    // Static readonly array for string split to avoid repeated allocations (CA1861)
+    private static readonly string[] _wizzSeparator = [StringConstants.WizzExtension];
+    
+    #endregion
         
         #region Import Tab Initialization
 
         private void InitializeImportTab()
         {
             // Bind batch files collection
-            BatchFilesItemsControl?.SetValue(ItemsControl.ItemsSourceProperty, _batchFiles);
+            if (BatchFilesItemsControl is not null)
+            {
+                BatchFilesItemsControl.ItemsSource = _batchFiles;
+            }
             
             // Load available domains
             LoadAvailableDomains();
@@ -50,7 +53,10 @@ namespace OpenWizz.UI
         {
             try
             {
-                if (ImportTargetCombo == null) return;
+                if (ImportTargetCombo is null)
+                {
+                    return;
+                }
                 
                 var profiles = _coreApi?.GetProfiles() ?? [];
                 
@@ -157,7 +163,7 @@ namespace OpenWizz.UI
                     ? _importArchivePassword 
                     : null;
                     
-                if (password == null &&
+                if (password is null &&
                     (archivePath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase) ||
                      archivePath.EndsWith(".wizz.7z", StringComparison.OrdinalIgnoreCase)))
                 {
@@ -220,29 +226,39 @@ namespace OpenWizz.UI
     /// <summary>
         /// Adds an import operation to the queue
         /// </summary>
-        /// <param name="password">Reserved for future password-protected archive support</param>
+        /// <param name="password">Archive decryption password (not the account password)</param>
         private void AddImportOperationToQueue(
             string archivePath, 
             string targetUsername, 
-            string? password,  // Reserved for future password support (S1172)
+            string? password,  // Archive decryption password
             bool overwriteExisting)
         {
-            // Note: password parameter currently unused but kept for API stability
-            _ = password; // Explicitly discard to suppress warning
-            
             try
             {
                 var archiveSize = File.Exists(archivePath) ? new FileInfo(archivePath).Length : 0;
                 
                 // Read options from UI checkboxes
                 bool fullImport = FullImportCheck?.IsChecked == true;
+                
+                // Get account password from PasswordBox (only if creating new account)
+                string? accountPassword = null;
+                if (CreateNewAccountRadio?.IsChecked == true && NewAccountPasswordBox is not null)
+                {
+                    accountPassword = NewAccountPasswordBox.Password;
+                    // If empty, keep as null (will let C++ decide based on policy)
+                    if (string.IsNullOrEmpty(accountPassword))
+                    {
+                        accountPassword = null;
+                    }
+                }
 
-                // Create configured import operation with password
+                // Create configured import operation
                 var importOperation = new ImportOperation
                 {
                     ArchivePath = archivePath,
                     TargetUsername = targetUsername,
                     ArchiveSize = archiveSize,
+                    AccountPassword = accountPassword,  // Set the account password
                     RestoreDocuments = ImportDocumentsCheck?.IsChecked ?? true,
                     RestoreDesktop = ImportDesktopCheck?.IsChecked ?? true,
                     RestoreDownloads = ImportDownloadsCheck?.IsChecked ?? true,
@@ -265,11 +281,28 @@ namespace OpenWizz.UI
                     importOperation);
 
                 var archiveName = Path.GetFileName(archivePath);
-                UpdateImportStatus($"{L("Status.AddedToQueue")}: {archiveName} ? {targetUsername}" + 
-                    (fullImport ? " (1:1 Mode)" : ""));
+                var statusMessage = $"{L("Status.AddedToQueue")}: {archiveName} → {targetUsername}" + 
+                    (fullImport ? " (1:1 Mode)" : "");
                 
-                // Switch to Queue tab to show added operation (IDE0031)
-                MainTabControl?.SelectedIndex = 3; // Queue tab (Dashboard=0, Profiles=1, Import=2, Queue=3)
+                UpdateImportStatus(statusMessage);
+                
+                // Show confirmation dialog with option to go to Queue (similar to export flow)
+                var result = ThemedMessageBoxWindow.Show(
+                    statusMessage + "\n\n" + L("Message.GoToQueueNow"),
+                    L("Message.AddedToQueue"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information,
+                    this);
+                
+                // Only redirect if user chooses Yes
+                if (result == MessageBoxResult.Yes)
+                {
+                    MainTabControl.SelectedIndex = 2; // Queue tab (Profiles=0, Import=1, Queue=2, Advanced=3, Settings=4)
+                }
+                else
+                {
+                    SetStatus(statusMessage, false);
+                }
             }
             catch (Exception ex)
             {
@@ -278,22 +311,115 @@ namespace OpenWizz.UI
             }
         }
 
-        private void ImportArchiveBox_TextChanged(object sender, TextChangedEventArgs e)
+        /// <summary>
+        /// Handles ImportArchiveBox text changes and auto-fills domain/username from archive
+        /// </summary>
+        private async void ImportArchiveBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             var archivePath = ImportArchiveBox?.Text?.Trim();
-            if (!string.IsNullOrEmpty(archivePath) && File.Exists(archivePath))
-            {
-                // Extract and display archive metadata
-                ExtractArchiveMetadata(archivePath);
-            }
-            else
-            {
-                // Clear metadata display
-                ClearArchiveMetadata();
-            }
             
-            // Update Add to Queue button state
+            // Update import button state
             UpdateImportButtonState();
+            
+            if (string.IsNullOrEmpty(archivePath) || !File.Exists(archivePath))
+            {
+                // Clear metadata and hide archive info panel
+                ClearArchiveMetadata();
+                ArchiveInfoPanel?.SetValue(VisibilityProperty, Visibility.Collapsed);
+                return;
+            }
+
+            try
+            {
+                // Extract basic metadata
+                ExtractArchiveMetadata(archivePath);
+                
+                // Show archive info panel
+                ArchiveInfoPanel?.SetValue(VisibilityProperty, Visibility.Visible);
+                
+                // Try to auto-fill domain and username from filename
+                await Task.Run(() =>
+                {
+                    Dispatcher.Invoke(() => ExtractUserInfoFromFilename(archivePath));
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Error loading archive metadata: {ex.Message}");
+            }
+        }
+        
+        /// <summary>
+        /// Extracts domain and username from archive filename
+        /// Supports formats: "DOMAIN.username.wizz.zip" or "username.wizz.zip"
+        /// </summary>
+        private void ExtractUserInfoFromFilename(string archivePath)
+        {
+            try
+            {
+                var fileName = Path.GetFileNameWithoutExtension(archivePath);
+                if (!fileName.Contains(StringConstants.WizzExtension))
+                {
+                    ClearDomainField();
+                    return;
+                }
+                    
+                var parts = fileName.Split(_wizzSeparator, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0)
+                {
+                    ClearDomainField();
+                    return;
+                }
+                    
+                var userPart = parts[0];
+                var domainBox = FindName("DomainNameBox") as TextBox;
+                var usernameBox = NewAccountNameBox;
+                
+                // Check if it contains domain (DOMAIN.username format)
+                if (userPart.Contains('.'))
+                {
+                    var domainUserParts = userPart.Split('.');
+                    if (domainUserParts.Length is 2)
+                    {
+                        // First part is domain, second is username
+                        if (domainBox is not null)
+                        {
+                            domainBox.Text = domainUserParts[0];
+                            domainBox.IsReadOnly = false; // Allow manual editing after auto-fill
+                        }
+                        if (usernameBox is not null && string.IsNullOrEmpty(usernameBox.Text))
+                        {
+                            usernameBox.Text = domainUserParts[1];
+                        }
+                        
+                        // Update detected account display
+                        if (FindName("DetectedAccountText") is TextBlock detectedText)
+                        {
+                            detectedText.Text = $"{domainUserParts[0]}\\{domainUserParts[1]}";
+                        }
+                        return;
+                    }
+                }
+                
+                // No domain detected, clear domain field and show just username
+                ClearDomainField();
+                
+                if (usernameBox is not null && string.IsNullOrEmpty(usernameBox.Text))
+                {
+                    usernameBox.Text = userPart;
+                }
+                
+                // Update detected account display
+                if (FindName("DetectedAccountText") is TextBlock detectedAccountText)
+                {
+                    detectedAccountText.Text = userPart;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Error extracting user info from filename: {ex.Message}");
+                ClearDomainField();
+            }
         }
 
         private void ImportArchiveBox_DragOver(object sender, DragEventArgs e)
@@ -321,7 +447,7 @@ namespace OpenWizz.UI
                 
                 // Check if it's a valid archive
                 string ext = Path.GetExtension(file).ToLower();
-                if (ext == ".zip" || ext == StringConstants.WizzExtension || ext == ".7z")
+                if (ext is ".zip" or StringConstants.WizzExtension or ".7z")
                 {
                     ImportArchiveBox.Text = file;
                     SetStatus($"Archive loaded: {Path.GetFileName(file)}", false);
@@ -420,7 +546,7 @@ namespace OpenWizz.UI
                     _batchFiles.Add(file);
                 }
 
-                if (_batchFiles.Count > 0 && BatchFilesPanel != null)
+                if (_batchFiles.Count > 0 && BatchFilesPanel is not null)
                 {
                     BatchFilesPanel.Visibility = Visibility.Visible;
                     SetStatus(L("Import.BatchFileCount", _batchFiles.Count), false);
@@ -565,7 +691,7 @@ namespace OpenWizz.UI
                 var fileNameWithoutExt = Path.GetFileNameWithoutExtension(archivePath);
                 if (fileNameWithoutExt.Contains(StringConstants.WizzExtension))
                 {
-                    var parts = fileNameWithoutExt.Split(WizzSeparator, StringSplitOptions.None);
+                    var parts = fileNameWithoutExt.Split(_wizzSeparator, StringSplitOptions.None);
                     if (parts.Length > 0 && !string.IsNullOrEmpty(parts[0]))
                     {
                         _archiveMetadata["Source User"] = parts[0];
@@ -581,17 +707,84 @@ namespace OpenWizz.UI
             }
         }
 
-        private static void UpdateArchiveMetadataDisplay()
+        private void UpdateArchiveMetadataDisplay()
         {
             // Update UI with metadata if controls exist
-            // This can be bound to WPF TextBlocks or Labels in the UI
-            // Size and format displays would be implemented here when UI is available
+            try
+            {
+                // Update Archive Size
+                if (ArchiveSizeText is not null && _archiveMetadata.TryGetValue("Size", out var size))
+                {
+                    ArchiveSizeText.Text = size;
+                }
+                
+                // Update Archive Format
+                if (ArchiveFormatText is not null && _archiveMetadata.TryGetValue(StringConstants.Format, out var format))
+                {
+                    ArchiveFormatText.Text = format;
+                }
+                
+                // Update Source Account (detected from filename)
+                if (DetectedAccountText is not null && _archiveMetadata.TryGetValue("Source User", out var sourceUser))
+                {
+                    DetectedAccountText.Text = sourceUser;
+                }
+                
+                // Show/hide password indicator
+                if (_archiveMetadata.TryGetValue("Password", out var passwordStatus))
+                {
+                    bool requiresPassword = passwordStatus == "Required";
+                    PasswordIndicatorPanel?.SetValue(VisibilityProperty, 
+                        requiresPassword ? Visibility.Visible : Visibility.Collapsed);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Error updating archive metadata display: {ex.Message}");
+            }
         }
 
         private void ClearArchiveMetadata()
         {
             _archiveMetadata.Clear();
-            UpdateArchiveMetadataDisplay();
+            
+            // Clear UI displays
+            if (ArchiveSizeText is not null)
+            {
+                ArchiveSizeText.Text = "-";
+            }
+            
+            if (ArchiveFormatText is not null)
+            {
+                ArchiveFormatText.Text = "-";
+            }
+            
+            if (DetectedAccountText is not null)
+            {
+                DetectedAccountText.Text = "-";
+            }
+            
+            PasswordIndicatorPanel?.SetValue(VisibilityProperty, Visibility.Collapsed);
+            
+            // Clear domain and username fields
+            ClearDomainField();
+            
+            if (NewAccountNameBox is not null)
+            {
+                NewAccountNameBox.Text = string.Empty;
+            }
+        }
+        
+        /// <summary>
+        /// Clears the domain name field and resets its state
+        /// </summary>
+        private void ClearDomainField()
+        {
+            if (FindName("DomainNameBox") is TextBox domainBox)
+            {
+                domainBox.Text = string.Empty;
+                domainBox.IsReadOnly = false; // Ensure it's editable
+            }
         }
 
         #endregion
@@ -727,7 +920,7 @@ namespace OpenWizz.UI
                 var fileInfo = new FileInfo(ImportArchiveBox.Text);
                 string ext = fileInfo.Extension.ToLower();
                 
-                if (ext == ".zip" || ext == StringConstants.WizzExtension || ext == ".7z")
+                if (ext is ".zip" or StringConstants.WizzExtension or ".7z")
                 {
                     UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus, 
                         "?", "Valid archive", true, null);
@@ -811,14 +1004,26 @@ namespace OpenWizz.UI
 
             if (allPassed)
             {
-                if (summaryIcon != null) summaryIcon.Text = "?";
-                if (summaryText != null) summaryText.Text = "All checks passed. Ready to import!";
+                if (summaryIcon is not null)
+                {
+                    summaryIcon.Text = "?";
+                }
+                if (summaryText is not null)
+                {
+                    summaryText.Text = "All checks passed. Ready to import!";
+                }
                 SetStatus("Validation passed - ready to import", false);
             }
             else
             {
-                if (summaryIcon != null) summaryIcon.Text = "?";
-                if (summaryText != null) summaryText.Text = "Validation failed. Please fix the issues above before importing.";
+                if (summaryIcon is not null)
+                {
+                    summaryIcon.Text = "?";
+                }
+                if (summaryText is not null)
+                {
+                    summaryText.Text = "Validation failed. Please fix the issues above before importing.";
+                }
                 SetStatus("Validation failed - please fix issues", false, true);
             }
         }
@@ -829,8 +1034,10 @@ namespace OpenWizz.UI
 
         private void UpdateImportStatus(string message)
         {
-            if (ImportStatusText != null)
+            if (ImportStatusText is not null)
+            {
                 ImportStatusText.Text = message;
+            }
             
             Debug.WriteLine($"Import Status: {message}");
         }
@@ -866,16 +1073,33 @@ namespace OpenWizz.UI
             // Update UI based on selected account mode (IDE0031)
             bool isNewAccount = CreateNewAccountRadio?.IsChecked == true;
             
-            if (NewAccountPanel != null)
+            if (NewAccountPanel is not null)
+            {
                 NewAccountPanel.Visibility = isNewAccount ? Visibility.Visible : Visibility.Collapsed;
+            }
             
-            if (ExistingAccountPanel != null)
+            if (ExistingAccountPanel is not null)
+            {
                 ExistingAccountPanel.Visibility = isNewAccount ? Visibility.Collapsed : Visibility.Visible;
+            }
+            
+            // When switching to existing account mode, clear new account fields
+            if (!isNewAccount)
+            {
+                ClearDomainField();
+                if (NewAccountNameBox is not null)
+                {
+                    NewAccountNameBox.Text = string.Empty;
+                }
+            }
         }
 
         private void UpdateImportButtonState()
         {
-            if (AddImportToQueueButton == null) return;
+            if (AddImportToQueueButton is null)
+            {
+                return;
+            }
             
             // Check if archive is selected and exists
             var archivePath = ImportArchiveBox?.Text?.Trim();
@@ -892,7 +1116,7 @@ namespace OpenWizz.UI
             else if (UseExistingAccountRadio?.IsChecked == true)
             {
                 // For existing account, check if a user is selected
-                hasValidUser = ImportTargetCombo?.SelectedItem != null;
+                hasValidUser = ImportTargetCombo?.SelectedItem is not null;
             }
             
             AddImportToQueueButton.IsEnabled = hasValidArchive && hasValidUser;
@@ -900,4 +1124,3 @@ namespace OpenWizz.UI
 
         #endregion
     }
-}

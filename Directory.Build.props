@@ -1,8 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ============================================================================
+     Directory.Build.props
+     Global build properties for all C++ projects in the solution
+     
+     This file enables vcpkg integration and suppresses common warnings.
+     
+     Copyright (C) 2024-2026 OpenWizz Contributors
+     This file is part of OpenWizz.
+     ============================================================================ -->
 <Project>
-  <!-- Global C++ project settings to suppress common warnings -->
+  <!-- Global C++ project settings -->
   <PropertyGroup>
     <TargetName Condition="'$(TargetName)' == ''">$(ProjectName)</TargetName>
+    
+    <!-- Enable vcpkg manifest mode -->
+    <VcpkgEnabled>true</VcpkgEnabled>
+    <VcpkgTriplet Condition="'$(Platform)' == 'x64'">x64-windows-static</VcpkgTriplet>
+    <VcpkgTriplet Condition="'$(Platform)' == 'Win32'">x86-windows-static</VcpkgTriplet>
+    <VcpkgManifestInstall>true</VcpkgManifestInstall>
+    <VcpkgManifestRoot>$(SolutionDir)</VcpkgManifestRoot>
+  </PropertyGroup>
+  
+  <!-- Set vcpkg root if VCPKG_ROOT environment variable is set -->
+  <PropertyGroup Condition="'$(VCPKG_ROOT)' != ''">
+    <VcpkgRoot>$(VCPKG_ROOT)</VcpkgRoot>
   </PropertyGroup>
   
   <!-- Suppress common C++ DLL export warnings -->
@@ -16,4 +37,8 @@
       <DisableSpecificWarnings>4251;4275;4099;4100;4189;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
   </ItemDefinitionGroup>
+  
+  <!-- Note: vcpkg.props is automatically imported via 'vcpkg integrate install' -->
+  <!-- If vcpkg is not integrated globally, uncomment the line below: -->
+  <!-- <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props" Condition="Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props')" /> -->
 </Project>

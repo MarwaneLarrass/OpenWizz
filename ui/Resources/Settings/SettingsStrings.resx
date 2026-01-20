@@ -1,0 +1,390 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Settings_About" xml:space="preserve">
+    <value>About</value>
+  </data>
+  <data name="Settings_AdvancedOptions" xml:space="preserve">
+    <value>Advanced Options</value>
+  </data>
+  <data name="Settings_AllDependenciesInstalled" xml:space="preserve">
+    <value>All dependencies are already installed.</value>
+  </data>
+  <data name="Settings_Appearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="Settings_AutoRefresh" xml:space="preserve">
+    <value>Auto-refresh profile list</value>
+  </data>
+  <data name="Settings_AutoRefreshTooltip" xml:space="preserve">
+    <value>Automatically refresh the profile list periodically</value>
+  </data>
+  <data name="Settings_AutoStartQueue" xml:space="preserve">
+    <value>Auto-start Queue</value>
+  </data>
+  <data name="Settings_Available" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Settings_CheckUpdates" xml:space="preserve">
+    <value>Check for Updates</value>
+  </data>
+  <data name="Settings_Compression" xml:space="preserve">
+    <value>Compression</value>
+  </data>
+  <data name="Settings_CompressionRequiresDependency" xml:space="preserve">
+    <value>Compression requires Zstandard dependency. Click "Install Missing Dependencies" to enable compression options.</value>
+  </data>
+  <data name="Settings_Compression_Fast" xml:space="preserve">
+    <value>Fast</value>
+  </data>
+  <data name="Settings_Compression_FastDesc" xml:space="preserve">
+    <value>Quick compression - Larger files</value>
+  </data>
+  <data name="Settings_Compression_Maximum" xml:space="preserve">
+    <value>Maximum</value>
+  </data>
+  <data name="Settings_Compression_MaximumDesc" xml:space="preserve">
+    <value>Best compression - Smaller files, slower</value>
+  </data>
+  <data name="Settings_Compression_None" xml:space="preserve">
+    <value>No Compression</value>
+  </data>
+  <data name="Settings_Compression_NoneDesc" xml:space="preserve">
+    <value>Fastest - No compression applied</value>
+  </data>
+  <data name="Settings_Compression_Normal" xml:space="preserve">
+    <value>Normal</value>
+  </data>
+  <data name="Settings_Compression_NormalDesc" xml:space="preserve">
+    <value>Balanced - Good compression/speed ratio</value>
+  </data>
+  <data name="Settings_CompressionLevel" xml:space="preserve">
+    <value>Compression Level:</value>
+  </data>
+  <data name="Settings_ConfirmPassword" xml:space="preserve">
+    <value>Confirm Password:</value>
+  </data>
+  <data name="Settings_Copyright" xml:space="preserve">
+    <value>Copyright 2024-2026 OpenWizz Contributors</value>
+  </data>
+  <data name="Settings_CreateArchive" xml:space="preserve">
+    <value>Create archive file (.wizz)</value>
+  </data>
+  <data name="Settings_CreateArchiveTooltip" xml:space="preserve">
+    <value>Create a compressed .wizz archive file</value>
+  </data>
+  <data name="Settings_DefaultCompression" xml:space="preserve">
+    <value>Default Compression</value>
+  </data>
+  <data name="Settings_DefaultExportPath" xml:space="preserve">
+    <value>Default Export Path</value>
+  </data>
+  <data name="Settings_DefaultFolders" xml:space="preserve">
+    <value>Default Folders:</value>
+  </data>
+  <data name="Settings_DependencyStatus" xml:space="preserve">
+    <value>Dependency Status</value>
+  </data>
+  <data name="Settings_Description" xml:space="preserve">
+    <value>Configure application preferences</value>
+  </data>
+  <data name="Settings_EnterPassword" xml:space="preserve">
+    <value>Please enter a password</value>
+  </data>
+  <data name="Settings_ExportDefaults" xml:space="preserve">
+    <value>Export Defaults</value>
+  </data>
+  <data name="Settings_ExportSettings" xml:space="preserve">
+    <value>Export Settings</value>
+  </data>
+  <data name="Settings_General" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="Settings_ImportSettings" xml:space="preserve">
+    <value>Import Settings</value>
+  </data>
+  <data name="Settings_InstallComplete" xml:space="preserve">
+    <value>Installation Complete</value>
+  </data>
+  <data name="Settings_InstallDependencies" xml:space="preserve">
+    <value>Install Missing Dependencies</value>
+  </data>
+  <data name="Settings_InstallDependenciesConfirm" xml:space="preserve">
+    <value>The following dependencies will be installed:</value>
+  </data>
+  <data name="Settings_KeepLogs" xml:space="preserve">
+    <value>Keep Operation Logs</value>
+  </data>
+  <data name="Settings_Language" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="Settings_Language_Auto" xml:space="preserve">
+    <value>Auto-detect</value>
+  </data>
+  <data name="Settings_Language_AutoDesc" xml:space="preserve">
+    <value>Use system language settings</value>
+  </data>
+  <data name="Settings_LanguageDesc" xml:space="preserve">
+    <value>Select the application display language.</value>
+  </data>
+  <data name="Settings_License" xml:space="preserve">
+    <value>GNU General Public License v3.0</value>
+  </data>
+  <data name="Settings_LogLocation" xml:space="preserve">
+    <value>Log Location:</value>
+  </data>
+  <data name="Settings_Missing" xml:space="preserve">
+    <value>Missing</value>
+  </data>
+  <data name="Settings_NotifyOnComplete" xml:space="preserve">
+    <value>Notify on Complete</value>
+  </data>
+  <data name="Settings_OpenLogFolder" xml:space="preserve">
+    <value>Open Log Folder</value>
+  </data>
+  <data name="Settings_ParallelOperations" xml:space="preserve">
+    <value>Parallel Operations</value>
+  </data>
+  <data name="Settings_Password" xml:space="preserve">
+    <value>Password:</value>
+  </data>
+  <data name="Settings_PasswordProtect" xml:space="preserve">
+    <value>Password protect archive</value>
+  </data>
+  <data name="Settings_PasswordsMatch" xml:space="preserve">
+    <value>Passwords match</value>
+  </data>
+  <data name="Settings_PasswordsNoMatch" xml:space="preserve">
+    <value>Passwords do not match</value>
+  </data>
+  <data name="Settings_QueueBehavior" xml:space="preserve">
+    <value>Queue Behavior</value>
+  </data>
+  <data name="Settings_RefreshDependencies" xml:space="preserve">
+    <value>Refresh dependency status</value>
+  </data>
+  <data name="Settings_RegistryNtuser" xml:space="preserve">
+    <value>Registry (NTUSER.DAT)</value>
+  </data>
+  <data name="Settings_RegistryWarning" xml:space="preserve">
+    <value>Warning: Importing registry settings can cause compatibility issues. Use with caution!</value>
+  </data>
+  <data name="Settings_Reset" xml:space="preserve">
+    <value>Reset to Defaults</value>
+  </data>
+  <data name="Settings_ResetComplete" xml:space="preserve">
+    <value>Settings have been reset to defaults.</value>
+  </data>
+  <data name="Settings_ResetConfirm" xml:space="preserve">
+    <value>Are you sure you want to reset all settings to defaults?</value>
+  </data>
+  <data name="Settings_ResetFailed" xml:space="preserve">
+    <value>Failed to reset settings: {0}</value>
+  </data>
+  <data name="Settings_RestartNowPrompt" xml:space="preserve">
+    <value>Dependencies installed successfully. Would you like to restart OpenWizz now to apply changes?</value>
+  </data>
+  <data name="Settings_RestartRequired" xml:space="preserve">
+    <value>A restart may be required after installation.</value>
+  </data>
+  <data name="Settings_RestoreAppData" xml:space="preserve">
+    <value>Restore AppData</value>
+  </data>
+  <data name="Settings_RestoreDesktop" xml:space="preserve">
+    <value>Restore Desktop</value>
+  </data>
+  <data name="Settings_RestoreDocuments" xml:space="preserve">
+    <value>Restore Documents</value>
+  </data>
+  <data name="Settings_RestoreDownloads" xml:space="preserve">
+    <value>Restore Downloads</value>
+  </data>
+  <data name="Settings_RestoreRegistry" xml:space="preserve">
+    <value>Restore Registry</value>
+  </data>
+  <data name="Settings_Save" xml:space="preserve">
+    <value>Save Settings</value>
+  </data>
+  <data name="Settings_SavedSuccessfully" xml:space="preserve">
+    <value>Settings saved successfully!</value>
+  </data>
+  <data name="Settings_SaveFailed" xml:space="preserve">
+    <value>Failed to save settings: {0}</value>
+  </data>
+  <data name="Settings_ShowHidePassword" xml:space="preserve">
+    <value>Show/hide password</value>
+  </data>
+  <data name="Settings_ShowProgress" xml:space="preserve">
+    <value>Show detailed progress</value>
+  </data>
+  <data name="Settings_ShowProgressTooltip" xml:space="preserve">
+    <value>Show detailed progress during operations</value>
+  </data>
+  <data name="Settings_ShowSystemProfiles" xml:space="preserve">
+    <value>Show system profiles</value>
+  </data>
+  <data name="Settings_ShowSystemProfilesTooltip" xml:space="preserve">
+    <value>Display system and service account profiles in the list</value>
+  </data>
+  <data name="Settings_Theme" xml:space="preserve">
+    <value>Theme</value>
+  </data>
+  <data name="Settings_Theme_Dark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="Settings_Theme_DarkDesc" xml:space="preserve">
+    <value>Dark theme for low-light conditions</value>
+  </data>
+  <data name="Settings_Theme_Light" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="Settings_Theme_LightDesc" xml:space="preserve">
+    <value>Bright theme for daytime use</value>
+  </data>
+  <data name="Settings_Theme_System" xml:space="preserve">
+    <value>System Default</value>
+  </data>
+  <data name="Settings_Theme_SystemDesc" xml:space="preserve">
+    <value>Follow Windows theme settings</value>
+  </data>
+  <data name="Settings_ThemeDesc" xml:space="preserve">
+    <value>Choose the visual theme.</value>
+  </data>
+  <data name="Settings_Title" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Settings_UseVSS" xml:space="preserve">
+    <value>Use Volume Shadow Copy</value>
+  </data>
+  <data name="Settings_VerifyAfterExport" xml:space="preserve">
+    <value>Verify After Export</value>
+  </data>
+  <data name="Settings_Version" xml:space="preserve">
+    <value>Version</value>
+  </data>
+  <data name="Settings_Website" xml:space="preserve">
+    <value>Visit Website</value>
+  </data>
+  <data name="Settings_WiFiIncludedNote" xml:space="preserve">
+    <value>WiFi network profiles are automatically included when available in the archive.</value>
+  </data>
+  <data name="Settings_DependencyRequired" xml:space="preserve">
+    <value>(Dependency Required)</value>
+  </data>
+</root>

@@ -1,10 +1,10 @@
 // ============================================================================
 // CompressionEngine.hpp
-// Native 7-Zip compression integration for maximum performance
+// Native compression integration for maximum performance
 //
 // Purpose:
 // - High-performance archive creation and extraction
-// - Multi-threaded compression with 7-Zip
+// - Multi-threaded compression with 7-Zip or Zstd
 // - AES-256 encryption support
 // - Progress tracking for large archives
 //
@@ -15,11 +15,13 @@
 #pragma once
 
 #include "Common.hpp"
+#include "ZstdStream.hpp"
 #include <string>
 #include <vector>
 #include <functional>
 #include <atomic>
 #include <optional>
+#include <span>
 
 namespace MigrationTool {
 
@@ -41,8 +43,10 @@ enum class CompressionLevel {
 // ============================================================================
 
 enum class CompressionMethod {
-    LZMA2,          // Default, best compression ratio
-    LZMA,           // Legacy LZMA
+    LZMA2,          // Default, best compression ratio (7-Zip)
+    LZMA,           // Legacy LZMA (7-Zip)
+    Zstd,           // Zstandard - fast with good ratio (RECOMMENDED)
+    ZstdMulti,      // Zstd with multi-threaded block compression
     PPMd,           // Good for text files
     BZip2,          // Good compatibility
     Deflate         // ZIP compatible
@@ -53,10 +57,11 @@ enum class CompressionMethod {
 // ============================================================================
 
 enum class ArchiveFormat {
-    SevenZip,       // .7z (recommended)
+    SevenZip,       // .7z (recommended for 7-Zip)
     Zip,            // .zip (compatibility)
     Tar,            // .tar (Unix)
-    Wim             // .wim (Windows Imaging)
+    Wim,            // .wim (Windows Imaging)
+    ZstdStream      // .zst (Zstandard stream - single file compression)
 };
 
 // ============================================================================
@@ -334,6 +339,69 @@ private:
     static void Unload7ZipLibrary();
     static std::wstring GetCompressionMethodString(CompressionMethod method);
     static std::wstring GetArchiveFormatString(ArchiveFormat format);
+    
+    // Zstd internal helpers
+    static ZstdCompressionLevel MapToZstdLevel(CompressionLevel level);
+};
+
+// ============================================================================
+// ZstdCompressor - Simplified Zstd-only compression API
+// ============================================================================
+
+class ZstdCompressor {
+public:
+    /// <summary>
+    /// Compress a file using Zstd
+    /// </summary>
+    [[nodiscard]] static CompressionResult CompressFile(
+        const std::wstring& inputPath,
+        const std::wstring& outputPath,
+        ZstdCompressionLevel level = ZstdCompressionLevel::Default,
+        CompressionProgressCallback progressCallback = nullptr,
+        std::atomic<bool>* cancelFlag = nullptr);
+    
+    /// <summary>
+    /// Decompress a Zstd file
+    /// </summary>
+    [[nodiscard]] static CompressionResult DecompressFile(
+        const std::wstring& inputPath,
+        const std::wstring& outputPath,
+        CompressionProgressCallback progressCallback = nullptr,
+        std::atomic<bool>* cancelFlag = nullptr);
+    
+    /// <summary>
+    /// Compress directory to Zstd blocks (multi-threaded)
+    /// </summary>
+    [[nodiscard]] static CompressionResult CompressDirectory(
+        const std::wstring& inputDir,
+        const std::wstring& outputPath,
+        ZstdCompressionLevel level = ZstdCompressionLevel::Fast,
+        int threadCount = 0,  // 0 = auto
+        CompressionProgressCallback progressCallback = nullptr,
+        std::atomic<bool>* cancelFlag = nullptr);
+    
+    /// <summary>
+    /// Compress in-memory buffer
+    /// </summary>
+    [[nodiscard]] static AlignedBuffer CompressBuffer(
+        std::span<const std::byte> input,
+        ZstdCompressionLevel level = ZstdCompressionLevel::Default);
+    
+    /// <summary>
+    /// Decompress in-memory buffer
+    /// </summary>
+    [[nodiscard]] static AlignedBuffer DecompressBuffer(
+        std::span<const std::byte> input);
+    
+    /// <summary>
+    /// Get compression ratio estimate for level
+    /// </summary>
+    [[nodiscard]] static double GetEstimatedRatio(ZstdCompressionLevel level);
+    
+    /// <summary>
+    /// Get compression speed estimate (MB/s) for level
+    /// </summary>
+    [[nodiscard]] static double GetEstimatedSpeed(ZstdCompressionLevel level);
 };
 
 } // namespace MigrationTool

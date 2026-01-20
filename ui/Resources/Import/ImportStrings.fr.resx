@@ -1,0 +1,220 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Import_AccountName" xml:space="preserve">
+    <value>Nom du compte</value>
+  </data>
+  <data name="Import_AccountSettings" xml:space="preserve">
+    <value>Le compte sera crÃ©Ã© avec ces paramÃ¨tres:</value>
+  </data>
+  <data name="Import_AdditionalOptions" xml:space="preserve">
+    <value>Options supplÃ©mentaires</value>
+  </data>
+  <data name="Import_AddToQueue" xml:space="preserve">
+    <value>Ajouter Ã  la file</value>
+  </data>
+  <data name="Import_AllChecksPassed" xml:space="preserve">
+    <value>Toutes les vÃ©rifications rÃ©ussies. PrÃªt Ã  importer.</value>
+  </data>
+  <data name="Import_AppData" xml:space="preserve">
+    <value>DonnÃ©es d&apos;application</value>
+  </data>
+  <data name="Import_ArchiveFile" xml:space="preserve">
+    <value>Fichier Archive</value>
+  </data>
+  <data name="Import_ArchiveFileHint" xml:space="preserve">
+    <value>Formats supportÃ©s: .wizz.zip, .wizz, .zip, .7z</value>
+  </data>
+  <data name="Import_ArchiveIntegrity" xml:space="preserve">
+    <value>IntÃ©gritÃ© de l&apos;archive</value>
+  </data>
+  <data name="Import_ArchivePreview" xml:space="preserve">
+    <value>AperÃ§u de l&apos;archive</value>
+  </data>
+  <data name="Import_ArchiveSize" xml:space="preserve">
+    <value>Taille de l&apos;archive</value>
+  </data>
+  <data name="Import_AutoRepairApps" xml:space="preserve">
+    <value>RÃ©parer automatiquement les applications Windows</value>
+  </data>
+  <data name="Import_BatchFileCount" xml:space="preserve">
+    <value>{0} fichier(s) dans la file batch</value>
+  </data>
+  <data name="Import_BatchImportQueue" xml:space="preserve">
+    <value>File d&apos;import en lot</value>
+  </data>
+  <data name="Import_BatchMode" xml:space="preserve">
+    <value>Mode Batch</value>
+  </data>
+  <data name="Import_BatchQueue" xml:space="preserve">
+    <value>File d&apos;import en lot</value>
+  </data>
+  <data name="Import_Browse" xml:space="preserve">
+    <value>Parcourir...</value>
+  </data>
+  <data name="Import_ClearAll" xml:space="preserve">
+    <value>Tout effacer</value>
+  </data>
+  <data name="Import_ConflictDetection" xml:space="preserve">
+    <value>DÃ©tection de conflits</value>
+  </data>
+  <data name="Import_CreateBackup" xml:space="preserve">
+    <value>CrÃ©er une sauvegarde avant l&apos;import</value>
+  </data>
+  <data name="Import_CreateNewAccount" xml:space="preserve">
+    <value>CrÃ©er un nouveau compte</value>
+  </data>
+  <data name="Import_Description" xml:space="preserve">
+    <value>Importer des profils depuis des archives de sauvegarde</value>
+  </data>
+  <data name="Import_DiskSpace" xml:space="preserve">
+    <value>Espace disque disponible</value>
+  </data>
+  <data name="Import_EnterPassword" xml:space="preserve">
+    <value>Entrer le mot de passe</value>
+  </data>
+  <data name="Import_Files" xml:space="preserve">
+    <value>Fichiers</value>
+  </data>
+  <data name="Import_Format" xml:space="preserve">
+    <value>Format</value>
+  </data>
+  <data name="Import_FullCopyMode" xml:space="preserve">
+    <value>Mode copie complÃ¨te (Importer tout le dossier du profil)</value>
+  </data>
+  <data name="Import_FullCopyModeTooltip" xml:space="preserve">
+    <value>Copier toute la structure du dossier du profil incluant les fichiers systÃ¨me et les donnÃ©es cachÃ©es. Plus complet mais plus lent que l&apos;import sÃ©lectif.</value>
+  </data>
+  <data name="Import_GoToQueue" xml:space="preserve">
+    <value>Aller Ã  la file</value>
+  </data>
+  <data name="Import_GoToQueueTooltip" xml:space="preserve">
+    <value>Voir et dÃ©marrer la file d&apos;import</value>
+  </data>
+  <data name="Import_Header" xml:space="preserve">
+    <value>Transfert de compte / Import de profil</value>
+  </data>
+  <data name="Import_Importing" xml:space="preserve">
+    <value>Import en cours...</value>
+  </data>
+  <data name="Import_ImportOptions" xml:space="preserve">
+    <value>3. Options d&apos;import (AvancÃ©)</value>
+  </data>
+  <data name="Import_MakeAdmin" xml:space="preserve">
+    <value>Rendre ce compte Administrateur</value>
+  </data>
+  <data name="Import_MakeAdministrator" xml:space="preserve">
+    <value>Rendre ce compte Administrateur</value>
+  </data>
+  <data name="Import_MergeProfile" xml:space="preserve">
+    <value>Fusionner avec le profil existant (si le compte existe)</value>
+  </data>
+  <data name="Import_NewAccountSettings" xml:space="preserve">
+    <value>Le compte sera crÃ©Ã© avec ces paramÃ¨tres:</value>
+  </data>
+  <data name="Import_NoConflicts" xml:space="preserve">
+    <value>Aucun conflit</value>
+  </data>
+  <data name="Import_OverwriteExisting" xml:space="preserve">
+    <value>Ã‰craser les fichiers existants</value>
+  </data>
+  <data name="Import_OverwriteExistingFiles" xml:space="preserve">
+    <value>Ã‰craser les fichiers existants</value>
+  </data>
+  <data name="Import_OverwriteExistingHint" xml:space="preserve">
+    <value>Remplacer les fichiers existants sans demander</value>
+  </data>
+  <data name="Import_PasswordNotRequired" xml:space="preserve">
+    <value>Mot de passe non requis</value>
+  </data>
+  <data name="Import_PasswordProtected" xml:space="preserve">
+    <value>Cette archive est protÃ©gÃ©e par mot de passe</value>
+  </data>
+  <data name="Import_PasswordRequired" xml:space="preserve">
+    <value>Mot de passe requis</value>
+  </data>
+  <data name="Import_PreImportValidation" xml:space="preserve">
+    <value>Validation avant import</value>
+  </data>
+  <data name="Import_Presets_Complete" xml:space="preserve">
+    <value>Complet</value>
+  </data>
+  <data name="Import_Presets_Essential" xml:space="preserve">
+    <value>Essentiel</value>
+  </data>
+  <data name="Import_Presets_Quick" xml:space="preserve">
+    <value>Rapide</value>
+  </data>
+  <data name="Import_Preview" xml:space="preserve">
+    <value>AperÃ§u</value>
+  </data>
+  <data name="Import_PreviewTooltip" xml:space="preserve">
+    <value>Afficher le contenu de l&apos;archive</value>
+  </data>
+  <data name="Import_Ready" xml:space="preserve">
+    <value>PrÃªt</value>
+  </data>
+  <data name="Import_RefreshUsers" xml:space="preserve">
+    <value>Actualiser la liste des utilisateurs</value>
+  </data>
+  <data name="Import_SelectArchive" xml:space="preserve">
+    <value>1. SÃ©lectionner l&apos;archive</value>
+  </data>
+  <data name="Import_SelectArchiveAndAccount" xml:space="preserve">
+    <value>SÃ©lectionnez une archive et un compte cible pour commencer l&apos;import</value>
+  </data>
+  <data name="Import_SelectArchiveHint" xml:space="preserve">
+    <value>SÃ©lectionnez une archive et un compte cible pour commencer l&apos;import</value>
+  </data>
+  <data name="Import_SelectTargetAccount" xml:space="preserve">
+    <value>SÃ©lectionner le compte cible</value>
+  </data>
+  <data name="Import_SourceAccount" xml:space="preserve">
+    <value>Compte source</value>
+  </data>
+  <data name="Import_Subtitle" xml:space="preserve">
+    <value>Importez des profils depuis des archives pour crÃ©er ou restaurer des comptes Windows</value>
+  </data>
+  <data name="Import_Sufficient" xml:space="preserve">
+    <value>Suffisant</value>
+  </data>
+  <data name="Import_SupportedFormats" xml:space="preserve">
+    <value>Formats supportÃ©s: .wizz.zip, .wizz, .zip, .7z</value>
+  </data>
+  <data name="Import_TargetAccount" xml:space="preserve">
+    <value>2. Compte cible</value>
+  </data>
+  <data name="Import_TargetAccountSubtitle" xml:space="preserve">
+    <value>Choisissez oÃ¹ importer les donnÃ©es du profil</value>
+  </data>
+  <data name="Import_TargetUser" xml:space="preserve">
+    <value>Utilisateur cible</value>
+  </data>
+  <data name="Import_TargetUserReady" xml:space="preserve">
+    <value>Utilisateur cible prÃªt</value>
+  </data>
+  <data name="Import_Title" xml:space="preserve">
+    <value>Transfert de compte / Import de profil</value>
+  </data>
+  <data name="Import_Type" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="Import_UseExistingAccount" xml:space="preserve">
+    <value>Utiliser un compte existant</value>
+  </data>
+  <data name="Import_UserFolders" xml:space="preserve">
+    <value>Dossiers utilisateur</value>
+  </data>
+  <data name="Import_Valid" xml:space="preserve">
+    <value>Valide</value>
+  </data>
+  <data name="Import_Validate" xml:space="preserve">
+    <value>Valider</value>
+  </data>
+  <data name="Import_ValidateTooltip" xml:space="preserve">
+    <value>ExÃ©cuter les vÃ©rifications de prÃ©-import</value>
+  </data>
+</root>

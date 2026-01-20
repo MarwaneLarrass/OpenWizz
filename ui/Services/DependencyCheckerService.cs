@@ -29,9 +29,9 @@ using System.Threading.Tasks;
 namespace OpenWizz.UI.Services
 {
     /// <summary>
-    /// Represents a dependency that the application may require
+    /// Represents an external tool that the application may require
     /// </summary>
-    public enum DependencyType
+    public enum ExternalToolType
     {
         SevenZip,
         Tar
@@ -42,7 +42,7 @@ namespace OpenWizz.UI.Services
     /// </summary>
     public class DependencyCheckResult
     {
-        public DependencyType Type { get; init; }
+        public ExternalToolType Type { get; init; }
         public bool IsAvailable { get; init; }
         public string? FoundPath { get; init; }
         public string? Version { get; init; }
@@ -113,14 +113,14 @@ namespace OpenWizz.UI.Services
             {
                 if (File.Exists(path))
                 {
-                    return new DependencyCheckResult
-                    {
-                        Type = DependencyType.SevenZip,
-                        IsAvailable = true,
-                        FoundPath = path,
-                        IsPortable = true,
-                        Version = GetFileVersion(path)
-                    };
+                return new DependencyCheckResult
+                {
+                    Type = ExternalToolType.SevenZip,
+                    IsAvailable = true,
+                    FoundPath = path,
+                    IsPortable = true,
+                    Version = GetFileVersion(path)
+                };
                 }
             }
 
@@ -130,7 +130,7 @@ namespace OpenWizz.UI.Services
             {
                 return new DependencyCheckResult
                 {
-                    Type = DependencyType.SevenZip,
+                    Type = ExternalToolType.SevenZip,
                     IsAvailable = true,
                     FoundPath = systemPath,
                     IsPortable = false,
@@ -152,7 +152,7 @@ namespace OpenWizz.UI.Services
                 {
                     return new DependencyCheckResult
                     {
-                        Type = DependencyType.SevenZip,
+                        Type = ExternalToolType.SevenZip,
                         IsAvailable = true,
                         FoundPath = path,
                         IsPortable = false,
@@ -163,7 +163,7 @@ namespace OpenWizz.UI.Services
 
             return new DependencyCheckResult
             {
-                Type = DependencyType.SevenZip,
+                Type = ExternalToolType.SevenZip,
                 IsAvailable = false,
                 ErrorMessage = "7-Zip not found. Install 7-Zip or place 7z.exe/7zr.exe in the application's bin folder."
             };
@@ -180,7 +180,7 @@ namespace OpenWizz.UI.Services
             {
                 return new DependencyCheckResult
                 {
-                    Type = DependencyType.Tar,
+                    Type = ExternalToolType.Tar,
                     IsAvailable = true,
                     FoundPath = tarPath,
                     IsPortable = false
@@ -193,7 +193,7 @@ namespace OpenWizz.UI.Services
             {
                 return new DependencyCheckResult
                 {
-                    Type = DependencyType.Tar,
+                    Type = ExternalToolType.Tar,
                     IsAvailable = true,
                     FoundPath = system32Tar,
                     IsPortable = false
@@ -202,7 +202,7 @@ namespace OpenWizz.UI.Services
 
             return new DependencyCheckResult
             {
-                Type = DependencyType.Tar,
+                Type = ExternalToolType.Tar,
                 IsAvailable = false,
                 ErrorMessage = "tar.exe not found. This is included in Windows 10 1803 and later."
             };
@@ -211,12 +211,12 @@ namespace OpenWizz.UI.Services
         /// <summary>
         /// Check all dependencies and return results
         /// </summary>
-        public Dictionary<DependencyType, DependencyCheckResult> CheckAllDependencies()
+        public Dictionary<ExternalToolType, DependencyCheckResult> CheckAllDependencies()
         {
-            return new Dictionary<DependencyType, DependencyCheckResult>
+            return new Dictionary<ExternalToolType, DependencyCheckResult>
             {
-                { DependencyType.SevenZip, Check7Zip() },
-                { DependencyType.Tar, CheckTar() }
+                { ExternalToolType.SevenZip, Check7Zip() },
+                { ExternalToolType.Tar, CheckTar() }
             };
         }
 

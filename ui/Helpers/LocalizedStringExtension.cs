@@ -30,16 +30,27 @@ using OpenWizz.UI.Services;
 namespace OpenWizz.UI.Helpers
 {
     /// <summary>
-    /// XAML markup extension for localized strings with automatic UI updates on language change.
+    /// [OBSOLETE] XAML markup extension for localized strings with automatic UI updates on language change.
     /// 
-    /// Usage:
+    /// ⚠️ This extension is DEPRECATED and will be removed in a future version.
+    /// Please migrate to the new .resx-based system:
+    /// 
+    /// OLD USAGE (deprecated):
     ///   Text="{loc:LocalizedString Key=Menu.Profiles}"
-    ///   Content="{loc:LocalizedString Queue.Title}"
-    ///   ToolTip="{loc:LocalizedString Header.RefreshTooltip}"
+    ///   
+    /// NEW USAGE (recommended):
+    ///   Text="{res:Localized Shared.Menu_Profiles}"
+    ///   
+    /// OR for static binding (best performance):
+    ///   xmlns:shared="clr-namespace:OpenWizz.UI.Resources.Shared"
+    ///   Text="{x:Static shared:SharedStrings.Menu_Profiles}"
+    ///   
+    /// Migration Guide: See ui\Resources\README_RESX.md
+    /// Examples: See ui\Resources\MIGRATION_EXAMPLE.md
     /// 
-    /// This extension creates a binding to a shared LocalizationBindingSource that
-    /// notifies all bindings when the language changes.
+    /// Old implementation kept for backward compatibility during transition.
     /// </summary>
+    [Obsolete("This JSON-based LocalizedString extension is deprecated. Use {res:Localized Module.Key} or {x:Static ModuleStrings.Key} instead. See ui\\Resources\\README_RESX.md for migration guide.", false)]
     [MarkupExtensionReturnType(typeof(object))]
     public class LocalizedStringExtension : MarkupExtension
     {

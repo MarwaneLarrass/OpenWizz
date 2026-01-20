@@ -1,0 +1,70 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Queue_Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Queue_Cancelled" xml:space="preserve">
+    <value>Cola cancelada</value>
+  </data>
+  <data name="Queue_ClearCompleted" xml:space="preserve">
+    <value>Limpiar Completados</value>
+  </data>
+  <data name="Queue_ClearPending" xml:space="preserve">
+    <value>Limpiar Pendientes</value>
+  </data>
+  <data name="Queue_Column_Actions" xml:space="preserve">
+    <value>Acciones</value>
+  </data>
+  <data name="Queue_Column_Operation" xml:space="preserve">
+    <value>Operación</value>
+  </data>
+  <data name="Queue_Column_Progress" xml:space="preserve">
+    <value>Progreso</value>
+  </data>
+  <data name="Queue_Column_Status" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="Queue_Completed" xml:space="preserve">
+    <value>Cola completada en {0}</value>
+  </data>
+  <data name="Queue_Empty" xml:space="preserve">
+    <value>No hay operaciones en la cola</value>
+  </data>
+  <data name="Queue_EmptyHint" xml:space="preserve">
+    <value>Agregue perfiles desde la pestaña Perfiles para comenzar a exportar</value>
+  </data>
+  <data name="Queue_MissingDestination" xml:space="preserve">
+    <value>Inicio de cola cancelado - faltan destinos</value>
+  </data>
+  <data name="Queue_Pause" xml:space="preserve">
+    <value>Pausar</value>
+  </data>
+  <data name="Queue_Processing" xml:space="preserve">
+    <value>Procesando cola...</value>
+  </data>
+  <data name="Queue_Remove" xml:space="preserve">
+    <value>Quitar</value>
+  </data>
+  <data name="Queue_Resume" xml:space="preserve">
+    <value>Reanudar</value>
+  </data>
+  <data name="Queue_SetDestination" xml:space="preserve">
+    <value>Establecer Destino</value>
+  </data>
+  <data name="Queue_Start" xml:space="preserve">
+    <value>Iniciar Cola</value>
+  </data>
+  <data name="Queue_StopConfirm" xml:space="preserve">
+    <value>¿Está seguro de que desea detener el procesamiento de la cola?</value>
+  </data>
+  <data name="Queue_Summary" xml:space="preserve">
+    <value>{0} operación(es) - {1} pendiente(s)</value>
+  </data>
+  <data name="Queue_Title" xml:space="preserve">
+    <value>Cola de Operaciones</value>
+  </data>
+</root>

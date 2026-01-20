@@ -259,6 +259,47 @@ ProfileSecurityResult ProfileSecurityManager::RepairNtuserDat(
         }
     }
 
+    // =====================================================================
+    // CRITICAL FIX: Normalize NTUSER.DAT attributes permanently
+    // Remove Hidden/System/ReadOnly to prevent GPSVC from failing to load
+    // =====================================================================
+    std::wstring ntuserPath = profilePath + L"\\NTUSER.DAT";
+    if (::GetFileAttributesW(ntuserPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        logger->Info(L"Normalizing NTUSER.DAT attributes...", L"RepairNtuserDat");
+        auto attrResult = NormalizeNtuserDatAttributes(ntuserPath.c_str());
+        
+        if (!attrResult.success) {
+            logger->Warn(L"Failed to normalize NTUSER.DAT attributes: " + attrResult.message, 
+                L"RepairNtuserDat");
+            result.warnings.push_back(L"Failed to normalize NTUSER.DAT attributes");
+        } else {
+            logger->Success(L"NTUSER.DAT attributes normalized", L"RepairNtuserDat");
+        }
+    }
+
+    // =====================================================================
+    // CRITICAL FIX: Repair internal registry ACLs (The "Transwiz Gap")
+    // Mount the hive and fix permissions on internal keys
+    // This addresses old SID references inside the registry hive
+    // =====================================================================
+    if (::GetFileAttributesW(ntuserPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        logger->Info(L"Repairing internal registry ACLs...", L"RepairNtuserDat");
+        auto registryResult = RepairInternalRegistryACLs(
+            ntuserPath.c_str(),
+            userSid.get(),
+            systemSid.get(),
+            adminsSid.get());
+        
+        if (!registryResult.success) {
+            logger->Warn(L"Failed to repair internal registry ACLs: " + registryResult.message, 
+                L"RepairNtuserDat");
+            result.warnings.push_back(L"Failed to repair internal registry ACLs");
+            // Not fatal - continue
+        } else {
+            logger->Success(L"Internal registry ACLs repaired", L"RepairNtuserDat");
+        }
+    }
+
     result.success = (result.itemsFailed == 0) || result.MostlySucceeded();
     
     logger->Info(std::format(L"NTUSER.DAT repair: {}/{} files",

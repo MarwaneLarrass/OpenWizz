@@ -1,0 +1,118 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Export_AppDataLocal" xml:space="preserve">
+    <value>AppData (Local)</value>
+  </data>
+  <data name="Export_AppDataLocalLow" xml:space="preserve">
+    <value>AppData (LocalLow)</value>
+  </data>
+  <data name="Export_AppDataRoaming" xml:space="preserve">
+    <value>AppData (Roaming)</value>
+  </data>
+  <data name="Export_Browse" xml:space="preserve">
+    <value>Parcourir...</value>
+  </data>
+  <data name="Export_Compression" xml:space="preserve">
+    <value>Compression</value>
+  </data>
+  <data name="Export_CompressionFast" xml:space="preserve">
+    <value>Rapide (fichiers plus gros)</value>
+  </data>
+  <data name="Export_CompressionLevel" xml:space="preserve">
+    <value>Niveau de compression</value>
+  </data>
+  <data name="Export_CompressionMax" xml:space="preserve">
+    <value>Maximum (fichiers plus petits)</value>
+  </data>
+  <data name="Export_CompressionNormal" xml:space="preserve">
+    <value>Normal (Ã©quilibrÃ©)</value>
+  </data>
+  <data name="Export_Description" xml:space="preserve">
+    <value>Configurez les options d&apos;export avant d&apos;ajouter des profils Ã  la file</value>
+  </data>
+  <data name="Export_Desktop" xml:space="preserve">
+    <value>Bureau</value>
+  </data>
+  <data name="Export_Destination" xml:space="preserve">
+    <value>Destination de l&apos;export</value>
+  </data>
+  <data name="Export_DestinationHint" xml:space="preserve">
+    <value>SÃ©lectionnez oÃ¹ enregistrer les profils exportÃ©s</value>
+  </data>
+  <data name="Export_Documents" xml:space="preserve">
+    <value>Documents</value>
+  </data>
+  <data name="Export_Downloads" xml:space="preserve">
+    <value>TÃ©lÃ©chargements</value>
+  </data>
+  <data name="Export_Favorites" xml:space="preserve">
+    <value>Favoris</value>
+  </data>
+  <data name="Export_IncludeFolders" xml:space="preserve">
+    <value>Dossiers Ã  inclure</value>
+  </data>
+  <data name="Export_Music" xml:space="preserve">
+    <value>Musique</value>
+  </data>
+  <data name="Export_Password" xml:space="preserve">
+    <value>Protection par mot de passe</value>
+  </data>
+  <data name="Export_PasswordHint" xml:space="preserve">
+    <value>Optionnel: DÃ©finir un mot de passe pour chiffrer l&apos;archive</value>
+  </data>
+  <data name="Export_PasswordPlaceholder" xml:space="preserve">
+    <value>Entrez un mot de passe (vide = pas de chiffrement)</value>
+  </data>
+  <data name="Export_Pictures" xml:space="preserve">
+    <value>Images</value>
+  </data>
+  <data name="Export_PresetComplete" xml:space="preserve">
+    <value>Complet</value>
+  </data>
+  <data name="Export_PresetCompleteHint" xml:space="preserve">
+    <value>Tout y compris le registre</value>
+  </data>
+  <data name="Export_PresetEssential" xml:space="preserve">
+    <value>Essentiel</value>
+  </data>
+  <data name="Export_PresetEssentialHint" xml:space="preserve">
+    <value>Documents, Bureau, AppData uniquement</value>
+  </data>
+  <data name="Export_PresetQuick" xml:space="preserve">
+    <value>Rapide</value>
+  </data>
+  <data name="Export_PresetQuickHint" xml:space="preserve">
+    <value>Dossiers essentiels sans mÃ©dias</value>
+  </data>
+  <data name="Export_Presets" xml:space="preserve">
+    <value>PrÃ©rÃ©glages rapides</value>
+  </data>
+  <data name="Export_Registry" xml:space="preserve">
+    <value>ParamÃ¨tres du registre</value>
+  </data>
+  <data name="Export_RegistryHint" xml:space="preserve">
+    <value>Exporter la ruche de registre utilisateur (NTUSER.DAT)</value>
+  </data>
+  <data name="Export_SaveSettings" xml:space="preserve">
+    <value>Enregistrer par dÃ©faut</value>
+  </data>
+  <data name="Export_SystemSettings" xml:space="preserve">
+    <value>ParamÃ¨tres systÃ¨me</value>
+  </data>
+  <data name="Export_Title" xml:space="preserve">
+    <value>ParamÃ¨tres d&apos;Export</value>
+  </data>
+  <data name="Export_Videos" xml:space="preserve">
+    <value>VidÃ©os</value>
+  </data>
+  <data name="Export_WiFi" xml:space="preserve">
+    <value>RÃ©seaux WiFi</value>
+  </data>
+  <data name="Export_WiFiHint" xml:space="preserve">
+    <value>Exporter les profils de rÃ©seaux WiFi enregistrÃ©s</value>
+  </data>
+</root>

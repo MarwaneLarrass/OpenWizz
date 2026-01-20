@@ -260,7 +260,7 @@ namespace OpenWizz.UI.Views
 
         private void ImportProfile(string archivePath, string targetUser)
         {
-            AppendOutput($"Importing '{archivePath}' to user '{targetUser}'...");
+            AppendOutput($"Importing profile from '{archivePath}' to '{targetUser}'...");
 
             if (_coreApi == null || !_coreApi.IsAvailable)
             {
@@ -281,11 +281,20 @@ namespace OpenWizz.UI.Views
 
         private void AppendOutput(string text, bool isError = false, bool isSuccess = false)
         {
-            _outputBuffer.AppendLine(text);
-            if (OutputBox != null)
+            if (OutputBox == null) return;
+
+            var timestamp = DateTime.Now.ToString("HH:mm:ss");
+            var prefix = isError ? "[ERROR] " : isSuccess ? "[SUCCESS] " : "";
+            var line = $"[{timestamp}] {prefix}{text}";
+
+            _outputBuffer.AppendLine(line);
+            
+            // Update UI on dispatcher thread
+            Application.Current?.Dispatcher.Invoke(() =>
             {
                 OutputBox.Text = _outputBuffer.ToString();
-            }
+                OutputBox.ScrollToEnd();
+            });
         }
 
         private void ClearOutput()
@@ -298,3 +307,4 @@ namespace OpenWizz.UI.Views
         }
     }
 }
+

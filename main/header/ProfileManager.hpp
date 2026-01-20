@@ -115,7 +115,8 @@ namespace MigrationTool {
         bool restoreAppData = true;
         bool restoreRegistry = false;
         bool overwriteExisting = false;
-        std::wstring password = L"";
+        std::wstring password = L"";           // Archive decryption password
+        std::wstring accountPassword = L"";     // Windows account password to set
         
         // Advanced features (v2.3.0)
         bool repairAppX = true;  // Auto-repair Windows Store apps

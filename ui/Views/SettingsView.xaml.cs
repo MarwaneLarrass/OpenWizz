@@ -21,6 +21,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using OpenWizz.UI.Helpers;
@@ -162,6 +163,9 @@ namespace OpenWizz.UI.Views
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "OpenWizz", "logs");
                 LogPathText.Text = logPath;
+                
+                // Update dependency status
+                _ = UpdateDependencyStatusAsync();
                 
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] Settings loaded - Theme: {currentTheme}, Language: {savedLang}, CurrentServiceLang: {LocalizationService.Instance.CurrentLanguage}");
             }
@@ -494,5 +498,189 @@ namespace OpenWizz.UI.Views
         /// Helper method to get localized strings with parameters.
         /// </summary>
         private static string L(string key, params object[] args) => LocalizationService.Instance?.GetString(key, args) ?? key;
+        
+        // ============================================================================
+        // Dependency Management
+        // ============================================================================
+        
+        private async void RefreshDependencies_Click(object sender, RoutedEventArgs e)
+        {
+            await UpdateDependencyStatusAsync();
+        }
+        
+        private async void InstallDependencies_Click(object sender, RoutedEventArgs e)
+        {
+            var missingDeps = await DependencyManagerService.GetMissingOptionalDependenciesAsync();
+            
+            if (missingDeps.Count == 0)
+            {
+                ThemedMessageBoxWindow.Show(
+                    L("Settings.AllDependenciesInstalled"),
+                    L("Settings.DependencyStatus"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+            
+            // Show confirmation dialog
+            string depsText = string.Join("\n• ", missingDeps.Select(d => d.Name));
+            string message = $"{L("Settings.InstallDependenciesConfirm")}\n\n• {depsText}\n\n{L("Settings.RestartRequired")}";
+            
+            var result = ThemedMessageBoxWindow.Show(
+                message,
+                L("Settings.InstallDependencies"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            
+            if (result == MessageBoxResult.Yes)
+            {
+                bool anyInstalled = false;
+                
+                foreach (var dep in missingDeps)
+                {
+                    bool installed = await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep, Window.GetWindow(this));
+                    if (installed)
+                    {
+                        anyInstalled = true;
+                    }
+                }
+                
+                if (anyInstalled)
+                {
+                    // Ask for restart
+                    var restartResult = ThemedMessageBoxWindow.Show(
+                        L("Settings.RestartNowPrompt"),
+                        L("Settings.InstallComplete"),
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    
+                    if (restartResult == MessageBoxResult.Yes)
+                    {
+                        // Restart application
+                        System.Diagnostics.Process.Start(Application.ResourceAssembly.Location);
+                        Application.Current.Shutdown();
+                    }
+                    else
+                    {
+                        await UpdateDependencyStatusAsync();
+                    }
+                }
+            }
+        }
+        
+        private async System.Threading.Tasks.Task UpdateDependencyStatusAsync()
+        {
+            try
+            {
+                var allDeps = await DependencyManagerService.CheckAllDependenciesAsync();
+                
+                // Find Zstd
+                bool zstdAvailable = false;
+                var zstdDep = allDeps.FirstOrDefault(d => d.Name.Contains("Zstandard", StringComparison.OrdinalIgnoreCase));
+                if (zstdDep != null)
+                {
+                    zstdAvailable = zstdDep.Status == Services.DependencyStatus.Available;
+                    UpdateDependencyUI(
+                        ZstdStatusIcon,
+                        ZstdStatusText,
+                        zstdAvailable,
+                        zstdAvailable ? "Available" : "Missing");
+                }
+                
+                // Find VC++ Runtime
+                var vcDep = allDeps.FirstOrDefault(d => d.Name.Contains("Visual C++", StringComparison.OrdinalIgnoreCase));
+                if (vcDep != null)
+                {
+                    UpdateDependencyUI(
+                        VCRuntimeStatusIcon,
+                        VCRuntimeStatusText,
+                        vcDep.Status == Services.DependencyStatus.Available,
+                        vcDep.Status == Services.DependencyStatus.Available ? "Available" : "Missing");
+                }
+                
+                // Show/hide install button
+                bool anyMissing = allDeps.Any(d => d.Status == Services.DependencyStatus.Missing && d.Type == Services.DependencyType.Optional);
+                InstallDependenciesButton.Visibility = anyMissing ? Visibility.Visible : Visibility.Collapsed;
+                
+                // Enable/disable compression options based on Zstandard availability
+                UpdateCompressionOptionsState(zstdAvailable);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Failed to update dependency status: {ex.Message}");
+            }
+        }
+        
+        private void UpdateCompressionOptionsState(bool zstdAvailable)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (CompressionCombo == null) return;
+                
+                if (!zstdAvailable)
+                {
+                    // Zstandard is missing - disable compression options except "None"
+                    // Set to "None" if currently on a compression level
+                    if (CompressionCombo.SelectedIndex != 0)
+                    {
+                        _isInitializing = true;
+                        CompressionCombo.SelectedIndex = 0; // "None"
+                        _isInitializing = false;
+                        
+                        // Save the setting
+                        var settings = AppSettings.Load();
+                        settings.CompressionLevel = "None";
+                        settings.Save();
+                    }
+                    
+                    // Disable compression level items (Fast, Normal, Maximum)
+                    for (int i = 1; i < CompressionCombo.Items.Count; i++)
+                    {
+                        if (CompressionCombo.Items[i] is ComboBoxItem item)
+                        {
+                            item.IsEnabled = false;
+                            item.ToolTip = L("Settings.DependencyRequired");
+                        }
+                    }
+                    
+                    CompressionCombo.ToolTip = L("Settings.CompressionRequiresDependency");
+                }
+                else
+                {
+                    // Zstandard is available - enable all compression options
+                    for (int i = 0; i < CompressionCombo.Items.Count; i++)
+                    {
+                        if (CompressionCombo.Items[i] is ComboBoxItem item)
+                        {
+                            item.IsEnabled = true;
+                            item.ClearValue(ToolTipProperty);
+                        }
+                    }
+                    
+                    CompressionCombo.ClearValue(ToolTipProperty);
+                }
+            });
+        }
+        
+        private void UpdateDependencyUI(TextBlock iconBlock, TextBlock statusTextBlock, bool isAvailable, string statusText)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (isAvailable)
+                {
+                    iconBlock.Text = "\uE73E"; // Checkmark
+                    iconBlock.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 185, 129)); // Green
+                    statusTextBlock.Text = L("Settings.Available");
+                    statusTextBlock.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 185, 129));
+                }
+                else
+                {
+                    iconBlock.Text = "\uE783"; // Warning
+                    iconBlock.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11)); // Orange
+                    statusTextBlock.Text = L("Settings.Missing");
+                    statusTextBlock.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11));
+                }
+            });
+        }
     }
 }

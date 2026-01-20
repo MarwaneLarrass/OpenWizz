@@ -1,0 +1,70 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Queue_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Queue_Cancelled" xml:space="preserve">
+    <value>Queue cancelled</value>
+  </data>
+  <data name="Queue_ClearCompleted" xml:space="preserve">
+    <value>Clear Completed</value>
+  </data>
+  <data name="Queue_ClearPending" xml:space="preserve">
+    <value>Clear Pending</value>
+  </data>
+  <data name="Queue_Column_Actions" xml:space="preserve">
+    <value>Actions</value>
+  </data>
+  <data name="Queue_Column_Operation" xml:space="preserve">
+    <value>Operation</value>
+  </data>
+  <data name="Queue_Column_Progress" xml:space="preserve">
+    <value>Progress</value>
+  </data>
+  <data name="Queue_Column_Status" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="Queue_Completed" xml:space="preserve">
+    <value>Queue completed in {0}</value>
+  </data>
+  <data name="Queue_Empty" xml:space="preserve">
+    <value>No operations in queue</value>
+  </data>
+  <data name="Queue_EmptyHint" xml:space="preserve">
+    <value>Add profiles from the Profiles tab to start exporting</value>
+  </data>
+  <data name="Queue_MissingDestination" xml:space="preserve">
+    <value>Queue start cancelled - missing destinations</value>
+  </data>
+  <data name="Queue_Pause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Queue_Processing" xml:space="preserve">
+    <value>Processing queue...</value>
+  </data>
+  <data name="Queue_Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Queue_Resume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="Queue_SetDestination" xml:space="preserve">
+    <value>Set Destination</value>
+  </data>
+  <data name="Queue_Start" xml:space="preserve">
+    <value>Start Queue</value>
+  </data>
+  <data name="Queue_StopConfirm" xml:space="preserve">
+    <value>Are you sure you want to stop queue processing?</value>
+  </data>
+  <data name="Queue_Summary" xml:space="preserve">
+    <value>{0} operation(s) - {1} pending</value>
+  </data>
+  <data name="Queue_Title" xml:space="preserve">
+    <value>Operation Queue</value>
+  </data>
+</root>

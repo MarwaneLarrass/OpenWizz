@@ -189,15 +189,16 @@ struct ExportedExportOptions {
 };
 
 struct ExportedImportOptions {
-    int32_t restoreDocuments;
-    int32_t restoreDesktop;
-    int32_t restoreDownloads;
-    int32_t restoreAppData;
-    int32_t restoreRegistry;
-    int32_t overwriteExisting;
-    int32_t fullImport;            // v3.1: Full import mode - no exclusions
-    int32_t copyJunctions;         // v3.1: Copy junction point targets
-    wchar_t password[256];         // NOLINT(modernize-avoid-c-arrays)
+int32_t restoreDocuments;
+int32_t restoreDesktop;
+int32_t restoreDownloads;
+int32_t restoreAppData;
+int32_t restoreRegistry;
+int32_t overwriteExisting;
+int32_t fullImport;            // v3.1: Full import mode - no exclusions
+int32_t copyJunctions;         // v3.1: Copy junction point targets
+wchar_t password[256];         // NOLINT(modernize-avoid-c-arrays) - Archive decryption password
+wchar_t accountPassword[256];  // NOLINT(modernize-avoid-c-arrays) - Windows account password
 };
 
 #pragma pack(pop)
@@ -273,7 +274,8 @@ struct ImportOptionsData {
     int32_t overwriteExisting;
     int32_t fullImport;
     int32_t copyJunctions;
-    wchar_t password[256];         // NOLINT(modernize-avoid-c-arrays)
+    wchar_t password[256];         // NOLINT(modernize-avoid-c-arrays) - Archive decryption password
+    wchar_t accountPassword[256];  // NOLINT(modernize-avoid-c-arrays) - Windows account password
 };
 
 // =========================================================================
@@ -320,7 +322,8 @@ inline MigrationTool::ImportOptions ConvertToImportOptions(const ImportOptionsDa
     opts.overwriteExisting = exported->overwriteExisting != 0;
     opts.fullImport = exported->fullImport != 0;
     opts.copyJunctions = exported->copyJunctions != 0;
-    opts.password = exported->password;
+    opts.password = exported->password;           // Archive decryption password
+    opts.accountPassword = exported->accountPassword;  // Windows account password
 
     return opts;
 }

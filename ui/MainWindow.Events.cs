@@ -22,26 +22,14 @@ namespace OpenWizz.UI
     {
         #region Navigation Event Handlers
 
-        private void RefreshButton_Click(object sender, RoutedEventArgs e)
+        private async void RefreshButton_Click(object sender, RoutedEventArgs e)
         {
-            _ = RefreshProfilesAsync();
-        }
-
-        private void SettingsButton_Click(object sender, RoutedEventArgs e)
-        {
-            MainTabControl.SelectedIndex = 5; // Settings tab (Dashboard=0, Profiles=1, Import=2, Queue=3, Advanced=4, Settings=5)
+            await RefreshProfilesAsync();
         }
 
         private void ConfigureImportButton_Click(object sender, RoutedEventArgs e)
         {
             MainTabControl.SelectedIndex = 2; // Import tab (Dashboard=0, Profiles=1, Import=2)
-        }
-
-        private void GoToQueue_Click(object sender, RoutedEventArgs e)
-        {
-            // Switch to queue tab (Dashboard=0, Profiles=1, Import=2, Queue=3)
-            if (MainTabControl is not null)
-                MainTabControl.SelectedIndex = 3;
         }
 
         #endregion
@@ -50,19 +38,28 @@ namespace OpenWizz.UI
 
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (!_isInitialized) return;
+            if (!_isInitialized)
+            {
+                return;
+            }
             UpdateProfileDisplay();
         }
 
         private void FilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!_isInitialized) return;
+            if (!_isInitialized)
+            {
+                return;
+            }
             UpdateProfileDisplay();
         }
 
         private void ProfilesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!_isInitialized || ProfilesDataGrid == null) return;
+            if (!_isInitialized || ProfilesDataGrid is null)
+            {
+                return;
+            }
             
             // Support multi-selection
             _selectedProfiles = [.. ProfilesDataGrid.SelectedItems.Cast<UserProfile>()];
@@ -82,17 +79,27 @@ namespace OpenWizz.UI
                 !p.IsCurrentUser &&      // Not current user
                 !p.IsSystemProfile);     // Not a system profile
             
-            AddToExportQueueButton?.SetValue(IsEnabledProperty, canExport);
-            DeleteProfileButton?.SetValue(IsEnabledProperty, canDelete);
+            if (AddToExportQueueButton is not null)
+            {
+                AddToExportQueueButton.IsEnabled = canExport;
+            }
+            
+            if (DeleteProfileButton is not null)
+            {
+                DeleteProfileButton.IsEnabled = canDelete;
+            }
 
             // Update status text based on selection count
-            if (SelectedProfileText == null) return;
+            if (SelectedProfileText is null)
+            {
+                return;
+            }
             
             if (_selectedProfiles.Count > 1)
             {
                 SelectedProfileText.Text = L("Profiles.SelectedCount", _selectedProfiles.Count);
             }
-            else if (_selectedProfile != null)
+            else if (_selectedProfile is not null)
             {
                 SelectedProfileText.Text = L("Profiles.Selected", _selectedProfile.Username, _selectedProfile.FormattedSize);
             }
@@ -108,7 +115,10 @@ namespace OpenWizz.UI
 
         private void AddToExportQueueButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_selectedProfiles.Count == 0) return;
+            if (_selectedProfiles.Count == 0)
+            {
+                return;
+            }
 
             try
             {
@@ -138,17 +148,50 @@ namespace OpenWizz.UI
                 }
                 else if (addedCount > 0)
                 {
+                    // Build confirmation message
+                    string message;
+                    string profileList;
+                    
                     if (addedCount == 1)
                     {
-                        SetStatus(L("Message.AddedToQueue", _selectedProfiles[0].Username), false);
+                        profileList = _selectedProfiles[0].Username;
+                        message = L("Message.ProfileAddedToQueue", profileList);
                     }
                     else
                     {
-                        SetStatus(L("Message.AddedToQueue", $"{addedCount} profiles"), false);
+                        // List all added profiles
+                        var addedProfiles = _selectedProfiles
+                            .Where(p => _queueManager?.IsProfileInQueue(p.Username) == true)
+                            .Select(p => $"  • {p.Username}")
+                            .Take(10); // Limit to 10 for display
+                        
+                        profileList = string.Join("\n", addedProfiles);
+                        if (addedCount > 10)
+                        {
+                            profileList += $"\n  ... and {addedCount - 10} more";
+                        }
+                        
+                        message = L("Message.ProfilesAddedToQueue", addedCount) + "\n\n" + profileList;
+                    }
+                    
+                    // Show confirmation dialog with option to go to Queue
+                    var result = ThemedMessageBoxWindow.Show(
+                        message + "\n\n" + L("Message.GoToQueueNow"),
+                        L("Message.AddedToQueue"),
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information,
+                        this);
+                    
+                    // Only redirect if user chooses Yes
+                    if (result == MessageBoxResult.Yes)
+                    {
+                        MainTabControl.SelectedIndex = 2; // Queue tab (Profiles=0, Import=1, Queue=2, Advanced=3, Settings=4)
+                    }
+                    else
+                    {
+                        SetStatus(L("Message.AddedToQueue", $"{addedCount} profile{(addedCount > 1 ? "s" : "")}"), false);
                     }
                 }
-                
-                MainTabControl.SelectedIndex = 3; // Queue tab (Dashboard=0, Profiles=1, Import=2, Queue=3)
             }
             catch (Exception ex)
             {
@@ -158,7 +201,10 @@ namespace OpenWizz.UI
 
         private async void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_selectedProfiles.Count == 0) return;
+            if (_selectedProfiles.Count == 0)
+            {
+                return;
+            }
 
             // Handle multi-selection delete
             if (_selectedProfiles.Count > 1)
@@ -168,7 +214,10 @@ namespace OpenWizz.UI
             }
 
             // Single profile delete
-            if (_selectedProfile == null) return;
+            if (_selectedProfile is null)
+            {
+                return;
+            }
 
             var username = _selectedProfile.Username;
             

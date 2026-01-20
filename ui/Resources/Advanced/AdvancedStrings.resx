@@ -1,0 +1,91 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Advanced_AvailableCommands" xml:space="preserve">
+    <value>Available Commands:</value>
+  </data>
+  <data name="Advanced_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Advanced_Command" xml:space="preserve">
+    <value>Command</value>
+  </data>
+  <data name="Advanced_Description" xml:space="preserve">
+    <value>Execute custom migration commands directly. Use with caution!</value>
+  </data>
+  <data name="Advanced_Execute" xml:space="preserve">
+    <value>Execute</value>
+  </data>
+  <data name="Advanced_Header" xml:space="preserve">
+    <value>Advanced Mode - Command Line Execution</value>
+  </data>
+  <data name="Advanced_Output" xml:space="preserve">
+    <value>Output</value>
+  </data>
+  <data name="Advanced_OutputReady" xml:space="preserve">
+    <value>Ready. Enter a command above and click Execute.</value>
+  </data>
+  <data name="Advanced_QuickCommands" xml:space="preserve">
+    <value>Quick Commands</value>
+  </data>
+  <data name="Advanced_ReadyMessage" xml:space="preserve">
+    <value>Ready. Enter a command above and click Execute.</value>
+  </data>
+  <data name="Advanced_Subtitle" xml:space="preserve">
+    <value>Execute custom migration commands directly. Use with caution!</value>
+  </data>
+  <data name="Advanced_Title" xml:space="preserve">
+    <value>Advanced Mode - Command Line Execution</value>
+  </data>
+  <data name="Advanced_Tools_ComingSoon" xml:space="preserve">
+    <value>Coming Soon</value>
+  </data>
+  <data name="Advanced_Tools_DeadDiskRecovery" xml:space="preserve">
+    <value>Dead Disk Recovery</value>
+  </data>
+  <data name="Advanced_Tools_DeadDiskRecoveryDesc" xml:space="preserve">
+    <value>Recover profiles from non-bootable disks</value>
+  </data>
+  <data name="Advanced_Tools_Launch" xml:space="preserve">
+    <value>Launch</value>
+  </data>
+  <data name="Advanced_Tools_NetworkTransfer" xml:space="preserve">
+    <value>Network Transfer</value>
+  </data>
+  <data name="Advanced_Tools_NetworkTransferDesc" xml:space="preserve">
+    <value>Transfer profiles directly between computers</value>
+  </data>
+  <data name="Advanced_Tools_ProfileCleanup" xml:space="preserve">
+    <value>Profile Cleanup</value>
+  </data>
+  <data name="Advanced_Tools_ProfileCleanupDesc" xml:space="preserve">
+    <value>Clean temporary files and optimize profiles</value>
+  </data>
+  <data name="Advanced_Tools_ScheduledBackup" xml:space="preserve">
+    <value>Scheduled Backup</value>
+  </data>
+  <data name="Advanced_Tools_ScheduledBackupDesc" xml:space="preserve">
+    <value>Configure automatic profile backups</value>
+  </data>
+  <data name="Advanced_Tools_SmartFilter" xml:space="preserve">
+    <value>Smart Filter</value>
+  </data>
+  <data name="Advanced_Tools_SmartFilterDesc" xml:space="preserve">
+    <value>Analyze profile content and optimize export size</value>
+  </data>
+  <data name="Advanced_Tools_SystemEssentials" xml:space="preserve">
+    <value>System Essentials</value>
+  </data>
+  <data name="Advanced_Tools_SystemEssentialsDesc" xml:space="preserve">
+    <value>Export product keys, drivers, and system info</value>
+  </data>
+  <data name="Advanced_Warning" xml:space="preserve">
+    <value>Warning:</value>
+  </data>
+  <data name="Advanced_WarningDescription" xml:space="preserve">
+    <value>Advanced mode executes commands directly without validation.</value>
+  </data>
+</root>

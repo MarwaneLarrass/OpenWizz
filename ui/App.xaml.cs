@@ -20,6 +20,7 @@
 // ============================================================================
 
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
@@ -200,8 +201,13 @@ namespace OpenWizz.UI
             await Task.Delay(200);
             ConfigureServices();
 
-            // Step 2: Initialize Theme Service (25%)
-            _splashScreen?.UpdateProgress(25, L("Splash.LoadingTheme"), L("Splash.DetectingTheme"));
+            // Step 2: Check Dependencies (20%)
+            _splashScreen?.UpdateProgress(20, "Checking Dependencies", "Verifying required components...");
+            await Task.Delay(200);
+            await CheckAndHandleDependenciesAsync();
+
+            // Step 3: Initialize Theme Service (35%)
+            _splashScreen?.UpdateProgress(35, L("Splash.LoadingTheme"), L("Splash.DetectingTheme"));
             await Task.Delay(200);
             
             // Load and apply theme from settings
@@ -214,22 +220,22 @@ namespace OpenWizz.UI
             };
             ThemeService.Instance.SetTheme(savedTheme);
 
-            // Step 3: Localization already initialized in static constructor (40%)
-            _splashScreen?.UpdateProgress(40, L("Splash.LoadingLocalization"), L("Splash.DetectingLanguage"));
+            // Step 4: Localization already initialized in static constructor (50%)
+            _splashScreen?.UpdateProgress(50, L("Splash.LoadingLocalization"), L("Splash.DetectingLanguage"));
             await Task.Delay(200);
             // Language was already set in InitializeLocalizationBeforeXaml()
 
-            // Step 4: Initialize Core API (60%)
-            _splashScreen?.UpdateProgress(60, L("Splash.InitializingCore"), L("Splash.ConnectingLibrary"));
+            // Step 5: Initialize Core API (70%)
+            _splashScreen?.UpdateProgress(70, L("Splash.InitializingCore"), L("Splash.ConnectingLibrary"));
             await Task.Delay(300);
             var coreApi = _serviceProvider?.GetRequiredService<ICoreApiService>();
             coreApi?.Initialize();
 
-            // Step 5: Loading UI Resources (80%)
-            _splashScreen?.UpdateProgress(80, L("Splash.LoadingInterface"), L("Splash.PreparingWindow"));
+            // Step 6: Loading UI Resources (85%)
+            _splashScreen?.UpdateProgress(85, L("Splash.LoadingInterface"), L("Splash.PreparingWindow"));
             await Task.Delay(200);
 
-            // Step 6: Create Main Window (95%)
+            // Step 7: Create Main Window (95%)
             _splashScreen?.UpdateProgress(95, L("Splash.Finalizing"), L("Splash.AlmostReady"));
             await Task.Delay(150);
 
@@ -267,7 +273,7 @@ namespace OpenWizz.UI
             });
             
             // If both creation attempts failed, show detailed error
-            if (mainWindow == null && creationException != null)
+            if (mainWindow is null && creationException is not null)
             {
                 var innerMsg = creationException.InnerException?.Message ?? "No inner exception";
                 var errorDetails = $"Failed to create main window.\n\n" +
@@ -293,11 +299,11 @@ namespace OpenWizz.UI
             // Show main window and close splash screen
             await Dispatcher.InvokeAsync(async () =>
             {
-                if (mainWindow != null)
+                if (mainWindow is not null)
                 {
                     mainWindow.Show();
                     
-                    if (_splashScreen != null)
+                    if (_splashScreen is not null)
                     {
                         await _splashScreen.CloseWithAnimation();
                         _splashScreen = null;
@@ -370,6 +376,144 @@ namespace OpenWizz.UI
         /// Gets a localized string with format parameters.
         /// </summary>
         public static string L(string key, params object[] args) => Localization.GetString(key, args);
+
+        /// <summary>
+        /// Check dependencies at startup and notify user about missing components
+        /// </summary>
+        private async Task CheckAndHandleDependenciesAsync()
+        {
+            try
+            {
+                // Check for optional dependencies
+                var missingOptional = await DependencyManagerService.GetMissingOptionalDependenciesAsync();
+                
+                if (missingOptional.Count > 0)
+                {
+                    Debug($"Found {missingOptional.Count} missing optional dependencies");
+                    
+                    foreach (var dep in missingOptional)
+                    {
+                        Debug($"  - {dep.Name}: {dep.FeatureAffected} will be disabled");
+                        
+                        // Store in app-level cache for later UI updates
+                        string key = $"Dependency_{dep.Name}";
+                        if (Current.Properties.Contains(key))
+                        {
+                            Current.Properties[key] = dep.Status.ToString();
+                        }
+                        else
+                        {
+                            Current.Properties.Add(key, dep.Status.ToString());
+                        }
+                    }
+                    
+                    // Show notification after main window loads (non-blocking)
+                    _ = Dispatcher.InvokeAsync(async () =>
+                    {
+                        await Task.Delay(2000); // Wait for main window to fully load
+                        
+                        // Show subtle notification for optional dependencies
+                        foreach (var dep in missingOptional)
+                        {
+                            Debug($"Optional dependency '{dep.Name}' is missing - feature '{dep.FeatureAffected}' will be disabled");
+                        }
+                        
+                        // If user hasn't been notified before, show one-time message
+                        var settings = AppSettings.Load();
+                        if (!settings.DependencyNotificationShown)
+                        {
+                            ShowOptionalDependencyNotification(missingOptional);
+                            settings.DependencyNotificationShown = true;
+                            settings.Save();
+                        }
+                    });
+                }
+                
+                // Check for required dependencies
+                var missingRequired = await DependencyManagerService.GetMissingRequiredDependenciesAsync();
+                
+                if (missingRequired.Count > 0)
+                {
+                    Debug($"CRITICAL: {missingRequired.Count} required dependencies missing!");
+                    
+                    await Dispatcher.InvokeAsync(async () =>
+                    {
+                        foreach (var dep in missingRequired)
+                        {
+                            await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep);
+                        }
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug($"Error checking dependencies: {ex.Message}");
+            }
+        }
+
+        private async void ShowOptionalDependencyNotification(List<DependencyInfo> missingDeps)
+        {
+            if (missingDeps.Count == 0) return;
+
+            // Build list of missing features
+            var featuresList = string.Join("\n", missingDeps.Select(d => $"• {d.FeatureAffected} ({d.Name})"));
+            
+            var message = $"Some optional compression features are currently unavailable:\n\n{featuresList}\n\n" +
+                         "Would you like to install them now?\n\n" +
+                         "Note: This will download and install the required libraries.\n" +
+                         "You can also install them later from Settings.";
+            
+            var result = ThemedMessageBoxWindow.Show(
+                message,
+                "Optional Features Setup",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            
+            if (result == MessageBoxResult.Yes)
+            {
+                bool anyInstalled = false;
+                
+                // Try to install each missing dependency
+                foreach (var dep in missingDeps)
+                {
+                    bool installed = await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep, MainWindow);
+                    if (installed)
+                    {
+                        anyInstalled = true;
+                    }
+                }
+                
+                if (anyInstalled)
+                {
+                    // Ask user if they want to restart
+                    var restartMessage = "Dependencies have been installed successfully.\n\n" +
+                                       "A restart is recommended to apply the changes.\n\n" +
+                                       "Would you like to restart OpenWizz now?";
+                    
+                    var restartResult = ThemedMessageBoxWindow.Show(
+                        restartMessage,
+                        "Restart Required",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+                    
+                    if (restartResult == MessageBoxResult.Yes)
+                    {
+                        // Restart application
+                        System.Diagnostics.Process.Start(Application.ResourceAssembly.Location);
+                        Application.Current.Shutdown();
+                    }
+                }
+            }
+            else
+            {
+                // User declined - show where to install later
+                ThemedMessageBoxWindow.Show(
+                    "You can install these dependencies later from:\nSettings → Compression → Dependency Status",
+                    "Installation Skipped",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
 
         [System.Diagnostics.Conditional("DEBUG")]
         private static void Debug(string message)

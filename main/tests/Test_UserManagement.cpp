@@ -277,7 +277,8 @@ namespace MigrationTool::Tests::UserManagement {
             OwLog::Warn(L"[UM-004] Unexpected error on duplicate: " + std::to_wstring(status), L"Test_UserMgmt");
         }
         
-        if (auto forceResult = ForceCreateUser(username, false, L"Test conflict handling"); forceResult.success) {
+        
+        if (auto forceResult = ForceCreateUser(username, false, L"Test conflict handling", L""); forceResult.success) {
             OwLog::Info(L"[UM-004] ForceCreateUser handled conflict gracefully", L"Test_UserMgmt");
         }
         

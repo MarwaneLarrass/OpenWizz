@@ -147,7 +147,7 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Width="40" Height="40" CornerRadius="8" 
                             Background="{DynamicResource PrimaryBrush}" Margin="0,0,12,0">
-                        <TextBlock Text="&#xE8F1;" FontFamily="Segoe MDL2 Assets" FontSize="20" 
+                        <TextBlock Text="&#xE81E;" FontFamily="Segoe MDL2 Assets" FontSize="20" 
                                    Foreground="White"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
@@ -161,23 +161,12 @@
 
                 <!-- Quick Actions -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{DynamicResource SecondaryButton}" 
-                            Margin="0,0,8,0" Click="RefreshButton_Click"
-                            ToolTip="{loc:LocalizedString Key=Header.RefreshTooltip}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
-                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBlock Text="{loc:LocalizedString Key=Header.Refresh}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
                     <Button Style="{DynamicResource SecondaryButton}"
-                            Click="SettingsButton_Click"
-                            ToolTip="{loc:LocalizedString Key=Header.SettingsTooltip}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
-                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBlock Text="{loc:LocalizedString Key=Header.Settings}" VerticalAlignment="Center"/>
-                        </StackPanel>
+                            Background="{DynamicResource PrimaryBrush}"
+                            Click="RefreshButton_Click"
+                            ToolTip="{loc:LocalizedString Key=Header.RefreshTooltip}">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="16" 
+                                   VerticalAlignment="Center"/>
                     </Button>
                 </StackPanel>
             </Grid>
@@ -187,19 +176,7 @@
         <TabControl Grid.Row="1" Style="{DynamicResource ModernTabControl}" 
                     x:Name="MainTabControl" Margin="24,16">
 
-            <!-- 0. Dashboard Tab - Quick Actions -->
-            <TabItem Style="{DynamicResource ModernTabItem}">
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
-                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBlock Text="{loc:LocalizedString Key=Dashboard.Title}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </TabItem.Header>
-                <local:DashboardView x:Name="DashboardControl" Margin="0,16,0,0"/>
-            </TabItem>
-
-            <!-- 1. Profiles Tab -->
+            <!-- 0. Profiles Tab (Dashboard/Fast Actions removed - duplicate functionality) -->
             <TabItem Style="{DynamicResource ModernTabItem}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
@@ -760,11 +737,64 @@
                                                 CornerRadius="6" 
                                                 Padding="12">
                                             <StackPanel>
+                                                <!-- Domain Name Field (auto-filled from archive) -->
+                                                <TextBlock Text="Domain Name (optional)" FontSize="12" 
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                                <TextBox x:Name="DomainNameBox"
+                                                         Margin="0,0,0,12"
+                                                         ToolTip="Leave empty for local account, or specify domain name for domain accounts (auto-filled from archive if detected)">
+                                                    <TextBox.Style>
+                                                        <Style TargetType="TextBox" BasedOn="{StaticResource ModernTextBox}">
+                                                            <Style.Triggers>
+                                                                <Trigger Property="Text" Value="">
+                                                                    <Setter Property="Background">
+                                                                        <Setter.Value>
+                                                                            <VisualBrush Stretch="None" AlignmentX="Left">
+                                                                                <VisualBrush.Visual>
+                                                                                    <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
+                                                                                        <TextBlock Text="&#xE8AD;" FontFamily="Segoe MDL2 Assets" 
+                                                                                                   Foreground="#94A3B8" FontSize="12" 
+                                                                                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                                                        <TextBlock Text="Local account (no domain)" 
+                                                                                                   Foreground="#94A3B8"/>
+                                                                                    </StackPanel>
+                                                                                </VisualBrush.Visual>
+                                                                            </VisualBrush>
+                                                                        </Setter.Value>
+                                                                    </Setter>
+                                                                </Trigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBox.Style>
+                                                </TextBox>
+
+                                                <!-- Account Name Field (auto-filled from archive) -->
                                                 <TextBlock Text="Account Name" FontSize="12" 
                                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                                 <TextBox x:Name="NewAccountNameBox" Style="{DynamicResource ModernTextBox}"
                                                          Margin="0,0,0,12"
-                                                         TextChanged="NewAccountNameBox_TextChanged"/>
+                                                         TextChanged="NewAccountNameBox_TextChanged"
+                                                         ToolTip="Username for the new local account (auto-filled from source account name)"/>
+                                                
+                                                <!-- Account Password Field (OPTIONAL - for Windows login) -->
+                                                <TextBlock Text="Account Password (optional)" FontSize="12" 
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                                <PasswordBox x:Name="NewAccountPasswordBox" 
+                                                             Height="40"
+                                                             Padding="12,10"
+                                                             FontSize="14"
+                                                             Margin="0,0,0,4"
+                                                             Background="{DynamicResource SurfaceBrush}"
+                                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                                             BorderBrush="{DynamicResource BorderBrush}"
+                                                             ToolTip="Password for Windows login. Leave empty for passwordless account (if policy allows)."/>
+                                                <TextBlock FontSize="10" 
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" 
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,0,0,12">
+                                                    <Run Text="&#xE946;" FontFamily="Segoe MDL2 Assets"/>
+                                                    <Run Text=" Leave empty for passwordless account. Not the archive decryption password."/>
+                                                </TextBlock>
                                                 
                                                 <TextBlock Text="{loc:LocalizedString Key=Import.NewAccountSettings}" FontSize="11" 
                                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
@@ -1052,28 +1082,16 @@
 
                             <!-- Buttons -->
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button x:Name="AddImportToQueueButton" 
-                                        Style="{StaticResource SquareSuccessButton}"
-                                        Margin="0,0,8,0"
-                                        IsEnabled="False"
-                                        Click="AddImportToQueueButton_Click">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
-                                                   VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Add to Queue" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                
-                                <Button x:Name="GoToQueueButton"
-                                        Style="{StaticResource SquareSecondaryButton}"
-                                        Click="GoToQueue_Click"
-                                        ToolTip="View and start the import queue">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE8F1;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
-                                                   VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Go to Queue" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
+                            <Button x:Name="AddImportToQueueButton" 
+                                    Style="{StaticResource SquareSuccessButton}"
+                                    IsEnabled="False"
+                                    Click="AddImportToQueueButton_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
+                                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Add to Queue" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             </StackPanel>
                         </Grid>
                     </Grid>
@@ -1096,7 +1114,7 @@
             <TabItem Style="{DynamicResource ModernTabItem}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
+                        <TextBlock Text="&#xE83D;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
                                    VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock Text="{loc:LocalizedString Key=Menu.Advanced}" VerticalAlignment="Center"/>
                     </StackPanel>

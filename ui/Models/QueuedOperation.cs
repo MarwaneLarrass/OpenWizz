@@ -392,7 +392,7 @@ namespace OpenWizz.UI.Models
                     items.Add($"? {System.IO.Path.GetFileName(DestinationPath)}");
                 }
                 
-                return string.Join(" • ", items);
+                return string.Join(" â€¢ ", items);
             }
         }
 
@@ -443,6 +443,13 @@ namespace OpenWizz.UI.Models
         /// Size of the archive in bytes
         /// </summary>
         public long ArchiveSize { get; set; }
+        
+        /// <summary>
+        /// Password for the Windows account (session password).
+        /// This is the password the user will use to log into Windows.
+        /// NOT the archive encryption password.
+        /// </summary>
+        public string? AccountPassword { get; set; }
 
         // Import options with default values
         /// <summary>Restore Documents folder</summary>
@@ -505,9 +512,9 @@ namespace OpenWizz.UI.Models
                 
                 if (items.Count == 0) return "Nothing to restore";
                 
-                var result = string.Join(" • ", items);
-                if (OverwriteExisting) result += " • Overwrite";
-                if (CreateBackup) result += " • Backup";
+                var result = string.Join(" â€¢ ", items);
+                if (OverwriteExisting) result += " â€¢ Overwrite";
+                if (CreateBackup) result += " â€¢ Backup";
                 
                 return result;
             }

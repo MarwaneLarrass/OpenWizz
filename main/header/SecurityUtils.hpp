@@ -257,4 +257,35 @@ private:
 /// </summary>
 void EnableSecurityPrivileges() noexcept;
 
+// ============================================================================
+// Registry Hive Security Functions
+// ============================================================================
+
+/// <summary>
+/// Repairs internal registry ACLs in NTUSER.DAT by mounting the hive
+/// and fixing permissions on the root keys. This addresses the "Transwiz Gap"
+/// where old SID references remain inside the registry hive even after
+/// fixing external NTFS permissions.
+/// </summary>
+/// <param name="ntuserDatPath">Full path to NTUSER.DAT file</param>
+/// <param name="userSid">Target user SID</param>
+/// <param name="systemSid">SYSTEM SID</param>
+/// <param name="adminsSid">Administrators SID</param>
+/// <returns>SecurityResult with operation status</returns>
+[[nodiscard]] SecurityResult RepairInternalRegistryACLs(
+    const wchar_t* ntuserDatPath,
+    PSID userSid,
+    PSID systemSid,
+    PSID adminsSid) noexcept;
+
+/// <summary>
+/// Normalizes NTUSER.DAT file attributes to ensure Windows can load it.
+/// Removes Hidden, System, and ReadOnly attributes permanently.
+/// This prevents GPSVC from failing when trying to mount the hive.
+/// </summary>
+/// <param name="ntuserDatPath">Full path to NTUSER.DAT file</param>
+/// <returns>SecurityResult with operation status</returns>
+[[nodiscard]] SecurityResult NormalizeNtuserDatAttributes(
+    const wchar_t* ntuserDatPath) noexcept;
+
 } // namespace MigrationTool::Security

@@ -109,19 +109,65 @@ namespace MigrationTool {
         copyOpts.bufferSize = 4 * 1024 * 1024;
         copyOpts.maxRetries = 3;
         
+        // =====================================================================
+        // CRITICAL: FILE EXCLUSION CONFIGURATION
+        // =====================================================================
+        // The exclusions below can significantly reduce the copied data size.
+        // 
+        // DATA INTEGRITY WARNING:
+        // Previous exclusions caused 40-60% data loss (7GB → 3GB).
+        // ROOT CAUSE: Pattern "\\Cache\\" was TOO BROAD and excluded:
+        //   - Outlook PST/OST files (AppData\Local\Microsoft\Outlook\)
+        //   - Application data caches with important content
+        //   - Package caches needed for app functionality
+        //
+        // FIX: Use SPECIFIC cache paths instead of generic "\\Cache\\"
+        //
+        // KNOWN EXCLUSIONS (when fullCopy = false):
+        // - Temp files: \\Temp\\, .tmp, .temp
+        // - Browser caches: \\INetCache\\, \\Chrome\\Cache\\, \\Firefox\\cache2\\
+        // - Windows caches: \\IconCache.db, \\thumbcache, \\CrashDumps\\
+        // - ETW logs: .etl (safe to exclude)
+        //
+        // PRESERVED (NOT excluded):
+        // - AppData\\Local\\Microsoft\\Outlook\\ (PST/OST files)
+        // - Application caches (may contain important data)
+        // - Package caches (avoid re-downloads)
+        // - .log files (may contain critical app state)
+        //
+        // RECOMMENDED FOR MINIMAL DATA LOSS:
+        // Use fullCopy = true for complete 1:1 copy (no exclusions)
+        // =====================================================================
+        
         // Full copy mode: disable all exclusions
         if (options.fullCopy) {
             copyOpts.excludePatterns = {};
             copyOpts.excludeExtensions = {};
             OwLog::Info(L"Full copy mode enabled - no exclusions", L"Export");
         } else {
+            // FIX: SPECIFIC patterns instead of broad "\\Cache\\"
             copyOpts.excludePatterns = {
-                L"\\Temp\\", L"\\INetCache\\", L"\\Cache\\", 
-                L"\\CrashDumps\\", L"\\thumbcache"
+                L"\\Temp\\",                           // Temporary files (safe to exclude)
+                L"\\INetCache\\",                      // Internet Explorer cache (safe to exclude)
+                L"\\Google\\Chrome\\User Data\\Default\\Cache\\",  // Chrome cache (specific)
+                L"\\Google\\Chrome\\User Data\\Default\\Code Cache\\", // Chrome code cache
+                L"\\Mozilla\\Firefox\\Profiles\\",     // Firefox cache (in profiles)
+                L"\\cache2\\",                         // Firefox cache subdirectory
+                L"\\CrashDumps\\",                     // Crash dump files (safe to exclude)
+                L"\\thumbcache",                       // Windows thumbnail cache (safe to exclude)
+                L"\\IconCache.db"                      // Windows icon cache (safe to exclude)
             };
             copyOpts.excludeExtensions = {
-                L".tmp", L".temp", L".log", L".dmp", L".etl"
+                L".tmp",               // Temporary files (safe)
+                L".temp",              // Temporary files (safe)
+                L".dmp",               // Memory dumps (safe)
+                L".etl"                // Event tracing logs (safe)
+                // NOTE: .log removed - some apps use logs for critical data
             };
+            
+            OwLog::Info(L"Smart filtering enabled - browser caches and temp files excluded. "
+                       L"AppData\\Local and application data preserved. Use fullCopy for exact replica.", 
+                       L"Export");
         }
 
         const std::vector<std::pair<std::wstring, bool>> folders = {
@@ -152,6 +198,23 @@ namespace MigrationTool {
             std::filesystem::path dst = stagingDir / L"Files" / folder;
             
             if (std::filesystem::exists(src)) {
+                // Log source folder size for diagnostics
+                uint64_t sourceFolderSize = 0;
+                try {
+                    for (const auto& entry : std::filesystem::recursive_directory_iterator(
+                        src, std::filesystem::directory_options::skip_permission_denied)) {
+                        if (entry.is_regular_file()) {
+                            std::error_code ec;
+                            sourceFolderSize += entry.file_size(ec);
+                        }
+                    }
+                } catch (...) {
+                    // Ignore errors in size calculation
+                }
+                
+                OwLog::Debug(std::format(L"Copying folder: {} (Source size: {})", 
+                    folder, FormatBytes(sourceFolderSize)), L"Export");
+                
                 auto result = asyncCopier.CopyDirectoryAsync(src, dst.wstring(), copyOpts);
                 totalFilesCopied += result.filesProcessed;
                 totalBytesCopied += result.bytesProcessed;
@@ -159,6 +222,16 @@ namespace MigrationTool {
                 if (result.filesFailed > 0) {
                     OwLog::Warn(std::format(L"Some files failed in {}: {}",
                         folder, result.filesFailed), L"Export");
+                }
+                
+                // Log size comparison for diagnostics (detect data loss)
+                if (sourceFolderSize > 0 && result.bytesProcessed < sourceFolderSize / 2) {
+                    OwLog::Warn(std::format(L"Significant data reduction in {}: {} → {} ({:.1f}% reduction)", 
+                        folder, 
+                        FormatBytes(sourceFolderSize), 
+                        FormatBytes(result.bytesProcessed),
+                        100.0 * (1.0 - static_cast<double>(result.bytesProcessed) / sourceFolderSize)),
+                        L"Export");
                 }
             }
         }
@@ -710,7 +783,8 @@ namespace MigrationTool {
             ForceCreateUserResult userResult = ForceCreateUser(
                 targetUser,
                 hasManifest && manifest.isAdmin,
-                L"Created by OpenWizz profile import"
+                L"Created by OpenWizz profile import",
+                options.accountPassword  // Pass account password from import options
             );
             
             if (!userResult.success) {
@@ -983,6 +1057,20 @@ namespace MigrationTool {
             }
             
             importResult.success = true;
+            
+            // ================================================================
+            // CRITICAL: Return password info ONLY if temp password was used
+            // This happens when password policy rejects empty password AND
+            // no account password was provided by the user
+            // ================================================================
+            if (importResult.passwordWasReset && !importResult.defaultPasswordUsed.empty()) {
+                OwError warnInfo;
+                warnInfo.code = OwErrorCode::OK;
+                warnInfo.message = L"TEMP_PASSWORD_SET:" + importResult.defaultPasswordUsed;
+                warnInfo.context = L"Import";
+                return { true, warnInfo };
+            }
+            
             return { true, {} };
         }
         catch (const std::filesystem::filesystem_error& e) {

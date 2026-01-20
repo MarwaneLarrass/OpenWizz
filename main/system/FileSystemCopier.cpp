@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // FileSystemCopier.cpp - OpenWizz component
 // OpenWizz Profile Migration Tool
 //
@@ -19,6 +19,9 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 #include "../header/FileSystemCopier.hpp"
+#include "../header/AsyncCopyEngine.hpp"
+#include "../header/ZstdStream.hpp"
+#include "../header/CompressionEngine.hpp"
 #include "../header/Common.hpp"
 #include "../header/VssHelper.hpp"
 #include "../header/Logging.hpp"
@@ -876,6 +879,7 @@ static FsDiskType DetectAndLogDiskType(
 // ============================================================================
 // Main CopyDirectoryTree Implementation
 // PHASE 1: Now with adaptive buffer sizing and disk-aware performance
+// PHASE 2: Uses AsyncCopyEngine for high-performance I/O when enabled
 // ============================================================================
 bool FileSystemCopier::CopyDirectoryTree(
 const fs::path& sourceRoot,
@@ -894,6 +898,15 @@ FsCopyStats& outStats,
         LogError(L"Source is not a directory: " + sourceRoot.wstring());
         return false;
     }
+    
+    // PHASE 2: Use async engine for high-performance I/O if enabled
+    if (options.useAsyncEngine && !options.dryRun) {
+        LogInfo(L"Using high-performance async copy engine");
+        return CopyDirectoryTreeAsync(sourceRoot, targetRoot, options, outStats, progressCb);
+    }
+    
+    // Legacy synchronous copy path
+    LogInfo(L"Using legacy synchronous copy (useAsyncEngine=false)");
 
     try {
         // Create target root directory
@@ -982,6 +995,233 @@ bool FileSystemCopier::CopyViaRobocopy(const std::wstring& src, const std::wstri
     } catch (...) {
         return false;
     }
+}
+
+// ============================================================================
+// Async Engine Initialization
+// ============================================================================
+
+bool FileSystemCopier::InitializeAsyncEngine(const FsCopyOptions& options) {
+    if (m_asyncEngine) {
+        m_asyncEngine->Shutdown();
+        m_asyncEngine.reset();
+    }
+    
+    m_asyncEngine = std::make_unique<AsyncCopyEngine>();
+    
+    AsyncCopyEngineOptions engineOptions;
+    engineOptions.workerThreads = options.maxParallelThreads > 0 
+        ? static_cast<size_t>(options.maxParallelThreads) : 0;
+    engineOptions.maxInFlightOps = options.maxInFlightOps;
+    engineOptions.enableDirectIo = options.useDirectIo;
+    engineOptions.enableMemoryMapped = options.useMemoryMapped;
+    engineOptions.enableWriteThrough = true;
+    engineOptions.cancelFlag = options.cancelFlag;
+    engineOptions.pauseFlag = options.pauseFlag;
+    
+    // Note: For compression with async engine, use ZstdCompressor 
+    // to compress files after copy is complete
+    
+    return m_asyncEngine->Initialize(engineOptions);
+}
+
+// ============================================================================
+// High-Performance Async Copy
+// ============================================================================
+
+bool FileSystemCopier::CopyDirectoryTreeAsync(
+    const fs::path& sourceRoot,
+    const fs::path& targetRoot,
+    const FsCopyOptions& options,
+    FsCopyStats& outStats,
+    [[maybe_unused]] FsProgressCallback progressCb) {
+    
+    if (!fs::exists(sourceRoot)) {
+        LogError(L"Source directory does not exist: " + sourceRoot.wstring());
+        return false;
+    }
+    
+    LogInfo(L"=== High-Performance Async Copy Engine ===");
+    LogInfo(L"Source: " + sourceRoot.wstring());
+    LogInfo(L"Target: " + targetRoot.wstring());
+    LogInfo(std::format(L"Options: DirectIO={}, MemoryMapped={}, MaxInFlight={}, Compression={}",
+        options.useDirectIo ? L"Yes" : L"No",
+        options.useMemoryMapped ? L"Yes" : L"No",
+        options.maxInFlightOps,
+        options.enableCompression ? L"Yes" : L"No"));
+    
+    // Initialize async engine
+    if (!InitializeAsyncEngine(options)) {
+        LogError(L"Failed to initialize async copy engine");
+        return false;
+    }
+    
+    // Set up progress callback if provided
+    if (progressCb) {
+        AsyncCopyEngineOptions engineOptions;
+        engineOptions.progressCallback = [&progressCb](const AsyncCopyProgress& progress) {
+            progressCb(progress.currentFile, progress.bytesTransferred, progress.totalBytes);
+        };
+    }
+    
+    // Execute copy
+    auto startTime = std::chrono::steady_clock::now();
+    AsyncCopyResult result = m_asyncEngine->CopyDirectory(
+        sourceRoot.wstring(), 
+        targetRoot.wstring());
+    auto endTime = std::chrono::steady_clock::now();
+    
+    // Populate stats
+    outStats.filesCopied = result.filesCompleted;
+    outStats.filesFailed = result.filesFailed;
+    outStats.bytesCopied = result.bytesTransferred;
+    outStats.totalTimeSeconds = result.totalTimeSeconds;
+    outStats.averageSpeedMBps = result.averageSpeedMBps;
+    outStats.peakSpeedMBps = result.peakSpeedMBps;
+    
+    LogInfo(std::format(L"Copy complete: {} files, {:.2f} MB in {:.2f}s ({:.2f} MB/s)",
+        outStats.filesCopied,
+        outStats.bytesCopied / (1024.0 * 1024.0),
+        outStats.totalTimeSeconds,
+        outStats.averageSpeedMBps));
+    
+    if (outStats.filesFailed > 0) {
+        LogError(std::format(L"Failed files: {}", outStats.filesFailed));
+        for (const auto& [path, error] : result.failedFiles) {
+            LogError(std::format(L"  {} - {}", path, error));
+        }
+    }
+    
+    // Post-copy compression if enabled
+    if (result.success && options.enableCompression) {
+        LogInfo(L"Starting post-copy compression...");
+        
+        // Map compression level to Zstd level
+        ZstdCompressionLevel zstdLevel;
+        switch (options.compressionLevel) {
+            case 1: zstdLevel = ZstdCompressionLevel::Fastest; break;
+            case 3: zstdLevel = ZstdCompressionLevel::Fast; break;
+            case 6: zstdLevel = ZstdCompressionLevel::Default; break;
+            case 9: zstdLevel = ZstdCompressionLevel::Better; break;
+            case 15: zstdLevel = ZstdCompressionLevel::Best; break;
+            case 19: zstdLevel = ZstdCompressionLevel::Ultra; break;
+            case 22: zstdLevel = ZstdCompressionLevel::Maximum; break;
+            default: zstdLevel = ZstdCompressionLevel::Fast; break;
+        }
+        
+        auto compressStart = std::chrono::steady_clock::now();
+        size_t filesCompressed = 0;
+        size_t compressFailed = 0;
+        uint64_t totalCompressedSize = 0;
+        
+        // Compress all files in target directory
+        try {
+            for (const auto& entry : fs::recursive_directory_iterator(
+                targetRoot, 
+                fs::directory_options::skip_permission_denied)) {
+                
+                // Check cancellation
+                if (options.cancelFlag && options.cancelFlag->load()) {
+                    LogInfo(L"Compression cancelled by user");
+                    break;
+                }
+                
+                if (entry.is_regular_file()) {
+                    std::wstring filePath = entry.path().wstring();
+                    std::wstring compressedPath = filePath + L".zst";
+                    
+                    // Skip if already compressed
+                    if (filePath.ends_with(L".zst")) continue;
+                    
+                    // Compress file
+                    auto compressResult = ZstdCompressor::CompressFile(
+                        filePath,
+                        compressedPath,
+                        zstdLevel,
+                        nullptr,  // No progress callback for individual files
+                        options.cancelFlag
+                    );
+                    
+                    if (compressResult.success) {
+                        // Delete original file
+                        fs::remove(filePath);
+                        filesCompressed++;
+                        totalCompressedSize += compressResult.compressedSize;
+                        
+                        LogVerbose(std::format(L"Compressed: {} ({:.1f}% reduction)",
+                            entry.path().filename().wstring(),
+                            (1.0 - compressResult.compressionRatio) * 100.0));
+                    } else {
+                        compressFailed++;
+                        LogError(std::format(L"Compression failed: {} - {}",
+                            filePath, compressResult.errorMessage));
+                    }
+                }
+            }
+        } catch (const fs::filesystem_error& e) {
+            LogError(std::format(L"Error during compression: {}",
+                std::wstring(e.what(), e.what() + strlen(e.what()))));
+        }
+        
+        auto compressEnd = std::chrono::steady_clock::now();
+        double compressTime = std::chrono::duration<double>(compressEnd - compressStart).count();
+        double compressSpeedMBps = compressTime > 0 
+            ? (outStats.bytesCopied / (1024.0 * 1024.0)) / compressTime 
+            : 0.0;
+        
+        LogInfo(std::format(L"Compression complete: {} files compressed, {} failed in {:.2f}s ({:.2f} MB/s)",
+            filesCompressed, compressFailed, compressTime, compressSpeedMBps));
+        
+        // Update total time
+        outStats.totalTimeSeconds += compressTime;
+    }
+    
+    // Cleanup
+    m_asyncEngine->Shutdown();
+    m_asyncEngine.reset();
+    
+    return result.success;
+}
+
+bool FileSystemCopier::CopyFromVssSnapshot(
+    const std::wstring& vssPath,
+    const fs::path& targetRoot,
+    const FsCopyOptions& options,
+    FsCopyStats& outStats,
+    [[maybe_unused]] FsProgressCallback progressCb) {
+    
+    LogInfo(L"=== VSS Snapshot Copy with Async Engine ===");
+    LogInfo(L"VSS Path: " + vssPath);
+    LogInfo(L"Target: " + targetRoot.wstring());
+    
+    // Initialize async engine
+    if (!InitializeAsyncEngine(options)) {
+        LogError(L"Failed to initialize async copy engine");
+        return false;
+    }
+    
+    // Execute copy from VSS
+    AsyncCopyResult result = m_asyncEngine->CopyFromVssSnapshot(
+        vssPath, 
+        targetRoot.wstring());
+    
+    // Populate stats
+    outStats.filesCopied = result.filesCompleted;
+    outStats.filesFailed = result.filesFailed;
+    outStats.bytesCopied = result.bytesTransferred;
+    outStats.totalTimeSeconds = result.totalTimeSeconds;
+    outStats.averageSpeedMBps = result.averageSpeedMBps;
+    
+    LogInfo(std::format(L"VSS Copy complete: {} files, {:.2f} MB ({:.2f} MB/s)",
+        outStats.filesCopied,
+        outStats.bytesCopied / (1024.0 * 1024.0),
+        outStats.averageSpeedMBps));
+    
+    // Cleanup
+    m_asyncEngine->Shutdown();
+    m_asyncEngine.reset();
+    
+    return result.success;
 }
 
 } // namespace MigrationTool

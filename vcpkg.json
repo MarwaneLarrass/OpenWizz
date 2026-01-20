@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "openwizz",
+  "version-string": "1.0.0",
+  "description": "OpenWizz Profile Migration Tool - High-Performance Windows User Profile Migration",
+  "dependencies": [
+    {
+      "name": "zstd",
+      "version>=": "1.5.5",
+      "default-features": false,
+      "features": []
+    }
+  ],
+  "builtin-baseline": "c8696863d371ab7f46545af96c1d0e9e90a3c39d",
+  "vcpkg-configuration": {
+    "default-triplet": "x64-windows-static"
+  }
+}

@@ -5,8 +5,9 @@
 // Responsibilities:
 // - Copy complete directory trees
 // - Handle locked files via VSS
-// - Robocopy fallback as last resort
+// - High-performance async I/O with IOCP (optional)
 // - Support long paths (> 260 characters)
+// - Zstd compression support
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -17,13 +18,16 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <atomic>
 #include <filesystem>
+#include <memory>
 #include <windows.h>
 
 namespace MigrationTool {
 
     // Forward declarations
     class VssHelper;
+    class AsyncCopyEngine;
 
     // =========================================================================
     // Types and Structures
@@ -52,6 +56,18 @@ namespace MigrationTool {
         bool enableIntegrityVerification = true; // Can disable for trusted operations
         bool adaptiveBufferSize = true;       // Auto-adjust buffer based on disk type
         int manualBufferSizeMB = 0;           // Override buffer size (0 = auto)
+        
+        // Phase 2: High-Performance I/O Options
+        bool useAsyncEngine = true;           // Use IOCP-based AsyncCopyEngine
+        bool useDirectIo = true;              // FILE_FLAG_NO_BUFFERING for large files
+        bool useMemoryMapped = true;          // Memory-mapped I/O for very large files
+        bool enableCompression = false;       // Enable Zstd compression during copy
+        int compressionLevel = 3;             // 1=fastest, 22=maximum compression
+        size_t maxInFlightOps = 10;           // Max concurrent I/O operations (10-20 optimal)
+        
+        // Control flags
+        std::atomic<bool>* cancelFlag = nullptr;  // External cancellation
+        std::atomic<bool>* pauseFlag = nullptr;   // External pause/resume
 
         FsCopyOptions() = default;
     };
@@ -65,6 +81,11 @@ namespace MigrationTool {
         uint64_t filesFailed = 0;
         uint64_t bytesTotal = 0;
         uint64_t bytesCopied = 0;
+        
+        // Performance metrics
+        double averageSpeedMBps = 0.0;
+        double peakSpeedMBps = 0.0;
+        double totalTimeSeconds = 0.0;
 
         FsCopyStats() = default;
     };
@@ -74,7 +95,7 @@ namespace MigrationTool {
     // =========================================================================
 
     /// <summary>
-    /// Robust file copy engine with VSS support
+    /// Robust file copy engine with VSS and async I/O support
     /// </summary>
     class FileSystemCopier {
     public:
@@ -84,11 +105,36 @@ namespace MigrationTool {
         FileSystemCopier(const FileSystemCopier&) = delete;
         FileSystemCopier& operator=(const FileSystemCopier&) = delete;
 
+        /// <summary>
+        /// Copy directory tree with automatic strategy selection
+        /// Uses AsyncCopyEngine for high-performance I/O when useAsyncEngine=true
+        /// </summary>
         bool CopyDirectoryTree(
             const std::filesystem::path& sourceRoot,
             const std::filesystem::path& targetRoot,
             const FsCopyOptions& options,
             VssHelper* vssHelper,
+            FsCopyStats& outStats,
+            FsProgressCallback progressCb = nullptr);
+        
+        /// <summary>
+        /// High-performance async copy using IOCP and Direct I/O
+        /// Bypasses legacy copy path for maximum throughput
+        /// </summary>
+        bool CopyDirectoryTreeAsync(
+            const std::filesystem::path& sourceRoot,
+            const std::filesystem::path& targetRoot,
+            const FsCopyOptions& options,
+            FsCopyStats& outStats,
+            FsProgressCallback progressCb = nullptr);
+        
+        /// <summary>
+        /// Copy from VSS snapshot path with async engine
+        /// </summary>
+        bool CopyFromVssSnapshot(
+            const std::wstring& vssPath,
+            const std::filesystem::path& targetRoot,
+            const FsCopyOptions& options,
             FsCopyStats& outStats,
             FsProgressCallback progressCb = nullptr);
 
@@ -103,6 +149,11 @@ namespace MigrationTool {
             std::mutex& statsMutex);
 
         bool CopyViaRobocopy(const std::wstring& src, const std::wstring& dest);
+        
+        /// <summary>
+        /// Initialize async copy engine with given options
+        /// </summary>
+        bool InitializeAsyncEngine(const FsCopyOptions& options);
 
         [[nodiscard]] std::wstring EnsureLongPathPrefix(const std::wstring& path) const noexcept;
         void CreateDirRecursive(const std::wstring& path) const noexcept;
@@ -113,6 +164,9 @@ namespace MigrationTool {
         void LogError(const std::wstring& msg) const;
         void LogInfo(const std::wstring& msg) const;
         void LogVerbose(const std::wstring& msg) const;
+        
+        // Async engine instance
+        std::unique_ptr<AsyncCopyEngine> m_asyncEngine;
     };
 
 } // namespace MigrationTool

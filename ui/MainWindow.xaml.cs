@@ -166,7 +166,7 @@ namespace OpenWizz.UI
                 };
                     
                 // Subscribe to language changes to update UI
-                if (_loc != null)
+                if (_loc is not null)
                 {
                     _loc.LanguageChanged += (_, lang) =>
                     {
@@ -183,7 +183,7 @@ namespace OpenWizz.UI
                     
                 try
                 {
-                    if (_queueManager != null)
+                    if (_queueManager is not null)
                     {
                         QueuePanelControl.Initialize(_queueManager);
                             
@@ -201,7 +201,7 @@ namespace OpenWizz.UI
                     }
                     
                     // Initialize AdvancedView with CoreApiService
-                    if (_coreApi != null)
+                    if (_coreApi is not null)
                     {
                         AdvancedViewControl.Initialize(_coreApi);
                     }
@@ -268,7 +268,7 @@ namespace OpenWizz.UI
             try
             {
                 // Ensure CoreApi is initialized
-                if (_coreApi != null)
+                if (_coreApi is not null)
                 {
                     bool initialized = await Task.Run(() => _coreApi.Initialize());
                     if (!initialized)

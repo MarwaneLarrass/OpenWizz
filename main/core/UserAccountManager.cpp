@@ -95,9 +95,18 @@ namespace MigrationTool {
             OwLog::Info(L"User already exists: " + username, L"UserAccountManager");
             scope.SetSuccess(true);
             scope.AddDetail(L"User already existed");
+            // ====================================================================
+            // IMPORTANT: If user already exists, we do NOT change the password!
+            // Profile migration is file-level only - we do not migrate SAM hashes.
+            // Existing password remains unchanged.
+            // ====================================================================
             return { true, {} };  // Not an error - user exists
         }
 
+        // ========================================================================
+        // PASSWORD SETTING: When creating a NEW account, the password is set here
+        // This is the account's initial password that the user will log in with.
+        // ========================================================================
         // Prepare user info structure
         USER_INFO_1 userInfo = {};
         userInfo.usri1_name = const_cast<LPWSTR>(username.c_str());

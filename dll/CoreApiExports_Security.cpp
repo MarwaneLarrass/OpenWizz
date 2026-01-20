@@ -131,6 +131,7 @@ using UniqueLocalPtr = std::unique_ptr<void, LocalMemoryDeleter>;
 
 /// <summary>
 /// Build an ACL with full control for specified SIDs
+/// CRITICAL FIX: Now includes Interactive and Authenticated Users for successful logon
 /// </summary>
 [[nodiscard]] PACL BuildFullControlAcl(
     PSID userSid,
@@ -140,19 +141,41 @@ using UniqueLocalPtr = std::unique_ptr<void, LocalMemoryDeleter>;
 {
     if (!userSid || !systemSid || !adminsSid) return nullptr;
     
+    // ========================================================================
+    // CRITICAL FIX: Add Interactive and Authenticated Users for successful logon
+    // Without these, the user will experience instant disconnect after login.
+    // These SIDs allow the Windows logon process to read NTUSER.DAT and shell config.
+    // ========================================================================
+    
+    // Get Interactive Users SID (S-1-5-4)
+    UniqueLocalPtr interactiveSid(
+        GetWellKnownSid(WinInteractiveSid), 
+        LocalMemoryDeleter{});
+    
+    // Get Authenticated Users SID (S-1-5-11)
+    UniqueLocalPtr authenticatedSid(
+        GetWellKnownSid(WinAuthenticatedUserSid), 
+        LocalMemoryDeleter{});
+    
+    if (!interactiveSid || !authenticatedSid) {
+        // Continue anyway - better to have partial ACL than none
+        // But this should not happen in normal circumstances
+    }
+    
     // Access flags
-    const DWORD accessMask = GENERIC_ALL;
+    const DWORD fullControlMask = GENERIC_ALL;
+    const DWORD readExecuteMask = GENERIC_READ | GENERIC_EXECUTE;
     
     // Inheritance flags for containers (folders)
     const DWORD inheritFlags = enableInheritance 
         ? (CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE) 
         : 0;
     
-    // Build EXPLICIT_ACCESS entries
-    EXPLICIT_ACCESS_W ea[3] = {};
+    // Build EXPLICIT_ACCESS entries (now 5 entries instead of 3)
+    EXPLICIT_ACCESS_W ea[5] = {};
     
     // Entry 1: User - Full Control
-    ea[0].grfAccessPermissions = accessMask;
+    ea[0].grfAccessPermissions = fullControlMask;
     ea[0].grfAccessMode = SET_ACCESS;
     ea[0].grfInheritance = inheritFlags;
     ea[0].Trustee.TrusteeForm = TRUSTEE_IS_SID;
@@ -160,7 +183,7 @@ using UniqueLocalPtr = std::unique_ptr<void, LocalMemoryDeleter>;
     ea[0].Trustee.ptstrName = static_cast<LPWSTR>(userSid);
     
     // Entry 2: SYSTEM - Full Control (Critical for GPSVC!)
-    ea[1].grfAccessPermissions = accessMask;
+    ea[1].grfAccessPermissions = fullControlMask;
     ea[1].grfAccessMode = SET_ACCESS;
     ea[1].grfInheritance = inheritFlags;
     ea[1].Trustee.TrusteeForm = TRUSTEE_IS_SID;
@@ -168,16 +191,32 @@ using UniqueLocalPtr = std::unique_ptr<void, LocalMemoryDeleter>;
     ea[1].Trustee.ptstrName = static_cast<LPWSTR>(systemSid);
     
     // Entry 3: Administrators - Full Control
-    ea[2].grfAccessPermissions = accessMask;
+    ea[2].grfAccessPermissions = fullControlMask;
     ea[2].grfAccessMode = SET_ACCESS;
     ea[2].grfInheritance = inheritFlags;
     ea[2].Trustee.TrusteeForm = TRUSTEE_IS_SID;
     ea[2].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
     ea[2].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid);
     
-    // Create the ACL
+    // Entry 4: Interactive - Read/Execute (CRITICAL for user logon!)
+    ea[3].grfAccessPermissions = readExecuteMask;
+    ea[3].grfAccessMode = SET_ACCESS;
+    ea[3].grfInheritance = inheritFlags;
+    ea[3].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[3].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[3].Trustee.ptstrName = static_cast<LPWSTR>(interactiveSid.get());
+    
+    // Entry 5: Authenticated Users - Read/Execute (CRITICAL for user logon!)
+    ea[4].grfAccessPermissions = readExecuteMask;
+    ea[4].grfAccessMode = SET_ACCESS;
+    ea[4].grfInheritance = inheritFlags;
+    ea[4].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[4].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[4].Trustee.ptstrName = static_cast<LPWSTR>(authenticatedSid.get());
+    
+    // Create the ACL with all 5 entries
     PACL acl = nullptr;
-    DWORD result = ::SetEntriesInAclW(3, ea, nullptr, &acl);
+    DWORD result = ::SetEntriesInAclW(5, ea, nullptr, &acl);
     
     if (result != ERROR_SUCCESS) {
         return nullptr;
@@ -192,13 +231,16 @@ using UniqueLocalPtr = std::unique_ptr<void, LocalMemoryDeleter>;
 
 /// <summary>
 /// RAII wrapper to temporarily remove Hidden/System attributes
+/// CRITICAL FIX: Added keepModified parameter for NTUSER.DAT
+/// When keepModified=true, attributes are NOT restored (fixes GPSVC access denied)
 /// </summary>
 class FileAttributeGuard {
 public:
-    explicit FileAttributeGuard(const wchar_t* path) noexcept 
+    explicit FileAttributeGuard(const wchar_t* path, bool keepModified = false) noexcept 
         : m_path(path ? path : L"")
         , m_originalAttributes(INVALID_FILE_ATTRIBUTES)
         , m_modified(false)
+        , m_keepModified(keepModified)
     {
         if (m_path.empty()) return;
         
@@ -212,7 +254,11 @@ public:
                                         FILE_ATTRIBUTE_READONLY;
         
         if (m_originalAttributes & problematicAttrs) {
+            // Remove problematic attributes, keep FILE_ATTRIBUTE_NORMAL
             DWORD newAttrs = m_originalAttributes & ~problematicAttrs;
+            if (newAttrs == 0) {
+                newAttrs = FILE_ATTRIBUTE_NORMAL;
+            }
             if (::SetFileAttributesW(m_path.c_str(), newAttrs)) {
                 m_modified = true;
             }
@@ -224,7 +270,9 @@ public:
     }
     
     void Restore() noexcept {
-        if (m_modified && !m_path.empty() && 
+        // CRITICAL FIX: Don't restore if keepModified is true (for NTUSER.DAT)
+        // This ensures SYSTEM can still access the file after ACL repair
+        if (!m_keepModified && m_modified && !m_path.empty() && 
             m_originalAttributes != INVALID_FILE_ATTRIBUTES) {
             ::SetFileAttributesW(m_path.c_str(), m_originalAttributes);
             m_modified = false;
@@ -241,6 +289,7 @@ private:
     std::wstring m_path;
     DWORD m_originalAttributes;
     bool m_modified;
+    bool m_keepModified;  // If true, don't restore attributes in destructor
 };
 
 // ============================================================================
@@ -350,6 +399,7 @@ private:
 
 /// <summary>
 /// Special handling for NTUSER.DAT and related files
+/// CRITICAL FIX: keepModified=true ensures NTUSER.DAT stays accessible to SYSTEM/GPSVC
 /// </summary>
 [[nodiscard]] DWORD RepairNtuserDat(
     const std::wstring& profilePath,
@@ -379,8 +429,9 @@ private:
             continue; // File doesn't exist, skip
         }
         
-        // Use attribute guard to handle Hidden/System
-        FileAttributeGuard guard(filePath.c_str());
+        // CRITICAL FIX: Use keepModified=true to NOT restore Hidden/System/ReadOnly
+        // This ensures SYSTEM (GPSVC) can read NTUSER.DAT during logon
+        FileAttributeGuard guard(filePath.c_str(), true);  // keepModified = true!
         
         DWORD result = ApplySecurityToPath(filePath.c_str(), ownerSid, dacl, false);
         

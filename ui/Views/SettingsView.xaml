@@ -414,7 +414,175 @@
                     CornerRadius="8" Padding="20" Margin="8,0,0,16">
                 <StackPanel>
                     <TextBlock Text="{loc:LocalizedString Key=Settings.Compression}" FontSize="18" FontWeight="Bold"
-                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,16"/>
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
+
+                    <!-- Dependency Status Section -->
+                    <Border x:Name="DependencyStatusBorder"
+                            Background="{DynamicResource BackgroundBrush}" 
+                            CornerRadius="6" 
+                            Padding="12" 
+                            Margin="0,0,0,16">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                
+                                <TextBlock Grid.Column="0" 
+                                           Text="&#xE8FD;" 
+                                           FontFamily="Segoe MDL2 Assets" 
+                                           FontSize="16" 
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0"/>
+                                
+                                <TextBlock Grid.Column="1" 
+                                           Text="{loc:LocalizedString Key=Settings.DependencyStatus}" 
+                                           FontSize="13" 
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center"/>
+                                
+                                <Button Grid.Column="2"
+                                        x:Name="RefreshDependenciesButton"
+                                        Content="&#xE72C;"
+                                        FontFamily="Segoe MDL2 Assets"
+                                        FontSize="14"
+                                        Width="32"
+                                        Height="32"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Foreground="{DynamicResource TextSecondaryBrush}"
+                                        Cursor="Hand"
+                                        Click="RefreshDependencies_Click"
+                                        ToolTip="{loc:LocalizedString Key=Settings.RefreshDependencies}">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border Background="{TemplateBinding Background}"
+                                                                CornerRadius="4"
+                                                                BorderThickness="1"
+                                                                BorderBrush="Transparent">
+                                                            <ContentPresenter HorizontalAlignment="Center" 
+                                                                            VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
+                            
+                            <!-- Zstd Status -->
+                            <Grid x:Name="ZstdStatusGrid" Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                
+                                <TextBlock x:Name="ZstdStatusIcon"
+                                           Grid.Column="0"
+                                           Text="&#xE73E;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           Foreground="#10B981"
+                                           VerticalAlignment="Center"
+                                           Margin="24,0,8,0"/>
+                                
+                                <TextBlock Grid.Column="1"
+                                           Text="Zstandard Compression"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                                
+                                <TextBlock x:Name="ZstdStatusText"
+                                           Grid.Column="2"
+                                           Text="Available"
+                                           FontSize="11"
+                                           Foreground="#10B981"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                            
+                            <!-- VC++ Runtime Status -->
+                            <Grid x:Name="VCRuntimeStatusGrid" Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                
+                                <TextBlock x:Name="VCRuntimeStatusIcon"
+                                           Grid.Column="0"
+                                           Text="&#xE73E;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           Foreground="#10B981"
+                                           VerticalAlignment="Center"
+                                           Margin="24,0,8,0"/>
+                                
+                                <TextBlock Grid.Column="1"
+                                           Text="Visual C++ Runtime"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                                
+                                <TextBlock x:Name="VCRuntimeStatusText"
+                                           Grid.Column="2"
+                                           Text="Available"
+                                           FontSize="11"
+                                           Foreground="#10B981"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                            
+                            <!-- Install Button (hidden when all available) -->
+                            <Button x:Name="InstallDependenciesButton"
+                                    Content="{loc:LocalizedString Key=Settings.InstallDependencies}"
+                                    Height="32"
+                                    Margin="0,8,0,0"
+                                    Background="{DynamicResource PrimaryBrush}"
+                                    Foreground="White"
+                                    BorderThickness="0"
+                                    FontSize="12"
+                                    Cursor="Hand"
+                                    Click="InstallDependencies_Click"
+                                    Visibility="Collapsed">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="{TemplateBinding Background}"
+                                                            CornerRadius="4"
+                                                            Padding="12,6">
+                                                        <TextBlock Text="{TemplateBinding Content}"
+                                                                   Foreground="{TemplateBinding Foreground}"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Opacity" Value="0.9"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </Border>
 
                     <TextBlock Text="{loc:LocalizedString Key=Settings.CompressionLevel}" FontWeight="Medium" 
                                Margin="0,0,0,8" Foreground="{DynamicResource TextPrimaryBrush}"/>

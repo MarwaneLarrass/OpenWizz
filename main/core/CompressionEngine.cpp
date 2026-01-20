@@ -16,6 +16,7 @@
 #endif
 #include <windows.h>
 #include "../header/CompressionEngine.hpp"
+#include "../header/ZstdStream.hpp"
 #include "../header/FileOperations.hpp"
 #include <filesystem>
 #include <fstream>
@@ -322,25 +323,6 @@ void CompressionEngine::Unload7ZipLibrary()
     }
 }
 
-std::wstring CompressionEngine::GetCompressionMethodString(CompressionMethod method)
-{
-    switch (method)
-    {
-    case CompressionMethod::LZMA2:
-        return L"LZMA2";
-    case CompressionMethod::LZMA:
-        return L"LZMA";
-    case CompressionMethod::PPMd:
-        return L"PPMd";
-    case CompressionMethod::BZip2:
-        return L"BZip2";
-    case CompressionMethod::Deflate:
-        return L"Deflate";
-    default:
-        return L"LZMA2";
-    }
-}
-
 std::wstring CompressionEngine::GetArchiveFormatString(ArchiveFormat format)
 {
     switch (format)
@@ -353,8 +335,214 @@ std::wstring CompressionEngine::GetArchiveFormatString(ArchiveFormat format)
         return L"tar";
     case ArchiveFormat::Wim:
         return L"wim";
+    case ArchiveFormat::ZstdStream:
+        return L"zst";
     default:
         return L"7z";
+    }
+}
+
+std::wstring CompressionEngine::GetCompressionMethodString(CompressionMethod method)
+{
+    switch (method)
+    {
+    case CompressionMethod::LZMA2:
+        return L"LZMA2";
+    case CompressionMethod::LZMA:
+        return L"LZMA";
+    case CompressionMethod::Zstd:
+        return L"Zstd";
+    case CompressionMethod::ZstdMulti:
+        return L"Zstd-MT";
+    case CompressionMethod::PPMd:
+        return L"PPMd";
+    case CompressionMethod::BZip2:
+        return L"BZip2";
+    case CompressionMethod::Deflate:
+        return L"Deflate";
+    default:
+        return L"LZMA2";
+    }
+}
+
+ZstdCompressionLevel CompressionEngine::MapToZstdLevel(CompressionLevel level)
+{
+    switch (level)
+    {
+    case CompressionLevel::None:
+        return ZstdCompressionLevel::Fastest;
+    case CompressionLevel::Fastest:
+        return ZstdCompressionLevel::Fastest;
+    case CompressionLevel::Fast:
+        return ZstdCompressionLevel::Fast;
+    case CompressionLevel::Normal:
+        return ZstdCompressionLevel::Default;
+    case CompressionLevel::Maximum:
+        return ZstdCompressionLevel::Best;
+    case CompressionLevel::Ultra:
+        return ZstdCompressionLevel::Maximum;
+    default:
+        return ZstdCompressionLevel::Default;
+    }
+}
+
+// ============================================================================
+// ZstdCompressor Implementation
+// ============================================================================
+
+CompressionResult ZstdCompressor::CompressFile(
+    const std::wstring& inputPath,
+    const std::wstring& outputPath,
+    ZstdCompressionLevel level,
+    CompressionProgressCallback progressCallback,
+    std::atomic<bool>* cancelFlag)
+{
+    ZstdStream stream;
+    
+    ZstdStreamOptions options;
+    options.level = level;
+    options.threadCount = 0;  // Auto-detect
+    options.cancelFlag = cancelFlag;
+    
+    if (progressCallback) {
+        options.progressCallback = [&progressCallback](const ZstdStreamProgress& progress) {
+            CompressionProgress cp;
+            cp.totalBytes = progress.bytesTotal;
+            cp.processedBytes = progress.bytesProcessed;
+            cp.percentComplete = progress.bytesTotal > 0 
+                ? static_cast<int>((progress.bytesProcessed * 100) / progress.bytesTotal) 
+                : 0;
+            cp.speedMBps = progress.speedMBps;
+            cp.compressionRatio = progress.compressionRatio;
+            progressCallback(cp);
+        };
+    }
+    
+    if (stream.CompressFile(inputPath, outputPath, options)) {
+        return CompressionResult::Success(
+            stream.GetBytesIn(),
+            stream.GetBytesOut(),
+            1,
+            outputPath);
+    }
+    
+    return CompressionResult::Failed(stream.GetLastError());
+}
+
+CompressionResult ZstdCompressor::DecompressFile(
+    const std::wstring& inputPath,
+    const std::wstring& outputPath,
+    CompressionProgressCallback progressCallback,
+    std::atomic<bool>* cancelFlag)
+{
+    ZstdStream stream;
+    
+    ZstdStreamOptions options;
+    options.cancelFlag = cancelFlag;
+    
+    if (progressCallback) {
+        options.progressCallback = [&progressCallback](const ZstdStreamProgress& progress) {
+            CompressionProgress cp;
+            cp.totalBytes = progress.bytesTotal;
+            cp.processedBytes = progress.bytesProcessed;
+            cp.percentComplete = progress.bytesTotal > 0 
+                ? static_cast<int>((progress.bytesProcessed * 100) / progress.bytesTotal) 
+                : 0;
+            progressCallback(cp);
+        };
+    }
+    
+    if (stream.DecompressFile(inputPath, outputPath, options)) {
+        return CompressionResult::Success(
+            stream.GetBytesIn(),
+            stream.GetBytesOut(),
+            1,
+            outputPath);
+    }
+    
+    return CompressionResult::Failed(stream.GetLastError());
+}
+
+CompressionResult ZstdCompressor::CompressDirectory(
+    const std::wstring& inputDir,
+    const std::wstring& outputPath,
+    ZstdCompressionLevel level,
+    int threadCount,
+    CompressionProgressCallback progressCallback,
+    std::atomic<bool>* cancelFlag)
+{
+    // For directory compression, we need to create a tar-like structure first
+    // For now, this returns an error - full implementation would require 
+    // streaming tar creation followed by Zstd compression
+    
+    (void)inputDir;
+    (void)outputPath;
+    (void)level;
+    (void)threadCount;
+    (void)progressCallback;
+    (void)cancelFlag;
+    
+    return CompressionResult::Failed(
+        L"Directory compression requires tar creation. Use CreateArchive with format=ZstdStream.");
+}
+
+AlignedBuffer ZstdCompressor::CompressBuffer(
+    std::span<const std::byte> input,
+    ZstdCompressionLevel level)
+{
+    return ZstdStream::Compress(input, level);
+}
+
+AlignedBuffer ZstdCompressor::DecompressBuffer(std::span<const std::byte> input)
+{
+    return ZstdStream::Decompress(input);
+}
+
+double ZstdCompressor::GetEstimatedRatio(ZstdCompressionLevel level)
+{
+    // Estimated compression ratios for typical data
+    switch (level)
+    {
+    case ZstdCompressionLevel::Fastest:
+        return 0.55;  // ~1.8x compression
+    case ZstdCompressionLevel::Fast:
+        return 0.45;  // ~2.2x compression
+    case ZstdCompressionLevel::Default:
+        return 0.35;  // ~2.9x compression
+    case ZstdCompressionLevel::Better:
+        return 0.30;  // ~3.3x compression
+    case ZstdCompressionLevel::Best:
+        return 0.28;  // ~3.6x compression
+    case ZstdCompressionLevel::Ultra:
+        return 0.26;  // ~3.8x compression
+    case ZstdCompressionLevel::Maximum:
+        return 0.25;  // ~4x compression
+    default:
+        return 0.35;
+    }
+}
+
+double ZstdCompressor::GetEstimatedSpeed(ZstdCompressionLevel level)
+{
+    // Estimated compression speed in MB/s on modern hardware
+    switch (level)
+    {
+    case ZstdCompressionLevel::Fastest:
+        return 500.0;   // ~500 MB/s
+    case ZstdCompressionLevel::Fast:
+        return 350.0;   // ~350 MB/s
+    case ZstdCompressionLevel::Default:
+        return 150.0;   // ~150 MB/s
+    case ZstdCompressionLevel::Better:
+        return 80.0;    // ~80 MB/s
+    case ZstdCompressionLevel::Best:
+        return 30.0;    // ~30 MB/s
+    case ZstdCompressionLevel::Ultra:
+        return 10.0;    // ~10 MB/s
+    case ZstdCompressionLevel::Maximum:
+        return 5.0;     // ~5 MB/s
+    default:
+        return 150.0;
     }
 }
 
@@ -387,4 +575,11 @@ std::wstring CompressionEngine::GetArchiveFormatString(ArchiveFormat format)
  * 
  * 5. The current Compression.cpp in the project uses a different approach.
  *    This CompressionEngine provides a cleaner API for future migration.
+ * 
+ * ZSTD INTEGRATION NOTES:
+ * 
+ * 1. Zstd library must be linked (zstd.lib for static, zstd.dll for dynamic)
+ * 2. Zstd provides significantly faster compression than LZMA with good ratio
+ * 3. Zstd level 3-6 recommended for real-time backup scenarios
+ * 4. For maximum compression, use level 15-19 (slower but better ratio)
  */

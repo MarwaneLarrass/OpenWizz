@@ -875,8 +875,8 @@ namespace Tests {
             L"file with spaces.txt",
             L"file-with-dashes.txt",
             L"file_with_underscores.txt",
-            L"fichier_français.txt",
-            L"archivo_español.txt"
+            L"fichier_franÃ§ais.txt",
+            L"archivo_espaÃ±ol.txt"
         };
 
         int created = 0;
@@ -980,7 +980,9 @@ namespace Tests {
         // Test user creation
         std::wstring testUser = m_testUserName;
         
-        auto createResult = ForceCreateUser(testUser, false, L"Test user for MigrationTestSuite");
+        
+        auto createResult = ForceCreateUser(testUser, false, L"Test user for MigrationTestSuite", L"");
+
 
         Assert(result, createResult.success, L"User creation succeeded");
 
@@ -1136,7 +1138,7 @@ namespace Tests {
 
         try {
             // Create source user
-            auto sourceResult = ForceCreateUser(sourceUser, false, L"E2E Test Source User");
+            auto sourceResult = ForceCreateUser(sourceUser, false, L"E2E Test Source User", L"");
             if (!sourceResult.success) {
                 result.status = TestStatus::Failed;
                 result.errorMessage = L"Failed to create source user: " + sourceResult.errorMessage;
@@ -1286,7 +1288,7 @@ namespace Tests {
             OwLog::Info(L"[Phase 5] Creating target user and importing...", L"E2E_Test");
 
             // Create target user
-            auto targetResult = ForceCreateUser(targetUser, false, L"E2E Test Target User");
+            auto targetResult = ForceCreateUser(targetUser, false, L"E2E Test Target User", L"");
             if (!targetResult.success) {
                 result.status = TestStatus::Failed;
                 result.errorMessage = L"Failed to create target user: " + targetResult.errorMessage;

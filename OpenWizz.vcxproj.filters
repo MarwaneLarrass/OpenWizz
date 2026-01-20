@@ -212,6 +212,9 @@
     <ClInclude Include="main\header\ProfileSecurityManager.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="main\header\DependencyChecker.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="build.ps1" />
@@ -240,15 +243,9 @@
     <None Include="QUICK_START_GPL3.md" />
     <None Include="docs\GPL3_AUTOMATION_SUMMARY.md" />
     <None Include="scripts\Update-DotNetVersion.ps1" />
-    <None Include="scripts\migrate-to-net10.bat">
-      <Filter>Source Files</Filter>
-    </None>
     <None Include="scripts\README.md" />
     <None Include="scripts\QUICK-START.md" />
     <None Include="scripts\Rollback-DotNetMigration.ps1" />
-    <None Include="scripts\rollback.bat">
-      <Filter>Source Files</Filter>
-    </None>
     <None Include="scripts\INDEX.md" />
     <None Include="scripts\INSTALLATION-SUCCESS.md" />
     <None Include="docs\GROUP_POLICY_TROUBLESHOOTING_FR.md" />
@@ -286,6 +283,45 @@
     <None Include="add_security_file.ps1" />
     <None Include="fix_vcxproj_corruption.ps1" />
     <None Include="docs\ARCHITECTURE_CPP_COMPLETE.md" />
+    <None Include="CRITICAL_BUGS_FIXED.md" />
+    <None Include="GPSVC_FIX_DOCUMENTATION.md" />
+    <None Include="NULL_CHECK_SIMPLIFICATION_SUMMARY.md" />
+    <None Include="BRACES_ADDITION_SUMMARY.md" />
+    <None Include="ACCOUNT_PASSWORD_FEATURE.md" />
+    <None Include="UI_COMPLETE_ACCOUNT_PASSWORD.md" />
+    <None Include="BUILD_ERRORS_FIXED.md" />
+    <None Include="DEPENDENCY_MANAGEMENT_GUIDE.md" />
+    <None Include="STATIC_LINKING_GUIDE.md" />
+    <None Include="configure-static-linking.ps1" />
+    <None Include="STATIC_LINKING_COMPLETE.md" />
+    <None Include="PRODUCTION_READY_SUMMARY.md" />
+    <None Include="QUICK_START_BUILD.md" />
+    <None Include="BUILD_FIX_GUIDE.md" />
+    <None Include="setup-vcpkg.ps1" />
+    <None Include="setup-vcpkg.bat">
+      <Filter>Source Files</Filter>
+    </None>
+    <None Include="GETTING_STARTED.md" />
+    <None Include="quick-fix-zstd.ps1" />
+    <None Include="URGENT_FIX.md" />
+    <None Include="BUILD_SUCCESS.md" />
+    <None Include="RESOLUTION_COMPLETE.md" />
+    <None Include="WARNINGS_RESOLVED.md" />
+    <None Include="DEPENDENCY_STATUS_IMPLEMENTATION.md" />
+    <None Include="RESX_MIGRATION_COMPLETE.md" />
+    <None Include="DEPRECATION_PLAN.md" />
+    <None Include="OLD_SYSTEM_CLEANUP_COMPLETE.md" />
+    <None Include="CLEANUP_SUMMARY.md" />
+    <None Include="Fix-ResxAccents.ps1" />
+    <None Include="FixSettings.ps1" />
+    <None Include="FixFrenchAccents.ps1" />
+    <None Include="FixAccents.bat">
+      <Filter>Source Files</Filter>
+    </None>
+    <None Include="check_trans.ps1" />
+    <None Include="add_missing_shared.ps1" />
+    <None Include="remove_extra_keys.ps1" />
+    <None Include="add_missing_import_advanced.ps1" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="docs\VISUAL_SUMMARY.txt" />

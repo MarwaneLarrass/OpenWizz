@@ -13,9 +13,42 @@ namespace OpenWizz.UI.Models
     /// </summary>
     public class OperationResult
     {
+        /// <summary>
+        /// Prefix used in the message to indicate a temporary password was set
+        /// </summary>
+        private const string PasswordSetPrefix = "TEMP_PASSWORD_SET:";
+        
         public bool Success { get; init; }
         public string ErrorMessage { get; init; } = string.Empty;
         public int ErrorCode { get; init; }
+        
+        /// <summary>
+        /// Indicates if a temporary password was set during the operation
+        /// </summary>
+        public bool TemporaryPasswordSet => !string.IsNullOrEmpty(TemporaryPassword);
+        
+        /// <summary>
+        /// The temporary password that was set (if any)
+        /// Extracted from ErrorMessage when format is "TEMP_PASSWORD_SET:password"
+        /// This only happens when password policy requires a password but none was provided
+        /// </summary>
+        public string? TemporaryPassword
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(ErrorMessage))
+                {
+                    return null;
+                }
+                
+                if (ErrorMessage.StartsWith(PasswordSetPrefix, StringComparison.Ordinal))
+                {
+                    return ErrorMessage[PasswordSetPrefix.Length..];
+                }
+                
+                return null;
+            }
+        }
         
         /// <summary>
         /// Typed error code for easier error handling

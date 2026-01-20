@@ -651,10 +651,24 @@ static DiskType DetectDiskType(const std::wstring& path) {
         
         std::vector<std::pair<std::wstring, std::wstring>> filePairs;
         
-        auto shouldExclude = [&options](const std::wstring& path) -> bool {
+        // =====================================================================
+        // EXCLUSION TRACKING: Track what files are being excluded for reporting
+        // =====================================================================
+        uint64_t excludedCount = 0;
+        uint64_t excludedBytes = 0;
+        
+        auto shouldExclude = [&options, &excludedCount, &excludedBytes](const std::wstring& path, uint64_t fileSize) -> bool {
             // Check patterns
             for (const auto& pattern : options.excludePatterns) {
                 if (path.find(pattern) != std::wstring::npos) {
+                    excludedCount++;
+                    excludedBytes += fileSize;
+                    
+                    // Log detailed exclusion for large files (>10MB)
+                    if (fileSize > 10 * 1024 * 1024) {
+                        OwLog::Debug(std::format(L"Excluded (pattern '{}'): {} ({:.1f} MB)", 
+                            pattern, path, fileSize / 1024.0 / 1024.0), L"FileCopy");
+                    }
                     return true;
                 }
             }
@@ -666,6 +680,8 @@ static DiskType DetectDiskType(const std::wstring& path) {
             
             for (const auto& excludeExt : options.excludeExtensions) {
                 if (ext == excludeExt) {
+                    excludedCount++;
+                    excludedBytes += fileSize;
                     return true;
                 }
             }
@@ -681,8 +697,9 @@ static DiskType DetectDiskType(const std::wstring& path) {
                 
                 if (entry.is_regular_file()) {
                     std::wstring srcPath = entry.path().wstring();
+                    uint64_t fileSize = entry.file_size();
                     
-                    if (shouldExclude(srcPath)) {
+                    if (shouldExclude(srcPath, fileSize)) {
                         continue;
                     }
                     
@@ -696,13 +713,27 @@ static DiskType DetectDiskType(const std::wstring& path) {
                     fs::path dstPath = fs::path(targetDir) / relativePath;
                     
                     filePairs.emplace_back(srcPath, dstPath.wstring());
-                    m_totalBytes += entry.file_size();
+                    m_totalBytes += fileSize;
                 }
             }
         }
         catch (const std::exception& e) {
             Log(LOG_ERROR, L"Error scanning directory: " + 
                 std::wstring(e.what(), e.what() + strlen(e.what())));
+        }
+        
+        // =====================================================================
+        // EXCLUSION SUMMARY: Report what was excluded for transparency
+        // =====================================================================
+        if (excludedCount > 0) {
+            std::wstring summary = std::format(
+                L"File Exclusion Summary: {} files ({:.2f} GB) excluded by filters. "
+                L"To include all files, use fullCopy mode.",
+                excludedCount,
+                excludedBytes / 1024.0 / 1024.0 / 1024.0);
+            
+            OwLog::Warn(summary, L"FileCopy");
+            Log(LOG_WARNING, summary);
         }
         
         return filePairs;

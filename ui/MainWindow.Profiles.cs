@@ -30,7 +30,7 @@ namespace OpenWizz.UI
             {
                 SetStatus(L("Status.Scanning"), true);
 
-                if (_coreApi == null)
+                if (_coreApi is null)
                 {
                     SetStatus(L(StringConstants.MessageError), false, true);
                     ShowError(L("Message.CoreApiNotInitialized"));
@@ -52,7 +52,7 @@ namespace OpenWizz.UI
                     }
                 });
 
-                if (error != null)
+                if (error is not null)
                 {
                     SetStatus(L(StringConstants.MessageError) + ": " + error.Message, false, true);
                     ShowError(L("Message.ExportFailed", error.Message));
@@ -87,7 +87,10 @@ namespace OpenWizz.UI
 
         private async Task CalculateSizesInBackgroundAsync()
         {
-            if (_coreApi == null) return;
+            if (_coreApi is null)
+            {
+                return;
+            }
 
             var profilesToCalculate = _allProfiles.Where(p => p.IsSizeCalculating).ToList();
             if (profilesToCalculate.Count == 0)
@@ -113,13 +116,16 @@ namespace OpenWizz.UI
 
         private void UpdateProfileDisplay()
         {
-            if (ProfilesDataGrid == null) return;
+            if (ProfilesDataGrid is null)
+            {
+                return;
+            }
             ProfilesDataGrid.ItemsSource = FilterProfiles([.. _allProfiles]);
         }
 
         private List<UserProfile> FilterProfiles(List<UserProfile> profiles)
         {
-            if (profiles == null) return [];
+            if (profiles is null) return [];
             
             var result = profiles.AsEnumerable();
 
@@ -171,8 +177,8 @@ namespace OpenWizz.UI
 
         private void UpdateStats()
         {
-            if (TotalProfilesText == null || ActiveProfilesText == null || 
-                DomainProfilesText == null || TotalSizeText == null)
+            if (TotalProfilesText is null || ActiveProfilesText is null || 
+                DomainProfilesText is null || TotalSizeText is null)
                 return;
 
             TotalProfilesText.Text = _allProfiles.Count.ToString();

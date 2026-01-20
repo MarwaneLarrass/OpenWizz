@@ -57,6 +57,7 @@ struct ProfileSecurityResult {
     int itemsFailed = 0;
     std::wstring lastErrorMessage;
     DWORD lastWin32Error = 0;
+    std::vector<std::wstring> warnings;  // Non-fatal warnings during operation
     
     /// <summary>
     /// Returns success rate as percentage

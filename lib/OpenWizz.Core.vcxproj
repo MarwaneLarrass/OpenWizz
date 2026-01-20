@@ -110,8 +110,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <Lib>
-      <AdditionalDependencies>
-      </AdditionalDependencies>
+      <AdditionalDependencies>zstd.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
   </ItemDefinitionGroup>
   <!-- Compiler Settings - Release|Win32 -->
@@ -138,6 +137,7 @@
     </ClCompile>
     <Lib>
       <LinkTimeCodeGeneration>true</LinkTimeCodeGeneration>
+      <AdditionalDependencies>zstd.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
   </ItemDefinitionGroup>
   <!-- Compiler Settings - Debug|x64 -->
@@ -153,8 +153,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <Lib>
-      <AdditionalDependencies>
-      </AdditionalDependencies>
+      <AdditionalDependencies>zstd.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
   </ItemDefinitionGroup>
   <!-- Compiler Settings - Release|x64 -->
@@ -181,6 +180,7 @@
     </ClCompile>
     <Lib>
       <LinkTimeCodeGeneration>true</LinkTimeCodeGeneration>
+      <AdditionalDependencies>zstd.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
   </ItemDefinitionGroup>
   <!-- ========================================================================
@@ -302,6 +302,15 @@
     <ClInclude Include="..\main\header\FileOperations.hpp" />
     <ClInclude Include="..\main\header\ProfileSizeCalculator.hpp" />
     <ClInclude Include="..\main\header\RegistryOperations.hpp" />
+    <!-- High-Performance I/O Headers -->
+    <ClInclude Include="..\main\header\ZstdStream.hpp" />
+    <ClInclude Include="..\main\header\AsyncCopyEngine.hpp" />
+    <ClInclude Include="..\main\header\DirectIoUtils.hpp" />
+  </ItemGroup>
+  <!-- High-Performance I/O Source Files -->
+  <ItemGroup>
+    <ClCompile Include="..\main\io\ZstdStream.cpp" />
+    <ClCompile Include="..\main\io\AsyncCopyEngine.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

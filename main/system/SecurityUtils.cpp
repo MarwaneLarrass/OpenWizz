@@ -254,19 +254,41 @@ PACL BuildTrinityAcl(
 {
     if (!userSid || !systemSid || !adminsSid) return nullptr;
 
+    // ========================================================================
+    // CRITICAL FIX: Add Interactive and Authenticated Users for successful logon
+    // Without these, the user will experience instant disconnect after login.
+    // ========================================================================
+    
+    // Get Interactive Users SID (S-1-5-4)
+    UniqueLocalPtr interactiveSid(
+        GetWellKnownSid(WinInteractiveSid), 
+        LocalMemoryDeleter{});
+    
+    // Get Authenticated Users SID (S-1-5-11)
+    UniqueLocalPtr authenticatedSid(
+        GetWellKnownSid(WinAuthenticatedUserSid), 
+        LocalMemoryDeleter{});
+    
+    if (!interactiveSid || !authenticatedSid) {
+        OwLog::Warn(L"BuildTrinityAcl: Failed to get Interactive/Authenticated Users SIDs", 
+            L"SecurityUtils");
+        // Continue anyway - better to have partial ACL than none
+    }
+
     // Access flags
-    constexpr DWORD accessMask = GENERIC_ALL;
+    constexpr DWORD fullControlMask = GENERIC_ALL;
+    constexpr DWORD readExecuteMask = GENERIC_READ | GENERIC_EXECUTE;
 
     // Inheritance flags for containers (folders)
     const DWORD inheritFlags = enableInheritance 
         ? (CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE) 
         : NO_INHERITANCE;
 
-    // Build EXPLICIT_ACCESS entries
-    std::array<EXPLICIT_ACCESS_W, 3> ea{};
+    // Build EXPLICIT_ACCESS entries (now 5 entries instead of 3)
+    std::array<EXPLICIT_ACCESS_W, 5> ea{};
 
     // Entry 1: User - Full Control
-    ea[0].grfAccessPermissions = accessMask;
+    ea[0].grfAccessPermissions = fullControlMask;
     ea[0].grfAccessMode = SET_ACCESS;
     ea[0].grfInheritance = inheritFlags;
     ea[0].Trustee.TrusteeForm = TRUSTEE_IS_SID;
@@ -274,7 +296,7 @@ PACL BuildTrinityAcl(
     ea[0].Trustee.ptstrName = static_cast<LPWSTR>(userSid);
 
     // Entry 2: SYSTEM - Full Control (CRITICAL for GPSVC!)
-    ea[1].grfAccessPermissions = accessMask;
+    ea[1].grfAccessPermissions = fullControlMask;
     ea[1].grfAccessMode = SET_ACCESS;
     ea[1].grfInheritance = inheritFlags;
     ea[1].Trustee.TrusteeForm = TRUSTEE_IS_SID;
@@ -282,21 +304,42 @@ PACL BuildTrinityAcl(
     ea[1].Trustee.ptstrName = static_cast<LPWSTR>(systemSid);
 
     // Entry 3: Administrators - Full Control
-    ea[2].grfAccessPermissions = accessMask;
+    ea[2].grfAccessPermissions = fullControlMask;
     ea[2].grfAccessMode = SET_ACCESS;
     ea[2].grfInheritance = inheritFlags;
     ea[2].Trustee.TrusteeForm = TRUSTEE_IS_SID;
     ea[2].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
     ea[2].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid);
 
-    // Create the ACL
+    // Entry 4: Interactive - Read/Execute (CRITICAL for user logon!)
+    ea[3].grfAccessPermissions = readExecuteMask;
+    ea[3].grfAccessMode = SET_ACCESS;
+    ea[3].grfInheritance = inheritFlags;
+    ea[3].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[3].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[3].Trustee.ptstrName = static_cast<LPWSTR>(interactiveSid.get());
+
+    // Entry 5: Authenticated Users - Read/Execute (CRITICAL for user logon!)
+    ea[4].grfAccessPermissions = readExecuteMask;
+    ea[4].grfAccessMode = SET_ACCESS;
+    ea[4].grfInheritance = inheritFlags;
+    ea[4].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[4].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[4].Trustee.ptstrName = static_cast<LPWSTR>(authenticatedSid.get());
+
+    // Create the ACL with all 5 entries
     PACL acl = nullptr;
-    DWORD result = ::SetEntriesInAclW(3, ea.data(), nullptr, &acl);
+    DWORD result = ::SetEntriesInAclW(5, ea.data(), nullptr, &acl);
 
     if (result != ERROR_SUCCESS) {
+        OwLog::Error(std::format(L"BuildTrinityAcl: SetEntriesInAcl failed: {}", result), 
+            L"SecurityUtils");
         return nullptr;
     }
 
+    OwLog::Debug(L"BuildTrinityAcl: Created ACL with User, SYSTEM, Admins, Interactive, and Authenticated Users", 
+        L"SecurityUtils");
+    
     return acl;
 }
 
@@ -393,6 +436,209 @@ void EnableSecurityPrivileges() noexcept {
     
     OwLog::Debug(L"Enabled security privileges (TakeOwnership, Restore, Security, Backup)", 
         L"SecurityUtils");
+}
+
+// ============================================================================
+// Registry Hive Security Functions
+// ============================================================================
+
+SecurityResult RepairInternalRegistryACLs(
+    const wchar_t* ntuserDatPath,
+    PSID userSid,
+    PSID systemSid,
+    PSID adminsSid) noexcept 
+{
+    if (!ntuserDatPath || ntuserDatPath[0] == L'\0') {
+        return SecurityResult::Fail(
+            SecurityError::InvalidParameter, 
+            ERROR_INVALID_PARAMETER, 
+            L"NTUSER.DAT path is empty");
+    }
+
+    if (!userSid || !systemSid || !adminsSid) {
+        return SecurityResult::Fail(
+            SecurityError::InvalidParameter, 
+            ERROR_INVALID_PARAMETER, 
+            L"One or more SIDs are null");
+    }
+
+    OwLog::Info(L"Repairing internal registry ACLs for: " + std::wstring(ntuserDatPath), 
+        L"SecurityUtils");
+
+    // Ensure we have the required privileges
+    EnableSecurityPrivileges();
+    (void)EnablePrivilege(SE_RESTORE_NAME);
+    (void)EnablePrivilege(SE_BACKUP_NAME);
+
+    // Generate unique mount point name to avoid conflicts
+    ULONGLONG tickCount = ::GetTickCount64();
+    std::wstring mountPoint = std::format(L"OPENWIZZ_HIVE_REPAIR_{}", tickCount);
+
+    OwLog::Debug(L"Mounting hive at: HKLM\\" + mountPoint, L"SecurityUtils");
+
+    // Load the hive
+    LONG loadResult = ::RegLoadKeyW(HKEY_LOCAL_MACHINE, mountPoint.c_str(), ntuserDatPath);
+    if (loadResult != ERROR_SUCCESS) {
+        return SecurityResult::Fail(
+            SecurityError::PermissionApplyFailed,
+            loadResult,
+            std::format(L"RegLoadKey failed: error {}", loadResult));
+    }
+
+    // Ensure we unload the hive on exit
+    struct HiveUnloader {
+        std::wstring mountPt;
+        ~HiveUnloader() {
+            if (!mountPt.empty()) {
+                // Wait a bit before unloading
+                ::Sleep(100);
+                
+                // Retry unload up to 5 times
+                for (int attempt = 0; attempt < 5; ++attempt) {
+                    LONG result = ::RegUnLoadKeyW(HKEY_LOCAL_MACHINE, mountPt.c_str());
+                    if (result == ERROR_SUCCESS) {
+                        OwLog::Debug(L"Hive unloaded successfully", L"SecurityUtils");
+                        return;
+                    }
+                    if (attempt < 4) {
+                        ::Sleep(500);
+                    }
+                }
+                OwLog::Warn(L"Failed to unload hive - may require system restart", L"SecurityUtils");
+            }
+        }
+    };
+    HiveUnloader unloader{ mountPoint };
+
+    // Open the mounted hive
+    std::wstring mountKeyPath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList";
+    std::wstring fullMountPath = mountPoint;
+    
+    HKEY hMountedHive = nullptr;
+    LONG openResult = ::RegOpenKeyExW(
+        HKEY_LOCAL_MACHINE, 
+        fullMountPath.c_str(), 
+        0, 
+        KEY_READ | KEY_WRITE | WRITE_DAC | WRITE_OWNER | READ_CONTROL,
+        &hMountedHive);
+
+    if (openResult != ERROR_SUCCESS) {
+        return SecurityResult::Fail(
+            SecurityError::PermissionApplyFailed,
+            openResult,
+            std::format(L"RegOpenKeyEx on mounted hive failed: error {}", openResult));
+    }
+
+    // RAII for hive key
+    struct KeyCloser {
+        HKEY key;
+        ~KeyCloser() { if (key) ::RegCloseKey(key); }
+    };
+    KeyCloser closer{ hMountedHive };
+
+    OwLog::Debug(L"Mounted hive opened, applying ACLs to root key...", L"SecurityUtils");
+
+    // Build the ACL (no inheritance for registry keys)
+    UniqueLocalPtr acl(BuildTrinityAcl(userSid, systemSid, adminsSid, false), LocalMemoryDeleter{});
+    if (!acl) {
+        return SecurityResult::Fail(
+            SecurityError::AclConstructionFailed,
+            ::GetLastError(),
+            L"Failed to build ACL for registry key");
+    }
+
+    // Set ownership to the target user
+    DWORD secResult = ::SetSecurityInfo(
+        hMountedHive,
+        SE_REGISTRY_KEY,
+        OWNER_SECURITY_INFORMATION,
+        userSid,
+        nullptr, nullptr, nullptr);
+
+    if (secResult != ERROR_SUCCESS) {
+        OwLog::Warn(std::format(L"SetSecurityInfo (OWNER) failed: {}", secResult), L"SecurityUtils");
+        // Continue anyway - not fatal
+    } else {
+        OwLog::Debug(L"Set registry key owner to target user", L"SecurityUtils");
+    }
+
+    // Apply the DACL to the registry key
+    secResult = ::SetSecurityInfo(
+        hMountedHive,
+        SE_REGISTRY_KEY,
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+        nullptr, nullptr,
+        static_cast<PACL>(acl.get()),
+        nullptr);
+
+    if (secResult != ERROR_SUCCESS) {
+        return SecurityResult::Fail(
+            SecurityError::PermissionApplyFailed,
+            secResult,
+            std::format(L"SetSecurityInfo (DACL) on registry key failed: error {}", secResult));
+    }
+
+    OwLog::Success(L"Internal registry ACLs repaired successfully", L"SecurityUtils");
+    
+    return SecurityResult::Ok(L"Internal registry ACLs repaired");
+}
+
+SecurityResult NormalizeNtuserDatAttributes(
+    const wchar_t* ntuserDatPath) noexcept 
+{
+    if (!ntuserDatPath || ntuserDatPath[0] == L'\0') {
+        return SecurityResult::Fail(
+            SecurityError::InvalidParameter, 
+            ERROR_INVALID_PARAMETER, 
+            L"NTUSER.DAT path is empty");
+    }
+
+    OwLog::Debug(L"Normalizing NTUSER.DAT attributes: " + std::wstring(ntuserDatPath), 
+        L"SecurityUtils");
+
+    // Get current attributes
+    DWORD attrs = ::GetFileAttributesW(ntuserDatPath);
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        DWORD err = ::GetLastError();
+        return SecurityResult::Fail(
+            SecurityError::PathNotFound,
+            err,
+            std::format(L"GetFileAttributes failed: error {}", err));
+    }
+
+    // Check if problematic attributes are set
+    const DWORD problematicAttrs = FILE_ATTRIBUTE_HIDDEN | 
+                                    FILE_ATTRIBUTE_SYSTEM | 
+                                    FILE_ATTRIBUTE_READONLY;
+
+    if ((attrs & problematicAttrs) == 0) {
+        OwLog::Debug(L"NTUSER.DAT attributes already normalized", L"SecurityUtils");
+        return SecurityResult::Ok(L"Attributes already normalized");
+    }
+
+    OwLog::Info(std::format(L"Removing problematic attributes: 0x{:X}", attrs & problematicAttrs), 
+        L"SecurityUtils");
+
+    // Remove problematic attributes permanently
+    DWORD newAttrs = attrs & ~problematicAttrs;
+    
+    // Ensure at least ARCHIVE is set (standard for user files)
+    if (newAttrs == 0) {
+        newAttrs = FILE_ATTRIBUTE_ARCHIVE;
+    }
+
+    if (!::SetFileAttributesW(ntuserDatPath, newAttrs)) {
+        DWORD err = ::GetLastError();
+        return SecurityResult::Fail(
+            SecurityError::FileAttributeChangeFailed,
+            err,
+            std::format(L"SetFileAttributes failed: error {}", err));
+    }
+
+    OwLog::Success(std::format(L"NTUSER.DAT attributes normalized: 0x{:X} -> 0x{:X}", 
+        attrs, newAttrs), L"SecurityUtils");
+    
+    return SecurityResult::Ok(L"Attributes normalized successfully");
 }
 
 } // namespace MigrationTool::Security

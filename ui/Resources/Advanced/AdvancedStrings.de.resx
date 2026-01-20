@@ -1,0 +1,95 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Advanced_Clear" xml:space="preserve">
+    <value>Löschen</value>
+  </data>
+  <data name="Advanced_Command" xml:space="preserve">
+    <value>Befehl</value>
+  </data>
+  <data name="Advanced_Description" xml:space="preserve">
+    <value>Führen Sie benutzerdefinierte Migrationsbefehle direkt aus. Mit Vorsicht verwenden!</value>
+  </data>
+  <data name="Advanced_Execute" xml:space="preserve">
+    <value>Ausführen</value>
+  </data>
+  <data name="Advanced_Header" xml:space="preserve">
+    <value>Erweiterter Modus - Befehlszeilenausführung</value>
+  </data>
+  <data name="Advanced_OutputReady" xml:space="preserve">
+    <value>Bereit. Geben Sie oben einen Befehl ein und klicken Sie auf Ausführen.</value>
+  </data>
+  <data name="Advanced_ReadyMessage" xml:space="preserve">
+    <value>Bereit. Geben Sie oben einen Befehl ein und klicken Sie auf Ausführen.</value>
+  </data>
+  <data name="Advanced_Subtitle" xml:space="preserve">
+    <value>Führen Sie benutzerdefinierte Migrationsbefehle direkt aus. Mit Vorsicht verwenden!</value>
+  </data>
+  <data name="Advanced_Title" xml:space="preserve">
+    <value>Erweiterter Modus - Befehlszeilenausführung</value>
+  </data>
+  <data name="Advanced_Tools_ComingSoon" xml:space="preserve">
+    <value>Demnächst</value>
+  </data>
+  <data name="Advanced_Tools_DeadDiskRecovery" xml:space="preserve">
+    <value>Festplattenwiederherstellung</value>
+  </data>
+  <data name="Advanced_Tools_DeadDiskRecoveryDesc" xml:space="preserve">
+    <value>Profile von nicht bootfähigen Festplatten wiederherstellen</value>
+  </data>
+  <data name="Advanced_Tools_Launch" xml:space="preserve">
+    <value>Starten</value>
+  </data>
+  <data name="Advanced_Tools_NetworkTransfer" xml:space="preserve">
+    <value>Netzwerkübertragung</value>
+  </data>
+  <data name="Advanced_Tools_NetworkTransferDesc" xml:space="preserve">
+    <value>Profile direkt zwischen Computern übertragen</value>
+  </data>
+  <data name="Advanced_Tools_ProfileCleanup" xml:space="preserve">
+    <value>Profilbereinigung</value>
+  </data>
+  <data name="Advanced_Tools_ProfileCleanupDesc" xml:space="preserve">
+    <value>Temporäre Dateien löschen und Profile optimieren</value>
+  </data>
+  <data name="Advanced_Tools_ScheduledBackup" xml:space="preserve">
+    <value>Geplantes Backup</value>
+  </data>
+  <data name="Advanced_Tools_ScheduledBackupDesc" xml:space="preserve">
+    <value>Automatische Profilsicherungen konfigurieren</value>
+  </data>
+  <data name="Advanced_Tools_SmartFilter" xml:space="preserve">
+    <value>Intelligenter Filter</value>
+  </data>
+  <data name="Advanced_Tools_SmartFilterDesc" xml:space="preserve">
+    <value>Profilinhalt analysieren und Exportgröße optimieren</value>
+  </data>
+  <data name="Advanced_Tools_SystemEssentials" xml:space="preserve">
+    <value>System-Grundlagen</value>
+  </data>
+  <data name="Advanced_Tools_SystemEssentialsDesc" xml:space="preserve">
+    <value>Produktschlüssel, Treiber und Systeminfo exportieren</value>
+  </data>
+  <data name="Advanced_Warning" xml:space="preserve">
+    <value>Warnung:</value>
+  </data>
+  <data name="Advanced_WarningDescription" xml:space="preserve">
+    <value>Der erweiterte Modus führt Befehle ohne Validierung direkt aus.</value>
+  </data>
+  <data name="Advanced_AvailableCommands" xml:space="preserve">
+    <value>Available Commands:</value>
+    <comment>TODO: Translate to German</comment>
+  </data>
+  <data name="Advanced_Output" xml:space="preserve">
+    <value>Output</value>
+    <comment>TODO: Translate to German</comment>
+  </data>
+  <data name="Advanced_QuickCommands" xml:space="preserve">
+    <value>Quick Commands</value>
+    <comment>TODO: Translate to German</comment>
+  </data>
+
+</root>
