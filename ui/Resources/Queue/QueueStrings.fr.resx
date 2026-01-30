@@ -1,17 +1,25 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Queue_Cancel" xml:space="preserve">
     <value>Annuler</value>
   </data>
   <data name="Queue_Cancelled" xml:space="preserve">
-    <value>File annul\u00E9e</value>
+    <value>File d'attente annulée</value>
   </data>
   <data name="Queue_ClearCompleted" xml:space="preserve">
-    <value>Effacer termin\u00E9s</value>
+    <value>Effacer les terminés</value>
   </data>
   <data name="Queue_ClearPending" xml:space="preserve">
     <value>Effacer en attente</value>
@@ -20,7 +28,7 @@
     <value>Actions</value>
   </data>
   <data name="Queue_Column_Operation" xml:space="preserve">
-    <value>Op\u00E9ration</value>
+    <value>Opération</value>
   </data>
   <data name="Queue_Column_Progress" xml:space="preserve">
     <value>Progression</value>
@@ -29,22 +37,22 @@
     <value>Statut</value>
   </data>
   <data name="Queue_Completed" xml:space="preserve">
-    <value>File termin\u00E9e en {0}</value>
+    <value>File d'attente terminée en {0}</value>
   </data>
   <data name="Queue_Empty" xml:space="preserve">
-    <value>Aucune op\u00E9ration dans la file</value>
+    <value>Aucune opération dans la file</value>
   </data>
   <data name="Queue_EmptyHint" xml:space="preserve">
-    <value>Ajoutez des profils depuis l&apos;onglet Profils pour commencer l&apos;export</value>
+    <value>Ajoutez des profils depuis l'onglet Profils pour commencer l'exportation</value>
   </data>
   <data name="Queue_MissingDestination" xml:space="preserve">
-    <value>D\u00E9marrage de la file annul\u00E9 - destinations manquantes</value>
+    <value>Démarrage de la file annulé - destinations manquantes</value>
   </data>
   <data name="Queue_Pause" xml:space="preserve">
     <value>Pause</value>
   </data>
   <data name="Queue_Processing" xml:space="preserve">
-    <value>Traitement de la file...</value>
+    <value>Traitement de la file en cours...</value>
   </data>
   <data name="Queue_Remove" xml:space="preserve">
     <value>Retirer</value>
@@ -53,18 +61,18 @@
     <value>Reprendre</value>
   </data>
   <data name="Queue_SetDestination" xml:space="preserve">
-    <value>D\u00E9finir la destination</value>
+    <value>Définir la destination</value>
   </data>
   <data name="Queue_Start" xml:space="preserve">
-    <value>D\u00E9marrer la file</value>
+    <value>Démarrer la file</value>
   </data>
   <data name="Queue_StopConfirm" xml:space="preserve">
-    <value>ÃŠtes-vous s\u00FBr de vouloir arr\u00EAter le traitement de la file?</value>
+    <value>Êtes-vous sûr de vouloir arrêter le traitement de la file ?</value>
   </data>
   <data name="Queue_Summary" xml:space="preserve">
-    <value>{0} op\u00E9ration(s) - {1} en attente</value>
+    <value>{0} opération(s) - {1} en attente</value>
   </data>
   <data name="Queue_Title" xml:space="preserve">
-    <value>File d&apos;op\u00E9rations</value>
+    <value>File d'opérations</value>
   </data>
 </root>

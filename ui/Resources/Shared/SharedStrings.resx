@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="App_Name" xml:space="preserve">
     <value>OpenWizz</value>
   </data>
@@ -18,36 +26,6 @@
   </data>
   <data name="App_Version" xml:space="preserve">
     <value>Version {0}</value>
-  </data>
-  <data name="Button_Apply" xml:space="preserve">
-    <value>Apply</value>
-  </data>
-  <data name="Button_Cancel" xml:space="preserve">
-    <value>Cancel</value>
-  </data>
-  <data name="Button_Close" xml:space="preserve">
-    <value>Close</value>
-  </data>
-  <data name="Button_Delete" xml:space="preserve">
-    <value>Delete</value>
-  </data>
-  <data name="Button_Edit" xml:space="preserve">
-    <value>Edit</value>
-  </data>
-  <data name="Button_No" xml:space="preserve">
-    <value>No</value>
-  </data>
-  <data name="Button_OK" xml:space="preserve">
-    <value>OK</value>
-  </data>
-  <data name="Button_Refresh" xml:space="preserve">
-    <value>Refresh</value>
-  </data>
-  <data name="Button_Save" xml:space="preserve">
-    <value>Save</value>
-  </data>
-  <data name="Button_Yes" xml:space="preserve">
-    <value>Yes</value>
   </data>
   <data name="Common_Add" xml:space="preserve">
     <value>Add</value>
@@ -230,16 +208,16 @@
     <value>Settings</value>
   </data>
   <data name="Message_AccountDisabledFixed" xml:space="preserve">
-    <value>Account &apos;{0}&apos; was disabled and has been automatically enabled.</value>
+    <value>Account '{0}' was disabled and has been automatically enabled.</value>
   </data>
   <data name="Message_AccountLockedFixed" xml:space="preserve">
-    <value>Account &apos;{0}&apos; was locked and has been automatically unlocked.</value>
+    <value>Account '{0}' was locked and has been automatically unlocked.</value>
   </data>
   <data name="Message_AddedToQueue" xml:space="preserve">
-    <value>&apos;{0}&apos; added to queue</value>
+    <value>'{0}' added to queue</value>
   </data>
   <data name="Message_AlreadyInQueue" xml:space="preserve">
-    <value>&apos;{0}&apos; is already in the queue</value>
+    <value>'{0}' is already in the queue</value>
   </data>
   <data name="Message_ArchiveNotFound" xml:space="preserve">
     <value>Archive file not found.</value>
@@ -267,13 +245,13 @@
     <value>Would you like to go to the Queue tab now?</value>
   </data>
   <data name="Message_GroupPolicyBlocked" xml:space="preserve">
-    <value>Login to account &apos;{0}&apos; may fail due to group policy restrictions.
+    <value>Login to account '{0}' may fail due to group policy restrictions.
 
 OpenWizz attempted to automatically configure logon rights, but some restrictions may persist.
 
 Recommended actions:
 1. Verify the account is not disabled
-2. Manually grant &apos;Log on locally&apos; right
+2. Manually grant 'Log on locally' right
 3. Check local group policies (gpedit.msc)
 4. Restart the computer after import
 
@@ -286,7 +264,7 @@ Would you like to see detailed troubleshooting instructions?</value>
     <value>Import failed: {0}</value>
   </data>
   <data name="Message_ImportSuccess" xml:space="preserve">
-    <value>Profile imported successfully to &apos;{0}&apos;</value>
+    <value>Profile imported successfully to '{0}'</value>
   </data>
   <data name="Message_Information" xml:space="preserve">
     <value>Information</value>
@@ -305,18 +283,18 @@ Would you like to restart now?</value>
     <value>Failed to change language: {0}</value>
   </data>
   <data name="Message_LogonRightsConfigured" xml:space="preserve">
-    <value>Logon rights successfully configured for &apos;{0}&apos;.
+    <value>Logon rights successfully configured for '{0}'.
 
 If you still experience login issues, restart your computer.</value>
   </data>
   <data name="Message_LogonRightsFailed" xml:space="preserve">
-    <value>Failed to configure logon rights for &apos;{0}&apos;.
+    <value>Failed to configure logon rights for '{0}'.
 
 You may need to manually configure:
-1. Open &apos;secpol.msc&apos; (Local Security Policy)
+1. Open 'secpol.msc' (Local Security Policy)
 2. Go to: Local Policies &gt; User Rights Assignment
-3. Double-click &apos;Allow log on locally&apos;
-4. Add user &apos;{0}&apos;
+3. Double-click 'Allow log on locally'
+4. Add user '{0}'
 5. Click OK and restart</value>
   </data>
   <data name="Message_NoProfiles" xml:space="preserve">
@@ -326,7 +304,7 @@ You may need to manually configure:
     <value>Incorrect password.</value>
   </data>
   <data name="Message_ProfileAddedToQueue" xml:space="preserve">
-    <value>Profile &apos;{0}&apos; has been added to the export queue.</value>
+    <value>Profile '{0}' has been added to the export queue.</value>
   </data>
   <data name="Message_ProfileNotInStartMenu" xml:space="preserve">
     <value>Profile imported but may not appear in Start menu until next login.</value>
@@ -516,5 +494,35 @@ You may need to manually configure:
   </data>
   <data name="Validation_TargetUser" xml:space="preserve">
     <value>Target user</value>
+  </data>
+  <data name="Button_Apply" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="Button_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Button_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Button_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Button_Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="Button_No" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="Button_OK" xml:space="preserve">
+    <value>Ok</value>
+  </data>
+  <data name="Button_Refresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="Button_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Button_Yes" xml:space="preserve">
+    <value>Yes</value>
   </data>
 </root>

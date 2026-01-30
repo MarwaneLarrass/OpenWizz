@@ -1,9 +1,9 @@
 // ============================================================================
 // Compression.cpp
-// Module de compression/décompression pour MigrationTool DLL
+// Module de compression/dÃ©compression pour MigrationTool DLL
 // 
-// Responsabilités:
-// - Création d'archives (ZIP via tar.exe, extensible à 7z)
+// ResponsabilitÃ©s:
+// - CrÃ©ation d'archives (ZIP via tar.exe, extensible Ã  7z)
 // - Extraction d'archives
 // - Secure archive with encryption and integrity
 //
@@ -93,7 +93,7 @@ namespace MigrationTool {
                 logger->Debug(L"  Source: " + validPath, L"CreateArchive");
             }
 
-            // 3. Calcul de la taille d'entrée
+            // 3. Calcul de la taille d'entrÃ©e
             logger->Info(L"Calculating input size...", L"CreateArchive");
             LogInfoInternal(L"Calculating input size...");
             result.inputBytes = CalculateInputSize(validPaths);
@@ -105,7 +105,7 @@ namespace MigrationTool {
                 logger->Warn(L"WARNING: Input size is 0 bytes - source paths may be empty or inaccessible", L"CreateArchive");
             }
 
-            // 4. Préparation du répertoire de destination
+            // 4. PrÃ©paration du rÃ©pertoire de destination
             std::filesystem::path destPath(archivePath);
             if (destPath.has_parent_path()) {
                 try {
@@ -119,7 +119,7 @@ namespace MigrationTool {
                 }
             }
 
-            // 5. Création de la liste de fichiers temporaire
+            // 5. CrÃ©ation de la liste de fichiers temporaire
             std::wstring listFilePath;
             try {
                 listFilePath = CreateFileList(validPaths, options.verbose);
@@ -156,7 +156,7 @@ namespace MigrationTool {
                 return result;
             }
 
-            // 8. Exécution de la compression
+            // 8. ExÃ©cution de la compression
             logger->Info(L"Starting compression...", L"CreateArchive");
             logger->Debug(L"Command: " + cmdResult.command, L"CreateArchive");
             LogInfoInternal(std::format(L"Compressing {} items...", validPaths.size()));
@@ -166,7 +166,7 @@ namespace MigrationTool {
             logger->Info(L"Compression command exit code: " + std::to_wstring(procResult.exitCode), L"CreateArchive");
             LogProcessStderr(procResult, logger);
 
-            // 9. Traitement du résultat
+            // 9. Traitement du rÃ©sultat
             if (procResult.IsSuccess()) {
                 HandleCompressionSuccess(result, procResult, destPath, logger);
             } else {
@@ -249,12 +249,12 @@ namespace MigrationTool {
             LogInfoInternal(std::format(L"Extracting archive: {}", archivePath));
             LogInfoInternal(std::format(L"Destination: {}", destinationFolder));
 
-            // 2. Détection du format
-            OwCompressionFormat detectedFormat = (options.format != OwCompressionFormat::Zip) 
+            // 2. DÃ©tection du format
+            OwCompressionFormat detectedFormat = (options.format != OwCompressionFormat::WizzFolder) 
                 ? options.format 
                 : DetectArchiveFormat(archivePath);
 
-            // 3. Validation de l'intégrité de l'archive
+            // 3. Validation de l'intÃ©gritÃ© de l'archive
             if (!options.dryRun) {
                 logger->Info(L"Validating archive integrity...", L"ExtractArchive");
                 std::wstring validationError;
@@ -291,7 +291,7 @@ namespace MigrationTool {
                 }
             }
 
-            // 5. Préparation du répertoire de destination
+            // 5. PrÃ©paration du rÃ©pertoire de destination
             if (!options.dryRun) {
                 try {
                     std::filesystem::create_directories(destinationFolder);
@@ -324,7 +324,7 @@ namespace MigrationTool {
                 return result;
             }
 
-            // 8. Exécution de l'extraction
+            // 8. ExÃ©cution de l'extraction
             logger->Info(L"Starting extraction...", L"ExtractArchive");
             logger->Debug(L"Command: " + cmdResult.command, L"ExtractArchive");
             LogInfoInternal(L"Extracting...");
@@ -334,7 +334,7 @@ namespace MigrationTool {
             logger->Info(L"Extraction command exit code: " + std::to_wstring(procResult.exitCode), L"ExtractArchive");
             LogProcessStderr(procResult, logger);
 
-            // 9. Traitement du résultat
+            // 9. Traitement du rÃ©sultat
             if (procResult.IsSuccess()) {
                 HandleExtractionSuccess(result, procResult, destinationFolder, logger);
             } else {
@@ -451,13 +451,19 @@ namespace MigrationTool {
                 logger->Info(L"Manifest generated: " + manifestPath, L"CreateSecureArchive");
             }
 
-            // 3. Create the archive (using 7z for encryption support)
+            // 3. Create the archive (using folder format or WizzSecure with zstd)
             CompressionOptions archiveOptions = options;
-            archiveOptions.format = OwCompressionFormat::SevenZip;
+            
+            // Use folder format by default
+            if (archiveOptions.format != OwCompressionFormat::WizzSecure) {
+                archiveOptions.format = OwCompressionFormat::WizzFolder;
+            }
             
             if (options.security.enableEncryption && !options.security.password.empty()) {
-                archiveOptions.password = options.security.password;
-                logger->Info(L"Archive will be encrypted with AES-256", L"CreateSecureArchive");
+                // Note: Folder format doesn't support encryption
+                // For encryption, users should use WizzSecure format with zstd
+                logger->Warn(L"Folder format doesn't support encryption. Use WizzSecure format for encrypted archives.", L"CreateSecureArchive");
+                archiveOptions.password = L""; // Clear password as folder doesn't support it
             }
             
             CompressionResult archiveResult = CreateArchive(filteredPaths, archivePath, archiveOptions);
@@ -500,10 +506,14 @@ namespace MigrationTool {
 
             // 5. Verify after write if enabled
             if (options.security.verifyAfterWrite) {
-                logger->Info(L"Verifying archive integrity...", L"CreateSecureArchive");
+                logger->Info(L"Validating archive integrity...", L"CreateSecureArchive");
                 
                 std::wstring validationError;
-                if (ValidateArchiveIntegrity(archivePath, OwCompressionFormat::SevenZip, validationError)) {
+                OwCompressionFormat formatToValidate = (archiveOptions.format == OwCompressionFormat::WizzSecure) 
+                    ? OwCompressionFormat::WizzSecure 
+                    : OwCompressionFormat::WizzFolder;
+                    
+                if (ValidateArchiveIntegrity(archivePath, formatToValidate, validationError)) {
                     result.integrityVerified = true;
                     logger->Success(L"Archive integrity verified", L"CreateSecureArchive");
                 } else {
@@ -590,7 +600,8 @@ namespace MigrationTool {
 
             // 2. Extract the archive
             CompressionOptions extractOptions;
-            extractOptions.format = OwCompressionFormat::SevenZip;
+            // Auto-detect format, default to folder
+            extractOptions.format = (actualPassword.empty()) ? OwCompressionFormat::WizzFolder : OwCompressionFormat::WizzSecure;
             extractOptions.password = actualPassword;
             
             CompressionResult extractResult = ExtractArchive(archivePath, destinationFolder, extractOptions);

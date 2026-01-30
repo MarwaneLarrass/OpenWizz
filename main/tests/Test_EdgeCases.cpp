@@ -494,7 +494,7 @@ namespace MigrationTool::Tests::EdgeCases {
         }
         
         CompressionOptions opts;
-        opts.format = OwCompressionFormat::Zip;
+        opts.format = OwCompressionFormat::WizzFolder;  // Use folder format
         
         auto result = ExtractArchive(corruptedZip, ctx.destDir, opts);
         

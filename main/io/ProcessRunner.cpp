@@ -9,7 +9,6 @@
 // PERFORMANCE OPTIMIZATIONS:
 // - 64KB pipe buffer (vs 4KB default) - reduces context switching
 // - HIGH_PRIORITY_CLASS for compression processes
-// - Multi-threading enabled (-mmt=on) for 7-Zip
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -283,109 +282,7 @@ namespace MigrationTool {
         return std::wstring();
     }
 
-    ExecutableInfo ProcessRunner::Resolve7zPath() {
-        ExecutableInfo info;
-        info.found = false;
-        info.isPortable = false;
-
-        std::wstring moduleDir = GetModuleDirectory();
-
-        // Portable paths to check (relative to module directory)
-        const std::vector<std::wstring> portablePaths = {
-            L"7z.exe",           // Same directory as DLL
-            L"bin\\7z.exe",      // bin subdirectory
-            L"tools\\7z.exe",    // tools subdirectory
-            L"7zip\\7z.exe",     // 7zip subdirectory
-            L"..\\7z.exe",       // Parent directory
-            L"..\\bin\\7z.exe",  // Parent's bin directory
-        };
-
-        // Also check for 7zr.exe (standalone console version - smaller)
-        const std::vector<std::wstring> portablePathsConsole = {
-            L"7zr.exe",
-            L"bin\\7zr.exe",
-            L"tools\\7zr.exe",
-        };
-
-        // Check portable paths first (priority for portable mode)
-        if (!moduleDir.empty()) {
-            for (const auto& relPath : portablePaths) {
-                std::wstring fullPath = moduleDir + L"\\" + relPath;
-                if (GetFileAttributesW(fullPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                    LogInfo(L"Found portable 7z.exe at: " + fullPath);
-                    info.fullPath = std::move(fullPath);
-                    info.found = true;
-                    info.isPortable = true;
-                    return info;
-                }
-            }
-
-            // Check for 7zr.exe (console standalone)
-            for (const auto& relPath : portablePathsConsole) {
-                std::wstring fullPath = moduleDir + L"\\" + relPath;
-                if (GetFileAttributesW(fullPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                    LogInfo(L"Found portable 7zr.exe at: " + fullPath);
-                    info.fullPath = std::move(fullPath);
-                    info.found = true;
-                    info.isPortable = true;
-                    return info;
-                }
-            }
-        }
-
-        // Fall back to system PATH
-        WCHAR pathBuffer[MAX_PATH];
-        if (SearchPathW(NULL, L"7z.exe", NULL, MAX_PATH, pathBuffer, NULL) != 0) {
-            LogInfo(L"Found 7z.exe in system PATH: " + std::wstring(pathBuffer));
-            info.fullPath = pathBuffer;
-            info.found = true;
-            info.isPortable = false;
-            return info;
-        }
-
-        // Try 7zr.exe in PATH as last resort
-        if (SearchPathW(NULL, L"7zr.exe", NULL, MAX_PATH, pathBuffer, NULL) != 0) {
-            LogInfo(L"Found 7zr.exe in system PATH: " + std::wstring(pathBuffer));
-            info.fullPath = pathBuffer;
-            info.found = true;
-            info.isPortable = false;
-            return info;
-        }
-
-        LogWarning(L"7z.exe not found in portable paths or system PATH");
-        return info;
-    }
-
-    ExecutableInfo ProcessRunner::ResolveTarPath() {
-        ExecutableInfo info;
-        info.found = false;
-        info.isPortable = false;
-
-        WCHAR pathBuffer[MAX_PATH];
-
-        // tar.exe is typically in System32 on Windows 10+
-        if (SearchPathW(NULL, L"tar.exe", NULL, MAX_PATH, pathBuffer, NULL) != 0) {
-            info.fullPath = pathBuffer;
-            info.found = true;
-            LogInfo(L"Found tar.exe at: " + info.fullPath);
-            return info;
-        }
-
-        // Also check Windows\System32 explicitly
-        wchar_t systemDir[MAX_PATH];
-        if (GetSystemDirectoryW(systemDir, MAX_PATH) != 0) {
-            std::wstring tarPath = std::wstring(systemDir) + L"\\tar.exe";
-            if (GetFileAttributesW(tarPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                info.fullPath = std::move(tarPath);
-                info.found = true;
-                LogInfo(L"Found tar.exe at: " + info.fullPath);
-                return info;
-            }
-        }
-
-        LogWarning(L"tar.exe not found (Windows 10+ required)");
-        return info;
-    }
+    // Archive compression support removed - use .wizz folders or zstd compression instead
 
     // =========================================================================
     // Command Building
@@ -404,94 +301,9 @@ namespace MigrationTool {
         return escaped;
     }
 
-    std::wstring ProcessRunner::BuildTarCreateCommand(
-        const std::wstring& tarPath,
-        const std::wstring& archivePath,
-        const std::wstring& workingDir,
-        const std::vector<std::wstring>& relativePaths) {
-
-        std::wstringstream cmd;
-
-        // Use cmd.exe to change directory first, then run tar
-        // This avoids issues with absolute paths in tar
-        cmd << L"cmd.exe /c cd /d \"" << EscapePath(workingDir) << L"\" && ";
-        cmd << L"\"" << EscapePath(tarPath) << L"\" -a -c -f \"" << EscapePath(archivePath) << L"\"";
-
-        for (const auto& path : relativePaths) {
-            cmd << L" \"" << EscapePath(path) << L"\"";
-        }
-
-        return cmd.str();
-    }
-
-    std::wstring ProcessRunner::BuildTarExtractCommand(
-        const std::wstring& tarPath,
-        const std::wstring& archivePath,
-        const std::wstring& destinationFolder) {
-
-        std::wstringstream cmd;
-        cmd << L"\"" << EscapePath(tarPath) << L"\" -x -f \"" << EscapePath(archivePath) << L"\"";
-        cmd << L" -C \"" << EscapePath(destinationFolder) << L"\"";
-        return cmd.str();
-    }
-
-    std::wstring ProcessRunner::Build7zCreateCommand(
-        const std::wstring& sevenZipPath,
-        const std::wstring& archivePath,
-        const std::wstring& listFilePath,
-        int compressionLevel,
-        bool solidArchive,
-        const std::wstring& password) {
-
-        std::wstringstream cmd;
-        cmd << L"\"" << EscapePath(sevenZipPath) << L"\" a -t7z";
-
-        // OPTIMIZATION: Enable multi-threading for all CPU cores
-        cmd << L" -mmt=on";
-
-        // Compression level (0-9)
-        if (compressionLevel >= 0 && compressionLevel <= 9) {
-            cmd << L" -mx=" << compressionLevel;
-        }
-
-        // Solid archive
-        if (solidArchive) {
-            cmd << L" -ms=on";
-        }
-
-        // Password encryption
-        if (!password.empty()) {
-            cmd << L" -p\"" << EscapePath(password) << L"\"";
-            cmd << L" -mhe=on";  // Encrypt file headers for stronger security
-        }
-
-        cmd << L" \"" << EscapePath(archivePath) << L"\" @\"" << EscapePath(listFilePath) << L"\"";
-
-        return cmd.str();
-    }
-
-    std::wstring ProcessRunner::Build7zExtractCommand(
-        const std::wstring& sevenZipPath,
-        const std::wstring& archivePath,
-        const std::wstring& destinationFolder,
-        const std::wstring& password) {
-
-        std::wstringstream cmd;
-        cmd << L"\"" << EscapePath(sevenZipPath) << L"\" x";
-        
-        // OPTIMIZATION: Enable multi-threading for extraction
-        cmd << L" -mmt=on";
-        
-        cmd << L" \"" << EscapePath(archivePath) << L"\" -y";
-        cmd << L" -o\"" << EscapePath(destinationFolder) << L"\"";
-
-        // Add password if provided
-        if (!password.empty()) {
-            cmd << L" -p\"" << EscapePath(password) << L"\"";
-        }
-
-        return cmd.str();
-    }
+    // Archive command builders removed - compression now uses:
+    // - Default: .wizz folders (no compression)
+    // - Optional: .wizz.zst with zstd library
 
     // =========================================================================
     // Utilities

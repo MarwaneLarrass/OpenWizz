@@ -340,13 +340,21 @@ namespace MigrationTool {
         // Creates log files for import/export/compression/useraccount
         // =====================================================================
         try {
-            // Get temp directory for logs
-            wchar_t tempPath[MAX_PATH];
-            if (GetTempPathW(MAX_PATH, tempPath) > 0) {
-                m_impl->logDirectory = std::wstring(tempPath) + L"OpenWizz_Logs";
+            // Get application directory
+            wchar_t exePath[MAX_PATH];
+            if (GetModuleFileNameW(NULL, exePath, MAX_PATH) > 0) {
+                std::wstring exeDir(exePath);
+                size_t pos = exeDir.find_last_of(L"\\/");
+                if (pos != std::wstring::npos) {
+                    exeDir = exeDir.substr(0, pos);
+                }
+                m_impl->logDirectory = exeDir + L"\\logs";
             } else {
-                m_impl->logDirectory = L"C:\\Windows\\Temp\\OpenWizz_Logs";
+                m_impl->logDirectory = L".\\logs";
             }
+            
+            // Ensure logs directory exists
+            std::filesystem::create_directories(m_impl->logDirectory);
             
             // Initialize operation loggers
             OpLogger::Initialize(m_impl->logDirectory);

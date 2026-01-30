@@ -167,11 +167,13 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                     && (op.Status == OperationStatus.Pending || op.Status == OperationStatus.InProgress));
         }
 
-        /// <summary>
-        /// Add an export operation to the queue
-        /// </summary>
+    /// <summary>
+    /// Add an export operation to the queue
+    /// </summary>
     public void AddExportOperation(string username, string? destinationPath, long profileSize)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(username);
+        
         if (!CanAddOperation)
         {
             throw new InvalidOperationException("Cannot add operations while queue is processing");
@@ -183,22 +185,25 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             throw new InvalidOperationException($"Profile '{username}' is already in the queue");
         }
 
-            var operation = new ExportOperation
-            {
-                Username = username,
-                DestinationPath = destinationPath, // Can be null - will be set before execution
-                ProfileSize = profileSize
-            };
+        var operation = new ExportOperation
+        {
+            Username = username,
+            DestinationPath = destinationPath, // Can be null - will be set before execution
+            ProfileSize = profileSize
+        };
 
-            _queue.Add(operation);
-            OnPropertyChanged(nameof(CanStartQueue));
-        }
+        _queue.Add(operation);
+        OnPropertyChanged(nameof(CanStartQueue));
+    }
 
-        /// <summary>
-        /// Add an import operation to the queue with validation
-        /// </summary>
+    /// <summary>
+    /// Add an import operation to the queue with validation
+    /// </summary>
     public void AddImportOperation(string archivePath, string targetUsername, long archiveSize, ImportOperation? existingOperation = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetUsername);
+        
         if (!CanAddOperation)
         {
             throw new InvalidOperationException("Cannot add operations while queue is processing");
@@ -207,22 +212,22 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         // Validate archive file exists
         if (!System.IO.File.Exists(archivePath))
         {
-            throw new InvalidOperationException($"Archive file not found: {archivePath}");
+            throw new FileNotFoundException($"Archive file not found: {archivePath}", archivePath);
         }
         
         // NOTE: User validation removed - accounts will be created automatically if needed
         // The UI handles account creation before adding to queue
 
         ImportOperation operation = existingOperation ?? new ImportOperation
-            {
-                ArchivePath = archivePath,
-                TargetUsername = targetUsername,
-                ArchiveSize = archiveSize
-            };
+        {
+            ArchivePath = archivePath,
+            TargetUsername = targetUsername,
+            ArchiveSize = archiveSize
+        };
 
-            _queue.Add(operation);
-            OnPropertyChanged(nameof(CanStartQueue));
-        }
+        _queue.Add(operation);
+        OnPropertyChanged(nameof(CanStartQueue));
+    }
 
         /// <summary>
         /// Remove an operation from the queue
@@ -939,11 +944,17 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 
                 NotificationService.ShowNotification(notificationTitle, notificationMessage, playSound: true);
                 
+                // CRITICAL: Verify SYSTEM access after import
+                if (operation is ImportOperation importOp)
+                {
+                    VerifyImportSecurity(importOp);
+                }
+                
                 // CRITICAL: Show warning if temporary password was set (fallback scenario)
-                if (operation is ImportOperation importOp && result.TemporaryPasswordSet)
+                if (operation is ImportOperation importOpTemp && result.TemporaryPasswordSet)
                 {
                     string message = $"Import completed but a temporary password was set!\n\n" +
-                                    $"Username: {importOp.TargetUsername}\n" +
+                                    $"Username: {importOpTemp.TargetUsername}\n" +
                                     $"Password: {result.TemporaryPassword}\n\n" +
                                     $"IMPORTANT: The user must change this password at first login.\n\n" +
                                     $"This happened because Windows password policy requires a password but none was provided during import.";
@@ -1010,7 +1021,62 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         });
     }
     
+    
     #endregion
+    
+    /// <summary>
+    /// Verify SYSTEM access to imported profile (critical for GPSVC)
+    /// </summary>
+    private void VerifyImportSecurity(ImportOperation importOp)
+    {
+        try
+        {
+            string profilePath = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), 
+                "..",
+                importOp.TargetUsername);
+            
+            if (!System.IO.Directory.Exists(profilePath))
+            {
+                Debug.WriteLine($"Cannot verify security: profile path not found: {profilePath}");
+                return;
+            }
+            
+            Debug.WriteLine($"Verifying SYSTEM access for imported profile: {profilePath}");
+            
+            // Call the native security verification
+            var verifyResult = OpenWizz.UI.Interop.ProfileSecurityManager.RepairProfilePermissions(
+                profilePath,
+                importOp.TargetUsername);
+            
+            if (!verifyResult.VerificationPassed)
+            {
+                string warningMessage = $"SECURITY WARNING: SYSTEM access verification failed for user '{importOp.TargetUsername}'.\n\n" +
+                                       $"This may cause 'Access Denied' or 'Group Policy Client' errors during login.\n\n" +
+                                       $"You may need to manually fix permissions on:\n{profilePath}\\NTUSER.DAT\n\n" +
+                                       $"See the logs for detailed error information.";
+                
+                Debug.WriteLine($"SECURITY VERIFICATION FAILED: {warningMessage}");
+                
+                Application.Current.Dispatcher.Invoke(() =>
+                {
+                    System.Windows.MessageBox.Show(
+                        warningMessage,
+                        "Security Verification Warning",
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Warning);
+                });
+            }
+            else
+            {
+                Debug.WriteLine($"SECURITY VERIFICATION PASSED: SYSTEM has proper access to profile");
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Error during security verification: {ex.Message}");
+        }
+    }
 
     protected void OnPropertyChanged(string propertyName) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

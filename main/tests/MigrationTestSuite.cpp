@@ -918,7 +918,7 @@ namespace MigrationTool::Tests {
         Assert(result, !items.empty(), L"Have items to compress");
 
         CompressionOptions opts;
-        opts.format = OwCompressionFormat::Zip;
+        opts.format = OwCompressionFormat::WizzFolder;  // Use folder format
         opts.level = 6;
 
         auto compResult = CreateArchive(items, archivePath, opts);
@@ -1360,7 +1360,7 @@ namespace MigrationTool::Tests {
             }
 
             CompressionOptions compOpts;
-            compOpts.format = OwCompressionFormat::Zip;
+            compOpts.format = OwCompressionFormat::WizzFolder;  // Use folder format
             compOpts.level = 6;
 
             auto compResult = CreateArchive(itemsToCompress, archivePath, compOpts);
@@ -1677,7 +1677,7 @@ namespace MigrationTool::Tests {
         }
 
         CompressionOptions opts;
-        opts.format = OwCompressionFormat::Zip;
+        opts.format = OwCompressionFormat::WizzFolder;  // Use folder format
         opts.level = 6;
 
         auto compResult = CreateArchive(items, archivePath, opts);

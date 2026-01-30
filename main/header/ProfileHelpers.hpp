@@ -93,6 +93,20 @@ namespace MigrationTool {
         const std::wstring& extractDir, 
         const std::wstring& profilePath);
 
+    /// <summary>
+    /// Translate SIDs inside NTUSER.DAT after restoration
+    /// This is CRITICAL for fixing "Accès refusé" (Access Denied) after profile migration
+    /// The internal registry ACLs must reference the new user's SID, not the source user
+    /// </summary>
+    /// <param name="profilePath">Path to the target profile directory</param>
+    /// <param name="sourceSid">Original user's SID (from archive manifest)</param>
+    /// <param name="targetSid">New user's SID</param>
+    /// <returns>True if translation succeeded or was not needed, false on failure</returns>
+    bool TranslateNtuserDatSids(
+        const std::wstring& profilePath,
+        const std::wstring& sourceSid,
+        const std::wstring& targetSid);
+
     // ========================================================================
     // Folder Restoration Helpers
     // ========================================================================

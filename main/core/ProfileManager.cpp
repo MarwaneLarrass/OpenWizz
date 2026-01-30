@@ -619,53 +619,65 @@ namespace MigrationTool {
             }
 
             // ================================================================
-            // Compression
+            // Finalization - Rename staging to final .wizz folder OR compress
             // ================================================================
-            if (options.compressOutput) {
-                ReportProgress(80, L"Creating archive...");
-
-                std::vector<std::wstring> items;
-                for (const auto& entry : std::filesystem::directory_iterator(stagingDir)) {
-                    items.push_back(entry.path().wstring());
-                }
-
-                CompressionOptions zipOpts;
-                zipOpts.format = options.password.empty() ? OwCompressionFormat::Zip : OwCompressionFormat::SevenZip;
-                zipOpts.level = 6;
-                zipOpts.solidArchive = false;
-                zipOpts.verbose = true;
-                zipOpts.password = options.password;
+            if (options.compressOutput && options.useZstdCompression) {
+                // Use zstd compression to create .wizz.zst file
+                ReportProgress(80, L"Preparing compression...");
 
                 std::filesystem::create_directories(destinationPath);
                 
-                std::wstring archivePath = destinationPath;
-                if (!archivePath.empty() && archivePath.back() != L'\\') {
-                    archivePath += L'\\';
+                std::wstring finalArchivePath = destinationPath;
+                if (!finalArchivePath.empty() && finalArchivePath.back() != L'\\') {
+                    finalArchivePath += L'\\';
+                }
+                finalArchivePath += username + L".wizz.zst";
+
+                // TODO: Full zstd directory compression implementation pending
+                // ZstdCompressor::CompressDirectory requires tar-like streaming
+                // For now, fall back to .wizz folder export
+                
+                OwLog::Info(L"Zstd directory compression pending full implementation", L"Export");
+                
+                // Fallback: export as .wizz folder
+                std::wstring wizzFolderPath = destinationPath;
+                if (!wizzFolderPath.empty() && wizzFolderPath.back() != L'\\') {
+                    wizzFolderPath += L'\\';
+                }
+                wizzFolderPath += username + L".wizz";
+                
+                if (std::filesystem::exists(wizzFolderPath)) {
+                    std::filesystem::remove_all(wizzFolderPath);
                 }
                 
-                std::wstring ext = options.password.empty() ? L".wizz.zip" : L".wizz.7z";
-                archivePath += username + ext;
-
-                ReportProgress(85, L"Compressing...");
-
-                auto zipRes = CreateArchive(items, archivePath, zipOpts);
+                std::filesystem::rename(stagingDir, wizzFolderPath);
                 
-                if (!zipRes.success) {
-                    return { false, ErrorHandling::MakeError(
-                        OwErrorCode::COMPRESSION_FAILED, zipRes.message, L"Export") };
+                OwLog::Success(std::format(L"Exported to: {}", wizzFolderPath), L"Export");
+                ReportProgress(99, L"Export complete (compression will be available in future update)");
+            }
+            else {
+                // DEFAULT: Export as .wizz folder (no compression)
+                ReportProgress(90, L"Finalizing export...");
+                
+                std::filesystem::create_directories(destinationPath);
+                
+                std::wstring finalPath = destinationPath;
+                if (!finalPath.empty() && finalPath.back() != L'\\') {
+                    finalPath += L'\\';
                 }
-
-                // Store compressed size in manifest (for reference)
-                manifest.integrity.totalCompressedSize = zipRes.outputBytes;
-
-                OwLog::Success(std::format(L"Archive: {} ({} MB)",
-                    archivePath, zipRes.outputBytes / 1024 / 1024), L"Export");
+                finalPath += username + L".wizz";
                 
-                double ratio = zipRes.inputBytes > 0 
-                    ? (1.0 - static_cast<double>(zipRes.outputBytes) / static_cast<double>(zipRes.inputBytes)) * 100.0 : 0.0;
+                // Remove existing .wizz folder if it exists
+                if (std::filesystem::exists(finalPath)) {
+                    std::filesystem::remove_all(finalPath);
+                }
                 
-                ReportProgress(99, std::format(L"Complete ({}% compressed)",
-                    static_cast<int>(ratio)));
+                // Rename staging directory to final .wizz folder
+                std::filesystem::rename(stagingDir, finalPath);
+                
+                OwLog::Success(std::format(L"Exported to: {}", finalPath), L"Export");
+                
+                ReportProgress(99, L"Export complete");
             }
 
             ReportProgress(100, std::format(L"Export complete - {} files, {} MB",
@@ -901,6 +913,37 @@ namespace MigrationTool {
             // CRITICAL FIX: Restore NTUSER.DAT if available
             // ================================================================
             RestoreNtuserDat(extractDir, profilePath.wstring());
+
+            // ================================================================
+            // CRITICAL FIX: Translate NTUSER.DAT internal SIDs
+            // This fixes "Échec de la connexion - Accès refusé" (GPSVC Access Denied)
+            // The internal registry ACLs must reference the new user's SID
+            // ================================================================
+            OwLog::Info(std::format(L"Checking SID translation prerequisites:"), L"Import");
+            OwLog::Info(std::format(L"  hasManifest: {}", hasManifest ? L"YES" : L"NO"), L"Import");
+            OwLog::Info(std::format(L"  manifest.originalSid: '{}'", manifest.originalSid), L"Import");
+            OwLog::Info(std::format(L"  importResult.targetSid: '{}'", importResult.targetSid), L"Import");
+            
+            if (hasManifest && !manifest.originalSid.empty() && !importResult.targetSid.empty()) {
+                ReportProgress(58, L"Translating registry permissions...");
+                OwLog::Info(L"Starting NTUSER.DAT SID translation...", L"Import");
+                
+                if (TranslateNtuserDatSids(profilePath.wstring(), manifest.originalSid, importResult.targetSid)) {
+                    OwLog::Success(L"NTUSER.DAT SID translation completed - GPSVC fix applied", L"Import");
+                } else {
+                    OwLog::Error(L"NTUSER.DAT SID translation failed - user may experience 'Accès refusé' on first login", L"Import");
+                    importResult.warnings.emplace_back(L"Registry SID translation failed - manual repair may be needed");
+                }
+            } else if (!hasManifest) {
+                OwLog::Warn(L"No manifest available - skipping NTUSER.DAT SID translation", L"Import");
+                OwLog::Warn(L"User WILL experience 'Accès refusé' error on login!", L"Import");
+            } else if (manifest.originalSid.empty()) {
+                OwLog::Error(L"Original SID not in manifest - cannot translate NTUSER.DAT permissions", L"Import");
+                OwLog::Error(L"User WILL experience 'Accès refusé' error on login!", L"Import");
+            } else {
+                OwLog::Error(L"Target SID not available - cannot translate NTUSER.DAT permissions", L"Import");
+                OwLog::Error(L"User WILL experience 'Accès refusé' error on login!", L"Import");
+            }
 
             ReportProgress(60, L"Files restored");
 

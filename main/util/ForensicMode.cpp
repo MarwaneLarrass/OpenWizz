@@ -473,7 +473,7 @@ OfflineExportResult DeadDiskRecoveryScanner::ExportOfflineProfile(
         }
         
         CompressionOptions zipOpts;
-        zipOpts.format = OwCompressionFormat::Zip;
+        zipOpts.format = OwCompressionFormat::WizzFolder;  // Use folder format (no compression)
         zipOpts.level = 6;
         
         fs::create_directories(destinationPath);

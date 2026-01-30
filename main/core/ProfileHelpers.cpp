@@ -316,6 +316,399 @@ namespace {
     }
 
     // ========================================================================
+    // NTUSER.DAT SID Translation Implementation
+    // Fixes the "Transwiz Gap" - internal registry ACLs still pointing to source SID
+    // ========================================================================
+
+    namespace {
+        /// <summary>
+        /// Enable a specific privilege in the current process token
+        /// </summary>
+        bool EnablePrivilegeLocal(const wchar_t* privilegeName) {
+            HANDLE hToken = nullptr;
+            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken)) {
+                return false;
+            }
+
+            LUID luid{};
+            if (!LookupPrivilegeValueW(nullptr, privilegeName, &luid)) {
+                CloseHandle(hToken);
+                return false;
+            }
+
+            TOKEN_PRIVILEGES tp{};
+            tp.PrivilegeCount = 1;
+            tp.Privileges[0].Luid = luid;
+            tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+
+            bool result = AdjustTokenPrivileges(hToken, FALSE, &tp, sizeof(tp), nullptr, nullptr) != FALSE;
+            CloseHandle(hToken);
+            return result && GetLastError() != ERROR_NOT_ALL_ASSIGNED;
+        }
+
+        /// <summary>
+        /// Enable required privileges for registry hive operations
+        /// </summary>
+        void EnableHivePrivileges() {
+            EnablePrivilegeLocal(SE_RESTORE_NAME);
+            EnablePrivilegeLocal(SE_BACKUP_NAME);
+            EnablePrivilegeLocal(SE_TAKE_OWNERSHIP_NAME);
+            EnablePrivilegeLocal(SE_SECURITY_NAME);
+        }
+
+        /// <summary>
+        /// Compare two SIDs for equality
+        /// </summary>
+        bool SidsEqualLocal(PSID sid1, PSID sid2) {
+            if (!sid1 || !sid2) return false;
+            return EqualSid(sid1, sid2) != FALSE;
+        }
+
+        /// <summary>
+        /// Translate SIDs in an ACL from source to target
+        /// Returns new ACL (caller must LocalFree) or nullptr if no changes needed
+        /// </summary>
+        PACL TranslateAclSidsLocal(PACL sourceAcl, PSID sourceSid, PSID targetSid) {
+            if (!sourceAcl || !sourceSid || !targetSid) return nullptr;
+            
+            ACL_SIZE_INFORMATION aclSizeInfo{};
+            if (!GetAclInformation(sourceAcl, &aclSizeInfo, sizeof(aclSizeInfo), AclSizeInformation)) {
+                return nullptr;
+            }
+            
+            bool needsTranslation = false;
+            
+            // First pass: check if any ACE contains the source SID
+            for (DWORD i = 0; i < aclSizeInfo.AceCount; ++i) {
+                LPVOID ace = nullptr;
+                if (!GetAce(sourceAcl, i, &ace)) continue;
+                
+                auto* aceHeader = static_cast<PACE_HEADER>(ace);
+                PSID aceSid = nullptr;
+                
+                switch (aceHeader->AceType) {
+                    case ACCESS_ALLOWED_ACE_TYPE:
+                        aceSid = &(static_cast<PACCESS_ALLOWED_ACE>(ace)->SidStart);
+                        break;
+                    case ACCESS_DENIED_ACE_TYPE:
+                        aceSid = &(static_cast<PACCESS_DENIED_ACE>(ace)->SidStart);
+                        break;
+                    default:
+                        continue;
+                }
+                
+                if (aceSid && SidsEqualLocal(aceSid, sourceSid)) {
+                    needsTranslation = true;
+                    break;
+                }
+            }
+            
+            if (!needsTranslation) return nullptr;
+            
+            // Calculate new ACL size
+            DWORD sourceSidLen = GetLengthSid(sourceSid);
+            DWORD targetSidLen = GetLengthSid(targetSid);
+            LONG sizeDelta = static_cast<LONG>(targetSidLen) - static_cast<LONG>(sourceSidLen);
+            
+            DWORD sidReplacements = 0;
+            for (DWORD i = 0; i < aclSizeInfo.AceCount; ++i) {
+                LPVOID ace = nullptr;
+                if (!GetAce(sourceAcl, i, &ace)) continue;
+                
+                auto* aceHeader = static_cast<PACE_HEADER>(ace);
+                PSID aceSid = nullptr;
+                
+                if (aceHeader->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+                    aceSid = &(static_cast<PACCESS_ALLOWED_ACE>(ace)->SidStart);
+                } else if (aceHeader->AceType == ACCESS_DENIED_ACE_TYPE) {
+                    aceSid = &(static_cast<PACCESS_DENIED_ACE>(ace)->SidStart);
+                }
+                
+                if (aceSid && SidsEqualLocal(aceSid, sourceSid)) {
+                    ++sidReplacements;
+                }
+            }
+            
+            // Allocate new ACL
+            DWORD newAclSize = aclSizeInfo.AclBytesInUse + (sizeDelta * static_cast<LONG>(sidReplacements));
+            if (newAclSize < sizeof(ACL)) newAclSize = sizeof(ACL) + 256;
+            
+            auto* newAcl = static_cast<PACL>(LocalAlloc(LPTR, newAclSize));
+            if (!newAcl) return nullptr;
+            
+            if (!InitializeAcl(newAcl, newAclSize, ACL_REVISION)) {
+                LocalFree(newAcl);
+                return nullptr;
+            }
+            
+            // Copy ACEs with SID translation
+            for (DWORD i = 0; i < aclSizeInfo.AceCount; ++i) {
+                LPVOID ace = nullptr;
+                if (!GetAce(sourceAcl, i, &ace)) continue;
+                
+                auto* aceHeader = static_cast<PACE_HEADER>(ace);
+                PSID aceSid = nullptr;
+                ACCESS_MASK accessMask = 0;
+                
+                if (aceHeader->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+                    auto* allowedAce = static_cast<PACCESS_ALLOWED_ACE>(ace);
+                    aceSid = &allowedAce->SidStart;
+                    accessMask = allowedAce->Mask;
+                } else if (aceHeader->AceType == ACCESS_DENIED_ACE_TYPE) {
+                    auto* deniedAce = static_cast<PACCESS_DENIED_ACE>(ace);
+                    aceSid = &deniedAce->SidStart;
+                    accessMask = deniedAce->Mask;
+                } else {
+                    AddAce(newAcl, ACL_REVISION, MAXDWORD, ace, aceHeader->AceSize);
+                    continue;
+                }
+                
+                PSID sidToUse = SidsEqualLocal(aceSid, sourceSid) ? targetSid : aceSid;
+                
+                if (aceHeader->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+                    AddAccessAllowedAceEx(newAcl, ACL_REVISION, aceHeader->AceFlags, accessMask, sidToUse);
+                } else {
+                    AddAccessDeniedAceEx(newAcl, ACL_REVISION, aceHeader->AceFlags, accessMask, sidToUse);
+                }
+            }
+            
+            return newAcl;
+        }
+
+        /// <summary>
+        /// Recursively translate SIDs in registry key security descriptors
+        /// </summary>
+        void TranslateRegistryKeySecurityRecursiveLocal(
+            HKEY hKey,
+            PSID sourceSid,
+            PSID targetSid,
+            int32_t* keysProcessed,
+            int32_t* keysTranslated)
+        {
+            if (!hKey || !sourceSid || !targetSid) return;
+            
+            // Get current security descriptor
+            DWORD sdSize = 0;
+            LONG result = RegGetKeySecurity(hKey, 
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                nullptr, &sdSize);
+            
+            if (result == ERROR_INSUFFICIENT_BUFFER && sdSize > 0) {
+                auto sdBuffer = std::make_unique<BYTE[]>(sdSize);
+                auto* pSD = reinterpret_cast<PSECURITY_DESCRIPTOR>(sdBuffer.get());
+                
+                result = RegGetKeySecurity(hKey,
+                    OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                    pSD, &sdSize);
+                
+                if (result == ERROR_SUCCESS) {
+                    if (keysProcessed) ++(*keysProcessed);
+                    
+                    // Check/translate owner
+                    PSID owner = nullptr;
+                    BOOL ownerDefaulted = FALSE;
+                    bool ownerChanged = false;
+                    
+                    if (GetSecurityDescriptorOwner(pSD, &owner, &ownerDefaulted) && owner) {
+                        if (SidsEqualLocal(owner, sourceSid)) {
+                            ownerChanged = true;
+                        }
+                    }
+                    
+                    // Check/translate DACL
+                    PACL dacl = nullptr;
+                    BOOL daclPresent = FALSE;
+                    BOOL daclDefaulted = FALSE;
+                    PACL newDacl = nullptr;
+                    
+                    if (GetSecurityDescriptorDacl(pSD, &daclPresent, &dacl, &daclDefaulted) && 
+                        daclPresent && dacl) {
+                        newDacl = TranslateAclSidsLocal(dacl, sourceSid, targetSid);
+                    }
+                    
+                    // Apply changes if needed
+                    if (ownerChanged || newDacl) {
+                        SECURITY_INFORMATION si = 0;
+                        
+                        if (ownerChanged) si |= OWNER_SECURITY_INFORMATION;
+                        if (newDacl) si |= DACL_SECURITY_INFORMATION;
+                        
+                        SECURITY_DESCRIPTOR newSD{};
+                        InitializeSecurityDescriptor(&newSD, SECURITY_DESCRIPTOR_REVISION);
+                        
+                        if (ownerChanged) {
+                            SetSecurityDescriptorOwner(&newSD, targetSid, FALSE);
+                        } else if (owner) {
+                            SetSecurityDescriptorOwner(&newSD, owner, ownerDefaulted);
+                        }
+                        
+                        if (newDacl) {
+                            SetSecurityDescriptorDacl(&newSD, TRUE, newDacl, FALSE);
+                        } else if (daclPresent && dacl) {
+                            SetSecurityDescriptorDacl(&newSD, daclPresent, dacl, daclDefaulted);
+                        }
+                        
+                        result = RegSetKeySecurity(hKey, si, &newSD);
+                        
+                        if (result == ERROR_SUCCESS && keysTranslated) {
+                            ++(*keysTranslated);
+                        }
+                        
+                        if (newDacl) {
+                            LocalFree(newDacl);
+                        }
+                    }
+                }
+            }
+            
+            // Enumerate and process subkeys
+            DWORD subKeyIndex = 0;
+            std::array<wchar_t, 256> subKeyName{};
+            
+            while (true) {
+                DWORD nameLen = static_cast<DWORD>(subKeyName.size());
+                result = RegEnumKeyExW(hKey, subKeyIndex, subKeyName.data(), 
+                    &nameLen, nullptr, nullptr, nullptr, nullptr);
+                
+                if (result != ERROR_SUCCESS) break;
+                
+                HKEY hSubKey = nullptr;
+                result = RegOpenKeyExW(hKey, subKeyName.data(), 0,
+                    KEY_READ | KEY_WRITE | READ_CONTROL | WRITE_OWNER | WRITE_DAC,
+                    &hSubKey);
+                
+                if (result == ERROR_SUCCESS) {
+                    TranslateRegistryKeySecurityRecursiveLocal(hSubKey, sourceSid, targetSid,
+                        keysProcessed, keysTranslated);
+                    RegCloseKey(hSubKey);
+                }
+                
+                ++subKeyIndex;
+            }
+        }
+    } // anonymous namespace
+
+    bool TranslateNtuserDatSids(
+        const std::wstring& profilePath,
+        const std::wstring& sourceSid,
+        const std::wstring& targetSid)
+    {
+        // Validate inputs
+        if (profilePath.empty() || sourceSid.empty() || targetSid.empty()) {
+            OwLog::Warn(L"TranslateNtuserDatSids: Invalid parameters", L"Import");
+            return false;
+        }
+
+        // Skip if source and target are the same (no translation needed)
+        if (sourceSid == targetSid) {
+            OwLog::Info(L"TranslateNtuserDatSids: Source and target SIDs are identical, skipping", L"Import");
+            return true;
+        }
+
+        // Build path to NTUSER.DAT
+        std::filesystem::path ntuserPath = std::filesystem::path(profilePath) / L"NTUSER.DAT";
+        
+        if (!std::filesystem::exists(ntuserPath)) {
+            OwLog::Warn(L"TranslateNtuserDatSids: NTUSER.DAT not found at " + ntuserPath.wstring(), L"Import");
+            return false;
+        }
+
+        OwLog::Info(std::format(L"Translating NTUSER.DAT internal SIDs: {} -> {}", sourceSid, targetSid), L"Import");
+        OwLog::Info(L"This fixes the 'Accès refusé' (Access Denied) GPSVC error", L"Import");
+
+        // Enable required privileges
+        EnableHivePrivileges();
+
+        // Convert SID strings to PSID
+        PSID pSourceSid = nullptr;
+        PSID pTargetSid = nullptr;
+        
+        if (!ConvertStringSidToSidW(sourceSid.c_str(), &pSourceSid)) {
+            OwLog::Warn(std::format(L"TranslateNtuserDatSids: Invalid source SID: {}", sourceSid), L"Import");
+            return false;
+        }
+        
+        if (!ConvertStringSidToSidW(targetSid.c_str(), &pTargetSid)) {
+            LocalFree(pSourceSid);
+            OwLog::Warn(std::format(L"TranslateNtuserDatSids: Invalid target SID: {}", targetSid), L"Import");
+            return false;
+        }
+
+        // Generate unique key name for loading hive
+        DWORD tickCount = GetTickCount();
+        std::wstring tempKeyName = std::format(L"OpenWizz_Temp_{}", tickCount);
+
+        // Temporarily remove Hidden/System attributes from NTUSER.DAT
+        DWORD originalAttrs = GetFileAttributesW(ntuserPath.c_str());
+        if (originalAttrs != INVALID_FILE_ATTRIBUTES && 
+            (originalAttrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0) {
+            DWORD newAttrs = originalAttrs & ~(FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+            if (newAttrs == 0) newAttrs = FILE_ATTRIBUTE_NORMAL;
+            SetFileAttributesW(ntuserPath.c_str(), newAttrs);
+        }
+
+        // Load the hive
+        LONG loadResult = RegLoadKeyW(HKEY_USERS, tempKeyName.c_str(), ntuserPath.c_str());
+        
+        if (loadResult != ERROR_SUCCESS) {
+            // Restore attributes
+            if (originalAttrs != INVALID_FILE_ATTRIBUTES) {
+                SetFileAttributesW(ntuserPath.c_str(), originalAttrs);
+            }
+            LocalFree(pSourceSid);
+            LocalFree(pTargetSid);
+            
+            OwLog::Warn(std::format(L"TranslateNtuserDatSids: RegLoadKey failed with error {} - hive may be in use", loadResult), L"Import");
+            return false;
+        }
+
+        OwLog::Info(L"NTUSER.DAT hive loaded successfully", L"Import");
+
+        // Open the loaded hive root
+        HKEY hLoadedHive = nullptr;
+        LONG openResult = RegOpenKeyExW(HKEY_USERS, tempKeyName.c_str(), 0,
+            KEY_READ | KEY_WRITE | READ_CONTROL | WRITE_OWNER | WRITE_DAC,
+            &hLoadedHive);
+
+        int32_t keysProcessed = 0;
+        int32_t keysTranslated = 0;
+
+        if (openResult == ERROR_SUCCESS && hLoadedHive) {
+            // Perform recursive SID translation
+            TranslateRegistryKeySecurityRecursiveLocal(
+                hLoadedHive,
+                pSourceSid,
+                pTargetSid,
+                &keysProcessed,
+                &keysTranslated);
+            
+            RegCloseKey(hLoadedHive);
+        }
+
+        // Unload the hive (saves changes)
+        LONG unloadResult = RegUnLoadKeyW(HKEY_USERS, tempKeyName.c_str());
+
+        // Restore original attributes
+        if (originalAttrs != INVALID_FILE_ATTRIBUTES) {
+            SetFileAttributesW(ntuserPath.c_str(), originalAttrs);
+        }
+
+        // Cleanup
+        LocalFree(pSourceSid);
+        LocalFree(pTargetSid);
+
+        if (unloadResult != ERROR_SUCCESS) {
+            OwLog::Warn(std::format(L"TranslateNtuserDatSids: RegUnLoadKey failed with error {}", unloadResult), L"Import");
+            return false;
+        }
+
+        OwLog::Success(std::format(L"NTUSER.DAT SID translation: {} keys processed, {} translated", 
+            keysProcessed, keysTranslated), L"Import");
+        
+        return true;
+    }
+
+    // ========================================================================
     // Folder Restoration Helpers
     // ========================================================================
 

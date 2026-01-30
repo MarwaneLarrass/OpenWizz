@@ -1,59 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="App_Name" xml:space="preserve">
     <value>OpenWizz</value>
   </data>
   <data name="App_Subtitle" xml:space="preserve">
-    <value>Outil de Migration de Profils - Alpha 0.3</value>
+    <value>Profile Migration Tool - Alpha 0.3</value>
   </data>
   <data name="App_Title" xml:space="preserve">
     <value>OpenWizz</value>
   </data>
   <data name="App_TitleFull" xml:space="preserve">
-    <value>OpenWizz - Outil de Migration de Profils</value>
+    <value>OpenWizz - Profile Migration Tool</value>
   </data>
   <data name="App_Version" xml:space="preserve">
     <value>Version {0}</value>
-  </data>
-  <data name="Button_Apply" xml:space="preserve">
-    <value>Appliquer</value>
-  </data>
-  <data name="Button_Cancel" xml:space="preserve">
-    <value>Annuler</value>
-  </data>
-  <data name="Button_Close" xml:space="preserve">
-    <value>Fermer</value>
-  </data>
-  <data name="Button_Delete" xml:space="preserve">
-    <value>Supprimer</value>
-  </data>
-  <data name="Button_Edit" xml:space="preserve">
-    <value>Modifier</value>
-  </data>
-  <data name="Button_No" xml:space="preserve">
-    <value>Non</value>
-  </data>
-  <data name="Button_OK" xml:space="preserve">
-    <value>OK</value>
-  </data>
-  <data name="Button_Refresh" xml:space="preserve">
-    <value>Actualiser</value>
-  </data>
-  <data name="Button_Save" xml:space="preserve">
-    <value>Enregistrer</value>
-  </data>
-  <data name="Button_Yes" xml:space="preserve">
-    <value>Oui</value>
   </data>
   <data name="Common_Add" xml:space="preserve">
     <value>Ajouter</value>
   </data>
   <data name="Common_All" xml:space="preserve">
-    <value>Tous</value>
+    <value>Tout</value>
   </data>
   <data name="Common_Apply" xml:space="preserve">
     <value>Appliquer</value>
@@ -80,7 +58,7 @@
     <value>Supprimer</value>
   </data>
   <data name="Common_Edit" xml:space="preserve">
-    <value>Modifier</value>
+    <value>Éditer</value>
   </data>
   <data name="Common_Error" xml:space="preserve">
     <value>Erreur</value>
@@ -152,13 +130,13 @@
     <value>Oui</value>
   </data>
   <data name="Dialog_FolderSelection" xml:space="preserve">
-    <value>Sélection du dossier</value>
+    <value>Sélection de dossier</value>
   </data>
   <data name="Dialog_PasswordInput_Cancel" xml:space="preserve">
     <value>Annuler</value>
   </data>
   <data name="Dialog_PasswordInput_Message" xml:space="preserve">
-    <value>Entrez le mot de passe pour ouvrir l&apos;archive:</value>
+    <value>Entrez le mot de passe pour ouvrir l'archive :</value>
   </data>
   <data name="Dialog_PasswordInput_OK" xml:space="preserve">
     <value>OK</value>
@@ -173,34 +151,34 @@
     <value>Mot de passe requis</value>
   </data>
   <data name="Dialog_SelectArchive" xml:space="preserve">
-    <value>Sélectionner une archive</value>
+    <value>Sélectionner l'archive de profil</value>
   </data>
   <data name="Dialog_SelectDestination" xml:space="preserve">
-    <value>Sélectionner la destination d'export</value>
+    <value>Sélectionner la destination d'exportation</value>
   </data>
   <data name="Error_AccessDenied" xml:space="preserve">
     <value>Accès refusé</value>
   </data>
   <data name="Error_AddToQueueFailed" xml:space="preserve">
-    <value>Impossible d&apos;ajouter Ã  la file</value>
+    <value>Impossible d'ajouter à la file d'attente</value>
   </data>
   <data name="Error_ExportFailed" xml:space="preserve">
-    <value>Échec de l'export</value>
+    <value>Échec de l'exportation</value>
   </data>
   <data name="Error_ImportFailed" xml:space="preserve">
-    <value>Échec de l'import</value>
+    <value>Échec de l'importation</value>
   </data>
   <data name="Error_InsufficientSpace" xml:space="preserve">
     <value>Espace disque insuffisant</value>
   </data>
   <data name="Error_InvalidArchive" xml:space="preserve">
-    <value>Fichier archive invalide</value>
+    <value>Fichier d'archive invalide</value>
   </data>
   <data name="Error_LoadProfilesFailed" xml:space="preserve">
     <value>Échec du chargement des profils</value>
   </data>
   <data name="Error_Unknown" xml:space="preserve">
-    <value>Une erreur inconnue s&apos;est produite</value>
+    <value>Une erreur inconnue s'est produite</value>
   </data>
   <data name="Header_RefreshTooltip" xml:space="preserve">
     <value>Actualiser la liste des profils (F5)</value>
@@ -224,28 +202,28 @@
     <value>Profils</value>
   </data>
   <data name="Menu_Queue" xml:space="preserve">
-    <value>File d&apos;attente</value>
+    <value>File d'attente</value>
   </data>
   <data name="Menu_Settings" xml:space="preserve">
-    <value>ParamÃ¨tres</value>
+    <value>Paramètres</value>
   </data>
   <data name="Message_AccountDisabledFixed" xml:space="preserve">
-    <value>Le compte &apos;{0}&apos; Ã©tait dÃ©sactivÃ© et a Ã©tÃ© activÃ© automatiquement.</value>
+    <value>Le compte '{0}' était désactivé et a été automatiquement activé.</value>
   </data>
   <data name="Message_AccountLockedFixed" xml:space="preserve">
-    <value>Le compte &apos;{0}&apos; Ã©tait verrouillÃ© et a Ã©tÃ© dÃ©verrouillÃ© automatiquement.</value>
+    <value>Le compte '{0}' était verrouillé et a été automatiquement déverrouillé.</value>
   </data>
   <data name="Message_AddedToQueue" xml:space="preserve">
-    <value>&apos;{0}&apos; ajoutÃ© Ã  la file</value>
+    <value>'{0}' ajouté à la file d'attente</value>
   </data>
   <data name="Message_AlreadyInQueue" xml:space="preserve">
-    <value>&apos;{0}&apos; est dÃ©jÃ  dans la file</value>
+    <value>'{0}' est déjà dans la file d'attente</value>
   </data>
   <data name="Message_ArchiveNotFound" xml:space="preserve">
-    <value>Fichier archive introuvable.</value>
+    <value>Fichier d'archive introuvable.</value>
   </data>
   <data name="Message_ClearPending" xml:space="preserve">
-    <value>Effacer {0} opération(s) en attente?</value>
+    <value>Supprimer toutes les {0} opération(s) en attente de la file ?</value>
   </data>
   <data name="Message_Confirm" xml:space="preserve">
     <value>Confirmer</value>
@@ -257,67 +235,67 @@
     <value>Erreur</value>
   </data>
   <data name="Message_ExportFailed" xml:space="preserve">
-    <value>Échec de l'export: {0}</value>
+    <value>Échec de l'exportation : {0}</value>
   </data>
   <data name="Message_ExportSuccess" xml:space="preserve">
-    <value>Profil exporté avec succès vers:
+    <value>Profil exporté avec succès vers :
 {0}</value>
   </data>
   <data name="Message_GoToQueueNow" xml:space="preserve">
-    <value>Voulez-vous aller Ã  l&apos;onglet File maintenant?</value>
+    <value>Voulez-vous aller à l'onglet File d'attente maintenant ?</value>
   </data>
   <data name="Message_GroupPolicyBlocked" xml:space="preserve">
-    <value>La connexion au compte &apos;{0}&apos; peut Ã©chouer Ã  cause d&apos;une stratÃ©gie de groupe.
+    <value>La connexion au compte '{0}' peut échouer en raison de restrictions de stratégie de groupe.
 
-OpenWizz a tentÃ© de configurer automatiquement les droits de connexion, mais certaines restrictions peuvent persister.
+OpenWizz a tenté de configurer automatiquement les droits de connexion, mais certaines restrictions peuvent persister.
 
-Actions recommandÃ©es:
-1. VÃ©rifier que le compte n&apos;est pas dÃ©sactivÃ©
-2. Accorder manuellement le droit &apos;Ouvrir une session localement&apos;
-3. VÃ©rifier les stratÃ©gies de groupe locales (gpedit.msc)
-4. RedÃ©marrer l&apos;ordinateur aprÃ¨s l&apos;import
+Actions recommandées :
+1. Vérifiez que le compte n'est pas désactivé
+2. Accordez manuellement le droit 'Ouvrir une session localement'
+3. Vérifiez les stratégies de groupe locales (gpedit.msc)
+4. Redémarrez l'ordinateur après l'importation
 
-Souhaitez-vous afficher les instructions dÃ©taillÃ©es de dÃ©pannage?</value>
+Voulez-vous voir les instructions de dépannage détaillées ?</value>
   </data>
   <data name="Message_GroupPolicyWarning" xml:space="preserve">
-    <value>AVERTISSEMENT: ProblÃ¨me de StratÃ©gie de Groupe</value>
+    <value>ATTENTION : Problème de stratégie de groupe</value>
   </data>
   <data name="Message_ImportFailed" xml:space="preserve">
-    <value>Échec de l&apos;import: {0}</value>
+    <value>Échec de l'importation : {0}</value>
   </data>
   <data name="Message_ImportSuccess" xml:space="preserve">
-    <value>Profil importé avec succès vers &apos;{0}&apos;</value>
+    <value>Profil importé avec succès vers '{0}'</value>
   </data>
   <data name="Message_Information" xml:space="preserve">
     <value>Information</value>
   </data>
   <data name="Message_InvalidUsername" xml:space="preserve">
-    <value>Nom d&apos;utilisateur invalide.</value>
+    <value>Nom d'utilisateur invalide.</value>
   </data>
   <data name="Message_LanguageChanged" xml:space="preserve">
-    <value>Langue modifiÃ©e avec succÃ¨s!
+    <value>Langue modifiée avec succès !
 
-Certains Ã©lÃ©ments ont Ã©tÃ© mis Ã  jour automatiquement. Pour que tous les changements prennent effet, veuillez redÃ©marrer l&apos;application.
+Certains éléments ont été mis à jour automatiquement. Pour que tous les changements prennent effet, veuillez redémarrer l'application.
 
-Voulez-vous redÃ©marrer maintenant?</value>
+Voulez-vous redémarrer maintenant ?</value>
   </data>
   <data name="Message_LanguageChangeFailed" xml:space="preserve">
-    <value>Ã‰chec du changement de langue: {0}</value>
+    <value>Échec du changement de langue : {0}</value>
   </data>
   <data name="Message_LogonRightsConfigured" xml:space="preserve">
-    <value>Droits de connexion configurÃ©s avec succÃ¨s pour &apos;{0}&apos;.
+    <value>Droits de connexion configurés avec succès pour '{0}'.
 
-Si vous rencontrez toujours des problÃ¨mes de connexion, redÃ©marrez votre ordinateur.</value>
+Si vous rencontrez toujours des problèmes de connexion, redémarrez votre ordinateur.</value>
   </data>
   <data name="Message_LogonRightsFailed" xml:space="preserve">
-    <value>Ã‰chec de la configuration des droits de connexion pour &apos;{0}&apos;.
+    <value>Échec de la configuration des droits de connexion pour '{0}'.
 
-Vous devrez peut-Ãªtre configurer manuellement:
-1. Ouvrir &apos;secpol.msc&apos; (StratÃ©gie de sÃ©curitÃ© locale)
-2. Aller Ã  : StratÃ©gies locales &gt; Attribution des droits utilisateur
-3. Double-cliquer sur &apos;Ouvrir une session localement&apos;
-4. Ajouter l&apos;utilisateur &apos;{0}&apos;
-5. Cliquer sur OK et redÃ©marrer</value>
+Vous devrez peut-être configurer manuellement :
+1. Ouvrez 'secpol.msc' (Stratégie de sécurité locale)
+2. Allez à : Stratégies locales &gt; Attribution des droits utilisateur
+3. Double-cliquez sur 'Ouvrir une session localement'
+4. Ajoutez l'utilisateur '{0}'
+5. Cliquez sur OK et redémarrez</value>
   </data>
   <data name="Message_NoProfiles" xml:space="preserve">
     <value>Aucun profil trouvé</value>
@@ -326,37 +304,37 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Mot de passe incorrect.</value>
   </data>
   <data name="Message_ProfileAddedToQueue" xml:space="preserve">
-    <value>Le profil &apos;{0}&apos; a Ã©tÃ© ajoutÃ© Ã  la file d&apos;export.</value>
+    <value>Le profil '{0}' a été ajouté à la file d'exportation.</value>
   </data>
   <data name="Message_ProfileNotInStartMenu" xml:space="preserve">
-    <value>Profil importÃ©, mais peut ne pas apparaÃ®tre dans le menu DÃ©marrer avant la prochaine connexion.</value>
+    <value>Profil importé mais peut ne pas apparaître dans le menu Démarrer avant la prochaine connexion.</value>
   </data>
   <data name="Message_ProfilesAddedToQueue" xml:space="preserve">
-    <value>{0} profils ont Ã©tÃ© ajoutÃ©s Ã  la file d&apos;export:</value>
+    <value>{0} profils ont été ajoutés à la file d'exportation :</value>
   </data>
   <data name="Message_QueueComplete" xml:space="preserve">
-    <value>Traitement de la file terminÃ©!</value>
+    <value>Traitement de la file d'attente terminé !</value>
   </data>
   <data name="Message_RestartRequired" xml:space="preserve">
-    <value>RedÃ©marrage requis</value>
+    <value>Redémarrage requis</value>
   </data>
   <data name="Message_SelectArchive" xml:space="preserve">
-    <value>Veuillez sÃ©lectionner un fichier archive</value>
+    <value>Veuillez sélectionner un fichier d'archive</value>
   </data>
   <data name="Message_SelectDestination" xml:space="preserve">
-    <value>Veuillez sÃ©lectionner un dossier de destination</value>
+    <value>Veuillez sélectionner un dossier de destination</value>
   </data>
   <data name="Message_SelectProfile" xml:space="preserve">
-    <value>Veuillez sÃ©lectionner un profil</value>
+    <value>Veuillez sélectionner un profil</value>
   </data>
   <data name="Message_StopQueue" xml:space="preserve">
-    <value>Voulez-vous vraiment arrÃªter le traitement de la file?</value>
+    <value>Êtes-vous sûr de vouloir arrêter le traitement de la file d'attente ?</value>
   </data>
   <data name="Message_Success" xml:space="preserve">
-    <value>SuccÃ¨s</value>
+    <value>Succès</value>
   </data>
   <data name="Message_ThemeChangeFailed" xml:space="preserve">
-    <value>Ã‰chec du changement de thÃ¨me: {0}</value>
+    <value>Échec du changement de thème : {0}</value>
   </data>
   <data name="Message_Validation" xml:space="preserve">
     <value>Validation</value>
@@ -371,13 +349,13 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Terminé</value>
   </data>
   <data name="Operation_Export" xml:space="preserve">
-    <value>Export</value>
+    <value>Exporter</value>
   </data>
   <data name="Operation_Failed" xml:space="preserve">
     <value>Échoué</value>
   </data>
   <data name="Operation_Import" xml:space="preserve">
-    <value>Import</value>
+    <value>Importer</value>
   </data>
   <data name="Operation_InProgress" xml:space="preserve">
     <value>En cours</value>
@@ -386,19 +364,19 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>En attente</value>
   </data>
   <data name="Splash_AlmostReady" xml:space="preserve">
-    <value>Presque prêt!</value>
+    <value>Presque prêt !</value>
   </data>
   <data name="Splash_ConfiguringServices" xml:space="preserve">
     <value>Configuration des services...</value>
   </data>
   <data name="Splash_ConnectingLibrary" xml:space="preserve">
-    <value>Connexion Ã  la bibliothÃ¨que de migration native</value>
+    <value>Connexion à la bibliothèque de migration native</value>
   </data>
   <data name="Splash_DetectingLanguage" xml:space="preserve">
-    <value>DÃ©tection de la langue systÃ¨me</value>
+    <value>Détection de la langue du système</value>
   </data>
   <data name="Splash_DetectingTheme" xml:space="preserve">
-    <value>DÃ©tection des prÃ©fÃ©rences de thÃ¨me systÃ¨me</value>
+    <value>Détection des préférences de thème du système</value>
   </data>
   <data name="Splash_Finalizing" xml:space="preserve">
     <value>Finalisation...</value>
@@ -407,7 +385,7 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Initialisation du moteur principal...</value>
   </data>
   <data name="Splash_LoadingInterface" xml:space="preserve">
-    <value>Chargement de l&apos;interface...</value>
+    <value>Chargement de l'interface...</value>
   </data>
   <data name="Splash_LoadingLocalization" xml:space="preserve">
     <value>Chargement de la localisation...</value>
@@ -419,10 +397,10 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Préparation de la fenêtre principale</value>
   </data>
   <data name="Splash_Ready" xml:space="preserve">
-    <value>Prêt!</value>
+    <value>Prêt !</value>
   </data>
   <data name="Splash_SettingUpDI" xml:space="preserve">
-    <value>Configuration de l&apos;injection de dépendances</value>
+    <value>Configuration de l'injection de dépendances</value>
   </data>
   <data name="Splash_StartupFailed" xml:space="preserve">
     <value>Échec du démarrage</value>
@@ -434,7 +412,7 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Calcul des tailles...</value>
   </data>
   <data name="Status_Cancelling" xml:space="preserve">
-    <value>Annulation de l&apos;opération...</value>
+    <value>Annulation de l'opération...</value>
   </data>
   <data name="Status_Complete" xml:space="preserve">
     <value>Opération terminée</value>
@@ -443,16 +421,16 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Écoulé</value>
   </data>
   <data name="Status_Error" xml:space="preserve">
-    <value>Erreur survenue</value>
+    <value>Une erreur s'est produite</value>
   </data>
   <data name="Status_Exporting" xml:space="preserve">
-    <value>Export de {0}...</value>
+    <value>Exportation de {0}...</value>
   </data>
   <data name="Status_Found" xml:space="preserve">
     <value>{0} profil(s) trouvé(s)</value>
   </data>
   <data name="Status_Importing" xml:space="preserve">
-    <value>Import vers {0}...</value>
+    <value>Importation vers {0}...</value>
   </data>
   <data name="Status_Ready" xml:space="preserve">
     <value>Prêt</value>
@@ -467,54 +445,84 @@ Vous devrez peut-Ãªtre configurer manuellement:
     <value>Inconnu</value>
   </data>
   <data name="Status_Working" xml:space="preserve">
-    <value>En cours...</value>
+    <value>Travail en cours...</value>
   </data>
   <data name="Time_DaysAgo" xml:space="preserve">
-    <value>Il y a {0} jours</value>
+    <value>{0} days ago</value>
   </data>
   <data name="Time_MonthsAgo" xml:space="preserve">
-    <value>Il y a {0} mois</value>
+    <value>{0} months ago</value>
   </data>
   <data name="Time_Never" xml:space="preserve">
     <value>Jamais</value>
   </data>
   <data name="Time_Today" xml:space="preserve">
-    <value>Aujourd&apos;hui</value>
+    <value>Aujourd'hui</value>
   </data>
   <data name="Time_Unknown" xml:space="preserve">
     <value>Inconnu</value>
   </data>
   <data name="Time_WeeksAgo" xml:space="preserve">
-    <value>Il y a {0} semaines</value>
+    <value>{0} weeks ago</value>
   </data>
   <data name="Time_Yesterday" xml:space="preserve">
     <value>Hier</value>
   </data>
   <data name="Validation_ArchiveNotFound" xml:space="preserve">
-    <value>Fichier archive introuvable.</value>
+    <value>Archive file not found.</value>
   </data>
   <data name="Validation_ArchiveReadable" xml:space="preserve">
-    <value>Archive lisible</value>
+    <value>Archive readable</value>
   </data>
   <data name="Validation_Checking" xml:space="preserve">
-    <value>Vérification...</value>
+    <value>Checking...</value>
   </data>
   <data name="Validation_DiskSpace" xml:space="preserve">
     <value>Espace disque</value>
   </data>
   <data name="Validation_InvalidUsername" xml:space="preserve">
-    <value>Nom d&apos;utilisateur invalide.</value>
+    <value>Invalid username.</value>
   </data>
   <data name="Validation_PleaseSelectArchive" xml:space="preserve">
-    <value>Veuillez sélectionner un fichier archive.</value>
+    <value>Please select an archive file.</value>
   </data>
   <data name="Validation_PleaseSelectTargetUser" xml:space="preserve">
-    <value>Veuillez sélectionner un utilisateur cible.</value>
+    <value>Please select a target user.</value>
   </data>
   <data name="Validation_ProfileData" xml:space="preserve">
-    <value>Données du profil</value>
+    <value>Données de profil</value>
   </data>
   <data name="Validation_TargetUser" xml:space="preserve">
     <value>Utilisateur cible</value>
+  </data>
+  <data name="Button_Apply" xml:space="preserve">
+    <value>Appliquer</value>
+  </data>
+  <data name="Button_Yes" xml:space="preserve">
+    <value>Oui</value>
+  </data>
+  <data name="Button_Save" xml:space="preserve">
+    <value>Sauvegarder</value>
+  </data>
+  <data name="Button_Refresh" xml:space="preserve">
+    <value>Actualiser</value>
+  </data>
+  <data name="Button_OK" xml:space="preserve">
+    <value>Ok</value>
+  </data>
+  <data name="Button_No" xml:space="preserve">
+    <value>Non</value>
+  </data>
+  <data name="Button_Edit" xml:space="preserve">
+    <value>Editer</value>
+  </data>
+  <data name="Button_Delete" xml:space="preserve">
+    <value>Supprimer</value>
+  </data>
+  <data name="Button_Close" xml:space="preserve">
+    <value>Fermer</value>
+  </data>
+  <data name="Button_Cancel" xml:space="preserve">
+    <value>Annuler</value>
   </data>
 </root>

@@ -201,6 +201,23 @@ wchar_t password[256];         // NOLINT(modernize-avoid-c-arrays) - Archive dec
 wchar_t accountPassword[256];  // NOLINT(modernize-avoid-c-arrays) - Windows account password
 };
 
+// =========================================================================
+// Deep Registry Repair Result Structure
+// =========================================================================
+
+struct DeepRepairResult {
+    int32_t success;                // 1 = success, 0 = failure
+    int32_t profilePathResolved;    // 1 = ProfileImagePath was found in registry
+    int32_t attributesCleared;      // 1 = HIDDEN/SYSTEM attributes were cleared
+    int32_t hiveLoaded;             // 1 = Registry hive was successfully loaded
+    int32_t keysProcessed;          // Number of registry keys processed
+    int32_t keysSucceeded;          // Number of keys with ACLs successfully repaired
+    int32_t hiveUnloaded;           // 1 = Hive was successfully unloaded
+    uint32_t lastWin32Error;        // Last Win32 error code (0 if no error)
+    wchar_t actualProfilePath[260]; // NOLINT(modernize-avoid-c-arrays) - Actual path from registry
+    wchar_t errorDetails[512];      // NOLINT(modernize-avoid-c-arrays) - Detailed error message
+};
+
 #pragma pack(pop)
 
 // =========================================================================

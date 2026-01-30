@@ -250,6 +250,12 @@ namespace MigrationTool {
             PSID userSid,
             DWORD accessMask,
             bool inherit);
+
+        /// <summary>
+        /// Verifies that SYSTEM has read access to a specific file
+        /// Critical for ensuring Group Policy Client (GPSVC) can access NTUSER.DAT
+        /// </summary>
+        static bool VerifySystemAccessToFile(const std::wstring& filePath);
     };
 
 } // namespace MigrationTool

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- ========================================================================
        OpenWizz.Core - Static Library for Shared Code
@@ -198,7 +198,12 @@
     <ClCompile Include="..\main\core\ProfileManager.cpp" />
     <ClCompile Include="..\main\core\SessionEnumerator.cpp" />
     <ClCompile Include="..\main\core\OperationCallback.cpp" />
-    <ClCompile Include="..\main\core\UserAccountManager.cpp" />
+    <ClCompile Include="..\main\core\UserAccountCore.cpp" />
+    <ClCompile Include="..\main\core\UserAccountGroups.cpp" />
+    <ClCompile Include="..\main\core\UserAccountSecurity.cpp" />
+    <ClCompile Include="..\main\core\UserAccountPermissions.cpp" />
+    <ClCompile Include="..\main\core\UserAccountLogonRights.cpp" />
+    <ClCompile Include="..\main\core\UserAccountProfileSetup.cpp" />
     <ClCompile Include="..\main\core\UserManifest.cpp" />
     <ClCompile Include="..\main\core\ProfileHelpers.cpp" />
     <ClCompile Include="..\main\core\FileOperations.cpp" />

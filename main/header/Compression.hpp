@@ -20,10 +20,8 @@ namespace MigrationTool {
     /// Supported archive format
     /// </summary>
     enum class OwCompressionFormat {
-        Zip,        // ZIP format (via tar.exe)
-        SevenZip,   // 7-Zip format (extensible)
-        TarGz,      // TAR.GZ format
-        WizzSecure  // NEW: OpenWizz secure format (AES-256-GCM)
+        WizzFolder,     // .wizz folder (DEFAULT - no compression)
+        WizzSecure      // .wizz.zst with zstd compression (OPTIONAL - requires zstd library)
     };
 
     // =========================================================================
@@ -83,7 +81,7 @@ namespace MigrationTool {
 
         // Default constructor
         CompressionOptions()
-            : format(OwCompressionFormat::Zip),
+            : format(OwCompressionFormat::WizzFolder),
               level(6),
               solidArchive(false),
               verbose(false),

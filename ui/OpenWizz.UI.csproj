@@ -125,6 +125,11 @@
     <PackageReference Include="System.Management" Version="10.0.2" />
   </ItemGroup>
 
+  <!-- Framework References for Windows Forms dialog support -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
+
   <!-- Reference to native DLL project (optional - build if available) -->
   <ItemGroup Condition="'$(MSBuildRuntimeType)' == 'Full' OR '$(BuildingInsideVisualStudio)' == 'true'">
     <!-- Only reference C++ project when using full MSBuild (Visual Studio) not dotnet CLI -->
@@ -144,10 +149,6 @@
   <!-- Copy language files to output directory -->
   <ItemGroup>
     <Content Include="Languages\*.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>Languages\%(Filename)%(Extension)</Link>
-    </Content>
-    <Content Include="Languages\README.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>Languages\%(Filename)%(Extension)</Link>
     </Content>

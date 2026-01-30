@@ -31,11 +31,17 @@ public struct NativeSecurityResult
     public string ErrorMessage;
     
     public int LastWin32Error;
+    public int VerificationPassedInt;
     
     /// <summary>
     /// Helper property for cleaner access
     /// </summary>
     public readonly bool Success => SuccessInt != 0;
+    
+    /// <summary>
+    /// Check if SYSTEM access was verified after repair
+    /// </summary>
+    public readonly bool VerificationPassed => VerificationPassedInt != 0;
     
     /// <summary>
     /// Get formatted error information
@@ -120,12 +126,16 @@ public static class ProfileSecurityManager
         public int ErrorsEncountered { get; init; }
         public string? ErrorMessage { get; init; }
         public int Win32Error { get; init; }
+        public bool VerificationPassed { get; init; }
         
         public override string ToString()
         {
             if (Success)
             {
-                return $"Security repair successful: {ItemsProcessed} items processed";
+                string verificationStatus = VerificationPassed 
+                    ? " (SYSTEM access verified)" 
+                    : " (WARNING: SYSTEM access NOT verified)";
+                return $"Security repair successful: {ItemsProcessed} items processed{verificationStatus}";
             }
             
             return $"Security repair failed: {ErrorMessage} ({ErrorsEncountered} errors)";
@@ -157,7 +167,8 @@ public static class ProfileSecurityManager
             ItemsProcessed = nativeResult.ItemsProcessed,
             ErrorsEncountered = nativeResult.ErrorsEncountered,
             ErrorMessage = nativeResult.ErrorMessage?.TrimEnd('\0'),
-            Win32Error = nativeResult.LastWin32Error
+            Win32Error = nativeResult.LastWin32Error,
+            VerificationPassed = nativeResult.VerificationPassed
         };
     }
     
@@ -182,7 +193,8 @@ public static class ProfileSecurityManager
             ItemsProcessed = nativeResult.ItemsProcessed,
             ErrorsEncountered = nativeResult.ErrorsEncountered,
             ErrorMessage = nativeResult.ErrorMessage?.TrimEnd('\0'),
-            Win32Error = nativeResult.LastWin32Error
+            Win32Error = nativeResult.LastWin32Error,
+            VerificationPassed = nativeResult.VerificationPassed
         };
     }
     

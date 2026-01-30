@@ -58,6 +58,7 @@ struct ProfileSecurityResult {
     std::wstring lastErrorMessage;
     DWORD lastWin32Error = 0;
     std::vector<std::wstring> warnings;  // Non-fatal warnings during operation
+    bool verificationPassed = false;     // TRUE if SYSTEM access was verified
     
     /// <summary>
     /// Returns success rate as percentage

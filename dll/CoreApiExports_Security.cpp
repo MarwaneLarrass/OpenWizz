@@ -31,6 +31,13 @@ extern "C" {
     __declspec(dllexport) int32_t __stdcall VerifyProfileListRegistry(
         const wchar_t* profilePath,
         const wchar_t* targetUsername);
+
+    __declspec(dllexport) int32_t __stdcall DeepRepairUserProfile(
+        const wchar_t* targetUsername,
+        DeepRepairResult* result);
+
+    __declspec(dllexport) int32_t __stdcall DeepRepairUserProfile_Simple(
+        const wchar_t* targetUsername);
 }
 
 namespace {
@@ -433,6 +440,273 @@ private:
     } while (::FindNextFileW(hFind, &findData));
     
     ::FindClose(hFind);
+    return true;
+}
+
+// ============================================================================
+// Deep Registry Repair Helpers (v3.2 - Critical Fix for ATOMIQUE profiles)
+// ============================================================================
+
+/// <summary>
+/// Get the REAL profile path from the registry (not guessing!)
+/// Reads HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{SID}\ProfileImagePath
+/// </summary>
+/// <param name="userSid">User's SID</param>
+/// <param name="outPath">Output buffer for the profile path</param>
+/// <param name="outPathSize">Size of output buffer in characters</param>
+/// <returns>true on success, false on failure</returns>
+[[nodiscard]] bool GetProfilePathFromRegistry(
+    PSID userSid,
+    wchar_t* outPath,
+    size_t outPathSize) noexcept
+{
+    if (!userSid || !outPath || outPathSize == 0) return false;
+
+    // Convert SID to string
+    LPWSTR sidString = nullptr;
+    if (!::ConvertSidToStringSidW(userSid, &sidString)) {
+        return false;
+    }
+
+    // Build registry path
+    wchar_t regPath[512];
+    _snwprintf_s(regPath, _countof(regPath), _TRUNCATE,
+                L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\%s",
+                sidString);
+    ::LocalFree(sidString);
+
+    // Open registry key (read-only)
+    HKEY hKey = nullptr;
+    LONG result = ::RegOpenKeyExW(
+        HKEY_LOCAL_MACHINE,
+        regPath,
+        0,
+        KEY_READ,
+        &hKey);
+
+    if (result != ERROR_SUCCESS) {
+        return false;
+    }
+
+    // Read ProfileImagePath
+    DWORD valueType = 0;
+    DWORD dataSize = static_cast<DWORD>(outPathSize * sizeof(wchar_t));
+    result = ::RegQueryValueExW(
+        hKey,
+        L"ProfileImagePath",
+        nullptr,
+        &valueType,
+        reinterpret_cast<LPBYTE>(outPath),
+        &dataSize);
+
+    ::RegCloseKey(hKey);
+
+    return (result == ERROR_SUCCESS && valueType == REG_SZ);
+}
+
+/// <summary>
+/// Clear HIDDEN and SYSTEM attributes from NTUSER.DAT
+/// CRITICAL: These attributes must be removed before RegLoadKey or userinit will reject the file
+/// </summary>
+/// <param name="ntuserDatPath">Full path to NTUSER.DAT</param>
+/// <returns>true on success, false on failure</returns>
+[[nodiscard]] bool ClearFileAttributes(const wchar_t* ntuserDatPath) noexcept
+{
+    if (!ntuserDatPath) return false;
+
+    // Get current attributes
+    DWORD attrs = ::GetFileAttributesW(ntuserDatPath);
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        return false;
+    }
+
+    // Remove HIDDEN and SYSTEM flags
+    DWORD newAttrs = attrs & ~(FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+
+    // Only update if something changed
+    if (newAttrs != attrs) {
+        if (!::SetFileAttributesW(ntuserDatPath, newAttrs)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/// <summary>
+/// Build ACL for registry keys (different from file ACLs!)
+/// Registry keys use KEY_ALL_ACCESS instead of GENERIC_ALL
+/// </summary>
+/// <param name="userSid">User's SID</param>
+/// <param name="systemSid">SYSTEM SID</param>
+/// <param name="adminsSid">Administrators SID</param>
+/// <returns>Pointer to ACL (caller must free with LocalFree), or nullptr on failure</returns>
+[[nodiscard]] PACL BuildRegistryKeyAcl(
+    PSID userSid,
+    PSID systemSid,
+    PSID adminsSid) noexcept
+{
+    if (!userSid || !systemSid || !adminsSid) return nullptr;
+
+    // Build 3 ACEs for registry keys
+    EXPLICIT_ACCESS_W ea[3] = {};
+
+    // User: Full Control (KEY_ALL_ACCESS)
+    ea[0].grfAccessPermissions = KEY_ALL_ACCESS;
+    ea[0].grfAccessMode = SET_ACCESS;
+    ea[0].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+    ea[0].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[0].Trustee.TrusteeType = TRUSTEE_IS_USER;
+    ea[0].Trustee.ptstrName = static_cast<LPWSTR>(userSid);
+
+    // SYSTEM: Full Control (CRITICAL for GPSVC!)
+    ea[1].grfAccessPermissions = KEY_ALL_ACCESS;
+    ea[1].grfAccessMode = SET_ACCESS;
+    ea[1].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+    ea[1].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[1].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[1].Trustee.ptstrName = static_cast<LPWSTR>(systemSid);
+
+    // Administrators: Full Control
+    ea[2].grfAccessPermissions = KEY_ALL_ACCESS;
+    ea[2].grfAccessMode = SET_ACCESS;
+    ea[2].grfInheritance = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+    ea[2].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[2].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[2].Trustee.ptstrName = static_cast<LPWSTR>(adminsSid);
+
+    // Create ACL
+    PACL acl = nullptr;
+    DWORD result = ::SetEntriesInAclW(3, ea, nullptr, &acl);
+
+    if (result != ERROR_SUCCESS) {
+        return nullptr;
+    }
+
+    return acl;
+}
+
+/// <summary>
+/// Recursively repair ACLs on all subkeys of a registry key
+/// This is the "Hive Surgery" - we open the user's registry hive and fix permissions inside
+/// OPTIMIZED VERSION: Reuses ACL instead of rebuilding for each key
+/// </summary>
+/// <param name="hKey">Handle to registry key to process</param>
+/// <param name="keyPath">Full path to key (for logging)</param>
+/// <param name="keyPathLen">Current length of keyPath (for optimization)</param>
+/// <param name="keyAcl">Pre-built ACL to apply (reused for all keys)</param>
+/// <param name="keysProcessed">Counter for keys processed</param>
+/// <param name="keysSucceeded">Counter for keys successfully repaired</param>
+/// <param name="depth">Current recursion depth (for safety limit)</param>
+/// <returns>true to continue, false to abort</returns>
+[[nodiscard]] bool RecursiveRepairRegistryKeyAcls(
+    HKEY hKey,
+    wchar_t* keyPath,
+    size_t keyPathLen,
+    PACL keyAcl,
+    int32_t& keysProcessed,
+    int32_t& keysSucceeded,
+    int32_t depth = 0) noexcept
+{
+    // Safety limits
+    constexpr int32_t MAX_RECURSION_DEPTH = 100;  // Prevent stack overflow
+    constexpr int32_t MAX_KEYS_PER_RUN = 50000;   // Prevent infinite loops on corruption
+
+    if (!hKey || !keyAcl) return false;
+    if (depth > MAX_RECURSION_DEPTH) return true;  // Too deep, skip
+    if (keysProcessed > MAX_KEYS_PER_RUN) return true;  // Too many keys, abort
+
+    keysProcessed++;
+
+    // Apply ACL to this key (using pre-built ACL)
+    DWORD result = ::SetNamedSecurityInfoW(
+        keyPath,
+        SE_REGISTRY_KEY,
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+        nullptr,
+        nullptr,
+        keyAcl,
+        nullptr);
+
+    if (result == ERROR_SUCCESS) {
+        keysSucceeded++;
+    }
+
+    // Enumerate subkeys
+    DWORD subkeyIndex = 0;
+    wchar_t subkeyName[256];
+    DWORD subkeyNameLen;
+
+    // Save current path length to restore after each iteration
+    size_t savedPathLen = keyPathLen;
+
+    while (true) {
+        subkeyNameLen = _countof(subkeyName);
+        LONG enumResult = ::RegEnumKeyExW(
+            hKey,
+            subkeyIndex,
+            subkeyName,
+            &subkeyNameLen,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr);
+
+        if (enumResult == ERROR_NO_MORE_ITEMS) {
+            break;
+        }
+
+        if (enumResult != ERROR_SUCCESS) {
+            subkeyIndex++;
+            continue;
+        }
+
+        // Open subkey with WRITE_DAC permission
+        HKEY hSubKey = nullptr;
+        LONG openResult = ::RegOpenKeyExW(
+            hKey,
+            subkeyName,
+            0,
+            KEY_READ | WRITE_DAC,
+            &hSubKey);
+
+        if (openResult == ERROR_SUCCESS) {
+            // Build full path for subkey (in-place, using existing buffer)
+            // Restore to saved length first
+            keyPath[savedPathLen] = L'\0';
+            
+            // Append "\subkeyname" to existing path
+            size_t newPathLen = savedPathLen;
+            if (newPathLen < 1024 - 2) { // Leave room for "\name\0"
+                keyPath[newPathLen++] = L'\\';
+                
+                // Copy subkey name
+                size_t i = 0;
+                while (i < subkeyNameLen && newPathLen < 1023) {
+                    keyPath[newPathLen++] = subkeyName[i++];
+                }
+                keyPath[newPathLen] = L'\0';
+
+                // Recurse into subkey
+                RecursiveRepairRegistryKeyAcls(
+                    hSubKey,
+                    keyPath,
+                    newPathLen,
+                    keyAcl,
+                    keysProcessed,
+                    keysSucceeded,
+                    depth + 1);
+            }
+
+            ::RegCloseKey(hSubKey);
+        }
+
+        subkeyIndex++;
+    }
+
+    // Restore original path
+    keyPath[savedPathLen] = L'\0';
+
     return true;
 }
 
@@ -1739,6 +2013,332 @@ __declspec(dllexport) int32_t __stdcall VerifyProfileListRegistry(
     ::RegCloseKey(hKey);
     
     return 1;  // Success
+}
+
+/// <summary>
+/// Deep Registry Repair - Complete solution for ATOMIQUE profile errors
+/// 
+/// THIS IS THE CRITICAL FIX FOR:
+/// - "Service Client de stratégie de groupe : Accès refusé" at login
+/// - ATOMIQUE profile detection (reads real path from registry, not guessing)
+/// - Registry hive ACL repair (fixes permissions INSIDE NTUSER.DAT)
+/// 
+/// WHAT IT DOES:
+/// 1. Detects the REAL profile path from ProfileList registry (handles .ATOMIQUE-V2 suffixes)
+/// 2. Clears HIDDEN/SYSTEM attributes on NTUSER.DAT (required for RegLoadKey)
+/// 3. Loads the registry hive temporarily (mounts NTUSER.DAT as HKLM\OPWZ_TEMP_HIVE)
+/// 4. Recursively repairs ALL registry key ACLs inside the hive
+/// 5. Safely unloads the hive
+/// 
+/// SECURITY MODEL:
+/// - User: Full Control (KEY_ALL_ACCESS)
+/// - SYSTEM: Full Control (CRITICAL - fixes GPSVC access denied!)
+/// - Administrators: Full Control
+/// 
+/// REQUIREMENTS:
+/// - Must run with SeRestorePrivilege and SeBackupPrivilege
+/// - Profile must NOT be loaded (user must be logged out)
+/// - NTUSER.DAT must not be locked by another process
+/// </summary>
+/// <param name="targetUsername">Username or SID string of the profile owner</param>
+/// <param name="result">Output structure with detailed results (can be nullptr)</param>
+/// <returns>1 on success, 0 on failure</returns>
+__declspec(dllexport) int32_t __stdcall DeepRepairUserProfile(
+    const wchar_t* targetUsername,
+    DeepRepairResult* result)
+{
+    // Initialize result
+    if (result) {
+        memset(result, 0, sizeof(DeepRepairResult));
+    }
+
+    // Validate parameters
+    if (!targetUsername || targetUsername[0] == L'\0') {
+        if (result) {
+            result->success = 0;
+            result->lastWin32Error = ERROR_INVALID_PARAMETER;
+            wcscpy_s(result->errorDetails, L"Invalid parameter: targetUsername is required");
+        }
+        return 0;
+    }
+
+    // =========================================================================
+    // Step 1: Resolve User SID
+    // =========================================================================
+
+    UniqueLocalPtr userSid(GetUserSid(targetUsername), LocalMemoryDeleter{});
+    if (!userSid) {
+        // Try as SID string
+        userSid.reset(GetSidFromString(targetUsername));
+        if (!userSid) {
+            if (result) {
+                result->success = 0;
+                result->lastWin32Error = ::GetLastError();
+                _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                            L"Failed to resolve user SID for '%s'", targetUsername);
+            }
+            return 0;
+        }
+    }
+
+    // =========================================================================
+    // Step 2: Get REAL Profile Path from Registry (CRITICAL - handles .ATOMIQUE)
+    // =========================================================================
+
+    wchar_t realProfilePath[MAX_PATH] = {0};
+    if (!GetProfilePathFromRegistry(userSid.get(), realProfilePath, _countof(realProfilePath))) {
+        if (result) {
+            result->success = 0;
+            result->profilePathResolved = 0;
+            result->lastWin32Error = ::GetLastError();
+            wcscpy_s(result->errorDetails, L"Failed to read ProfileImagePath from registry - profile may not exist");
+        }
+        return 0;
+    }
+
+    if (result) {
+        result->profilePathResolved = 1;
+        wcscpy_s(result->actualProfilePath, realProfilePath);
+    }
+
+    // Verify profile path exists
+    DWORD attrs = ::GetFileAttributesW(realProfilePath);
+    if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        if (result) {
+            result->success = 0;
+            result->lastWin32Error = ::GetLastError();
+            _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                        L"Profile path '%s' does not exist or is not accessible", realProfilePath);
+        }
+        return 0;
+    }
+
+    // =========================================================================
+    // Step 3: Build Path to NTUSER.DAT
+    // =========================================================================
+
+    wchar_t ntuserDatPath[MAX_PATH];
+    _snwprintf_s(ntuserDatPath, _countof(ntuserDatPath), _TRUNCATE,
+                L"%s\\NTUSER.DAT", realProfilePath);
+
+    // Verify NTUSER.DAT exists
+    if (::GetFileAttributesW(ntuserDatPath) == INVALID_FILE_ATTRIBUTES) {
+        if (result) {
+            result->success = 0;
+            result->lastWin32Error = ::GetLastError();
+            wcscpy_s(result->errorDetails, L"NTUSER.DAT not found in profile directory");
+        }
+        return 0;
+    }
+
+    // =========================================================================
+    // Step 4: Clear HIDDEN/SYSTEM Attributes (Pre-Mount Fix)
+    // =========================================================================
+
+    if (!ClearFileAttributes(ntuserDatPath)) {
+        if (result) {
+            result->attributesCleared = 0;
+            result->lastWin32Error = ::GetLastError();
+            wcscpy_s(result->errorDetails, L"Failed to clear HIDDEN/SYSTEM attributes on NTUSER.DAT");
+        }
+        // Not critical - continue anyway
+    } else {
+        if (result) {
+            result->attributesCleared = 1;
+        }
+    }
+
+    // =========================================================================
+    // Step 5: Resolve Required SIDs
+    // =========================================================================
+
+    UniqueLocalPtr systemSid(GetWellKnownSid(WinLocalSystemSid), LocalMemoryDeleter{});
+    UniqueLocalPtr adminsSid(GetWellKnownSid(WinBuiltinAdministratorsSid), LocalMemoryDeleter{});
+
+    if (!systemSid || !adminsSid) {
+        if (result) {
+            result->success = 0;
+            result->lastWin32Error = ::GetLastError();
+            wcscpy_s(result->errorDetails, L"Failed to get SYSTEM or Administrators SID");
+        }
+        return 0;
+    }
+
+    // =========================================================================
+    // Step 6: Load Registry Hive (Mount NTUSER.DAT)
+    // =========================================================================
+
+    const wchar_t* TEMP_HIVE_NAME = L"OPWZ_TEMP_HIVE";
+    LONG loadResult = ::RegLoadKeyW(HKEY_LOCAL_MACHINE, TEMP_HIVE_NAME, ntuserDatPath);
+
+    if (loadResult != ERROR_SUCCESS) {
+        if (result) {
+            result->success = 0;
+            result->hiveLoaded = 0;
+            result->lastWin32Error = static_cast<uint32_t>(loadResult);
+
+            if (loadResult == ERROR_SHARING_VIOLATION) {
+                wcscpy_s(result->errorDetails, 
+                        L"NTUSER.DAT is locked (user may be logged in or profile is loaded)");
+            } else if (loadResult == ERROR_ACCESS_DENIED) {
+                wcscpy_s(result->errorDetails, 
+                        L"Access denied - ensure you have SeRestorePrivilege and SeBackupPrivilege");
+            } else {
+                _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                            L"Failed to load registry hive (error %d)", loadResult);
+            }
+        }
+        return 0;
+    }
+
+    if (result) {
+        result->hiveLoaded = 1;
+    }
+
+    // =========================================================================
+    // Step 7: Open Mounted Hive Root
+    // =========================================================================
+
+    wchar_t hiveRootPath[512];
+    _snwprintf_s(hiveRootPath, _countof(hiveRootPath), _TRUNCATE,
+                L"MACHINE\\%s", TEMP_HIVE_NAME);
+
+    HKEY hHiveRoot = nullptr;
+    LONG openResult = ::RegOpenKeyExW(
+        HKEY_LOCAL_MACHINE,
+        TEMP_HIVE_NAME,
+        0,
+        KEY_READ | WRITE_DAC,
+        &hHiveRoot);
+
+    if (openResult != ERROR_SUCCESS) {
+        // Failed to open - must unload hive
+        ::RegUnLoadKeyW(HKEY_LOCAL_MACHINE, TEMP_HIVE_NAME);
+
+        if (result) {
+            result->success = 0;
+            result->lastWin32Error = static_cast<uint32_t>(openResult);
+            wcscpy_s(result->errorDetails, L"Failed to open mounted hive root key");
+        }
+        return 0;
+    }
+
+    // =========================================================================
+    // Step 8: Build ACL Once (Performance Optimization)
+    // =========================================================================
+
+    // Build registry key ACL once and reuse for all keys
+    UniqueLocalPtr registryKeyAcl(
+        BuildRegistryKeyAcl(userSid.get(), systemSid.get(), adminsSid.get()),
+        LocalMemoryDeleter{});
+
+    if (!registryKeyAcl) {
+        // Failed to build ACL - abort
+        ::RegCloseKey(hHiveRoot);
+        ::RegUnLoadKeyW(HKEY_LOCAL_MACHINE, TEMP_HIVE_NAME);
+
+        if (result) {
+            result->success = 0;
+            result->lastWin32Error = ::GetLastError();
+            wcscpy_s(result->errorDetails, L"Failed to build registry ACL");
+        }
+        return 0;
+    }
+
+    // =========================================================================
+    // Step 9: Recursive ACL Repair (Hive Surgery!)
+    // =========================================================================
+
+    int32_t keysProcessed = 0;
+    int32_t keysSucceeded = 0;
+
+    // Use a fixed-size buffer for key paths (avoids string allocations)
+    wchar_t keyPathBuffer[1024];
+    _snwprintf_s(keyPathBuffer, _countof(keyPathBuffer), _TRUNCATE,
+                L"MACHINE\\%s", TEMP_HIVE_NAME);
+    size_t keyPathLen = wcslen(keyPathBuffer);
+
+    RecursiveRepairRegistryKeyAcls(
+        hHiveRoot,
+        keyPathBuffer,
+        keyPathLen,
+        static_cast<PACL>(registryKeyAcl.get()),
+        keysProcessed,
+        keysSucceeded);
+
+    if (result) {
+        result->keysProcessed = keysProcessed;
+        result->keysSucceeded = keysSucceeded;
+    }
+
+    ::RegCloseKey(hHiveRoot);
+
+    // =========================================================================
+    // Step 10: Unload Hive (Critical Cleanup!)
+    // =========================================================================
+
+    // Force flush before unload
+    ::RegFlushKey(HKEY_LOCAL_MACHINE);
+
+    LONG unloadResult = ::RegUnLoadKeyW(HKEY_LOCAL_MACHINE, TEMP_HIVE_NAME);
+
+    if (unloadResult != ERROR_SUCCESS) {
+        if (result) {
+            result->hiveUnloaded = 0;
+            result->lastWin32Error = static_cast<uint32_t>(unloadResult);
+            _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                        L"Warning: Hive unload failed (error %d) - may require reboot", unloadResult);
+        }
+        // This is a warning, not a fatal error - the ACLs were still fixed
+    } else {
+        if (result) {
+            result->hiveUnloaded = 1;
+        }
+    }
+
+    // =========================================================================
+    // Success!
+    // =========================================================================
+
+    if (result) {
+        result->success = 1;
+        _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                    L"Deep repair completed: %d/%d keys repaired in profile '%s'",
+                    keysSucceeded, keysProcessed, realProfilePath);
+    }
+
+    return 1;
+}
+
+/// <summary>
+/// Simplified version of DeepRepairUserProfile that just returns success/failure
+/// Also calls the existing RepairProfileACLs_Nuclear to fix file-level ACLs
+/// </summary>
+/// <param name="targetUsername">Username or SID string</param>
+/// <returns>1 on success, 0 on failure</returns>
+__declspec(dllexport) int32_t __stdcall DeepRepairUserProfile_Simple(
+    const wchar_t* targetUsername)
+{
+    // First, get the real profile path
+    DeepRepairResult deepResult = {};
+    int32_t deepRepairSuccess = DeepRepairUserProfile(targetUsername, &deepResult);
+
+    if (!deepRepairSuccess || !deepResult.profilePathResolved) {
+        return 0;
+    }
+
+    // Also repair file-level ACLs on NTUSER.DAT and profile folder
+    // This ensures both registry AND file permissions are correct
+    NuclearRepairResult fileResult = {};
+    (void)RepairProfileACLs_Nuclear(
+        deepResult.actualProfilePath,
+        targetUsername,
+        &fileResult);
+
+    // Finally, verify/repair ProfileList registry
+    (void)VerifyProfileListRegistry(deepResult.actualProfilePath, targetUsername);
+
+    return deepRepairSuccess;
 }
 
 } // extern "C"

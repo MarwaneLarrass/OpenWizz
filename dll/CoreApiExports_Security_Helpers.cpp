@@ -124,9 +124,17 @@ PACL BuildFullControlAcl(
         ++numEntries;
     }
     
-    // Access masks
+    // Access masks - GPSVC requires explicit permissions for login
+    // Full Control includes all rights needed for profile access
     constexpr DWORD fullControlMask = GENERIC_ALL;
-    constexpr DWORD readExecuteMask = GENERIC_READ | GENERIC_EXECUTE;
+    
+    // Read/Execute mask with explicit TRAVERSE and SYNCHRONIZE for GPSVC compatibility
+    // These are critical for fixing "Échec de la connexion par le service Client de stratégie de groupe"
+    // FILE_TRAVERSE (0x20) - Allows navigation through directory
+    // FILE_LIST_DIRECTORY (0x01) - Allows listing directory contents  
+    // SYNCHRONIZE (0x100000) - Required for GPSVC hive loading
+    constexpr DWORD readExecuteMask = GENERIC_READ | GENERIC_EXECUTE | 
+                                       FILE_TRAVERSE | FILE_LIST_DIRECTORY | SYNCHRONIZE;
     
     // Inheritance flags
     const DWORD inheritFlags = enableInheritance 
@@ -137,7 +145,7 @@ PACL BuildFullControlAcl(
     std::array<EXPLICIT_ACCESS_W, MAX_ACE_ENTRIES> ea{};
     size_t aceIndex = 0;
     
-    // User - Full Control
+    // User - Full Control (profile owner)
     ea[aceIndex] = EXPLICIT_ACCESS_W{
         fullControlMask,
         SET_ACCESS,
@@ -146,7 +154,8 @@ PACL BuildFullControlAcl(
     };
     ++aceIndex;
     
-    // SYSTEM - Full Control (Critical for GPSVC)
+    // SYSTEM - Full Control (Critical for GPSVC - Group Policy Client Service)
+    // Without this: "Échec de la connexion par le service Client de stratégie de groupe - Accès refusé"
     ea[aceIndex] = EXPLICIT_ACCESS_W{
         fullControlMask,
         SET_ACCESS,
@@ -155,7 +164,7 @@ PACL BuildFullControlAcl(
     };
     ++aceIndex;
     
-    // Administrators - Full Control
+    // Administrators - Full Control (for maintenance and support)
     ea[aceIndex] = EXPLICIT_ACCESS_W{
         fullControlMask,
         SET_ACCESS,
@@ -164,7 +173,8 @@ PACL BuildFullControlAcl(
     };
     ++aceIndex;
     
-    // Interactive - Read/Execute (if available)
+    // Interactive (S-1-5-4) - Read/Execute with explicit TRAVERSE
+    // Required for Userinit.exe to navigate into the profile folder
     if (interactiveSid) {
         ea[aceIndex] = EXPLICIT_ACCESS_W{
             readExecuteMask,
@@ -175,7 +185,8 @@ PACL BuildFullControlAcl(
         ++aceIndex;
     }
     
-    // Authenticated Users - Read/Execute (if available)
+    // Authenticated Users (S-1-5-11) - Read/Execute with explicit TRAVERSE
+    // Required for profile loading during interactive logon
     if (authenticatedSid) {
         ea[aceIndex] = EXPLICIT_ACCESS_W{
             readExecuteMask,
@@ -186,7 +197,8 @@ PACL BuildFullControlAcl(
         ++aceIndex;
     }
     
-    // ALL APPLICATION PACKAGES - Read/Execute (Windows 10/11 UWP)
+    // ALL APPLICATION PACKAGES (S-1-15-2-1) - Read/Execute (Windows 10/11 UWP apps)
+    // Without this: Start Menu, Settings, Photos, Calculator, etc. won't work
     if (allAppPackagesSid) {
         ea[aceIndex] = EXPLICIT_ACCESS_W{
             readExecuteMask,

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
@@ -59,7 +59,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="App_Title" xml:space="preserve">
-    <value>OpenWizz - Outil de Migration de Profils</value>
+    <value>OpenWizz</value>
+  </data>
+  <data name="App_TitleFull" xml:space="preserve">
+    <value>OpenWizz - Profile Migration Tool</value>
   </data>
   <data name="App_Name" xml:space="preserve">
     <value>OpenWizz</value>
@@ -68,19 +71,19 @@
     <value>Version {0}</value>
   </data>
   <data name="App_Subtitle" xml:space="preserve">
-    <value>Outil de Migration de Profils - Alpha 0.3</value>
+    <value>Profile Migration Tool - Alpha 0.3</value>
   </data>
   <data name="Common_Loading" xml:space="preserve">
-    <value>Chargement...</value>
+    <value>Loading...</value>
   </data>
   <data name="Common_Ready" xml:space="preserve">
-    <value>Pret</value>
+    <value>Prêt</value>
   </data>
   <data name="Common_Error" xml:space="preserve">
     <value>Erreur</value>
   </data>
   <data name="Common_Success" xml:space="preserve">
-    <value>Succes</value>
+    <value>Succès</value>
   </data>
   <data name="Common_Warning" xml:space="preserve">
     <value>Avertissement</value>
@@ -101,7 +104,7 @@
     <value>Aucun</value>
   </data>
   <data name="Common_All" xml:space="preserve">
-    <value>Tous</value>
+    <value>Tout</value>
   </data>
   <data name="Common_Yes" xml:space="preserve">
     <value>Oui</value>
@@ -143,7 +146,7 @@
     <value>Ajouter</value>
   </data>
   <data name="Common_Edit" xml:space="preserve">
-    <value>Modifier</value>
+    <value>Éditer</value>
   </data>
   <data name="Common_Back" xml:space="preserve">
     <value>Retour</value>
@@ -155,10 +158,10 @@
     <value>Terminer</value>
   </data>
   <data name="Common_Start" xml:space="preserve">
-    <value>Demarrer</value>
+    <value>Démarrer</value>
   </data>
   <data name="Common_Stop" xml:space="preserve">
-    <value>Arreter</value>
+    <value>Arrêter</value>
   </data>
   <data name="Common_Pause" xml:space="preserve">
     <value>Pause</value>
@@ -167,7 +170,7 @@
     <value>Reprendre</value>
   </data>
   <data name="Common_Retry" xml:space="preserve">
-    <value>Reessayer</value>
+    <value>Réessayer</value>
   </data>
   <data name="Common_Skip" xml:space="preserve">
     <value>Ignorer</value>
@@ -185,139 +188,139 @@
     <value>File d'attente</value>
   </data>
   <data name="Menu_Advanced" xml:space="preserve">
-    <value>Avance</value>
+    <value>Avancé</value>
   </data>
   <data name="Menu_Settings" xml:space="preserve">
-    <value>Parametres</value>
+    <value>Paramètres</value>
   </data>
   <data name="Header_Refresh" xml:space="preserve">
     <value>Actualiser</value>
   </data>
   <data name="Header_Settings" xml:space="preserve">
-    <value>Parametres</value>
+    <value>Paramètres</value>
   </data>
   <data name="Header_RefreshTooltip" xml:space="preserve">
-    <value>Actualiser la liste des profils (F5)</value>
+    <value>Rafraichir la liste profile (F5)</value>
   </data>
   <data name="Header_SettingsTooltip" xml:space="preserve">
-    <value>Ouvrir les parametres (Ctrl+S)</value>
+    <value>Ouvrir Paramètres (Ctrl+S)</value>
   </data>
   <data name="Profiles_Title" xml:space="preserve">
-    <value>Profils Utilisateurs</value>
+    <value>Profiles utilisateur</value>
   </data>
   <data name="Profiles_TotalProfiles" xml:space="preserve">
-    <value>Total des profils</value>
+    <value>Total de Profiles</value>
   </data>
   <data name="Profiles_Active" xml:space="preserve">
-    <value>Actifs</value>
+    <value>Active</value>
   </data>
   <data name="Profiles_Domain" xml:space="preserve">
     <value>Domaine</value>
   </data>
   <data name="Profiles_TotalSize" xml:space="preserve">
-    <value>Taille totale</value>
+    <value>Taille Total</value>
   </data>
   <data name="Profiles_Search" xml:space="preserve">
-    <value>Rechercher des profils...</value>
+    <value>Search profiles...</value>
   </data>
   <data name="Profiles_Filter_All" xml:space="preserve">
-    <value>Tous les profils</value>
+    <value>All Profiles</value>
   </data>
   <data name="Profiles_Filter_Active" xml:space="preserve">
-    <value>Actifs uniquement</value>
+    <value>Actif seulement</value>
   </data>
   <data name="Profiles_Filter_Inactive" xml:space="preserve">
-    <value>Inactifs uniquement</value>
+    <value>Inactif seulement</value>
   </data>
   <data name="Profiles_Filter_Domain" xml:space="preserve">
-    <value>Domaine uniquement</value>
+    <value>Domain Only</value>
   </data>
   <data name="Profiles_Filter_Local" xml:space="preserve">
-    <value>Locaux uniquement</value>
+    <value>Local Only</value>
   </data>
   <data name="Profiles_Filter_Disabled" xml:space="preserve">
-    <value>Desactives uniquement</value>
+    <value>Disabled Only</value>
   </data>
   <data name="Profiles_Column_Username" xml:space="preserve">
     <value>Nom d'utilisateur</value>
   </data>
   <data name="Profiles_Column_Status" xml:space="preserve">
-    <value>Statut</value>
+    <value>Status</value>
   </data>
   <data name="Profiles_Column_Type" xml:space="preserve">
     <value>Type</value>
   </data>
   <data name="Profiles_Column_Size" xml:space="preserve">
-    <value>Taille</value>
+    <value>Size</value>
   </data>
   <data name="Profiles_Column_Path" xml:space="preserve">
-    <value>Chemin</value>
+    <value>Path</value>
   </data>
   <data name="Profiles_Column_LastLogin" xml:space="preserve">
-    <value>Derniere connexion</value>
+    <value>Last Login</value>
   </data>
   <data name="Profiles_NoSelection" xml:space="preserve">
-    <value>Selectionnez un profil pour les actions rapides</value>
+    <value>Select a profile for quick actions</value>
   </data>
   <data name="Profiles_Selected" xml:space="preserve">
-    <value>Selectionne: {0} ({1})</value>
+    <value>Selected: {0} ({1})</value>
   </data>
   <data name="Profiles_AddToExportQueue" xml:space="preserve">
-    <value>Ajouter a la file d'export</value>
+    <value>Add to Export Queue</value>
   </data>
   <data name="Profiles_AddToExportQueueTooltip" xml:space="preserve">
-    <value>Ajouter le profil selectionne a la file d'export</value>
+    <value>Add selected profile to export queue</value>
   </data>
   <data name="Profiles_ConfigureExport" xml:space="preserve">
-    <value>Configurer l'export</value>
+    <value>Configure Export</value>
   </data>
   <data name="Profiles_ConfigureImport" xml:space="preserve">
-    <value>Configurer l'import</value>
+    <value>Configure Import</value>
   </data>
   <data name="Profiles_ConfigureImportTooltip" xml:space="preserve">
-    <value>Aller a la configuration d'import</value>
+    <value>Configure import settings</value>
   </data>
   <data name="Profiles_MultiSelectHint" xml:space="preserve">
-    <value>Maintenez Ctrl pour selectionner plusieurs profils</value>
+    <value>Hold Ctrl to select multiple profiles</value>
   </data>
   <data name="Profiles_SelectedCount" xml:space="preserve">
-    <value>{0} profils selectionnes</value>
+    <value>{0} profiles selected</value>
   </data>
   <data name="ProfileStatus_Active" xml:space="preserve">
-    <value>Actif</value>
+    <value>Active</value>
   </data>
   <data name="ProfileStatus_Inactive" xml:space="preserve">
-    <value>Inactif</value>
+    <value>Inactive</value>
   </data>
   <data name="ProfileStatus_Domain" xml:space="preserve">
-    <value>Domaine</value>
+    <value>Domain</value>
   </data>
   <data name="ProfileStatus_DomainCached" xml:space="preserve">
-    <value>Domaine (en cache)</value>
+    <value>Domain (Cached)</value>
   </data>
   <data name="ProfileStatus_NeverOpened" xml:space="preserve">
-    <value>Non construit</value>
+    <value>Not Built</value>
   </data>
   <data name="ProfileStatus_NotBuilt" xml:space="preserve">
-    <value>Non construit</value>
+    <value>Not Built</value>
   </data>
   <data name="ProfileStatus_Open" xml:space="preserve">
-    <value>Ouvert</value>
+    <value>Open</value>
   </data>
   <data name="ProfileStatus_Orphaned" xml:space="preserve">
-    <value>Orphelin</value>
+    <value>Orphaned</value>
   </data>
   <data name="ProfileStatus_System" xml:space="preserve">
-    <value>Systeme</value>
+    <value>System</value>
   </data>
   <data name="ProfileStatus_Disabled" xml:space="preserve">
-    <value>Desactive</value>
+    <value>Disabled</value>
   </data>
   <data name="ProfileStatus_Unknown" xml:space="preserve">
     <value>Inconnu</value>
   </data>
   <data name="ProfileType_Domain" xml:space="preserve">
-    <value>Domaine</value>
+    <value>Domain</value>
   </data>
   <data name="ProfileType_Local" xml:space="preserve">
     <value>Local</value>
@@ -335,115 +338,115 @@
     <value>Hier</value>
   </data>
   <data name="Time_DaysAgo" xml:space="preserve">
-    <value>Il y a {0} jours</value>
+    <value>{0} days ago</value>
   </data>
   <data name="Time_WeeksAgo" xml:space="preserve">
-    <value>Il y a {0} semaines</value>
+    <value>{0} weeks ago</value>
   </data>
   <data name="Time_MonthsAgo" xml:space="preserve">
-    <value>Il y a {0} mois</value>
+    <value>{0} months ago</value>
   </data>
   <data name="Status_Calculating" xml:space="preserve">
-    <value>Calcul en cours...</value>
+    <value>Calculating...</value>
   </data>
   <data name="Status_Unknown" xml:space="preserve">
     <value>Inconnu</value>
   </data>
   <data name="Status_Ready" xml:space="preserve">
-    <value>Pret</value>
+    <value>Prêt</value>
   </data>
   <data name="Status_Working" xml:space="preserve">
-    <value>En cours...</value>
+    <value>Working...</value>
   </data>
   <data name="Status_Scanning" xml:space="preserve">
-    <value>Analyse des profils...</value>
+    <value>Scanning profiles...</value>
   </data>
   <data name="Status_CalculatingSizes" xml:space="preserve">
-    <value>Calcul des tailles...</value>
+    <value>Calculating sizes...</value>
   </data>
   <data name="Status_Exporting" xml:space="preserve">
-    <value>Export de {0}...</value>
+    <value>Exporting {0}...</value>
   </data>
   <data name="Status_Importing" xml:space="preserve">
-    <value>Import vers {0}...</value>
+    <value>Importing to {0}...</value>
   </data>
   <data name="Status_Complete" xml:space="preserve">
-    <value>Operation terminee</value>
+    <value>Operation complete</value>
   </data>
   <data name="Status_Error" xml:space="preserve">
-    <value>Erreur survenue</value>
+    <value>Error occurred</value>
   </data>
   <data name="Status_Found" xml:space="preserve">
-    <value>{0} profil(s) trouve(s)</value>
+    <value>Found {0} profile(s)</value>
   </data>
   <data name="Status_Elapsed" xml:space="preserve">
-    <value>Ecoule</value>
+    <value>Elapsed</value>
   </data>
   <data name="Status_Remaining" xml:space="preserve">
-    <value>Restant</value>
+    <value>Remaining</value>
   </data>
   <data name="Export_Title" xml:space="preserve">
-    <value>Parametres d'Export</value>
+    <value>Export Settings</value>
   </data>
   <data name="Export_Description" xml:space="preserve">
-    <value>Configurez les options d'export avant d'ajouter des profils a la file</value>
+    <value>Configure export options before adding profiles to the queue</value>
   </data>
   <data name="Export_Destination" xml:space="preserve">
-    <value>Destination de l'export</value>
+    <value>Export Destination</value>
   </data>
   <data name="Export_DestinationHint" xml:space="preserve">
-    <value>Selectionnez ou enregistrer les profils exportes</value>
+    <value>Select where to save exported profiles</value>
   </data>
   <data name="Export_Browse" xml:space="preserve">
-    <value>Parcourir...</value>
+    <value>Browse...</value>
   </data>
   <data name="Export_Compression" xml:space="preserve">
     <value>Compression</value>
   </data>
   <data name="Export_CompressionLevel" xml:space="preserve">
-    <value>Niveau de compression</value>
+    <value>Compression Level</value>
   </data>
   <data name="Export_CompressionFast" xml:space="preserve">
-    <value>Rapide (fichiers plus gros)</value>
+    <value>Fast (larger files)</value>
   </data>
   <data name="Export_CompressionNormal" xml:space="preserve">
-    <value>Normal (equilibre)</value>
+    <value>Normal (balanced)</value>
   </data>
   <data name="Export_CompressionMax" xml:space="preserve">
-    <value>Maximum (fichiers plus petits)</value>
+    <value>Maximum (smaller files)</value>
   </data>
   <data name="Export_Password" xml:space="preserve">
-    <value>Protection par mot de passe</value>
+    <value>Password Protection</value>
   </data>
   <data name="Export_PasswordHint" xml:space="preserve">
-    <value>Optionnel: Definir un mot de passe pour chiffrer l'archive</value>
+    <value>Optional: Set a password to encrypt the archive</value>
   </data>
   <data name="Export_PasswordPlaceholder" xml:space="preserve">
-    <value>Entrez un mot de passe (vide = pas de chiffrement)</value>
+    <value>Enter password (leave empty for no encryption)</value>
   </data>
   <data name="Export_IncludeFolders" xml:space="preserve">
-    <value>Dossiers a inclure</value>
+    <value>Include Folders</value>
   </data>
   <data name="Export_Documents" xml:space="preserve">
     <value>Documents</value>
   </data>
   <data name="Export_Desktop" xml:space="preserve">
-    <value>Bureau</value>
+    <value>Desktop</value>
   </data>
   <data name="Export_Downloads" xml:space="preserve">
-    <value>Telechargements</value>
+    <value>Downloads</value>
   </data>
   <data name="Export_Pictures" xml:space="preserve">
-    <value>Images</value>
+    <value>Pictures</value>
   </data>
   <data name="Export_Videos" xml:space="preserve">
     <value>Videos</value>
   </data>
   <data name="Export_Music" xml:space="preserve">
-    <value>Musique</value>
+    <value>Music</value>
   </data>
   <data name="Export_Favorites" xml:space="preserve">
-    <value>Favoris</value>
+    <value>Favorites</value>
   </data>
   <data name="Export_AppDataRoaming" xml:space="preserve">
     <value>AppData (Roaming)</value>
@@ -455,262 +458,262 @@
     <value>AppData (LocalLow)</value>
   </data>
   <data name="Export_SystemSettings" xml:space="preserve">
-    <value>Parametres systeme</value>
+    <value>System Settings</value>
   </data>
   <data name="Export_Registry" xml:space="preserve">
-    <value>Parametres du registre</value>
+    <value>Registry Settings</value>
   </data>
   <data name="Export_RegistryHint" xml:space="preserve">
-    <value>Exporter la ruche de registre utilisateur (NTUSER.DAT) - inclut les parametres de personnalisation</value>
+    <value>Export user registry hive (NTUSER.DAT)</value>
   </data>
   <data name="Export_WiFi" xml:space="preserve">
-    <value>Reseaux WiFi</value>
+    <value>WiFi Networks</value>
   </data>
   <data name="Export_WiFiHint" xml:space="preserve">
-    <value>Exporter les profils de reseaux WiFi enregistres et leurs mots de passe</value>
+    <value>Export saved WiFi network profiles</value>
   </data>
   <data name="Export_Presets" xml:space="preserve">
-    <value>Prereglages rapides</value>
+    <value>Quick Presets</value>
   </data>
   <data name="Export_PresetEssential" xml:space="preserve">
-    <value>Essentiel</value>
+    <value>Essential</value>
   </data>
   <data name="Export_PresetEssentialHint" xml:space="preserve">
-    <value>Documents, Bureau, AppData uniquement</value>
+    <value>Documents, Desktop, AppData only</value>
   </data>
   <data name="Export_PresetQuick" xml:space="preserve">
-    <value>Rapide</value>
+    <value>Quick</value>
   </data>
   <data name="Export_PresetQuickHint" xml:space="preserve">
-    <value>Dossiers essentiels sans medias</value>
+    <value>Essential folders without media</value>
   </data>
   <data name="Export_PresetComplete" xml:space="preserve">
-    <value>Complet</value>
+    <value>Terminé</value>
   </data>
   <data name="Export_PresetCompleteHint" xml:space="preserve">
-    <value>Tout y compris le registre</value>
+    <value>Everything including registry</value>
   </data>
   <data name="Export_SaveSettings" xml:space="preserve">
-    <value>Enregistrer par defaut</value>
+    <value>Save as Default</value>
   </data>
   <data name="Import_Title" xml:space="preserve">
-    <value>Transfert de compte / Import de profil</value>
+    <value>Account Transfer / Import Profile</value>
   </data>
   <data name="Import_Description" xml:space="preserve">
-    <value>Importer des profils depuis des archives pour creer ou restaurer des comptes Windows</value>
+    <value>Import profiles from backup archives</value>
   </data>
   <data name="Import_Header" xml:space="preserve">
-    <value>Transfert de compte / Import de profil</value>
+    <value>Account Transfer / Import Profile</value>
   </data>
   <data name="Import_Subtitle" xml:space="preserve">
-    <value>Importer des profils depuis des archives pour creer ou restaurer des comptes Windows</value>
+    <value>Import profiles from backup archives to create or restore Windows accounts</value>
   </data>
   <data name="Import_SelectArchive" xml:space="preserve">
-    <value>1. Selectionner l'archive</value>
+    <value>1. Select Archive</value>
   </data>
   <data name="Import_SupportedFormats" xml:space="preserve">
-    <value>Formats supportes: .wizz.zip, .wizz, .zip, .7z</value>
+    <value>Supported formats: .wizz.zip, .wizz, .zip, .7z</value>
   </data>
   <data name="Import_BatchImportQueue" xml:space="preserve">
-    <value>File d'import en lot</value>
+    <value>Batch Import Queue</value>
   </data>
   <data name="Import_TargetAccount" xml:space="preserve">
-    <value>2. Compte cible</value>
+    <value>2. Target Account</value>
   </data>
   <data name="Import_TargetAccountSubtitle" xml:space="preserve">
-    <value>Choisissez ou importer les donnees du profil</value>
+    <value>Choose where to import the profile data</value>
   </data>
   <data name="Import_NewAccountSettings" xml:space="preserve">
-    <value>Le compte sera cree avec ces parametres :</value>
+    <value>Account will be created with these settings:</value>
   </data>
   <data name="Import_MakeAdministrator" xml:space="preserve">
-    <value>Rendre ce compte Administrateur</value>
+    <value>Make this account an Administrator</value>
   </data>
   <data name="Import_OverwriteExistingFiles" xml:space="preserve">
-    <value>Ecraser les fichiers existants</value>
+    <value>Overwrite Existing Files</value>
   </data>
   <data name="Import_ImportOptions" xml:space="preserve">
-    <value>3. Options d'import (Avance)</value>
+    <value>3. Import Options (Advanced)</value>
   </data>
   <data name="Import_SelectArchiveAndAccount" xml:space="preserve">
-    <value>Selectionnez une archive et un compte cible pour commencer l'import</value>
+    <value>Select an archive and target account to begin import</value>
   </data>
   <data name="Import_ArchiveFile" xml:space="preserve">
-    <value>Fichier Archive</value>
+    <value>Archive File</value>
   </data>
   <data name="Import_ArchiveFileHint" xml:space="preserve">
-    <value>Formats supportes: .wizz.zip, .wizz, .zip, .7z</value>
+    <value>Supported formats: .wizz.zip, .wizz, .zip, .7z</value>
   </data>
   <data name="Import_Browse" xml:space="preserve">
-    <value>Parcourir...</value>
+    <value>Browse...</value>
   </data>
   <data name="Import_Preview" xml:space="preserve">
-    <value>Apercu</value>
+    <value>Preview</value>
   </data>
   <data name="Import_PreviewTooltip" xml:space="preserve">
-    <value>Apercu du contenu de l'archive</value>
+    <value>Preview archive contents</value>
   </data>
   <data name="Import_BatchMode" xml:space="preserve">
-    <value>Mode Batch</value>
+    <value>Batch Mode</value>
   </data>
   <data name="Import_BatchQueue" xml:space="preserve">
-    <value>File d'import en lot</value>
+    <value>Batch Import Queue</value>
   </data>
   <data name="Import_ClearAll" xml:space="preserve">
-    <value>Tout effacer</value>
+    <value>Clear All</value>
   </data>
   <data name="Import_BatchFileCount" xml:space="preserve">
-    <value>{0} fichier(s) dans la file batch</value>
+    <value>{0} file(s) in batch queue</value>
   </data>
   <data name="Import_SourceAccount" xml:space="preserve">
-    <value>Compte source</value>
+    <value>Source Account</value>
   </data>
   <data name="Import_ArchiveSize" xml:space="preserve">
-    <value>Taille de l'archive</value>
+    <value>Archive Size</value>
   </data>
   <data name="Import_Format" xml:space="preserve">
     <value>Format</value>
   </data>
   <data name="Import_EnterPassword" xml:space="preserve">
-    <value>Entrer le mot de passe</value>
+    <value>Enter Password</value>
   </data>
   <data name="Import_PasswordProtected" xml:space="preserve">
-    <value>Cette archive est protegee par mot de passe</value>
+    <value>This archive is password protected</value>
   </data>
   <data name="Import_TargetUser" xml:space="preserve">
     <value>Utilisateur cible</value>
   </data>
   <data name="Import_CreateNewAccount" xml:space="preserve">
-    <value>Creer un nouveau compte</value>
+    <value>Create New Account</value>
   </data>
   <data name="Import_UseExistingAccount" xml:space="preserve">
-    <value>Utiliser un compte existant</value>
+    <value>Use Existing Account</value>
   </data>
   <data name="Import_AccountName" xml:space="preserve">
-    <value>Nom du compte</value>
+    <value>Account Name</value>
   </data>
   <data name="Import_AccountSettings" xml:space="preserve">
-    <value>Le compte sera cree avec ces parametres :</value>
+    <value>Account will be created with these settings:</value>
   </data>
   <data name="Import_MakeAdmin" xml:space="preserve">
-    <value>Rendre ce compte Administrateur</value>
+    <value>Make this account an Administrator</value>
   </data>
   <data name="Import_MergeProfile" xml:space="preserve">
-    <value>Fusionner avec le profil existant (si le nom existe)</value>
+    <value>Merge with existing profile (if account exists)</value>
   </data>
   <data name="Import_SelectTargetAccount" xml:space="preserve">
-    <value>Selectionner le compte cible</value>
+    <value>Select Target Account</value>
   </data>
   <data name="Import_RefreshUsers" xml:space="preserve">
-    <value>Actualiser la liste des utilisateurs</value>
+    <value>Refresh user list</value>
   </data>
   <data name="Import_OverwriteExisting" xml:space="preserve">
-    <value>Ecraser les fichiers existants</value>
+    <value>Overwrite Existing Files</value>
   </data>
   <data name="Import_OverwriteExistingHint" xml:space="preserve">
-    <value>Remplacer les fichiers existants sans demander</value>
+    <value>Replace existing files without prompting</value>
   </data>
   <data name="Import_UserFolders" xml:space="preserve">
-    <value>Dossiers utilisateur</value>
+    <value>User Folders</value>
   </data>
   <data name="Import_AppData" xml:space="preserve">
-    <value>Donnees d'application</value>
+    <value>Application Data</value>
   </data>
   <data name="Import_AdditionalOptions" xml:space="preserve">
-    <value>Options supplementaires</value>
+    <value>Additional Options</value>
   </data>
   <data name="Import_CreateBackup" xml:space="preserve">
-    <value>Creer une sauvegarde avant l'import</value>
+    <value>Create Backup Before Import</value>
   </data>
   <data name="Import_AutoRepairApps" xml:space="preserve">
-    <value>Reparer automatiquement les applications Windows</value>
+    <value>Auto-Repair Windows Apps</value>
   </data>
   <data name="Import_AddToQueue" xml:space="preserve">
-    <value>Ajouter a la file</value>
+    <value>Add to Queue</value>
   </data>
   <data name="Import_GoToQueue" xml:space="preserve">
-    <value>Aller a la file</value>
+    <value>Go to Queue</value>
   </data>
   <data name="Import_GoToQueueTooltip" xml:space="preserve">
-    <value>Voir et demarrer la file d'import</value>
+    <value>View and start the import queue</value>
   </data>
   <data name="Import_SelectArchiveHint" xml:space="preserve">
-    <value>Selectionnez une archive et un compte cible pour commencer l'import</value>
+    <value>Select an archive and target account to begin import</value>
   </data>
   <data name="Import_Validate" xml:space="preserve">
-    <value>Valider</value>
+    <value>Validate</value>
   </data>
   <data name="Import_ValidateTooltip" xml:space="preserve">
-    <value>Executer les verifications de pre-import</value>
+    <value>Run pre-import validation checks</value>
   </data>
   <data name="Import_Presets_Essential" xml:space="preserve">
-    <value>Essentiel</value>
+    <value>Essential</value>
   </data>
   <data name="Import_Presets_Quick" xml:space="preserve">
-    <value>Rapide</value>
+    <value>Quick</value>
   </data>
   <data name="Import_Presets_Complete" xml:space="preserve">
-    <value>Complet</value>
+    <value>Terminé</value>
   </data>
   <data name="Import_ArchivePreview" xml:space="preserve">
-    <value>Apercu de l'archive</value>
+    <value>Archive Preview</value>
   </data>
   <data name="Import_Files" xml:space="preserve">
-    <value>Fichiers</value>
+    <value>Files</value>
   </data>
   <data name="Import_Type" xml:space="preserve">
     <value>Type</value>
   </data>
   <data name="Import_PreImportValidation" xml:space="preserve">
-    <value>Validation avant import</value>
+    <value>Pre-Import Validation</value>
   </data>
   <data name="Import_ArchiveIntegrity" xml:space="preserve">
-    <value>Integrite de l'archive</value>
+    <value>Archive Integrity</value>
   </data>
   <data name="Import_DiskSpace" xml:space="preserve">
-    <value>Espace disque disponible</value>
+    <value>Disk Space Available</value>
   </data>
   <data name="Import_TargetUserReady" xml:space="preserve">
-    <value>Utilisateur cible pret</value>
+    <value>Target User Ready</value>
   </data>
   <data name="Import_ConflictDetection" xml:space="preserve">
-    <value>Detection de conflit</value>
+    <value>Conflict Detection</value>
   </data>
   <data name="Import_Valid" xml:space="preserve">
-    <value>Valide</value>
+    <value>Valid</value>
   </data>
   <data name="Import_Sufficient" xml:space="preserve">
-    <value>Suffisant</value>
+    <value>Sufficient</value>
   </data>
   <data name="Import_Ready" xml:space="preserve">
-    <value>Pret</value>
+    <value>Prêt</value>
   </data>
   <data name="Import_NoConflicts" xml:space="preserve">
-    <value>Aucun conflit</value>
+    <value>No conflicts</value>
   </data>
   <data name="Import_AllChecksPassed" xml:space="preserve">
-    <value>Tous les controles reussis. Pret a importer.</value>
+    <value>All checks passed. Ready to import.</value>
   </data>
   <data name="Import_PasswordRequired" xml:space="preserve">
     <value>Mot de passe requis</value>
   </data>
   <data name="Import_PasswordNotRequired" xml:space="preserve">
-    <value>Mot de passe non requis</value>
+    <value>Password not required</value>
   </data>
   <data name="Import_Importing" xml:space="preserve">
-    <value>Import en cours...</value>
+    <value>Importing...</value>
   </data>
   <data name="Queue_Title" xml:space="preserve">
-    <value>File d'attente des operations</value>
+    <value>Operation Queue</value>
   </data>
   <data name="Queue_Empty" xml:space="preserve">
-    <value>Aucune operation dans la file</value>
+    <value>No operations in queue</value>
   </data>
   <data name="Queue_EmptyHint" xml:space="preserve">
-    <value>Ajoutez des profils depuis l'onglet Profils pour commencer l'export</value>
+    <value>Add profiles from the Profiles tab to start exporting</value>
   </data>
   <data name="Queue_Start" xml:space="preserve">
-    <value>Demarrer la file</value>
+    <value>Start Queue</value>
   </data>
   <data name="Queue_Pause" xml:space="preserve">
     <value>Pause</value>
@@ -722,46 +725,46 @@
     <value>Annuler</value>
   </data>
   <data name="Queue_ClearPending" xml:space="preserve">
-    <value>Effacer en attente</value>
+    <value>Clear Pending</value>
   </data>
   <data name="Queue_ClearCompleted" xml:space="preserve">
-    <value>Effacer termines</value>
+    <value>Clear Completed</value>
   </data>
   <data name="Queue_Summary" xml:space="preserve">
-    <value>{0} operation(s) - {1} en attente</value>
+    <value>{0} operation(s) - {1} pending</value>
   </data>
   <data name="Queue_Processing" xml:space="preserve">
-    <value>Traitement de la file...</value>
+    <value>Processing queue...</value>
   </data>
   <data name="Queue_Completed" xml:space="preserve">
-    <value>File terminee en {0}</value>
+    <value>Queue completed in {0}</value>
   </data>
   <data name="Queue_Cancelled" xml:space="preserve">
-    <value>File annulee</value>
+    <value>Queue cancelled</value>
   </data>
   <data name="Queue_MissingDestination" xml:space="preserve">
-    <value>Demarrage de la file annule - destinations manquantes</value>
+    <value>Queue start cancelled - missing destinations</value>
   </data>
   <data name="Queue_Column_Operation" xml:space="preserve">
     <value>Operation</value>
   </data>
   <data name="Queue_Column_Status" xml:space="preserve">
-    <value>Statut</value>
+    <value>Status</value>
   </data>
   <data name="Queue_Column_Progress" xml:space="preserve">
-    <value>Progression</value>
+    <value>Progress</value>
   </data>
   <data name="Queue_Column_Actions" xml:space="preserve">
     <value>Actions</value>
   </data>
   <data name="Queue_SetDestination" xml:space="preserve">
-    <value>Definir la destination</value>
+    <value>Set Destination</value>
   </data>
   <data name="Queue_Remove" xml:space="preserve">
-    <value>Supprimer</value>
+    <value>Retirer</value>
   </data>
   <data name="Queue_StopConfirm" xml:space="preserve">
-    <value>Voulez-vous vraiment arreter le traitement?</value>
+    <value>Are you sure you want to stop queue processing?</value>
   </data>
   <data name="Operation_Pending" xml:space="preserve">
     <value>En attente</value>
@@ -770,304 +773,307 @@
     <value>En cours</value>
   </data>
   <data name="Operation_Completed" xml:space="preserve">
-    <value>Termine</value>
+    <value>Completed</value>
   </data>
   <data name="Operation_Failed" xml:space="preserve">
-    <value>Echoue</value>
+    <value>Échoué</value>
   </data>
   <data name="Operation_Cancelled" xml:space="preserve">
-    <value>Annule</value>
+    <value>Annulé</value>
   </data>
   <data name="Operation_Export" xml:space="preserve">
-    <value>Export</value>
+    <value>Exporter</value>
   </data>
   <data name="Operation_Import" xml:space="preserve">
-    <value>Import</value>
+    <value>Importer</value>
   </data>
   <data name="Advanced_Title" xml:space="preserve">
-    <value>Mode Avance - Execution en ligne de commande</value>
+    <value>Advanced Mode - Command Line Execution</value>
   </data>
   <data name="Advanced_Description" xml:space="preserve">
-    <value>Executez des commandes de migration personnalisees. Utilisez avec precaution!</value>
+    <value>Execute custom migration commands directly. Use with caution!</value>
   </data>
   <data name="Advanced_Header" xml:space="preserve">
-    <value>Mode Avance - Execution en ligne de commande</value>
+    <value>Advanced Mode - Command Line Execution</value>
   </data>
   <data name="Advanced_Subtitle" xml:space="preserve">
-    <value>Executez des commandes de migration personnalisees. Utilisez avec precaution!</value>
+    <value>Execute custom migration commands directly. Use with caution!</value>
   </data>
   <data name="Advanced_Command" xml:space="preserve">
-    <value>Commande</value>
+    <value>Command</value>
   </data>
   <data name="Advanced_Execute" xml:space="preserve">
-    <value>Executer</value>
+    <value>Execute</value>
   </data>
   <data name="Advanced_Clear" xml:space="preserve">
     <value>Effacer</value>
   </data>
   <data name="Advanced_OutputReady" xml:space="preserve">
-    <value>Pret. Entrez une commande ci-dessus et cliquez sur Executer.</value>
+    <value>Ready. Enter a command above and click Execute.</value>
+  </data>
+  <data name="Advanced_ReadyMessage" xml:space="preserve">
+    <value>Ready. Enter a command above and click Execute.</value>
   </data>
   <data name="Advanced_Warning" xml:space="preserve">
-    <value>Attention :</value>
+    <value>Warning:</value>
   </data>
   <data name="Advanced_WarningDescription" xml:space="preserve">
-    <value>Le mode avance execute les commandes directement sans validation.</value>
+    <value>Advanced mode executes commands directly without validation.</value>
   </data>
   <data name="Advanced_Tools_SmartFilter" xml:space="preserve">
-    <value>Filtre Intelligent</value>
+    <value>Smart Filter</value>
   </data>
   <data name="Advanced_Tools_SmartFilterDesc" xml:space="preserve">
-    <value>Analyser le contenu du profil et optimiser la taille d'export</value>
+    <value>Analyze profile content and optimize export size</value>
   </data>
   <data name="Advanced_Tools_SystemEssentials" xml:space="preserve">
-    <value>Essentiels Systeme</value>
+    <value>System Essentials</value>
   </data>
   <data name="Advanced_Tools_SystemEssentialsDesc" xml:space="preserve">
-    <value>Exporter les cles produit, pilotes et infos systeme</value>
+    <value>Export product keys, drivers, and system info</value>
   </data>
   <data name="Advanced_Tools_DeadDiskRecovery" xml:space="preserve">
-    <value>Recuperation de Disque</value>
+    <value>Dead Disk Recovery</value>
   </data>
   <data name="Advanced_Tools_DeadDiskRecoveryDesc" xml:space="preserve">
-    <value>Recuperer les profils de disques non demarrables</value>
+    <value>Recover profiles from non-bootable disks</value>
   </data>
   <data name="Advanced_Tools_NetworkTransfer" xml:space="preserve">
-    <value>Transfert Reseau</value>
+    <value>Network Transfer</value>
   </data>
   <data name="Advanced_Tools_NetworkTransferDesc" xml:space="preserve">
-    <value>Transferer les profils directement entre ordinateurs</value>
+    <value>Transfer profiles directly between computers</value>
   </data>
   <data name="Advanced_Tools_ScheduledBackup" xml:space="preserve">
-    <value>Sauvegarde Planifiee</value>
+    <value>Scheduled Backup</value>
   </data>
   <data name="Advanced_Tools_ScheduledBackupDesc" xml:space="preserve">
-    <value>Configurer les sauvegardes automatiques de profils</value>
+    <value>Configure automatic profile backups</value>
   </data>
   <data name="Advanced_Tools_ProfileCleanup" xml:space="preserve">
-    <value>Nettoyage de Profil</value>
+    <value>Profile Cleanup</value>
   </data>
   <data name="Advanced_Tools_ProfileCleanupDesc" xml:space="preserve">
-    <value>Nettoyer les fichiers temporaires et optimiser les profils</value>
+    <value>Clean temporary files and optimize profiles</value>
   </data>
   <data name="Advanced_Tools_Launch" xml:space="preserve">
-    <value>Lancer</value>
+    <value>Launch</value>
   </data>
   <data name="Advanced_Tools_ComingSoon" xml:space="preserve">
-    <value>Bientot disponible</value>
+    <value>Coming Soon</value>
   </data>
   <data name="Settings_Title" xml:space="preserve">
-    <value>Parametres</value>
+    <value>Paramètres</value>
   </data>
   <data name="Settings_Description" xml:space="preserve">
-    <value>Configurer les preferences de l'application</value>
+    <value>Configure application preferences</value>
   </data>
   <data name="Settings_Appearance" xml:space="preserve">
-    <value>Apparence</value>
+    <value>Appearance</value>
   </data>
   <data name="Settings_General" xml:space="preserve">
     <value>General</value>
   </data>
   <data name="Settings_Language" xml:space="preserve">
-    <value>Langue</value>
+    <value>Language</value>
   </data>
   <data name="Settings_LanguageDesc" xml:space="preserve">
-    <value>Selectionnez la langue d'affichage. Les changements s'appliquent immediatement.</value>
+    <value>Select the application display language.</value>
   </data>
   <data name="Settings_Theme" xml:space="preserve">
     <value>Theme</value>
   </data>
   <data name="Settings_ThemeDesc" xml:space="preserve">
-    <value>Choisissez le theme visuel. 'Systeme' suit les parametres Windows.</value>
+    <value>Choose the visual theme.</value>
   </data>
   <data name="Settings_Theme_System" xml:space="preserve">
-    <value>Systeme par defaut</value>
+    <value>System Default</value>
   </data>
   <data name="Settings_Theme_SystemDesc" xml:space="preserve">
-    <value>Suivre le theme Windows automatiquement</value>
+    <value>Follow Windows theme settings</value>
   </data>
   <data name="Settings_Theme_Light" xml:space="preserve">
-    <value>Clair</value>
+    <value>Light</value>
   </data>
   <data name="Settings_Theme_LightDesc" xml:space="preserve">
-    <value>Theme clair pour une utilisation de jour</value>
+    <value>Bright theme for daytime use</value>
   </data>
   <data name="Settings_Theme_Dark" xml:space="preserve">
-    <value>Sombre</value>
+    <value>Dark</value>
   </data>
   <data name="Settings_Theme_DarkDesc" xml:space="preserve">
-    <value>Reduit la fatigue oculaire en faible luminosite</value>
-  </data>
-  <data name="Settings_Language_Auto" xml:space="preserve">
-    <value>Detection automatique</value>
-  </data>
-  <data name="Settings_Language_AutoDesc" xml:space="preserve">
-    <value>Utiliser la langue du systeme</value>
+    <value>Dark theme for low-light conditions</value>
   </data>
   <data name="Settings_AutoRefresh" xml:space="preserve">
-    <value>Actualiser automatiquement la liste des profils</value>
+    <value>Auto-refresh profile list</value>
   </data>
   <data name="Settings_AutoRefreshTooltip" xml:space="preserve">
-    <value>Analyser automatiquement les profils au demarrage de l'application</value>
+    <value>Automatically refresh the profile list periodically</value>
   </data>
   <data name="Settings_ShowProgress" xml:space="preserve">
-    <value>Afficher la progression detaillee</value>
+    <value>Show detailed progress</value>
   </data>
   <data name="Settings_ShowProgressTooltip" xml:space="preserve">
-    <value>Afficher les noms de fichiers et le pourcentage pendant le transfert</value>
+    <value>Show detailed progress during operations</value>
   </data>
   <data name="Settings_ExportSettings" xml:space="preserve">
-    <value>Parametres d'export</value>
+    <value>Export Settings</value>
   </data>
   <data name="Settings_DefaultFolders" xml:space="preserve">
-    <value>Dossiers par defaut :</value>
-  </data>
-  <data name="Settings_RegistryNtuser" xml:space="preserve">
-    <value>Registre (NTUSER.DAT)</value>
+    <value>Default Folders:</value>
   </data>
   <data name="Settings_ImportSettings" xml:space="preserve">
-    <value>Parametres d'import</value>
+    <value>Import Settings</value>
   </data>
   <data name="Settings_RestoreDocuments" xml:space="preserve">
-    <value>Restaurer Documents</value>
+    <value>Restore Documents</value>
   </data>
   <data name="Settings_RestoreDesktop" xml:space="preserve">
-    <value>Restaurer Bureau</value>
+    <value>Restore Desktop</value>
   </data>
   <data name="Settings_RestoreDownloads" xml:space="preserve">
-    <value>Restaurer Telechargements</value>
+    <value>Restore Downloads</value>
   </data>
   <data name="Settings_RestoreAppData" xml:space="preserve">
-    <value>Restaurer AppData</value>
+    <value>Restore AppData</value>
   </data>
   <data name="Settings_RestoreRegistry" xml:space="preserve">
-    <value>Restaurer le Registre</value>
+    <value>Restore Registry</value>
+  </data>
+  <data name="Settings_RegistryNtuser" xml:space="preserve">
+    <value>Registry (NTUSER.DAT)</value>
   </data>
   <data name="Settings_RegistryWarning" xml:space="preserve">
-    <value>Attention : La restauration du registre peut causer des problèmes!</value>
+    <value>Warning: Importing registry settings can cause compatibility issues. Use with caution!</value>
   </data>
   <data name="Settings_Compression" xml:space="preserve">
     <value>Compression</value>
   </data>
   <data name="Settings_CompressionLevel" xml:space="preserve">
-    <value>Niveau de compression :</value>
+    <value>Compression Level:</value>
   </data>
   <data name="Settings_Compression_None" xml:space="preserve">
-    <value>Aucune compression</value>
+    <value>No Compression</value>
   </data>
   <data name="Settings_Compression_NoneDesc" xml:space="preserve">
-    <value>Plus rapide - Fichiers plus gros</value>
+    <value>Fastest - No compression applied</value>
   </data>
   <data name="Settings_Compression_Fast" xml:space="preserve">
-    <value>Rapide</value>
+    <value>Fast</value>
   </data>
   <data name="Settings_Compression_FastDesc" xml:space="preserve">
-    <value>Rapide - Moins de compression</value>
+    <value>Quick compression - Larger files</value>
   </data>
   <data name="Settings_Compression_Normal" xml:space="preserve">
     <value>Normal</value>
   </data>
   <data name="Settings_Compression_NormalDesc" xml:space="preserve">
-    <value>Equilibre - Recommande</value>
+    <value>Balanced - Good compression/speed ratio</value>
   </data>
   <data name="Settings_Compression_Maximum" xml:space="preserve">
     <value>Maximum</value>
   </data>
   <data name="Settings_Compression_MaximumDesc" xml:space="preserve">
-    <value>Plus lent - Taille minimale</value>
+    <value>Best compression - Smaller files, slower</value>
   </data>
   <data name="Settings_CreateArchive" xml:space="preserve">
-    <value>Creer un fichier archive (.wizz)</value>
+    <value>Create archive file (.wizz)</value>
   </data>
   <data name="Settings_CreateArchiveTooltip" xml:space="preserve">
-    <value>Decochez pour exporter en structure de dossiers</value>
+    <value>Create a compressed .wizz archive file</value>
   </data>
   <data name="Settings_PasswordProtect" xml:space="preserve">
-    <value>Proteger l'archive par mot de passe</value>
+    <value>Password protect archive</value>
   </data>
   <data name="Settings_Password" xml:space="preserve">
-    <value>Mot de passe :</value>
-  </data>
-  <data name="Settings_ConfirmPassword" xml:space="preserve">
-    <value>Confirmer le mot de passe :</value>
+    <value>Password:</value>
   </data>
   <data name="Settings_ShowHidePassword" xml:space="preserve">
-    <value>Afficher/Masquer le mot de passe</value>
+    <value>Show/hide password</value>
+  </data>
+  <data name="Settings_ConfirmPassword" xml:space="preserve">
+    <value>Confirm Password:</value>
   </data>
   <data name="Settings_PasswordsMatch" xml:space="preserve">
-    <value>Les mots de passe correspondent</value>
+    <value>Passwords match</value>
   </data>
   <data name="Settings_PasswordsNoMatch" xml:space="preserve">
-    <value>Les mots de passe ne correspondent pas</value>
+    <value>Passwords do not match</value>
   </data>
   <data name="Settings_EnterPassword" xml:space="preserve">
-    <value>Veuillez entrer un mot de passe</value>
+    <value>Please enter a password</value>
   </data>
   <data name="Settings_WiFiIncludedNote" xml:space="preserve">
-    <value>Les profils WiFi sont toujours inclus automatiquement.</value>
+    <value>WiFi network profiles are automatically included when available in the archive.</value>
+  </data>
+  <data name="Settings_Language_Auto" xml:space="preserve">
+    <value>Auto-detect</value>
+  </data>
+  <data name="Settings_Language_AutoDesc" xml:space="preserve">
+    <value>Use system language settings</value>
   </data>
   <data name="Settings_LogLocation" xml:space="preserve">
-    <value>Emplacement des journaux :</value>
+    <value>Log Location:</value>
   </data>
   <data name="Settings_Save" xml:space="preserve">
-    <value>Enregistrer les parametres</value>
+    <value>Save Settings</value>
   </data>
   <data name="Settings_Reset" xml:space="preserve">
-    <value>Reinitialiser par defaut</value>
-  </data>
-  <data name="Settings_SavedSuccessfully" xml:space="preserve">
-    <value>Parametres enregistres avec succes !</value>
-  </data>
-  <data name="Settings_SaveFailed" xml:space="preserve">
-    <value>Echec de l'enregistrement des parametres : {0}</value>
+    <value>Reset to Defaults</value>
   </data>
   <data name="Settings_ResetConfirm" xml:space="preserve">
-    <value>Reinitialiser tous les parametres aux valeurs par defaut ?</value>
+    <value>Are you sure you want to reset all settings to defaults?</value>
   </data>
   <data name="Settings_ResetComplete" xml:space="preserve">
-    <value>Parametres reinitialises aux valeurs par defaut.</value>
+    <value>Settings have been reset to defaults.</value>
+  </data>
+  <data name="Settings_SaveFailed" xml:space="preserve">
+    <value>Failed to save settings: {0}</value>
   </data>
   <data name="Settings_ResetFailed" xml:space="preserve">
-    <value>Echec de la reinitialisation des parametres : {0}</value>
+    <value>Failed to reset settings: {0}</value>
+  </data>
+  <data name="Settings_SavedSuccessfully" xml:space="preserve">
+    <value>Settings saved successfully!</value>
   </data>
   <data name="Settings_ExportDefaults" xml:space="preserve">
-    <value>Parametres d'Export par Defaut</value>
+    <value>Export Defaults</value>
   </data>
   <data name="Settings_DefaultExportPath" xml:space="preserve">
-    <value>Chemin d'export par defaut</value>
+    <value>Default Export Path</value>
   </data>
   <data name="Settings_DefaultCompression" xml:space="preserve">
-    <value>Compression par defaut</value>
+    <value>Default Compression</value>
   </data>
   <data name="Settings_QueueBehavior" xml:space="preserve">
-    <value>Comportement de la File</value>
+    <value>Queue Behavior</value>
   </data>
   <data name="Settings_AutoStartQueue" xml:space="preserve">
-    <value>Demarrage automatique</value>
+    <value>Auto-start Queue</value>
   </data>
   <data name="Settings_ParallelOperations" xml:space="preserve">
-    <value>Operations paralleles</value>
+    <value>Parallel Operations</value>
   </data>
   <data name="Settings_NotifyOnComplete" xml:space="preserve">
-    <value>Notifier a la fin</value>
+    <value>Notify on Complete</value>
   </data>
   <data name="Settings_AdvancedOptions" xml:space="preserve">
-    <value>Options Avancees</value>
+    <value>Advanced Options</value>
   </data>
   <data name="Settings_UseVSS" xml:space="preserve">
-    <value>Utiliser Volume Shadow Copy</value>
+    <value>Use Volume Shadow Copy</value>
   </data>
   <data name="Settings_VerifyAfterExport" xml:space="preserve">
-    <value>Verifier apres export</value>
+    <value>Verify After Export</value>
   </data>
   <data name="Settings_KeepLogs" xml:space="preserve">
-    <value>Conserver les journaux</value>
+    <value>Keep Operation Logs</value>
   </data>
   <data name="Settings_OpenLogFolder" xml:space="preserve">
-    <value>Ouvrir le dossier des journaux</value>
+    <value>Open Log Folder</value>
   </data>
   <data name="Settings_About" xml:space="preserve">
-    <value>A propos</value>
+    <value>About</value>
   </data>
   <data name="Settings_Version" xml:space="preserve">
     <value>Version</value>
@@ -1076,16 +1082,16 @@
     <value>Copyright 2024-2026 OpenWizz Contributors</value>
   </data>
   <data name="Settings_License" xml:space="preserve">
-    <value>Licence Publique Generale GNU v3.0</value>
+    <value>GNU General Public License v3.0</value>
   </data>
   <data name="Settings_Website" xml:space="preserve">
-    <value>Visiter le site web</value>
+    <value>Visit Website</value>
   </data>
   <data name="Settings_CheckUpdates" xml:space="preserve">
-    <value>Verifier les mises a jour</value>
+    <value>Check for Updates</value>
   </data>
   <data name="Message_Success" xml:space="preserve">
-    <value>Succes</value>
+    <value>Succès</value>
   </data>
   <data name="Message_Error" xml:space="preserve">
     <value>Erreur</value>
@@ -1103,93 +1109,93 @@
     <value>Validation</value>
   </data>
   <data name="Message_ExportSuccess" xml:space="preserve">
-    <value>Profil exporte avec succes vers:
+    <value>Profile exported successfully to:
 {0}</value>
   </data>
   <data name="Message_ImportSuccess" xml:space="preserve">
-    <value>Profil importe avec succes vers '{0}'</value>
+    <value>Profile imported successfully to '{0}'</value>
   </data>
   <data name="Message_ExportFailed" xml:space="preserve">
-    <value>Echec de l'export: {0}</value>
+    <value>Export failed: {0}</value>
   </data>
   <data name="Message_ImportFailed" xml:space="preserve">
-    <value>Echec de l'import: {0}</value>
+    <value>Import failed: {0}</value>
   </data>
   <data name="Message_NoProfiles" xml:space="preserve">
-    <value>Aucun profil trouve</value>
+    <value>No profiles found</value>
   </data>
   <data name="Message_SelectProfile" xml:space="preserve">
-    <value>Veuillez selectionner un profil</value>
+    <value>Please select a profile</value>
   </data>
   <data name="Message_SelectDestination" xml:space="preserve">
-    <value>Veuillez selectionner un dossier de destination</value>
+    <value>Please select a destination folder</value>
   </data>
   <data name="Message_SelectArchive" xml:space="preserve">
-    <value>Veuillez selectionner un fichier archive</value>
+    <value>Please select an archive file</value>
   </data>
   <data name="Message_AlreadyInQueue" xml:space="preserve">
-    <value>'{0}' est deja dans la file</value>
+    <value>'{0}' is already in the queue</value>
   </data>
   <data name="Message_AddedToQueue" xml:space="preserve">
-    <value>'{0}' ajoute a la file d'export</value>
+    <value>Added '{0}' to export queue</value>
   </data>
   <data name="Message_QueueComplete" xml:space="preserve">
-    <value>Traitement de la file termine!</value>
+    <value>Queue processing completed!</value>
   </data>
   <data name="Message_StopQueue" xml:space="preserve">
-    <value>Voulez-vous vraiment arreter le traitement?</value>
+    <value>Are you sure you want to stop queue processing?</value>
   </data>
   <data name="Message_ClearPending" xml:space="preserve">
-    <value>Supprimer les {0} operation(s) en attente?</value>
+    <value>Remove all {0} pending operation(s) from queue?</value>
   </data>
   <data name="Message_ProfileNotInStartMenu" xml:space="preserve">
-    <value>Profil importe mais peut ne pas apparaitre dans le menu Demarrer jusqu'a la prochaine connexion.</value>
+    <value>Profile imported but may not appear in Start menu until next login.</value>
   </data>
   <data name="Message_ThemeChangeFailed" xml:space="preserve">
-    <value>Echec du changement de theme : {0}</value>
+    <value>Failed to change theme: {0}</value>
   </data>
   <data name="Message_LanguageChangeFailed" xml:space="preserve">
-    <value>Echec du changement de langue : {0}</value>
+    <value>Failed to change language: {0}</value>
   </data>
   <data name="Message_LanguageChanged" xml:space="preserve">
-    <value>Langue modifiee avec succes !
+    <value>Language changed successfully!
 
-Certains elements ont ete mis a jour automatiquement. Pour que tous les changements prennent effet, veuillez redemarrer l'application.
+Some elements have updated automatically. For all changes to take effect, please restart the application.
 
-Voulez-vous redemarrer maintenant ?</value>
+Would you like to restart now?</value>
   </data>
   <data name="Message_RestartRequired" xml:space="preserve">
-    <value>Redemarrage requis</value>
+    <value>Restart Required</value>
   </data>
   <data name="Message_ArchiveNotFound" xml:space="preserve">
-    <value>Fichier archive introuvable.</value>
+    <value>Archive file not found.</value>
   </data>
   <data name="Message_InvalidUsername" xml:space="preserve">
-    <value>Nom d'utilisateur invalide.</value>
+    <value>Invalid username.</value>
   </data>
   <data name="Message_PasswordIncorrect" xml:space="preserve">
-    <value>Mot de passe incorrect.</value>
+    <value>Incorrect password.</value>
   </data>
   <data name="Message_CoreApiNotInitialized" xml:space="preserve">
-    <value>Le service Core API n'est pas initialise. La bibliotheque native n'a peut-etre pas ete chargee correctement.</value>
+    <value>Core API service is not initialized.</value>
   </data>
   <data name="Dialog_SelectDestination" xml:space="preserve">
-    <value>Selectionner la destination d'export</value>
+    <value>Select export destination</value>
   </data>
   <data name="Dialog_SelectArchive" xml:space="preserve">
-    <value>Selectionner l'archive de profil</value>
+    <value>Select profile archive</value>
   </data>
   <data name="Dialog_FolderSelection" xml:space="preserve">
-    <value>Selection du dossier</value>
+    <value>Sélection de dossier</value>
   </data>
   <data name="Dialog_PasswordInput_Title" xml:space="preserve">
     <value>Mot de passe requis</value>
   </data>
   <data name="Dialog_PasswordInput_Message" xml:space="preserve">
-    <value>Entrez le mot de passe pour ouvrir l'archive :</value>
+    <value>Enter password to open the archive:</value>
   </data>
   <data name="Dialog_PasswordInput_Placeholder" xml:space="preserve">
-    <value>Entrez le mot de passe</value>
+    <value>Enter password</value>
   </data>
   <data name="Dialog_PasswordInput_Show" xml:space="preserve">
     <value>Afficher le mot de passe</value>
@@ -1201,13 +1207,13 @@ Voulez-vous redemarrer maintenant ?</value>
     <value>Annuler</value>
   </data>
   <data name="Validation_Checking" xml:space="preserve">
-    <value>Verification...</value>
+    <value>Checking...</value>
   </data>
   <data name="Validation_ArchiveReadable" xml:space="preserve">
-    <value>Archive lisible</value>
+    <value>Archive readable</value>
   </data>
   <data name="Validation_ProfileData" xml:space="preserve">
-    <value>Donnees du profil</value>
+    <value>Données de profil</value>
   </data>
   <data name="Validation_TargetUser" xml:space="preserve">
     <value>Utilisateur cible</value>
@@ -1216,127 +1222,121 @@ Voulez-vous redemarrer maintenant ?</value>
     <value>Espace disque</value>
   </data>
   <data name="Validation_PleaseSelectArchive" xml:space="preserve">
-    <value>Veuillez selectionner un fichier archive.</value>
+    <value>Please select an archive file.</value>
   </data>
   <data name="Validation_ArchiveNotFound" xml:space="preserve">
-    <value>Fichier archive introuvable.</value>
+    <value>Archive file not found.</value>
   </data>
   <data name="Validation_PleaseSelectTargetUser" xml:space="preserve">
-    <value>Veuillez selectionner un utilisateur cible.</value>
+    <value>Please select a target user.</value>
   </data>
   <data name="Validation_InvalidUsername" xml:space="preserve">
-    <value>Nom d'utilisateur invalide.</value>
+    <value>Invalid username.</value>
   </data>
   <data name="Splash_ConfiguringServices" xml:space="preserve">
-    <value>Configuration des services...</value>
+    <value>Configuring services...</value>
   </data>
   <data name="Splash_SettingUpDI" xml:space="preserve">
-    <value>Configuration de l'injection de dependances</value>
+    <value>Setting up dependency injection</value>
   </data>
   <data name="Splash_LoadingTheme" xml:space="preserve">
-    <value>Chargement du theme...</value>
+    <value>Loading theme...</value>
   </data>
   <data name="Splash_DetectingTheme" xml:space="preserve">
-    <value>Detection des preferencias de theme systeme</value>
+    <value>Detecting system theme preferences</value>
   </data>
   <data name="Splash_LoadingLocalization" xml:space="preserve">
-    <value>Chargement de la localisation...</value>
+    <value>Loading localization...</value>
   </data>
   <data name="Splash_DetectingLanguage" xml:space="preserve">
-    <value>Detection de la langue systeme</value>
+    <value>Detecting system language</value>
   </data>
   <data name="Splash_InitializingCore" xml:space="preserve">
-    <value>Initialisation du moteur principal...</value>
+    <value>Initializing core engine...</value>
   </data>
   <data name="Splash_ConnectingLibrary" xml:space="preserve">
-    <value>Connexion a la bibliotheque de migration native</value>
+    <value>Connecting to native migration library</value>
   </data>
   <data name="Splash_LoadingInterface" xml:space="preserve">
-    <value>Chargement de l'interface...</value>
+    <value>Loading interface...</value>
   </data>
   <data name="Splash_PreparingWindow" xml:space="preserve">
-    <value>Preparation de la fenetre principale</value>
+    <value>Preparing main window</value>
   </data>
   <data name="Splash_Finalizing" xml:space="preserve">
-    <value>Finalisation...</value>
+    <value>Finalizing...</value>
   </data>
   <data name="Splash_AlmostReady" xml:space="preserve">
-    <value>Presque pret !</value>
+    <value>Almost ready!</value>
   </data>
   <data name="Splash_Ready" xml:space="preserve">
-    <value>Pret !</value>
+    <value>Ready!</value>
   </data>
   <data name="Splash_StartupFailed" xml:space="preserve">
-    <value>Echec du demarrage</value>
+    <value>Startup failed</value>
   </data>
-  <data name="Button_Apply" xml:space="preserve">
-    <value>Appliquer</value>
+  <data name="Error_AddToQueueFailed" xml:space="preserve">
+    <value>Could not add to queue</value>
   </data>
-  <data name="Button_Close" xml:space="preserve">
-    <value>Fermer</value>
+  <data name="Error_LoadProfilesFailed" xml:space="preserve">
+    <value>Failed to load profiles</value>
+  </data>
+  <data name="Error_ExportFailed" xml:space="preserve">
+    <value>Export failed</value>
+  </data>
+  <data name="Error_ImportFailed" xml:space="preserve">
+    <value>Import failed</value>
+  </data>
+  <data name="Error_InvalidArchive" xml:space="preserve">
+    <value>Invalid archive file</value>
+  </data>
+  <data name="Error_InsufficientSpace" xml:space="preserve">
+    <value>Insufficient disk space</value>
+  </data>
+  <data name="Error_AccessDenied" xml:space="preserve">
+    <value>Accès refusé</value>
+  </data>
+  <data name="Error_Unknown" xml:space="preserve">
+    <value>An unknown error occurred</value>
   </data>
   <data name="Button_OK" xml:space="preserve">
     <value>OK</value>
   </data>
-  <data name="Error_InvalidArchive" xml:space="preserve">
-    <value>Fichier archive invalide</value>
-  </data>
-  <data name="Button_Refresh" xml:space="preserve">
-    <value>Actualiser</value>
-  </data>
-  <data name="Button_Save" xml:space="preserve">
-    <value>Enregistrer</value>
-  </data>
-  <data name="Error_InsufficientSpace" xml:space="preserve">
-    <value>Espace disque insuffisant</value>
-  </data>
-  <data name="Error_Unknown" xml:space="preserve">
-    <value>Une erreur inconnue s'est produite</value>
+  <data name="Button_Cancel" xml:space="preserve">
+    <value>Annuler</value>
   </data>
   <data name="Button_Yes" xml:space="preserve">
     <value>Oui</value>
   </data>
-  <data name="Button_Edit" xml:space="preserve">
-    <value>Modifier</value>
-  </data>
-  <data name="App_TitleFull" xml:space="preserve">
-    <value>OpenWizz - Outil de Migration de Profils</value>
-  </data>
-  <data name="Error_ImportFailed" xml:space="preserve">
-    <value>Echec de l'import</value>
-  </data>
-  <data name="Error_AddToQueueFailed" xml:space="preserve">
-    <value>Impossible d'ajouter a la file</value>
-  </data>
-  <data name="Error_ExportFailed" xml:space="preserve">
-    <value>Echec de l'export</value>
-  </data>
-  <data name="Error_LoadProfilesFailed" xml:space="preserve">
-    <value>Echec du chargement des profils</value>
-  </data>
-  <data name="Advanced_ReadyMessage" xml:space="preserve">
-    <value>Pret. Entrez une commande ci-dessus et cliquez sur Executer.</value>
-  </data>
   <data name="Button_No" xml:space="preserve">
     <value>Non</value>
   </data>
-  <data name="Error_AccessDenied" xml:space="preserve">
-    <value>Acces refuse</value>
+  <data name="Button_Close" xml:space="preserve">
+    <value>Fermer</value>
   </data>
-  <data name="Button_Cancel" xml:space="preserve">
-    <value>Annuler</value>
+  <data name="Button_Apply" xml:space="preserve">
+    <value>Appliquer</value>
+  </data>
+  <data name="Button_Save" xml:space="preserve">
+    <value>Enregistrer</value>
   </data>
   <data name="Button_Delete" xml:space="preserve">
     <value>Supprimer</value>
   </data>
+  <data name="Button_Edit" xml:space="preserve">
+    <value>Éditer</value>
+  </data>
+  <data name="Button_Refresh" xml:space="preserve">
+    <value>Actualiser</value>
+  </data>
   <data name="Import.FullCopyMode" xml:space="preserve">
-    <value>Mode Copie Intégrale (1:1)</value>
-    <comment>Option pour activer la copie 1:1 complète sans exclusions</comment>
+    <value>Full Copy Mode (1:1)</value>
+    <comment>Option to enable full 1:1 copy without exclusions</comment>
   </data>
   <data name="Import.FullCopyModeTooltip" xml:space="preserve">
-    <value>Mode Copie 1:1 - Aucune exclusion (temp, cache, logs)
-Inclut TOUS les fichiers pour une réplique exacte du profil
-Peut entraîner une taille de sauvegarde plus importante</value>
-    <comment>Info-bulle expliquant le mode de copie intégrale</comment>
+    <value>1:1 Copy Mode - No exclusions (temp, cache, logs)
+Includes ALL files for exact profile replica
+May result in larger backup size</value>
+    <comment>Tooltip explaining full copy mode</comment>
   </data>
 </root>

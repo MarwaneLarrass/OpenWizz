@@ -1,9 +1,17 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Export_AppDataLocal" xml:space="preserve">
     <value>AppData (Local)</value>
   </data>
@@ -20,99 +28,99 @@
     <value>Compression</value>
   </data>
   <data name="Export_CompressionFast" xml:space="preserve">
-    <value>Rapide (fichiers plus gros)</value>
+    <value>Fast (larger files)</value>
   </data>
   <data name="Export_CompressionLevel" xml:space="preserve">
-    <value>Niveau de compression</value>
+    <value>Compression Level</value>
   </data>
   <data name="Export_CompressionMax" xml:space="preserve">
-    <value>Maximum (fichiers plus petits)</value>
+    <value>Maximum (smaller files)</value>
   </data>
   <data name="Export_CompressionNormal" xml:space="preserve">
-    <value>Normal (\u00E9quilibr\u00E9)</value>
+    <value>Normal (balanced)</value>
   </data>
   <data name="Export_Description" xml:space="preserve">
-    <value>Configurez les options d&apos;export avant d&apos;ajouter des profils \u00E0 la file</value>
+    <value>Configure export options before adding profiles to the queue</value>
   </data>
   <data name="Export_Desktop" xml:space="preserve">
-    <value>Bureau</value>
+    <value>Desktop</value>
   </data>
   <data name="Export_Destination" xml:space="preserve">
-    <value>Destination de l&apos;export</value>
+    <value>Export Destination</value>
   </data>
   <data name="Export_DestinationHint" xml:space="preserve">
-    <value>S\u00E9lectionnez o\u00F9 enregistrer les profils export\u00E9s</value>
+    <value>Select where to save exported profiles</value>
   </data>
   <data name="Export_Documents" xml:space="preserve">
     <value>Documents</value>
   </data>
   <data name="Export_Downloads" xml:space="preserve">
-    <value>T\u00E9l\u00E9chargements</value>
+    <value>Downloads</value>
   </data>
   <data name="Export_Favorites" xml:space="preserve">
-    <value>Favoris</value>
+    <value>Favorites</value>
   </data>
   <data name="Export_IncludeFolders" xml:space="preserve">
-    <value>Dossiers \u00E0 inclure</value>
+    <value>Include Folders</value>
   </data>
   <data name="Export_Music" xml:space="preserve">
-    <value>Musique</value>
+    <value>Music</value>
   </data>
   <data name="Export_Password" xml:space="preserve">
-    <value>Protection par mot de passe</value>
+    <value>Password Protection</value>
   </data>
   <data name="Export_PasswordHint" xml:space="preserve">
-    <value>Optionnel: D\u00E9finir un mot de passe pour chiffrer l&apos;archive</value>
+    <value>Optional: Set a password to encrypt the archive</value>
   </data>
   <data name="Export_PasswordPlaceholder" xml:space="preserve">
-    <value>Entrez un mot de passe (vide = pas de chiffrement)</value>
+    <value>Enter password (leave empty for no encryption)</value>
   </data>
   <data name="Export_Pictures" xml:space="preserve">
-    <value>Images</value>
+    <value>Pictures</value>
   </data>
   <data name="Export_PresetComplete" xml:space="preserve">
-    <value>Complet</value>
+    <value>Terminé</value>
   </data>
   <data name="Export_PresetCompleteHint" xml:space="preserve">
-    <value>Tout y compris le registre</value>
+    <value>Everything including registry</value>
   </data>
   <data name="Export_PresetEssential" xml:space="preserve">
-    <value>Essentiel</value>
+    <value>Essential</value>
   </data>
   <data name="Export_PresetEssentialHint" xml:space="preserve">
-    <value>Documents, Bureau, AppData uniquement</value>
+    <value>Documents, Desktop, AppData only</value>
   </data>
   <data name="Export_PresetQuick" xml:space="preserve">
-    <value>Rapide</value>
+    <value>Quick</value>
   </data>
   <data name="Export_PresetQuickHint" xml:space="preserve">
-    <value>Dossiers essentiels sans m\u00E9dias</value>
+    <value>Essential folders without media</value>
   </data>
   <data name="Export_Presets" xml:space="preserve">
-    <value>Pr\u00E9r\u00E9glages rapides</value>
+    <value>Quick Presets</value>
   </data>
   <data name="Export_Registry" xml:space="preserve">
-    <value>Param\u00E8tres du registre</value>
+    <value>Registry Settings</value>
   </data>
   <data name="Export_RegistryHint" xml:space="preserve">
-    <value>Exporter la ruche de registre utilisateur (NTUSER.DAT)</value>
+    <value>Export user registry hive (NTUSER.DAT)</value>
   </data>
   <data name="Export_SaveSettings" xml:space="preserve">
-    <value>Enregistrer par d\u00E9faut</value>
+    <value>Save as Default</value>
   </data>
   <data name="Export_SystemSettings" xml:space="preserve">
-    <value>Param\u00E8tres syst\u00E8me</value>
+    <value>System Settings</value>
   </data>
   <data name="Export_Title" xml:space="preserve">
-    <value>Param\u00E8tres d&apos;Export</value>
+    <value>Export Settings</value>
   </data>
   <data name="Export_Videos" xml:space="preserve">
-    <value>Vid\u00E9os</value>
+    <value>Videos</value>
   </data>
   <data name="Export_WiFi" xml:space="preserve">
-    <value>R\u00E9seaux WiFi</value>
+    <value>WiFi Networks</value>
   </data>
   <data name="Export_WiFiHint" xml:space="preserve">
-    <value>Exporter les profils de r\u00E9seaux WiFi enregistr\u00E9s</value>
+    <value>Export saved WiFi network profiles</value>
   </data>
 </root>

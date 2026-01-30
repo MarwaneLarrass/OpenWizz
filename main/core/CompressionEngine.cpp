@@ -1,11 +1,15 @@
 // ============================================================================
 // CompressionEngine.cpp
-// Native 7-Zip compression implementation
+// Optional compression engine for advanced formats
 //
-// NOTE: This is a stub implementation. Full 7-Zip SDK integration requires:
-// 1. Download 7-Zip SDK from https://www.7-zip.org/sdk.html
-// 2. Add 7z.dll or link against 7z static library
-// 3. Implement IArchiveUpdateCallback and IArchiveExtractCallback
+// NOTE: This is for zstd support only. 7-Zip support has been removed.
+// 
+// For zstd compression (WizzSecure format):
+// 1. User must download zstd library via UI
+// 2. libzstd.dll should be placed in application directory
+// 3. ZstdStream.cpp provides the implementation
+//
+// Default compression uses ZIP format via Windows built-in tar.exe
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -42,11 +46,9 @@ bool CompressionEngine::Initialize()
     if (s_initialized)
         return true;
     
-    // TODO: Load 7z.dll dynamically
-    // Example: s_7zipHandle = LoadLibraryW(L"7z.dll");
-    
-    // For now, check if 7-Zip is available via command line
-    // This is a fallback implementation
+    // Check if zstd library is available (optional)
+    // For now, just mark as initialized
+    // Actual zstd availability will be checked when WizzSecure format is requested
     
     s_initialized = true;
     return true;
@@ -54,11 +56,8 @@ bool CompressionEngine::Initialize()
 
 void CompressionEngine::Shutdown()
 {
-    if (s_7zipHandle)
-    {
-        // TODO: FreeLibrary(s_7zipHandle);
-        s_7zipHandle = nullptr;
-    }
+    // Zstd library is statically linked or dynamically loaded
+    // No cleanup needed here
     s_initialized = false;
 }
 
@@ -86,15 +85,11 @@ const std::wstring& sourcePath,
         return CompressionResult::Failed(L"Source path does not exist");
     }
     
-    // TODO: Implement full 7-Zip SDK integration
-    // This requires:
-    // 1. Create IOutArchive instance
-    // 2. Enumerate files in directory
-    // 3. Implement IArchiveUpdateCallback
-    // 4. Call IOutArchive::UpdateItems()
+    // TODO: Implement zstd-based compression via ZstdStream
+    // This requires zstd library to be installed
+    // Use CreateSecureArchive() in Compression.cpp for WizzSecure format
     
-    // For now, return stub message
-    s_errorMessage = L"Full 7-Zip SDK integration pending. Use Compression.cpp for current implementation.";
+    s_errorMessage = L"WizzSecure format requires zstd library. Use ZIP format or install zstd library from settings.";
     return CompressionResult::Failed(s_errorMessage);
 }
 
@@ -103,8 +98,8 @@ CompressionResult CompressionEngine::CreateArchiveFromFiles(
 [[maybe_unused]] const std::wstring& archivePath,
 [[maybe_unused]] const CompressionOptions& options)
 {
-    // TODO: Implement with 7-Zip SDK
-    s_errorMessage = L"Full 7-Zip SDK integration pending.";
+    // TODO: Implement with zstd library for WizzSecure format
+    s_errorMessage = L"WizzSecure format requires zstd library installation.";
     return CompressionResult::Failed(s_errorMessage);
 }
 
@@ -113,8 +108,8 @@ CompressionResult CompressionEngine::AddToArchive(
 [[maybe_unused]] const std::vector<std::wstring>& filePaths,
 [[maybe_unused]] const CompressionOptions& options)
 {
-    // TODO: Implement with 7-Zip SDK
-    s_errorMessage = L"Full 7-Zip SDK integration pending.";
+    // TODO: Implement with zstd library
+    s_errorMessage = L"AddToArchive not yet implemented for WizzSecure format.";
     return CompressionResult::Failed(s_errorMessage);
 }
 
@@ -137,14 +132,10 @@ const std::wstring& archivePath,
         return CompressionResult::Failed(L"Archive does not exist");
     }
     
-    // TODO: Implement full 7-Zip SDK integration
-    // This requires:
-    // 1. Create IInArchive instance
-    // 2. Open archive file
-    // 3. Implement IArchiveExtractCallback
-    // 4. Call IInArchive::Extract()
+    // TODO: Implement zstd extraction for WizzSecure format
+    // Use ExtractSecureArchive() in Compression.cpp instead
     
-    s_errorMessage = L"Full 7-Zip SDK integration pending. Use existing Compression.cpp.";
+    s_errorMessage = L"WizzSecure extraction requires zstd library. Use Compression.cpp ExtractSecureArchive().";
     return CompressionResult::Failed(s_errorMessage);
 }
 
@@ -154,8 +145,8 @@ CompressionResult CompressionEngine::ExtractFiles(
 [[maybe_unused]] const std::wstring& destPath,
 [[maybe_unused]] const ExtractionOptions& options)
 {
-    // TODO: Implement with 7-Zip SDK
-    s_errorMessage = L"Full 7-Zip SDK integration pending.";
+    // TODO: Implement with zstd library
+    s_errorMessage = L"Selective extraction not yet supported for WizzSecure format.";
     return CompressionResult::Failed(s_errorMessage);
 }
 
@@ -165,8 +156,8 @@ CompressionResult CompressionEngine::ExtractFile(
 [[maybe_unused]] const std::wstring& destPath,
 [[maybe_unused]] const ExtractionOptions& options)
 {
-    // TODO: Implement with 7-Zip SDK
-    s_errorMessage = L"Full 7-Zip SDK integration pending.";
+    // TODO: Implement with zstd library
+    s_errorMessage = L"Single file extraction not yet supported for WizzSecure format.";
     return CompressionResult::Failed(s_errorMessage);
 }
 
@@ -178,7 +169,7 @@ std::vector<ArchiveEntry> CompressionEngine::ListArchiveContents(
 [[maybe_unused]] const std::wstring& archivePath,
 [[maybe_unused]] const std::wstring& password)
 {
-    // TODO: Implement with 7-Zip SDK
+    // TODO: Implement with zstd library for WizzSecure format
     return {};
 }
 
@@ -186,7 +177,7 @@ bool CompressionEngine::TestArchive(
 [[maybe_unused]] const std::wstring& archivePath,
 [[maybe_unused]] const std::wstring& password)
 {
-    // TODO: Implement with 7-Zip SDK
+    // TODO: Implement with zstd library for WizzSecure format
     return false;
 }
 
@@ -200,14 +191,13 @@ std::optional<ArchiveFormat> CompressionEngine::DetectArchiveFormat(
     fs::path path(archivePath);
     auto ext = path.extension().wstring();
     
-    if (ext == L".7z")
-        return ArchiveFormat::SevenZip;
-    else if (ext == L".zip")
+    if (ext == L".zip")
         return ArchiveFormat::Zip;
     else if (ext == L".tar")
         return ArchiveFormat::Tar;
     else if (ext == L".wim")
         return ArchiveFormat::Wim;
+    // Note: 7z support removed, WizzSecure uses custom format
     
     return std::nullopt;
 }
@@ -230,7 +220,7 @@ CompressionLevel CompressionEngine::GetRecommendedLevel(
     
     // Already compressed formats
     std::vector<std::wstring> compressedExts = {
-        L".zip", L".7z", L".rar", L".gz", L".bz2",
+        L".zip", L".rar", L".gz", L".bz2", L".zst",
         L".jpg", L".jpeg", L".png", L".mp3", L".mp4",
         L".avi", L".mkv", L".pdf"
     };
@@ -278,8 +268,6 @@ std::wstring CompressionEngine::GetFileExtension(ArchiveFormat format)
 {
     switch (format)
     {
-    case ArchiveFormat::SevenZip:
-        return L".7z";
     case ArchiveFormat::Zip:
         return L".zip";
     case ArchiveFormat::Tar:
@@ -287,7 +275,7 @@ std::wstring CompressionEngine::GetFileExtension(ArchiveFormat format)
     case ArchiveFormat::Wim:
         return L".wim";
     default:
-        return L".7z";
+        return L".zip";  // Default to ZIP (7z support removed)
     }
 }
 
@@ -295,7 +283,7 @@ bool CompressionEngine::ValidatePassword(
     [[maybe_unused]] const std::wstring& archivePath,
     [[maybe_unused]] const std::wstring& password)
 {
-    // TODO: Implement with 7-Zip SDK
+    // TODO: Implement for WizzSecure format with zstd
     return false;
 }
 

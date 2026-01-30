@@ -463,22 +463,14 @@ namespace MigrationTool {
         }
 
         switch (format) {
-        case OwCompressionFormat::Zip:
-            if (!StringEndsWith(archivePath, L".zip")) {
-                LogWarningInternal(L"Archive path should end with .zip for ZIP format");
-            }
+        case OwCompressionFormat::WizzFolder:
+            // Folder format - just check path is valid
             break;
-
-        case OwCompressionFormat::SevenZip:
-            if (!StringEndsWith(archivePath, L".7z")) {
-                LogWarningInternal(L"Archive path should end with .7z for 7-Zip format");
-            }
-            break;
-
-        case OwCompressionFormat::TarGz:
-            if (!StringEndsWith(archivePath, L".tar.gz") &&
-                !StringEndsWith(archivePath, L".tgz")) {
-                LogWarningInternal(L"Archive path should end with .tar.gz or .tgz");
+            
+        case OwCompressionFormat::WizzSecure:
+            if (!StringEndsWith(archivePath, L".wizz.zst") &&
+                !StringEndsWith(archivePath, L".zst")) {
+                LogWarningInternal(L"Archive path should end with .wizz.zst for WizzSecure format");
             }
             break;
         }

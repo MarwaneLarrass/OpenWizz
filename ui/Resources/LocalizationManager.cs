@@ -9,6 +9,7 @@
 
 using System;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Threading;
 
@@ -112,6 +113,8 @@ namespace OpenWizz.UI.Resources
             }
         }
 
+        [UnconditionalSuppressMessage("Trimming", "IL2057",
+            Justification = "Resource types are well-known at compile time. Module names come from predefined set (Shared, Migration, Settings, etc.)")]
         private Type? GetResourceType(string moduleName)
         {
             var typeName = $"OpenWizz.UI.Resources.{moduleName}.{moduleName}Strings";

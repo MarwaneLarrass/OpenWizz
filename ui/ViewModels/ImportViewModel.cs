@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // ImportViewModel.cs - ViewModel implementation
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
@@ -533,41 +533,227 @@ namespace OpenWizz.UI.ViewModels
         [RelayCommand]
         private void BrowseArchive()
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog
+            // Smart detection: if current path is a folder, assume user wants folders
+            bool currentPathIsFolder = !string.IsNullOrEmpty(ArchivePath) && 
+                                      Directory.Exists(ArchivePath);
+
+            // If Shift key is held, force showing the choice dialog
+            bool forceChoice = System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.LeftShift) ||
+                              System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.RightShift);
+
+            if (forceChoice)
             {
-                Title = "Select profile archive",
-                Filter = "OpenWizz Archives (*.wizz;*.zip;*.7z)|*.wizz;*.zip;*.7z;*.wizz.zip;*.wizz.7z|All Files (*.*)|*.*",
-                CheckFileExists = true
+                // User is holding Shift - show choice dialog
+                ShowBrowseChoice();
+                return;
+            }
+
+            if (currentPathIsFolder)
+            {
+                // Current path is already a folder - open folder picker directly
+                BrowseForFolder();
+            }
+            else
+            {
+                // Default: show choice dialog for first-time users
+                ShowBrowseChoice();
+            }
+        }
+
+        /// <summary>
+        /// Show the choice dialog: Folder or File
+        /// </summary>
+        private void ShowBrowseChoice()
+        {
+            var choice = _dialogService.ShowConfirmation(
+                "What would you like to select?\n\n" +
+                "YES = Folder (.wizz profile folder)\n" +
+                "NO = File (.zip or .7z archive)\n\n" +
+                "Tip: Hold Shift while clicking Browse to always see this dialog.",
+                "Select Archive Type");
+
+            if (choice)
+            {
+                BrowseForFolder();
+            }
+            else
+            {
+                BrowseForFile();
+            }
+        }
+
+        /// <summary>
+        /// Browse for .wizz folders or any directory
+        /// </summary>
+        private void BrowseForFolder()
+        {
+            var folderDialog = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = "Select a profile folder (.wizz folder or any directory containing profile data)",
+                ShowNewFolderButton = false,
+                // Start in the current directory if available
+                SelectedPath = !string.IsNullOrEmpty(ArchivePath) && Directory.Exists(ArchivePath) 
+                    ? ArchivePath 
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             };
 
-            if (dialog.ShowDialog() == true)
+            if (folderDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
-                ArchivePath = dialog.FileName;
+                string selectedPath = folderDialog.SelectedPath;
+
+                if (Directory.Exists(selectedPath))
+                {
+                    // Validate the folder contains profile data
+                    bool isValid = selectedPath.EndsWith(".wizz", StringComparison.OrdinalIgnoreCase) ||
+                                   File.Exists(Path.Combine(selectedPath, "profile.json")) ||
+                                   File.Exists(Path.Combine(selectedPath, "manifest.json")) ||
+                                   File.Exists(Path.Combine(selectedPath, "NTUSER.DAT"));
+
+                    if (!isValid)
+                    {
+                        var confirm = _dialogService.ShowConfirmation(
+                            $"The selected folder does not appear to contain profile data.\n\n" +
+                            $"Selected: {selectedPath}\n\n" +
+                            $"Expected:\n" +
+                            $"  - Folder ending with .wizz, OR\n" +
+                            $"  - Contains profile.json/manifest.json, OR\n" +
+                            $"  - Contains NTUSER.DAT\n\n" +
+                            $"Use this folder anyway?",
+                            "Profile Validation Warning");
+
+                        if (!confirm)
+                        {
+                            StatusText = "Folder selection cancelled - not a valid profile folder";
+                            return;
+                        }
+                    }
+
+                    ArchivePath = selectedPath;
+                    StatusText = $"Selected folder: {Path.GetFileName(selectedPath)}";
+                }
+            }
+        }
+
+        /// <summary>
+        /// Browse for compressed archive files (.zip, .7z)
+        /// </summary>
+        private void BrowseForFile()
+        {
+            var fileDialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Select compressed profile archive",
+                Filter = "Compressed Archives (*.zip;*.7z)|*.zip;*.7z;*.wizz.zip;*.wizz.7z|All Files (*.*)|*.*",
+                CheckFileExists = true,
+                CheckPathExists = true,
+                // Start in the current directory if available
+                InitialDirectory = !string.IsNullOrEmpty(ArchivePath) && File.Exists(ArchivePath)
+                    ? Path.GetDirectoryName(ArchivePath)
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            };
+
+            if (fileDialog.ShowDialog() == true)
+            {
+                ArchivePath = fileDialog.FileName;
+                StatusText = $"Selected file: {Path.GetFileName(fileDialog.FileName)}";
             }
         }
 
         [RelayCommand]
         private void AddBatchFile()
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog
+            // Show choice dialog
+            var choice = _dialogService.ShowConfirmation(
+                "What would you like to add?\n\n" +
+                "YES = Folders (add one .wizz folder at a time)\n" +
+                "NO = Files (select multiple .zip/.7z files)\n\n" +
+                "For multiple folders, add them one by one.",
+                "Batch Import Type");
+
+            if (choice)
             {
-                Title = "Select profile archives for batch import",
-                Filter = "OpenWizz Archives (*.wizz;*.zip;*.7z)|*.wizz;*.zip;*.7z;*.wizz.zip;*.wizz.7z|All Files (*.*)|*.*",
-                Multiselect = true,
-                CheckFileExists = true
+                // User chose folder
+                AddBatchFolder();
+            }
+            else
+            {
+                // User chose files
+                AddBatchFiles();
+            }
+        }
+
+        /// <summary>
+        /// Add a single folder to batch queue
+        /// </summary>
+        private void AddBatchFolder()
+        {
+            var folderDialog = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = "Select a profile folder to add to batch queue",
+                ShowNewFolderButton = false
             };
 
-            if (dialog.ShowDialog() == true)
+            if (folderDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
-                foreach (var file in dialog.FileNames)
+                string selectedPath = folderDialog.SelectedPath;
+
+                if (Directory.Exists(selectedPath))
                 {
-                    if (!BatchArchiveFiles.Contains(file))
+                    // Validate folder
+                    bool isValid = selectedPath.EndsWith(".wizz", StringComparison.OrdinalIgnoreCase) ||
+                                   File.Exists(Path.Combine(selectedPath, "profile.json")) ||
+                                   File.Exists(Path.Combine(selectedPath, "manifest.json")) ||
+                                   File.Exists(Path.Combine(selectedPath, "NTUSER.DAT"));
+
+                    if (!isValid)
+                    {
+                        _dialogService.ShowWarning(
+                            $"The selected folder does not appear to contain profile data:\n{selectedPath}\n\n" +
+                            $"Batch import requires valid profile folders ending with .wizz or containing profile.json/NTUSER.DAT.");
+                        return;
+                    }
+
+                    if (!BatchArchiveFiles.Contains(selectedPath))
+                    {
+                        BatchArchiveFiles.Add(selectedPath);
+                        StatusText = $"{BatchArchiveFiles.Count} items in batch queue.";
+                    }
+                    else
+                    {
+                        StatusText = "Folder already in batch queue.";
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Add multiple files to batch queue
+        /// </summary>
+        private void AddBatchFiles()
+        {
+            var fileDialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Select compressed archive files for batch import",
+                Filter = "Compressed Archives (*.zip;*.7z)|*.zip;*.7z;*.wizz.zip;*.wizz.7z|All Files (*.*)|*.*",
+                Multiselect = true,
+                CheckFileExists = true,
+                CheckPathExists = true
+            };
+
+            if (fileDialog.ShowDialog() == true)
+            {
+                int added = 0;
+                foreach (var file in fileDialog.FileNames)
+                {
+                    if (File.Exists(file) && !BatchArchiveFiles.Contains(file))
                     {
                         BatchArchiveFiles.Add(file);
+                        added++;
                     }
                 }
 
-                StatusText = $"{BatchArchiveFiles.Count} files selected for batch import.";
+                StatusText = added > 0
+                    ? $"Added {added} files. Total: {BatchArchiveFiles.Count} items in batch queue."
+                    : $"{BatchArchiveFiles.Count} items in batch queue (no new files added).";
             }
         }
 

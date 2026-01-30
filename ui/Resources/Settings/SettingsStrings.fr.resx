@@ -1,14 +1,127 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Settings_About" xml:space="preserve">
-    <value>A propos</value>
+    <value>À propos</value>
   </data>
   <data name="Settings_AdvancedOptions" xml:space="preserve">
-    <value>Options Avancées</value>
+    <value>Options avancées</value>
   </data>
   <data name="Settings_AllDependenciesInstalled" xml:space="preserve">
     <value>Toutes les dépendances sont déjà installées.</value>
@@ -17,10 +130,10 @@
     <value>Apparence</value>
   </data>
   <data name="Settings_AutoRefresh" xml:space="preserve">
-    <value>Actualiser automatiquement la liste des profils</value>
+    <value>Actualisation automatique de la liste des profils</value>
   </data>
   <data name="Settings_AutoRefreshTooltip" xml:space="preserve">
-    <value>Actualiser périodiquement la liste des profils</value>
+    <value>Actualiser automatiquement la liste des profils périodiquement</value>
   </data>
   <data name="Settings_AutoStartQueue" xml:space="preserve">
     <value>Démarrage automatique de la file</value>
@@ -29,7 +142,7 @@
     <value>Disponible</value>
   </data>
   <data name="Settings_CheckUpdates" xml:space="preserve">
-    <value>V\u00E9rifier les mises \u00E0 jour</value>
+    <value>Vérifier les mises à jour</value>
   </data>
   <data name="Settings_Compression" xml:space="preserve">
     <value>Compression</value>
@@ -41,7 +154,7 @@
     <value>Rapide</value>
   </data>
   <data name="Settings_Compression_FastDesc" xml:space="preserve">
-    <value>Compression rapide - Fichiers plus gros</value>
+    <value>Compression rapide - Fichiers plus volumineux</value>
   </data>
   <data name="Settings_Compression_Maximum" xml:space="preserve">
     <value>Maximum</value>
@@ -50,7 +163,7 @@
     <value>Meilleure compression - Fichiers plus petits, plus lent</value>
   </data>
   <data name="Settings_Compression_None" xml:space="preserve">
-    <value>Aucune Compression</value>
+    <value>Aucune compression</value>
   </data>
   <data name="Settings_Compression_NoneDesc" xml:space="preserve">
     <value>Plus rapide - Aucune compression appliquée</value>
@@ -59,34 +172,34 @@
     <value>Normal</value>
   </data>
   <data name="Settings_Compression_NormalDesc" xml:space="preserve">
-    <value>Équilibré - Bon ratio compression/vitesse</value>
+    <value>Équilibré - Bon rapport compression/vitesse</value>
   </data>
   <data name="Settings_CompressionLevel" xml:space="preserve">
-    <value>Niveau de compression:</value>
+    <value>Niveau de compression :</value>
   </data>
   <data name="Settings_ConfirmPassword" xml:space="preserve">
-    <value>Confirmer le mot de passe:</value>
+    <value>Confirmer le mot de passe :</value>
   </data>
   <data name="Settings_Copyright" xml:space="preserve">
-    <value>Copyright 2024-2026 Contributeurs OpenWizz</value>
+    <value>Copyright 2024-2026 OpenWizz Contributors</value>
   </data>
   <data name="Settings_CreateArchive" xml:space="preserve">
-    <value>Créer un fichier archive (.wizz)</value>
+    <value>Créer un fichier d'archive (.wizz)</value>
   </data>
   <data name="Settings_CreateArchiveTooltip" xml:space="preserve">
-    <value>Créer un fichier archive .wizz compressé</value>
+    <value>Créer un fichier d'archive .wizz compressé</value>
   </data>
   <data name="Settings_DefaultCompression" xml:space="preserve">
     <value>Compression par défaut</value>
   </data>
   <data name="Settings_DefaultExportPath" xml:space="preserve">
-    <value>Chemin d'export par défaut</value>
+    <value>Chemin d'exportation par défaut</value>
   </data>
   <data name="Settings_DefaultFolders" xml:space="preserve">
-    <value>Dossiers par défaut:</value>
+    <value>Dossiers par défaut :</value>
   </data>
   <data name="Settings_DependencyStatus" xml:space="preserve">
-    <value>État des dépendances</value>
+    <value>Statut des dépendances</value>
   </data>
   <data name="Settings_Description" xml:space="preserve">
     <value>Configurer les préférences de l'application</value>
@@ -95,16 +208,16 @@
     <value>Veuillez entrer un mot de passe</value>
   </data>
   <data name="Settings_ExportDefaults" xml:space="preserve">
-    <value>Paramètres d'Export par Défaut</value>
+    <value>Valeurs par défaut d'exportation</value>
   </data>
   <data name="Settings_ExportSettings" xml:space="preserve">
-    <value>Paramètres d'Export</value>
+    <value>Paramètres d'exportation</value>
   </data>
   <data name="Settings_General" xml:space="preserve">
     <value>Général</value>
   </data>
   <data name="Settings_ImportSettings" xml:space="preserve">
-    <value>Paramètres d'Import</value>
+    <value>Paramètres d'importation</value>
   </data>
   <data name="Settings_InstallComplete" xml:space="preserve">
     <value>Installation terminée</value>
@@ -131,25 +244,25 @@
     <value>Sélectionnez la langue d'affichage de l'application.</value>
   </data>
   <data name="Settings_License" xml:space="preserve">
-    <value>Licence Publique Générale GNU v3.0</value>
+    <value>GNU General Public License v3.0</value>
   </data>
   <data name="Settings_LogLocation" xml:space="preserve">
-    <value>Emplacement des journaux:</value>
+    <value>Emplacement des journaux :</value>
   </data>
   <data name="Settings_Missing" xml:space="preserve">
     <value>Manquant</value>
   </data>
   <data name="Settings_NotifyOnComplete" xml:space="preserve">
-    <value>Notifier \u00E0 la fin</value>
+    <value>Notifier à la fin</value>
   </data>
   <data name="Settings_OpenLogFolder" xml:space="preserve">
-    <value>Ouvrir le dossier des journaux</value>
+    <value>Ouvrir le dossier de journaux</value>
   </data>
   <data name="Settings_ParallelOperations" xml:space="preserve">
     <value>Opérations parallèles</value>
   </data>
   <data name="Settings_Password" xml:space="preserve">
-    <value>Mot de passe:</value>
+    <value>Mot de passe :</value>
   </data>
   <data name="Settings_PasswordProtect" xml:space="preserve">
     <value>Protéger l'archive par mot de passe</value>
@@ -161,7 +274,7 @@
     <value>Les mots de passe ne correspondent pas</value>
   </data>
   <data name="Settings_QueueBehavior" xml:space="preserve">
-    <value>Comportement de la File</value>
+    <value>Comportement de la file</value>
   </data>
   <data name="Settings_RefreshDependencies" xml:space="preserve">
     <value>Actualiser l'état des dépendances</value>
@@ -170,19 +283,19 @@
     <value>Registre (NTUSER.DAT)</value>
   </data>
   <data name="Settings_RegistryWarning" xml:space="preserve">
-    <value>Attention: L'importation des paramètres du registre peut causer des problèmes de compatibilité. Utilisez avec précaution!</value>
+    <value>Attention : L'importation des paramètres du registre peut causer des problèmes de compatibilité. À utiliser avec précaution !</value>
   </data>
   <data name="Settings_Reset" xml:space="preserve">
-    <value>Réinitialiser par défaut</value>
+    <value>Réinitialiser aux valeurs par défaut</value>
   </data>
   <data name="Settings_ResetComplete" xml:space="preserve">
     <value>Les paramètres ont été réinitialisés aux valeurs par défaut.</value>
   </data>
   <data name="Settings_ResetConfirm" xml:space="preserve">
-    <value>Voulez-vous vraiment réinitialiser tous les paramètres aux valeurs par défaut?</value>
+    <value>Êtes-vous sûr de vouloir réinitialiser tous les paramètres aux valeurs par défaut ?</value>
   </data>
   <data name="Settings_ResetFailed" xml:space="preserve">
-    <value>Échec de la réinitialisation des paramètres: {0}</value>
+    <value>Échec de la réinitialisation des paramètres : {0}</value>
   </data>
   <data name="Settings_RestartNowPrompt" xml:space="preserve">
     <value>Dépendances installées avec succès. Voulez-vous redémarrer OpenWizz maintenant pour appliquer les modifications ?</value>
@@ -194,13 +307,13 @@
     <value>Restaurer AppData</value>
   </data>
   <data name="Settings_RestoreDesktop" xml:space="preserve">
-    <value>Restaurer Bureau</value>
+    <value>Restaurer le Bureau</value>
   </data>
   <data name="Settings_RestoreDocuments" xml:space="preserve">
-    <value>Restaurer Documents</value>
+    <value>Restaurer les Documents</value>
   </data>
   <data name="Settings_RestoreDownloads" xml:space="preserve">
-    <value>Restaurer Téléchargements</value>
+    <value>Restaurer les Téléchargements</value>
   </data>
   <data name="Settings_RestoreRegistry" xml:space="preserve">
     <value>Restaurer le Registre</value>
@@ -209,13 +322,13 @@
     <value>Enregistrer les paramètres</value>
   </data>
   <data name="Settings_SavedSuccessfully" xml:space="preserve">
-    <value>Paramètres enregistrés avec succès!</value>
+    <value>Paramètres enregistrés avec succès !</value>
   </data>
   <data name="Settings_SaveFailed" xml:space="preserve">
-    <value>Échec de l'enregistrement des paramètres: {0}</value>
+    <value>Échec de l'enregistrement des paramètres : {0}</value>
   </data>
   <data name="Settings_ShowHidePassword" xml:space="preserve">
-    <value>Afficher/Masquer le mot de passe</value>
+    <value>Afficher/masquer le mot de passe</value>
   </data>
   <data name="Settings_ShowProgress" xml:space="preserve">
     <value>Afficher la progression détaillée</value>
@@ -227,7 +340,7 @@
     <value>Afficher les profils système</value>
   </data>
   <data name="Settings_ShowSystemProfilesTooltip" xml:space="preserve">
-    <value>Afficher les profils de comptes système et de service dans la liste</value>
+    <value>Afficher les profils système et de compte de service dans la liste</value>
   </data>
   <data name="Settings_Theme" xml:space="preserve">
     <value>Thème</value>
@@ -236,42 +349,42 @@
     <value>Sombre</value>
   </data>
   <data name="Settings_Theme_DarkDesc" xml:space="preserve">
-    <value>Thème sombre pour les conditions de faible luminosité</value>
+    <value>Dark theme for low-light conditions</value>
   </data>
   <data name="Settings_Theme_Light" xml:space="preserve">
-    <value>Clair</value>
+    <value>Light</value>
   </data>
   <data name="Settings_Theme_LightDesc" xml:space="preserve">
-    <value>Thème clair pour une utilisation de jour</value>
+    <value>Bright theme for daytime use</value>
   </data>
   <data name="Settings_Theme_System" xml:space="preserve">
-    <value>Système par défaut</value>
+    <value>System Default</value>
   </data>
   <data name="Settings_Theme_SystemDesc" xml:space="preserve">
-    <value>Suivre les paramètres du thème Windows</value>
+    <value>Follow Windows theme settings</value>
   </data>
   <data name="Settings_ThemeDesc" xml:space="preserve">
-    <value>Choisissez le thème visuel.</value>
+    <value>Choose the visual theme.</value>
   </data>
   <data name="Settings_Title" xml:space="preserve">
     <value>Paramètres</value>
   </data>
   <data name="Settings_UseVSS" xml:space="preserve">
-    <value>Utiliser Volume Shadow Copy</value>
+    <value>Use Volume Shadow Copy</value>
   </data>
   <data name="Settings_VerifyAfterExport" xml:space="preserve">
-    <value>Vérifier après export</value>
+    <value>Verify After Export</value>
   </data>
   <data name="Settings_Version" xml:space="preserve">
     <value>Version</value>
   </data>
   <data name="Settings_Website" xml:space="preserve">
-    <value>Visiter le site web</value>
+    <value>Visit Website</value>
   </data>
   <data name="Settings_WiFiIncludedNote" xml:space="preserve">
-    <value>Les profils de réseaux WiFi sont automatiquement inclus lorsqu'ils sont disponibles dans l'archive.</value>
+    <value>WiFi network profiles are automatically included when available in the archive.</value>
   </data>
   <data name="Settings_DependencyRequired" xml:space="preserve">
-    <value>(Dépendance Requise)</value>
+    <value>(Dependency Required)</value>
   </data>
 </root>

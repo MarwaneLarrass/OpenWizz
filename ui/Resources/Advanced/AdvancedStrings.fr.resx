@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Advanced_AvailableCommands" xml:space="preserve">
-    <value>Commandes Disponibles:</value>
+    <value>Commandes disponibles :</value>
   </data>
   <data name="Advanced_Clear" xml:space="preserve">
     <value>Effacer</value>
@@ -14,13 +22,13 @@
     <value>Commande</value>
   </data>
   <data name="Advanced_Description" xml:space="preserve">
-    <value>Exécutez des commandes de migration personnalisées. Utilisez avec précaution!</value>
+    <value>Exécutez des commandes de migration personnalisées directement. À utiliser avec précaution !</value>
   </data>
   <data name="Advanced_Execute" xml:space="preserve">
     <value>Exécuter</value>
   </data>
   <data name="Advanced_Header" xml:space="preserve">
-    <value>Mode Avancé - Exécution en ligne de commande</value>
+    <value>Mode avancé - Exécution en ligne de commande</value>
   </data>
   <data name="Advanced_Output" xml:space="preserve">
     <value>Sortie</value>
@@ -29,61 +37,61 @@
     <value>Prêt. Entrez une commande ci-dessus et cliquez sur Exécuter.</value>
   </data>
   <data name="Advanced_QuickCommands" xml:space="preserve">
-    <value>Commandes Rapides</value>
+    <value>Commandes rapides</value>
   </data>
   <data name="Advanced_ReadyMessage" xml:space="preserve">
     <value>Prêt. Entrez une commande ci-dessus et cliquez sur Exécuter.</value>
   </data>
   <data name="Advanced_Subtitle" xml:space="preserve">
-    <value>Exécutez des commandes de migration personnalisées. Utilisez avec précaution!</value>
+    <value>Exécutez des commandes de migration personnalisées directement. À utiliser avec précaution !</value>
   </data>
   <data name="Advanced_Title" xml:space="preserve">
-    <value>Mode Avancé - Exécution en ligne de commande</value>
+    <value>Mode avancé - Exécution en ligne de commande</value>
   </data>
   <data name="Advanced_Tools_ComingSoon" xml:space="preserve">
     <value>Bientôt disponible</value>
   </data>
   <data name="Advanced_Tools_DeadDiskRecovery" xml:space="preserve">
-    <value>Récupération de Disque</value>
+    <value>Récupération disque défaillant</value>
   </data>
   <data name="Advanced_Tools_DeadDiskRecoveryDesc" xml:space="preserve">
-    <value>Récupérer les profils de disques non démarrables</value>
+    <value>Récupérer les profils depuis des disques non amorçables</value>
   </data>
   <data name="Advanced_Tools_Launch" xml:space="preserve">
     <value>Lancer</value>
   </data>
   <data name="Advanced_Tools_NetworkTransfer" xml:space="preserve">
-    <value>Transfert Réseau</value>
+    <value>Transfert réseau</value>
   </data>
   <data name="Advanced_Tools_NetworkTransferDesc" xml:space="preserve">
-    <value>Transférer les profils directement entre ordinateurs</value>
+    <value>Transférer des profils directement entre ordinateurs</value>
   </data>
   <data name="Advanced_Tools_ProfileCleanup" xml:space="preserve">
-    <value>Nettoyage de Profil</value>
+    <value>Nettoyage de profil</value>
   </data>
   <data name="Advanced_Tools_ProfileCleanupDesc" xml:space="preserve">
     <value>Nettoyer les fichiers temporaires et optimiser les profils</value>
   </data>
   <data name="Advanced_Tools_ScheduledBackup" xml:space="preserve">
-    <value>Sauvegarde Planifiée</value>
+    <value>Sauvegarde planifiée</value>
   </data>
   <data name="Advanced_Tools_ScheduledBackupDesc" xml:space="preserve">
     <value>Configurer les sauvegardes automatiques de profils</value>
   </data>
   <data name="Advanced_Tools_SmartFilter" xml:space="preserve">
-    <value>Filtre Intelligent</value>
+    <value>Filtre intelligent</value>
   </data>
   <data name="Advanced_Tools_SmartFilterDesc" xml:space="preserve">
-    <value>Analyser le contenu du profil et optimiser la taille d&apos;export</value>
+    <value>Analyser le contenu du profil et optimiser la taille d'exportation</value>
   </data>
   <data name="Advanced_Tools_SystemEssentials" xml:space="preserve">
-    <value>Essentiels Système</value>
+    <value>Essentiels du système</value>
   </data>
   <data name="Advanced_Tools_SystemEssentialsDesc" xml:space="preserve">
-    <value>Exporter les clés produit, pilotes et infos système</value>
+    <value>Exporter les clés produit, pilotes et informations système</value>
   </data>
   <data name="Advanced_Warning" xml:space="preserve">
-    <value>Attention:</value>
+    <value>Attention :</value>
   </data>
   <data name="Advanced_WarningDescription" xml:space="preserve">
     <value>Le mode avancé exécute les commandes directement sans validation.</value>

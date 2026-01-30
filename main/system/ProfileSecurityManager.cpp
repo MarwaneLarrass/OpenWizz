@@ -305,6 +305,42 @@ ProfileSecurityResult ProfileSecurityManager::RepairNtuserDat(
     logger->Info(std::format(L"NTUSER.DAT repair: {}/{} files",
         result.itemsSucceeded, result.itemsProcessed), L"RepairNtuserDat");
     
+    // =====================================================================
+    // VERIFICATION: Confirm SYSTEM has access to NTUSER.DAT
+    // This step is critical to prevent GPSVC "Access Denied" errors
+    // =====================================================================
+    logger->Info(L"Step 9: Verifying SYSTEM access to NTUSER.DAT...", L"RepairNtuserDat");
+    bool systemHasAccess = VerifySystemAccess(profilePath);
+    
+    if (systemHasAccess) {
+        logger->Success(L"VERIFICATION PASSED: SYSTEM can access NTUSER.DAT - GPSVC should work correctly", L"RepairNtuserDat");
+        result.verificationPassed = true;
+    } else {
+        logger->Error(L"VERIFICATION FAILED: SYSTEM does NOT have access to NTUSER.DAT!", L"RepairNtuserDat");
+        logger->Error(L"This WILL cause GPSVC login failures ('Access Denied')", L"RepairNtuserDat");
+        logger->Warn(L"You may need to manually fix permissions on: " + ntuserPath, L"RepairNtuserDat");
+        result.warnings.push_back(L"SYSTEM access verification failed - manual repair may be required");
+        result.verificationPassed = false;
+        
+        // Try one more repair attempt
+        logger->Info(L"Attempting emergency SYSTEM access repair...", L"RepairNtuserDat");
+        DWORD grantResult = ::SetNamedSecurityInfoW(
+            const_cast<LPWSTR>(ntuserPath.c_str()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            nullptr, nullptr,
+            static_cast<PACL>(fileAcl.get()),
+            nullptr);
+        
+        if (grantResult == ERROR_SUCCESS) {
+            logger->Info(L"Emergency repair applied, re-verifying...", L"RepairNtuserDat");
+            if (VerifySystemAccess(profilePath)) {
+                logger->Success(L"Emergency repair successful!", L"RepairNtuserDat");
+                result.verificationPassed = true;
+            }
+        }
+    }
+    
     return result;
 }
 

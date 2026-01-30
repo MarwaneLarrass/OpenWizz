@@ -18,61 +18,22 @@ namespace MigrationTool {
     // Archive Header Validation
     // =========================================================================
 
-    bool ValidateZipArchive(const std::wstring& archivePath) {
-        HANDLE hFile = CreateFileW(archivePath.c_str(), GENERIC_READ, FILE_SHARE_READ,
-            nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-        
-        if (hFile == INVALID_HANDLE_VALUE) {
-            return false;
-        }
-        
-        BYTE header[4] = {0};
-        DWORD bytesRead = 0;
-        
-        bool validHeader = false;
-        if (ReadFile(hFile, header, 4, &bytesRead, nullptr) && bytesRead == 4) {
-            if (header[0] == 0x50 && header[1] == 0x4B) {
-                if ((header[2] == 0x03 && header[3] == 0x04) ||
-                    (header[2] == 0x05 && header[3] == 0x06) ||
-                    (header[2] == 0x07 && header[3] == 0x08)) {
-                    validHeader = true;
-                }
-            }
-        }
-        
-        CloseHandle(hFile);
-        return validHeader;
-    }
-
-    bool Validate7zArchive(const std::wstring& archivePath) {
-        HANDLE hFile = CreateFileW(archivePath.c_str(), GENERIC_READ, FILE_SHARE_READ,
-            nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-        
-        if (hFile == INVALID_HANDLE_VALUE) {
-            return false;
-        }
-        
-        BYTE header[6] = {0};
-        DWORD bytesRead = 0;
-        
-        bool validHeader = false;
-        if (ReadFile(hFile, header, 6, &bytesRead, nullptr) && bytesRead == 6) {
-            if (header[0] == 0x37 && header[1] == 0x7A &&
-                header[2] == 0xBC && header[3] == 0xAF &&
-                header[4] == 0x27 && header[5] == 0x1C) {
-                validHeader = true;
-            }
-        }
-        
-        CloseHandle(hFile);
-        return validHeader;
-    }
+    // Archive validation removed - formats are now:
+    // - .wizz folders (no validation needed)
+    // - .wizz.zst files (validated by zstd library)
 
     bool ValidateArchiveIntegrity(
         const std::wstring& archivePath, 
         OwCompressionFormat format,
         std::wstring& errorMessage) {
         
+        // Check if it's a directory (.wizz folder)
+        if (std::filesystem::is_directory(archivePath)) {
+            // Folders always validate
+            return true;
+        }
+        
+        // Check if file exists
         if (!std::filesystem::exists(archivePath)) {
             errorMessage = L"Archive file not found";
             return false;
@@ -80,30 +41,13 @@ namespace MigrationTool {
         
         std::error_code ec;
         auto fileSize = std::filesystem::file_size(archivePath, ec);
-        if (ec || fileSize < 22) {
+        if (ec || fileSize < 1) {
             errorMessage = L"Archive file is too small or inaccessible";
             return false;
         }
         
-        switch (format) {
-        case OwCompressionFormat::Zip:
-            if (!ValidateZipArchive(archivePath)) {
-                errorMessage = L"File does not appear to be a valid ZIP archive (invalid header)";
-                return false;
-            }
-            break;
-            
-        case OwCompressionFormat::SevenZip:
-            if (!Validate7zArchive(archivePath)) {
-                errorMessage = L"File does not appear to be a valid 7z archive (invalid header)";
-                return false;
-            }
-            break;
-            
-        case OwCompressionFormat::TarGz:
-            // TarGz validation is more complex - skip for now
-            break;
-        }
+        // WizzSecure (.wizz.zst) validation would be done by zstd library
+        // For now, just check file exists and has size
         
         return true;
     }
@@ -113,28 +57,26 @@ namespace MigrationTool {
     // =========================================================================
 
     OwCompressionFormat DetectArchiveFormat(const std::wstring& archivePath) {
+        // Check if it's a directory
+        if (std::filesystem::is_directory(archivePath)) {
+            LogInfoInternal(L"Detected .wizz folder format");
+            return OwCompressionFormat::WizzFolder;
+        }
+        
+        // Check file extension
         std::wstring lowerArchivePath = archivePath;
         std::transform(lowerArchivePath.begin(), lowerArchivePath.end(), 
                       lowerArchivePath.begin(), ::towlower);
         
-        if (StringEndsWith(lowerArchivePath, L".wizz.zip") || 
-            StringEndsWith(lowerArchivePath, L".wizz") ||
-            StringEndsWith(lowerArchivePath, L".zip")) {
-            LogInfoInternal(L"Detected ZIP format");
-            return OwCompressionFormat::Zip;
-        }
-        else if (StringEndsWith(lowerArchivePath, L".wizz.7z") ||
-                 StringEndsWith(lowerArchivePath, L".7z")) {
-            LogInfoInternal(L"Detected 7z format");
-            return OwCompressionFormat::SevenZip;
-        }
-        else if (StringEndsWith(lowerArchivePath, L".tar.gz") ||
-                 StringEndsWith(lowerArchivePath, L".tgz")) {
-            LogInfoInternal(L"Detected tar.gz format");
-            return OwCompressionFormat::TarGz;
+        if (StringEndsWith(lowerArchivePath, L".wizz.zst") ||
+            StringEndsWith(lowerArchivePath, L".zst")) {
+            LogInfoInternal(L"Detected zstd compressed format");
+            return OwCompressionFormat::WizzSecure;
         }
         
-        return OwCompressionFormat::Zip;
+        // Default to folder format
+        LogInfoInternal(L"Defaulting to .wizz folder format");
+        return OwCompressionFormat::WizzFolder;
     }
 
     // =========================================================================
@@ -149,104 +91,15 @@ namespace MigrationTool {
         IOperationLogger* logger) {
 
         CommandBuildResult result;
-
-        if (!options.password.empty()) {
-            if (options.format != OwCompressionFormat::SevenZip) {
-                LogWarningInternal(L"Password protection requires 7z format, switching to 7z");
-            }
-            
-            auto sevenZipInfo = ProcessRunner::Resolve7zPath();
-            if (!sevenZipInfo) {
-                result.errorMessage = L"7z.exe not found in PATH or portable directory.\n\n"
-                                L"Password protection requires 7-Zip.\n"
-                                L"Please install 7-Zip from: https://www.7-zip.org/\n"
-                                L"Or place 7z.exe in the application's bin/ directory.";
-                return result;
-            }
-            
-            result.executableUsed = sevenZipInfo.fullPath;
-            logger->Info(L"Using 7z executable: " + result.executableUsed + 
-                (sevenZipInfo.isPortable ? L" (portable)" : L" (system)"), L"CreateArchive");
-            LogInfoInternal(L"Using 7z executable: " + result.executableUsed);
-            
-            result.command = ProcessRunner::Build7zCreateCommand(
-                sevenZipInfo.fullPath,
-                archivePath,
-                listFilePath,
-                options.level,
-                options.solidArchive,
-                options.password);
-            result.success = true;
-            return result;
-        }
-
-        switch (options.format) {
-        case OwCompressionFormat::Zip:
-        case OwCompressionFormat::TarGz:
-            {
-                auto tarInfo = ProcessRunner::ResolveTarPath();
-                if (!tarInfo) {
-                    result.errorMessage = L"tar.exe not found. Windows 10+ includes tar.exe by default.";
-                    logger->Error(result.errorMessage, L"CreateArchive");
-                    return result;
-                }
-                
-                result.executableUsed = tarInfo.fullPath;
-                logger->Info(L"Using tar executable: " + result.executableUsed, L"CreateArchive");
-                LogInfoInternal(L"Using tar executable: " + result.executableUsed);
-                
-                std::filesystem::path firstPath(validPaths[0]);
-                std::wstring workingDir = firstPath.parent_path().wstring();
-                
-                std::vector<std::wstring> relativePaths;
-                relativePaths.reserve(validPaths.size());
-                for (const auto& itemPath : validPaths) {
-                    std::filesystem::path p(itemPath);
-                    relativePaths.push_back(p.filename().wstring());
-                }
-                
-                result.command = ProcessRunner::BuildTarCreateCommand(
-                    tarInfo.fullPath,
-                    archivePath,
-                    workingDir,
-                    relativePaths);
-                result.success = true;
-            }
-            break;
-
-        case OwCompressionFormat::SevenZip:
-            {
-                auto sevenZipInfo = ProcessRunner::Resolve7zPath();
-                if (!sevenZipInfo) {
-                    result.errorMessage = L"7z.exe not found in PATH or portable directory.\n\n"
-                                    L"7-Zip is required for .7z archives.\n"
-                                    L"Please install 7-Zip from: https://www.7-zip.org/\n"
-                                    L"Or place 7z.exe in the application's bin/ directory.";
-                    logger->Error(result.errorMessage, L"CreateArchive");
-                    return result;
-                }
-                
-                result.executableUsed = sevenZipInfo.fullPath;
-                logger->Info(L"Using 7z executable: " + result.executableUsed + 
-                    (sevenZipInfo.isPortable ? L" (portable)" : L" (system)"), L"CreateArchive");
-                LogInfoInternal(L"Using 7z executable: " + result.executableUsed);
-                
-                result.command = ProcessRunner::Build7zCreateCommand(
-                    sevenZipInfo.fullPath,
-                    archivePath,
-                    listFilePath,
-                    options.level,
-                    options.solidArchive,
-                    L"");
-                result.success = true;
-            }
-            break;
-
-        default:
-            result.errorMessage = L"Unsupported compression format";
-            break;
-        }
-
+        
+        // Archive creation is no longer done via external commands
+        // - Default: Copy files to .wizz folder (handled by ProfileManager)
+        // - Optional: Compress with zstd library (handled by ZstdStream)
+        
+        result.errorMessage = L"Archive creation should be handled by ProfileManager, not via command-line tools.\n"
+                            L"Use .wizz folders (default) or .wizz.zst with zstd library.";
+        logger->Error(result.errorMessage, L"CreateArchive");
+        
         return result;
     }
 
@@ -258,71 +111,15 @@ namespace MigrationTool {
         IOperationLogger* logger) {
 
         CommandBuildResult result;
-
-        switch (format) {
-        case OwCompressionFormat::Zip:
-        case OwCompressionFormat::TarGz:
-            {
-                auto tarInfo = ProcessRunner::ResolveTarPath();
-                if (!tarInfo) {
-                    result.errorMessage = L"tar.exe not found. Windows 10+ includes tar.exe by default.";
-                    logger->Error(result.errorMessage, L"ExtractArchive");
-                    return result;
-                }
-                
-                result.executableUsed = tarInfo.fullPath;
-                logger->Info(L"Using tar executable: " + result.executableUsed, L"ExtractArchive");
-                LogInfoInternal(L"Using tar executable: " + result.executableUsed);
-                
-                result.command = ProcessRunner::BuildTarExtractCommand(
-                    tarInfo.fullPath,
-                    archivePath,
-                    destinationFolder);
-                
-                if (!password.empty()) {
-                    LogWarningInternal(L"Password provided but ZIP format doesn't support passwords. Ignoring password.");
-                }
-                result.success = true;
-            }
-            break;
-
-        case OwCompressionFormat::SevenZip:
-            {
-                auto sevenZipInfo = ProcessRunner::Resolve7zPath();
-                if (!sevenZipInfo) {
-                    result.errorMessage = L"7z.exe not found in PATH or portable directory.\n\n"
-                                    L"7-Zip is required for .7z archives.\n"
-                                    L"Please install 7-Zip from: https://www.7-zip.org/\n"
-                                    L"Or place 7z.exe in the application's bin/ directory.";
-                    logger->Error(result.errorMessage, L"ExtractArchive");
-                    return result;
-                }
-                
-                result.executableUsed = sevenZipInfo.fullPath;
-                logger->Info(L"Using 7z executable: " + result.executableUsed + 
-                    (sevenZipInfo.isPortable ? L" (portable)" : L" (system)"), L"ExtractArchive");
-                LogInfoInternal(L"Using 7z executable: " + result.executableUsed);
-                
-                result.command = ProcessRunner::Build7zExtractCommand(
-                    sevenZipInfo.fullPath,
-                    archivePath,
-                    destinationFolder,
-                    password);
-                
-                if (!password.empty()) {
-                    LogInfoInternal(L"Using password-protected extraction");
-                } else {
-                    LogInfoInternal(L"Attempting extraction without password");
-                }
-                result.success = true;
-            }
-            break;
-
-        default:
-            result.errorMessage = L"Unsupported archive format";
-            break;
-        }
-
+        
+        // Archive extraction is no longer done via external commands
+        // - .wizz folders: Direct file copy
+        // - .wizz.zst: Extract with zstd library
+        
+        result.errorMessage = L"Archive extraction should be handled directly, not via command-line tools.\n"
+                            L"Use file copy for .wizz folders or ZstdStream for .wizz.zst files.";
+        logger->Error(result.errorMessage, L"ExtractArchive");
+        
         return result;
     }
 

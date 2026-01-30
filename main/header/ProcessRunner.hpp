@@ -5,13 +5,12 @@
 // Responsibilities:
 // - Execute external commands silently with timeout support
 // - Capture STDOUT and STDERR (ALWAYS, even on success)
-// - Build command lines for tar.exe and 7z.exe
-// - Resolve executable paths (portable mode support)
+// - Execute process with optimized pipe buffers
+// - Support for high-priority process execution
 //
 // Performance Optimizations:
 // - 64KB pipe buffer for reduced context switching
 // - HIGH_PRIORITY_CLASS for maximum compression speed
-// - Multi-threading enabled (-mmt=on) for 7-Zip operations
 //
 // Copyright (c) 2025 - MigrationTool
 // ============================================================================
@@ -148,74 +147,16 @@ namespace MigrationTool {
         // =====================================================================
 
         /// <summary>
-        /// Resolve 7z.exe path - checks portable locations first, then PATH.
-        /// Portable locations checked:
-        ///   - Same directory as DLL
-        ///   - bin\ subdirectory
-        ///   - tools\ subdirectory
-        ///   - Parent directory
-        /// Also checks for 7zr.exe (standalone console version)
-        /// </summary>
-        [[nodiscard]] static ExecutableInfo Resolve7zPath();
-
-        /// <summary>
-        /// Resolve tar.exe path - checks System32 and PATH
-        /// </summary>
-        [[nodiscard]] static ExecutableInfo ResolveTarPath();
-
-        /// <summary>
         /// Get the directory where the current DLL/EXE is located
         /// </summary>
         [[nodiscard]] static std::wstring GetModuleDirectory();
 
         // =====================================================================
-        // Command Building (all const& for zero-copy)
+        // Command Building
         // =====================================================================
-
-        /// <summary>
-        /// Build tar command for archive creation
-        /// </summary>
-        [[nodiscard]] static std::wstring BuildTarCreateCommand(
-            const std::wstring& tarPath,
-            const std::wstring& archivePath,
-            const std::wstring& workingDir,
-            const std::vector<std::wstring>& relativePaths);
-
-        /// <summary>
-        /// Build tar command for archive extraction
-        /// </summary>
-        [[nodiscard]] static std::wstring BuildTarExtractCommand(
-            const std::wstring& tarPath,
-            const std::wstring& archivePath,
-            const std::wstring& destinationFolder);
-
-        /// <summary>
-        /// Build 7z command for archive creation.
-        /// Automatically includes -mmt=on for multi-threading.
-        /// </summary>
-        /// <param name="sevenZipPath">Full path to 7z.exe</param>
-        /// <param name="archivePath">Output archive path</param>
-        /// <param name="listFilePath">Path to file containing list of items to archive</param>
-        /// <param name="compressionLevel">Compression level 0-9</param>
-        /// <param name="solidArchive">Create solid archive</param>
-        /// <param name="password">Optional encryption password</param>
-        [[nodiscard]] static std::wstring Build7zCreateCommand(
-            const std::wstring& sevenZipPath,
-            const std::wstring& archivePath,
-            const std::wstring& listFilePath,
-            int compressionLevel = 5,
-            bool solidArchive = false,
-            const std::wstring& password = L"");
-
-        /// <summary>
-        /// Build 7z command for archive extraction.
-        /// Automatically includes -mmt=on for multi-threading.
-        /// </summary>
-        [[nodiscard]] static std::wstring Build7zExtractCommand(
-            const std::wstring& sevenZipPath,
-            const std::wstring& archivePath,
-            const std::wstring& destinationFolder,
-            const std::wstring& password = L"");
+        // Note: Archive compression is now handled by:
+        // - Default: .wizz folders (no compression)
+        // - Optional: .wizz.zst with zstd library
 
         // =====================================================================
         // Utilities
