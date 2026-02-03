@@ -13,12 +13,13 @@
 // Copyright (c) 2025 - OpenWizz
 // ============================================================================
 
-#include "../header/CryptoEngine.hpp"
-#include "../header/IntegrityVerifier.hpp"
-#include "../header/SanitizationFilter.hpp"
-#include "../header/VssEnforcer.hpp"
-#include "../header/SidTranslation.hpp"
-#include "../header/Compression.hpp"
+#include "pch.h"
+#include "../main/header/CryptoEngine.hpp"
+#include "../main/header/IntegrityVerifier.hpp"
+#include "../main/header/SanitizationFilter.hpp"
+#include "../main/header/VssEnforcer.hpp"
+#include "../main/header/SidTranslation.hpp"
+#include "../main/header/Compression.hpp"
 #include <windows.h>
 #include <memory>
 #include <cstring>
@@ -26,11 +27,9 @@
 #include <vector>
 
 using namespace MigrationTool;
-using namespace Crypto;
-using namespace Integrity;
-using namespace Privacy;
-using namespace Vss;
-using namespace Security;
+using namespace MigrationTool::Crypto;
+using namespace MigrationTool::Integrity;
+using namespace MigrationTool::Privacy;
 
 // ============================================================================
 // Exported Structures (must match C# interop)
@@ -64,9 +63,9 @@ struct ExportedSecureArchiveResult {
 struct ExportedVerificationResult {
     int32_t success;
     uint64_t filesVerified;
-    uint64_t filesModified;
-    uint64_t filesMissing;
-    uint64_t filesAdded;
+    uint64_t filesFailed;
+    uint64_t bytesVerified;
+    uint64_t reserved;  // for future use
     wchar_t summaryMessage[512];
 };
 
@@ -145,7 +144,8 @@ __declspec(dllexport) int32_t __stdcall Crypto_EncryptFile(
     
     try {
         auto* crypto = static_cast<CryptoEngine*>(handle);
-        return crypto->EncryptFile(inputPath, outputPath) ? 1 : 0;
+        auto result = crypto->EncryptFile(inputPath, outputPath);
+        return result.success ? 1 : 0;
     }
     catch (...) {
         return 0;
@@ -161,7 +161,8 @@ __declspec(dllexport) int32_t __stdcall Crypto_DecryptFile(
     
     try {
         auto* crypto = static_cast<CryptoEngine*>(handle);
-        return crypto->DecryptFile(inputPath, outputPath) ? 1 : 0;
+        auto result = crypto->DecryptFile(inputPath, outputPath);
+        return result.success ? 1 : 0;
     }
     catch (...) {
         return 0;
@@ -264,9 +265,9 @@ __declspec(dllexport) int32_t __stdcall Integrity_VerifyManifest(
         
         result->success = verifyResult.success ? 1 : 0;
         result->filesVerified = verifyResult.filesVerified;
-        result->filesModified = verifyResult.filesModified;
-        result->filesMissing = verifyResult.filesMissing;
-        result->filesAdded = verifyResult.filesAdded;
+        result->filesFailed = verifyResult.filesFailed;
+        result->bytesVerified = verifyResult.bytesVerified;
+        result->reserved = 0;
         SafeCopyWString(result->summaryMessage, 512, verifyResult.summaryMessage);
         
         return 1;
@@ -279,24 +280,27 @@ __declspec(dllexport) int32_t __stdcall Integrity_VerifyManifest(
 }
 
 __declspec(dllexport) int32_t __stdcall Integrity_ComputeFileHash(
-    void* handle,
-    const wchar_t* filePath,
-    int32_t algorithm,
-    wchar_t* hashOut,
-    int32_t hashBufferSize) {
+void* handle,
+const wchar_t* filePath,
+int32_t algorithm,
+wchar_t* hashOut,
+int32_t hashBufferSize) {
     
-    if (!handle || !filePath || !hashOut || hashBufferSize <= 0) return 0;
+if (!handle || !filePath || !hashOut || hashBufferSize <= 0) return 0;
     
-    try {
-        auto* verifier = static_cast<IntegrityVerifier*>(handle);
-        std::wstring hash = verifier->ComputeFileHash(filePath, 
-            static_cast<IntegrityVerifier::HashAlgorithm>(algorithm));
-        
-        if (hash.empty()) return 0;
-        
-        SafeCopyWString(hashOut, static_cast<size_t>(hashBufferSize), hash);
-        return 1;
+try {
+    // Use the standalone CalculateFileSha256 function
+    Hash256 hash;
+    if (!CalculateFileSha256(filePath, hash)) {
+        return 0;
     }
+        
+    std::wstring hashStr = HashToHexString(hash);
+    if (hashStr.empty()) return 0;
+        
+    SafeCopyWString(hashOut, static_cast<size_t>(hashBufferSize), hashStr);
+    return 1;
+}
     catch (...) {
         return 0;
     }
@@ -358,7 +362,7 @@ __declspec(dllexport) int32_t __stdcall Sanitize_AddCustomPattern(
     
     try {
         auto* filter = static_cast<SanitizationFilter*>(handle);
-        filter->AddCustomExcludePattern(pattern);
+        filter->ExcludePath(pattern);
         return 1;
     }
     catch (...) {
@@ -472,7 +476,16 @@ __declspec(dllexport) int32_t __stdcall Sid_TranslateAcl(
     if (!path || !sourceSid || !targetSid) return 0;
     
     try {
-        return SidTranslator::TranslateAcl(path, sourceSid, targetSid) ? 1 : 0;
+        // Create a migration context and use SidTranslator instance
+        SidMigrationContext context;
+        context.sourceSid = SecurityId::FromSidString(sourceSid);
+        context.targetSid = SecurityId::FromSidString(targetSid);
+        
+        SidTranslator translator;
+        if (!translator.Initialize(context)) {
+            return 0;
+        }
+        return translator.TranslateFileSecurity(path) ? 1 : 0;
     }
     catch (...) {
         return 0;
@@ -487,7 +500,7 @@ __declspec(dllexport) int32_t __stdcall Sid_GetFileSddl(
     if (!path || !sddlOut || bufferSize <= 0) return 0;
     
     try {
-        std::wstring sddl = SidTranslator::GetFileSddl(path);
+        std::wstring sddl = SddlPreserver::GetFileSddl(path);
         if (sddl.empty()) return 0;
         
         SafeCopyWString(sddlOut, static_cast<size_t>(bufferSize), sddl);
@@ -505,7 +518,7 @@ __declspec(dllexport) int32_t __stdcall Sid_SetFileSddl(
     if (!path || !sddl) return 0;
     
     try {
-        return SidTranslator::SetFileSddl(path, sddl) ? 1 : 0;
+        return SddlPreserver::SetFileSddl(path, sddl) ? 1 : 0;
     }
     catch (...) {
         return 0;
@@ -519,11 +532,13 @@ __declspec(dllexport) int32_t __stdcall Sid_ExportSddlManifest(
     if (!rootPath || !manifestPath) return 0;
     
     try {
+        SddlPreserver preserver;
         SddlManifest manifest;
-        if (!SidTranslator::ExportSddlManifest(rootPath, manifest)) {
+        auto result = preserver.ExportSddl(rootPath, manifest, L"", nullptr);
+        if (!result.success) {
             return 0;
         }
-        return SidTranslator::SaveSddlManifest(manifest, manifestPath) ? 1 : 0;
+        return preserver.SaveManifest(manifest, manifestPath) ? 1 : 0;
     }
     catch (...) {
         return 0;
@@ -539,15 +554,21 @@ __declspec(dllexport) int32_t __stdcall Sid_RestoreSddlManifest(
     if (!rootPath || !manifestPath) return 0;
     
     try {
+        SddlPreserver preserver;
         SddlManifest manifest;
-        if (!SidTranslator::LoadSddlManifest(manifestPath, manifest)) {
+        if (!preserver.LoadManifest(manifestPath, manifest)) {
             return 0;
         }
         
-        std::wstring srcSid = sourceSid ? sourceSid : L"";
-        std::wstring tgtSid = targetSid ? targetSid : L"";
+        // Create migration context for SID translation
+        SidMigrationContext context;
+        if (sourceSid && targetSid) {
+            context.sourceSid = SecurityId::FromSidString(sourceSid);
+            context.targetSid = SecurityId::FromSidString(targetSid);
+        }
         
-        return SidTranslator::RestoreSddlManifest(rootPath, manifest, srcSid, tgtSid) ? 1 : 0;
+        auto result = preserver.RestoreSddl(rootPath, manifest, context, nullptr);
+        return result.success ? 1 : 0;
     }
     catch (...) {
         return 0;
@@ -569,7 +590,7 @@ __declspec(dllexport) int32_t __stdcall Archive_CreateSecure(
     try {
         // Convert options
         CompressionOptions compOptions;
-        compOptions.format = OwCompressionFormat::SevenZip;
+        compOptions.format = OwCompressionFormat::WizzSecure;
         compOptions.level = 5;
         
         compOptions.security.enableEncryption = options->enableEncryption != 0;

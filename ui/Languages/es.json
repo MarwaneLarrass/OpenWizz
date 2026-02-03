@@ -1,10 +1,9 @@
-﻿{
+{
   "App.Title": "OpenWizz",
   "App.TitleFull": "OpenWizz - Herramienta de Migración de Perfiles",
   "App.Name": "OpenWizz",
   "App.Version": "Versión {0}",
   "App.Subtitle": "Herramienta de Migración de Perfiles - Alpha 0.3",
-
   "Common.Loading": "Cargando...",
   "Common.Ready": "Listo",
   "Common.Error": "Error",
@@ -47,19 +46,16 @@
   "Profiles.Deleting": "Eliminando perfil '{0}'...",
   "Profiles.DeleteSuccess": "Perfil '{0}' eliminado exitosamente.",
   "Profiles.DeleteFailed": "Error al eliminar el perfil '{0}': {1}",
-
   "Menu.Profiles": "Perfiles",
   "Menu.Export": "Exportar",
   "Menu.Import": "Importar",
   "Menu.Queue": "Cola",
   "Menu.Advanced": "Avanzado",
   "Menu.Settings": "Configuración",
-
   "Header.Refresh": "Actualizar",
   "Header.Settings": "Configuración",
   "Header.RefreshTooltip": "Actualizar lista de perfiles (F5)",
   "Header.SettingsTooltip": "Abrir configuración (Ctrl+S)",
-
   "Profiles.Title": "Perfiles de Usuario",
   "Profiles.TotalProfiles": "Total de Perfiles",
   "Profiles.Active": "Activos",
@@ -87,7 +83,6 @@
   "Profiles.ConfigureImportTooltip": "Configurar opciones de importación",
   "Profiles.MultiSelectHint": "Mantenga Ctrl para seleccionar varios perfiles",
   "Profiles.SelectedCount": "{0} perfiles seleccionados",
-
   "ProfileStatus.Active": "Activo",
   "ProfileStatus.Inactive": "Inactivo",
   "ProfileStatus.Domain": "Dominio",
@@ -99,10 +94,8 @@
   "ProfileStatus.System": "Sistema",
   "ProfileStatus.Disabled": "Deshabilitado",
   "ProfileStatus.Unknown": "Desconocido",
-
   "ProfileType.Domain": "Dominio",
   "ProfileType.Local": "Local",
-
   "Time.Never": "Nunca",
   "Time.Unknown": "Desconocido",
   "Time.Today": "Hoy",
@@ -110,7 +103,6 @@
   "Time.DaysAgo": "Hace {0} días",
   "Time.WeeksAgo": "Hace {0} semanas",
   "Time.MonthsAgo": "Hace {0} meses",
-
   "Status.Calculating": "Calculando...",
   "Status.Unknown": "Desconocido",
   "Status.Ready": "Listo",
@@ -125,7 +117,6 @@
   "Status.Elapsed": "Tiempo transcurrido",
   "Status.Remaining": "Restante",
   "Status.Cancelling": "Cancelando operación...",
-
   "Export.Title": "Configuración de Exportación",
   "Export.Description": "Configure las opciones de exportación antes de agregar perfiles a la cola",
   "Export.Destination": "Destino de Exportación",
@@ -163,7 +154,6 @@
   "Export.PresetComplete": "Completo",
   "Export.PresetCompleteHint": "Todo incluyendo registro",
   "Export.SaveSettings": "Guardar como Predeterminado",
-
   "Import.Title": "Transferencia de Cuenta / Importar Perfil",
   "Import.Description": "Importar perfiles desde archivos de respaldo",
   "Import.Header": "Transferencia de Cuenta / ImportarPerfil",
@@ -233,7 +223,6 @@
   "Import.PasswordRequired": "Contraseña requerida",
   "Import.PasswordNotRequired": "Contraseña no requerida",
   "Import.Importing": "Importando...",
-
   "Queue.Title": "Cola de Operaciones",
   "Queue.Empty": "No hay operaciones en la cola",
   "Queue.EmptyHint": "Agregue perfiles desde la pestaña Perfiles para comenzar a exportar",
@@ -255,7 +244,6 @@
   "Queue.SetDestination": "Establecer Destino",
   "Queue.Remove": "Quitar",
   "Queue.StopConfirm": "¿Está seguro de que desea detener el procesamiento de la cola?",
-
   "Operation.Pending": "Pendiente",
   "Operation.InProgress": "En Progreso",
   "Operation.Completed": "Completado",
@@ -263,7 +251,6 @@
   "Operation.Cancelled": "Cancelado",
   "Operation.Export": "Exportar",
   "Operation.Import": "Importar",
-
   "Advanced.Title": "Modo Avanzado - Ejecución de Línea de Comandos",
   "Advanced.Description": "Ejecute comandos de migración personalizados directamente. ¡Use con precaución!",
   "Advanced.Header": "Modo Avanzado - Ejecución de Línea de Comandos",
@@ -289,7 +276,6 @@
   "Advanced.Tools.ProfileCleanupDesc": "Limpiar archivos temporales y optimizar perfiles",
   "Advanced.Tools.Launch": "Iniciar",
   "Advanced.Tools.ComingSoon": "Próximamente",
-
   "Settings.Title": "Configuración",
   "Settings.Description": "Configurar preferencias de la aplicación",
   "Settings.Appearance": "Apariencia",
@@ -368,7 +354,6 @@
   "Settings.License": "Licencia Pública General GNU v3.0",
   "Settings.Website": "Visitar Sitio Web",
   "Settings.CheckUpdates": "Buscar Actualizaciones",
-
   "Message.Success": "Éxito",
   "Message.Error": "Error",
   "Message.Warning": "Advertencia",
@@ -397,7 +382,6 @@
   "Message.InvalidUsername": "Nombre de usuario inválido.",
   "Message.PasswordIncorrect": "Contraseña incorrecta.",
   "Message.CoreApiNotInitialized": "El servicio Core API no está inicializado.",
-
   "Dialog.SelectDestination": "Seleccionar destino de exportación",
   "Dialog.SelectArchive": "Seleccionar archivo de perfil",
   "Dialog.FolderSelection": "Selección de Carpeta",
@@ -407,7 +391,6 @@
   "Dialog.PasswordInput.Show": "Mostrar contraseña",
   "Dialog.PasswordInput.OK": "Aceptar",
   "Dialog.PasswordInput.Cancel": "Cancelar",
-
   "Validation.Checking": "Verificando...",
   "Validation.ArchiveReadable": "Archivo legible",
   "Validation.ProfileData": "Datos del perfil",
@@ -417,7 +400,6 @@
   "Validation.ArchiveNotFound": "Archivo de respaldo no encontrado.",
   "Validation.PleaseSelectTargetUser": "Por favor seleccione un usuario destino.",
   "Validation.InvalidUsername": "Nombre de usuario inválido.",
-
   "Splash.ConfiguringServices": "Configurando servicios...",
   "Splash.SettingUpDI": "Configurando inyección de dependencias",
   "Splash.LoadingTheme": "Cargando tema...",
@@ -432,7 +414,6 @@
   "Splash.AlmostReady": "¡Casi listo!",
   "Splash.Ready": "¡Listo!",
   "Splash.StartupFailed": "Inicio fallido",
-
   "Error.AddToQueueFailed": "No se pudo agregar a la cola",
   "Error.LoadProfilesFailed": "Error al cargar perfiles",
   "Error.ExportFailed": "Exportación fallida",
@@ -441,7 +422,6 @@
   "Error.InsufficientSpace": "Espacio en disco insuficiente",
   "Error.AccessDenied": "Acceso denegado",
   "Error.Unknown": "Ocurrió un error desconocido",
-
   "Button.OK": "Aceptar",
   "Button.Cancel": "Cancelar",
   "Button.Yes": "Sí",
@@ -452,7 +432,6 @@
   "Button.Delete": "Eliminar",
   "Button.Edit": "Editar",
   "Button.Refresh": "Actualizar",
-
   "Dashboard.Title": "Acciones Rápidas",
   "Dashboard.Subtitle": "Exportar o importar un perfil con un clic",
   "Dashboard.ExportMode": "MODO EXPORTAR",
@@ -489,5 +468,10 @@
   "Dashboard.EnterArchivePasswordToStart": "Ingrese la contraseña del archivo cifrado",
   "Dashboard.ReadyToImport": "Listo para importar",
   "Dashboard.StartExport": "INICIAR EXPORTACIÓN",
-  "Dashboard.StartImport": "INICIAR IMPORTACIÓN"
+  "Dashboard.StartImport": "INICIAR IMPORTACIÓN",
+  "Import.Verify": "Verificar",
+  "Import.VerifyTooltip": "Verificar la integridad del archivo",
+  "Import.CheckConflicts": "Verificar conflictos",
+  "Import.CheckConflictsTooltip": "Verificar conflictos de archivos antes de importar",
+  "ProfileType.AzureAD": "Azure AD"
 }

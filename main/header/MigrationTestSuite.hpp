@@ -457,6 +457,30 @@ namespace MigrationTool::Tests {
     };
 
     // =========================================================================
+    // Interop Contract Tests Namespace (P/Invoke validation)
+    // =========================================================================
+
+    namespace InteropContract {
+        /// <summary>
+        /// Runs all interop contract validation tests.
+        /// These tests verify C++/C# struct size and layout compatibility.
+        /// CRITICAL: Must pass before any P/Invoke calls are safe.
+        /// </summary>
+        bool RunAllInteropContractTests();
+
+        // Individual test functions
+        TestResult Test_StructSize_NativeMigrationConfig();
+        TestResult Test_StructSize_NativeMigrationStatus();
+        TestResult Test_StructSize_NativeMigrationResult();
+        TestResult Test_StructSize_NativeValidationResult();
+        TestResult Test_StructSize_NativeArchiveInfo();
+        TestResult Test_FieldOffsets_NativeMigrationConfig();
+        TestResult Test_CallbackPointerSize();
+        TestResult Test_BooleanMarshalSize();
+        TestResult Test_UnicodeCharSize();
+    }
+
+    // =========================================================================
     // Test Macros (for easy test writing)
     // =========================================================================
 

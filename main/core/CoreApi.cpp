@@ -62,6 +62,37 @@ namespace MigrationTool {
         return sid.length() > 9 && sid.substr(0, 9) == L"S-1-5-21-";
     }
 
+    /// <summary>
+    /// Check if the account is an Azure AD (Entra ID) account
+    /// Azure AD accounts typically:
+    /// - Have domain "AzureAD"
+    /// - Have email-style usernames (user@domain.com)
+    /// - SIDs with specific Azure patterns
+    /// </summary>
+    static bool IsAzureADAccount(const std::wstring& domain, const std::wstring& username, const std::wstring& profilePath) {
+        // Check domain name
+        if (_wcsicmp(domain.c_str(), L"AzureAD") == 0) {
+            return true;
+        }
+        
+        // Check for email-style username (contains @)
+        if (username.find(L'@') != std::wstring::npos) {
+            return true;
+        }
+        
+        // Check profile path for Azure AD patterns
+        if (!profilePath.empty()) {
+            // Azure AD accounts often have paths like C:\Users\user_domain.com
+            if (profilePath.find(L"_") != std::wstring::npos && 
+                (profilePath.find(L".com") != std::wstring::npos ||
+                 profilePath.find(L".onmicrosoft") != std::wstring::npos)) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+
     static bool IsSpecialAccount(const std::wstring& sid) {
         // System accounts: S-1-5-18 (SYSTEM), S-1-5-19 (LOCAL SERVICE), S-1-5-20 (NETWORK SERVICE)
         if (sid == L"S-1-5-18" || sid == L"S-1-5-19" || sid == L"S-1-5-20") return true;
@@ -148,11 +179,19 @@ namespace MigrationTool {
             DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
             
             if (GetComputerNameW(computerName, &size)) {
-                outIsDomainAccount = (_wcsicmp(outDomain.c_str(), computerName) != 0 &&
-                                       outDomain != L"NT AUTHORITY" &&
-                                       outDomain != L"BUILTIN");
+                // First check for Azure AD
+                if (IsAzureADAccount(outDomain, outUsername, profilePath)) {
+                    outIsDomainAccount = true;
+                    if (outDomain.empty() || _wcsicmp(outDomain.c_str(), computerName) == 0) {
+                        outDomain = L"AzureAD";
+                    }
+                } else {
+                    outIsDomainAccount = (_wcsicmp(outDomain.c_str(), computerName) != 0 &&
+                                           outDomain != L"NT AUTHORITY" &&
+                                           outDomain != L"BUILTIN");
+                }
             } else {
-                outIsDomainAccount = false;
+                outIsDomainAccount = IsAzureADAccount(outDomain, outUsername, profilePath);
             }
             
             return true;

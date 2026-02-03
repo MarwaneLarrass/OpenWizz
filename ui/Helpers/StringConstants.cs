@@ -1,18 +1,28 @@
-// ============================================================================
-// StringConstants.cs
-// Centralized string constants to avoid duplication
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
 
-namespace OpenWizz.UI.Helpers
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
+
+namespace OpenWizz.UI.Helpers;
+
+/// <summary>
+/// Centralized string constants used across the application
+/// </summary>
+public static class StringConstants
 {
-    /// <summary>
-    /// Centralized string constants used across the application
-    /// </summary>
-    public static class StringConstants
-    {
         // Archive file extension
         public const string WizzExtension = ".wizz";
         
@@ -36,13 +46,12 @@ namespace OpenWizz.UI.Helpers
         public const string SuccessBrush = "SuccessBrush";
         
         // Status messages
-        public const string StatusChecking = "Checking...";
-        public const string Unknown = "Unknown";
-        
-        // DLL name
-        public const string OpenWizzDll = "OpenWizz.dll";
-        
-        // Folder names
-        public const string LanguagesFolder = "Languages";
-    }
+    public const string StatusChecking = "Checking...";
+    public const string Unknown = "Unknown";
+    
+    // DLL name
+    public const string OpenWizzDll = "OpenWizz.dll";
+    
+    // Folder names
+    public const string LanguagesFolder = "Languages";
 }

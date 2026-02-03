@@ -99,9 +99,14 @@ public:
     // Set used size (must be <= capacity)
     void SetSize(size_t size) noexcept { m_size = std::min(size, m_capacity); }
 
-    // Helper: Round up to sector alignment
-    [[nodiscard]] static size_t AlignUp(size_t size) noexcept {
+    // Helper: Round up to sector alignment (optimized with constexpr)
+    [[nodiscard]] static constexpr size_t AlignUp(size_t size) noexcept {
         return (size + SECTOR_SIZE - 1) & ~(SECTOR_SIZE - 1);
+    }
+    
+    // Helper: Check if size is aligned
+    [[nodiscard]] static constexpr bool IsAligned(size_t size) noexcept {
+        return (size & (SECTOR_SIZE - 1)) == 0;
     }
 
 private:

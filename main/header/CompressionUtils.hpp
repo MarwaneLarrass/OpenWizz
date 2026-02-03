@@ -29,7 +29,9 @@ namespace MigrationTool {
     // =========================================================================
 
     /// <summary>
-    /// Converts std::string to std::wstring (UTF-8 -> UTF-16)
+    /// Converts std::string to std::wstring with automatic encoding detection.
+    /// Tries UTF-8 first, then falls back to system ANSI codepage (CP_ACP).
+    /// This handles both proper UTF-8 strings and exception messages with accented characters.
     /// </summary>
     [[nodiscard]] std::wstring StringToWString(const std::string& str);
 

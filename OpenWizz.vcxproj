@@ -173,13 +173,19 @@
   <!-- Only main.cpp - all other code comes from Core library -->
   <ItemGroup>
     <ClCompile Include="main\core\AdvancedFeatures.cpp" />
+    <ClCompile Include="main\core\ArchivePreview.cpp" />
+    <ClCompile Include="main\core\ArchiveVerification.cpp" />
     <ClCompile Include="main\core\CommandLineHandler.cpp" />
     <ClCompile Include="main\core\CompressionEngine.cpp" />
+    <ClCompile Include="main\core\ConflictResolution.cpp" />
     <ClCompile Include="main\core\FileOperations.cpp" />
+    <ClCompile Include="main\core\IncrementalBackup.cpp" />
     <ClCompile Include="main\core\InteractiveMode.cpp" />
     <ClCompile Include="main\core\OpenWizzApp.cpp" />
+    <ClCompile Include="main\core\ParallelOperations.cpp" />
     <ClCompile Include="main\core\ProfileHelpers.cpp" />
     <ClCompile Include="main\core\ProfileSizeCalculator.cpp" />
+    <ClCompile Include="main\core\ProgressReporting.cpp" />
     <ClCompile Include="main\core\RegistryOperations.cpp" />
     <ClCompile Include="main\core\UserAccountCore.cpp" />
     <ClCompile Include="main\core\UserAccountGroups.cpp" />
@@ -190,22 +196,25 @@
     <ClCompile Include="main\io\ArchiveValidation.cpp" />
     <ClCompile Include="main\io\CompressionUtils.cpp" />
     <ClCompile Include="main\io\Compression.cpp" />
-    <ClCompile Include="main\io\Compression_new.cpp" />
     <ClCompile Include="main\io\ProcessRunner.cpp" />
     <ClCompile Include="main\main.cpp" />
     <ClCompile Include="main\system\ProfileSecurityManager.cpp" />
     <ClCompile Include="main\system\SecurityUtils.cpp" />
+    <ClCompile Include="main\ui\ImportPresets.cpp" />
     <ClCompile Include="main\util\DomainResolutionCache.cpp" />
     <ClCompile Include="main\util\OperationLogger.cpp" />
   </ItemGroup>
   <!-- Header Files (for IntelliSense) -->
   <ItemGroup>
+    <ClInclude Include="main\header\ArchivePreview.hpp" />
     <ClInclude Include="main\header\ArchiveValidation.hpp" />
+    <ClInclude Include="main\header\ArchiveVerification.hpp" />
     <ClInclude Include="main\header\Common.hpp" />
     <ClInclude Include="main\header\Compression.hpp" />
     <ClInclude Include="main\header\CompressionEngine.hpp" />
     <ClInclude Include="main\header\CompressionUtils.hpp" />
     <ClInclude Include="main\header\Config.hpp" />
+    <ClInclude Include="main\header\ConflictResolution.hpp" />
     <ClInclude Include="main\header\Console.hpp" />
     <ClInclude Include="main\header\CoreApi.hpp" />
     <ClInclude Include="main\header\CoreApiInterop.hpp" />
@@ -216,6 +225,8 @@
     <ClInclude Include="main\header\FileOperations.hpp" />
     <ClInclude Include="main\header\FileSystemCopier.hpp" />
     <ClInclude Include="main\header\ForensicMode.hpp" />
+    <ClInclude Include="main\header\ImportPresets.hpp" />
+    <ClInclude Include="main\header\IncrementalBackup.hpp" />
     <ClInclude Include="main\header\Logging.hpp" />
     <ClInclude Include="main\header\MigrationReportGenerator.hpp" />
     <ClInclude Include="main\header\OpenWizzApp.hpp" />
@@ -223,6 +234,7 @@
     <ClInclude Include="main\header\OperationLogger.hpp" />
     <ClInclude Include="main\header\P2PTransfer.hpp" />
     <ClInclude Include="main\header\AsyncFileOperations.hpp" />
+    <ClInclude Include="main\header\ParallelOperations.hpp" />
     <ClInclude Include="main\header\Paths.hpp" />
     <ClInclude Include="main\header\PerformanceMonitor.hpp" />
     <ClInclude Include="main\header\Privileges.hpp" />
@@ -232,6 +244,7 @@
     <ClInclude Include="main\header\ProfileSecurityManager.hpp" />
     <ClInclude Include="main\header\ProfileSizeCalculator.hpp" />
     <ClInclude Include="main\header\ProgressCallback.hpp" />
+    <ClInclude Include="main\header\ProgressReporting.hpp" />
     <ClInclude Include="main\header\ProgressTracking.hpp" />
     <ClInclude Include="main\header\RegistryEngine.hpp" />
     <ClInclude Include="main\header\RegistryExporter.hpp" />
@@ -253,6 +266,7 @@
     <ClInclude Include="main\header\VssHelper.hpp" />
     <ClInclude Include="main\header\WifiExporter.hpp" />
     <ClInclude Include="main\header\WifiExportResult.hpp" />
+    <ClInclude Include="main\header\WpfUIBridge.hpp" />
   </ItemGroup>
   <!-- Project Reference to Core Library -->
   <ItemGroup>
@@ -263,24 +277,24 @@
   <!-- Documentation Files -->
   <ItemGroup>
     <None Include=".editorconfig" />
-    <None Include="CHANGELOG_DeepRepair_v3.2.md" />
-    <None Include="COMPRESSION_CLARIFICATION.md" />
-    <None Include="docs\BUILD_WARNINGS_RESOLUTION.md" />
-    <None Include="docs\Folder_Selection_Fix_Summary.md" />
-    <None Include="docs\Folder_Selection_Guide.md" />
-    <None Include="docs\GPSVC_Error_Fixes.md" />
-    <None Include="OpenWizz.vcxproj.filters.new" />
-    <None Include="PROFILE_SELECTION_SOLUTION.md" />
+    <None Include="ADVANCED_FEATURES_SUMMARY.md" />
+    <None Include="docs\Architecture.md" />
+    <None Include="docs\Client_CSharp.md" />
+    <None Include="docs\CONTRIBUTING.md" />
+    <None Include="docs\Core_Cpp.md" />
+    <None Include="docs\FileFormat.md" />
+    <None Include="docs\Import_Fixes.md" />
+    <None Include="docs\README.md" />
+    <None Include="FINAL_CHECKLIST.md" />
+    <None Include="INTEGRATION_GUIDE.md" />
+    <None Include="ISSUES_FIXED.md" />
     <None Include="scripts\clean_build.ps1" />
-    <None Include="scripts\Create-FrenchResx.ps1" />
     <None Include="scripts\README.md" />
     <None Include="setup-vcpkg.bat" />
-    <None Include="SIMPLIFICATION_SUMMARY.md" />
+    <None Include="STARTUP_ISSUES_FIXED.md" />
     <None Include="tests\OpenWizz.Tests\CompressionStressTests.cs" />
     <None Include="tests\OpenWizz.Tests\OpenWizz.Tests.csproj" />
-    <None Include="tools\Install-Zstd-Auto.bat" />
-    <None Include="tools\Install-Zstd.ps1" />
-    <None Include="tools\Repair-ProfilePermissions.ps1" />
+    <None Include="WIRING_COMPLETE.md" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

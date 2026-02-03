@@ -225,13 +225,32 @@ namespace OpenWizz.UI
             await Task.Delay(200);
             // Language was already set in InitializeLocalizationBeforeXaml()
 
-            // Step 5: Initialize Core API (70%)
-            _splashScreen?.UpdateProgress(70, L("Splash.InitializingCore"), L("Splash.ConnectingLibrary"));
+            // Step 5: Initialize Core API (65%)
+            _splashScreen?.UpdateProgress(65, L("Splash.InitializingCore"), L("Splash.ConnectingLibrary"));
             await Task.Delay(300);
             var coreApi = _serviceProvider?.GetRequiredService<ICoreApiService>();
             coreApi?.Initialize();
 
-            // Step 6: Loading UI Resources (85%)
+            // Step 6: Initialize Privileges and VSS (75%)
+            _splashScreen?.UpdateProgress(75, L("Splash.InitializingPrivileges"), L("Splash.EnablingSecurityTokens"));
+            await Task.Delay(200);
+            var privilegeService = _serviceProvider?.GetService<IMigrationPrivilegeService>();
+            PrivilegeInitResult? privilegeResult = null;
+            if (privilegeService != null)
+            {
+                privilegeResult = await privilegeService.InitializePrivilegesAsync();
+                if (!privilegeResult.IsAdmin)
+                {
+                    // Not running as admin - show warning but continue
+                    Debug("WARNING: Not running as Administrator - some features will be limited");
+                }
+                else if (!privilegeResult.Success)
+                {
+                    Debug($"WARNING: Privilege initialization issues: {privilegeResult.ErrorMessage}");
+                }
+            }
+
+            // Step 7: Loading UI Resources (85%)
             _splashScreen?.UpdateProgress(85, L("Splash.LoadingInterface"), L("Splash.PreparingWindow"));
             await Task.Delay(200);
 
@@ -325,6 +344,7 @@ namespace OpenWizz.UI
             // Register Core Services
             services.AddSingleton<ICoreApiService, CoreApiService>();
             services.AddSingleton<IDialogService, DialogService>();
+            services.AddSingleton<IMigrationPrivilegeService, MigrationPrivilegeService>();
             services.AddSingleton<QueueManager>();
             
             // Register Theme and Localization as singletons
@@ -441,6 +461,26 @@ namespace OpenWizz.UI
                         foreach (var dep in missingRequired)
                         {
                             await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep);
+                        }
+                    });
+                }
+                else
+                {
+                    // All required dependencies present - check for updates in background
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            Debug("Checking for dependency updates in background...");
+                            bool updated = await DependencyManagerService.CheckAndUpdateZstdAsync(autoUpdate: true);
+                            if (updated)
+                            {
+                                Debug("Zstd was updated successfully");
+                            }
+                        }
+                        catch (Exception updateEx)
+                        {
+                            Debug($"Background update check failed: {updateEx.Message}");
                         }
                     });
                 }

@@ -1,35 +1,32 @@
-// ============================================================================
-// DeepRepairInterop.cs - C# Interop for Deep Registry Repair
-// OpenWizz Profile Migration Tool
-//
-// This file provides P/Invoke definitions for the new Deep Registry Repair
-// functionality implemented in CoreApiExports_Security.cpp (v3.2)
-//
-// Usage:
-//   using OpenWizz.DeepRepair;
-//   
-//   // Simple usage
-//   int result = DeepRepairInterop.RepairUserProfile("MigratedUser");
-//   
-//   // Detailed diagnostics
-//   var result = DeepRepairInterop.RepairUserProfileDetailed("MigratedUser");
-//   Console.WriteLine($"Keys repaired: {result.KeysSucceeded}/{result.KeysProcessed}");
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Runtime.InteropServices;
 
-namespace OpenWizz.DeepRepair
+namespace OpenWizz.DeepRepair;
+
+/// <summary>
+/// Result structure for Deep Registry Repair operations.
+/// Must match the C++ structure exactly (size, alignment, field order).
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)]
+public struct DeepRepairResult
 {
-    /// <summary>
-    /// Result structure for Deep Registry Repair operations.
-    /// Must match the C++ structure exactly (size, alignment, field order).
-    /// </summary>
-    [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)]
-    public struct DeepRepairResult
-    {
         /// <summary>Overall success flag (1 = success, 0 = failure)</summary>
         public int Success;
 
@@ -339,4 +336,3 @@ namespace OpenWizz.DeepRepair
     }
     
     */
-}

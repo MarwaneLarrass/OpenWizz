@@ -177,27 +177,27 @@ using AsyncCopyProgressCallback = std::function<void(const AsyncCopyProgress&)>;
 // ============================================================================
 
 struct AsyncCopyEngineOptions {
-    // Concurrency
-    size_t workerThreads = 0;              // 0 = auto-detect
-    size_t maxInFlightOps = IoConstants::DEFAULT_IN_FLIGHT;
+// Concurrency
+size_t workerThreads = 0;              // 0 = auto-detect
+size_t maxInFlightOps = IoConstants::DEFAULT_IN_FLIGHT;
     
-    // I/O Strategy
-    bool enableDirectIo = true;            // FILE_FLAG_NO_BUFFERING for >1MB
-    bool enableMemoryMapped = true;        // Memory mapping for >100MB
-    bool enableWriteThrough = true;        // FILE_FLAG_WRITE_THROUGH
+// I/O Strategy
+bool enableDirectIo = true;            // FILE_FLAG_NO_BUFFERING for >1MB
+bool enableMemoryMapped = true;        // Memory mapping for >100MB
+bool enableWriteThrough = true;        // FILE_FLAG_WRITE_THROUGH
     
-    // Buffer sizes
-    size_t bufferSize = IoConstants::DEFAULT_BUFFER_SIZE;
+// Buffer sizes
+size_t bufferSize = IoConstants::DEFAULT_BUFFER_SIZE;
     
-    // Callbacks
-    AsyncCopyProgressCallback progressCallback;
-    int progressIntervalMs = 100;
+// Callbacks
+AsyncCopyProgressCallback progressCallback;
+int progressIntervalMs = 150;          // OPTIMIZED: Increased from 100ms to 150ms to reduce callback overhead
     
-    // Control
-    std::atomic<bool>* cancelFlag = nullptr;
-    std::atomic<bool>* pauseFlag = nullptr;
+// Control
+std::atomic<bool>* cancelFlag = nullptr;
+std::atomic<bool>* pauseFlag = nullptr;
     
-    // Note: For compression, use ZstdCompressor separately after copy
+// Note: For compression, use ZstdCompressor separately after copy
     // or enable compression in FsCopyOptions for FileSystemCopier
 };
 

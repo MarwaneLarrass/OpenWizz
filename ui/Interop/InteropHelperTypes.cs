@@ -1,19 +1,30 @@
-// ============================================================================
-// InteropHelperTypes.cs
-// Helper types for Interop operations - progress, results, configuration
-//
-// Copyright (c) 2025 - OpenWizz
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
 
 using System.Collections.Generic;
 
-namespace OpenWizz.UI.Interop
+namespace OpenWizz.UI.Interop;
+
+/// <summary>
+/// Detailed progress information from C++ async operations
+/// </summary>
+public class DetailedFileProgress
 {
-    /// <summary>
-    /// Detailed progress information from C++ async operations
-    /// </summary>
-    public class DetailedFileProgress
-    {
         public string CurrentFile { get; set; } = string.Empty;
         public string CurrentStage { get; set; } = string.Empty;
         public int StageNumber { get; set; }
@@ -113,8 +124,7 @@ namespace OpenWizz.UI.Interop
         public bool VerifyChecksums { get; set; } = true;
         public bool PreserveTimestamps { get; set; } = true;
         public int MaxRetries { get; set; } = 3;
-        public int BufferSizeMB { get; set; } = 4;
-        public List<string> ExcludePatterns { get; set; } = [];
-        public List<string> ExcludeExtensions { get; set; } = [];
-    }
+    public int BufferSizeMB { get; set; } = 4;
+    public List<string> ExcludePatterns { get; set; } = [];
+    public List<string> ExcludeExtensions { get; set; } = [];
 }

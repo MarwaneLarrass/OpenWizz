@@ -19,9 +19,7 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
 using System.Media;
-using System.Runtime.InteropServices;
 
 namespace OpenWizz.UI.Services;
 
@@ -30,14 +28,6 @@ namespace OpenWizz.UI.Services;
 /// </summary>
 public static class NotificationService
 {
-    // Import MessageBeep from Win32
-    [DllImport("user32.dll")]
-    private static extern bool MessageBeep(uint uType);
-
-    private const uint MB_ICONASTERISK = 0x00000040;    // Information sound
-    private const uint MB_ICONEXCLAMATION = 0x00000030; // Warning sound
-    private const uint MB_ICONHAND = 0x00000010;        // Error sound
-
     /// <summary>
     /// Show a Windows toast notification
     /// </summary>
@@ -48,68 +38,57 @@ public static class NotificationService
     {
         try
         {
-            // Play system sound if requested
             if (playSound)
             {
                 PlayCompletionSound();
             }
 
-            // Log notification - in a production app, you could use Microsoft.Toolkit.Uwp.Notifications
-            // or other notification library for proper toast notifications
-            System.Diagnostics.Debug.WriteLine($"[Notification] {title}: {message}");
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null)
+            {
+                Trace.TraceWarning("[NotificationService] No dispatcher available for notification");
+                return;
+            }
             
-            // For now, we just play the sound and log
-            // Future enhancement: Add proper Windows 10/11 toast notifications
+            dispatcher.Invoke(() =>
+            {
+                _ = MessageBox.Show(
+                    message, 
+                    title, 
+                    MessageBoxButton.OK, 
+                    MessageBoxImage.Information);
+            });
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[NotificationService] Failed to show notification: {ex.Message}");
+            Trace.TraceError($"[NotificationService] Failed to show notification: {ex.Message}");
         }
     }
 
     /// <summary>
     /// Play a completion sound (success)
     /// </summary>
-    public static void PlayCompletionSound()
-    {
-        try
-        {
-            // Play Windows asterisk sound (success/information sound)
-            _ = MessageBeep(MB_ICONASTERISK);
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"[NotificationService] Failed to play sound: {ex.Message}");
-        }
-    }
+    public static void PlayCompletionSound() => PlaySound(SystemSounds.Asterisk);
 
     /// <summary>
     /// Play a warning sound
     /// </summary>
-    public static void PlayWarningSound()
-    {
-        try
-        {
-            _ = MessageBeep(MB_ICONEXCLAMATION);
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"[NotificationService] Failed to play sound: {ex.Message}");
-        }
-    }
+    public static void PlayWarningSound() => PlaySound(SystemSounds.Exclamation);
 
     /// <summary>
     /// Play an error sound
     /// </summary>
-    public static void PlayErrorSound()
+    public static void PlayErrorSound() => PlaySound(SystemSounds.Hand);
+    
+    private static void PlaySound(SystemSound sound)
     {
         try
         {
-            _ = MessageBeep(MB_ICONHAND);
+            sound.Play();
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[NotificationService] Failed to play sound: {ex.Message}");
+            Trace.TraceWarning($"[NotificationService] Failed to play sound: {ex.Message}");
         }
     }
 }

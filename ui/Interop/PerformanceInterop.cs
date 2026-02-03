@@ -1,24 +1,19 @@
-// ============================================================================
-// PerformanceInterop.cs
-// High-Performance P/Invoke Wrappers for Optimized C++ Functions
-//
-// Purpose:
-// - Provide C# interface to optimized C++ performance functions
-// - Minimize P/Invoke overhead with bulk operations
-// - Use span/memory for zero-copy marshaling where possible
-// - Provide async wrappers for long-running operations
-//
-// Performance Features:
-// 1. Bulk profile fetching (single P/Invoke for all profiles)
-// 2. Parallel directory size calculation
-// 3. Batch file enumeration
-// 4. Quick file hash for change detection
-// 5. Batched progress callbacks
-// 6. ITERATION 6: Parallel file copy with disk-aware optimization
-// 7. ITERATION 6: Disk type detection for adaptive parallelism
-//
-// Copyright (c) 2025-2026 OpenWizz
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Buffers;

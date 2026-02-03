@@ -638,7 +638,6 @@ namespace {
         DWORD tickCount = GetTickCount();
         std::wstring tempKeyName = std::format(L"OpenWizz_Temp_{}", tickCount);
 
-        // Temporarily remove Hidden/System attributes from NTUSER.DAT
         DWORD originalAttrs = GetFileAttributesW(ntuserPath.c_str());
         if (originalAttrs != INVALID_FILE_ATTRIBUTES && 
             (originalAttrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0) {

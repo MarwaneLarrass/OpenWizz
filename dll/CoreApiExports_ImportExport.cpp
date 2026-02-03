@@ -20,76 +20,91 @@ using namespace MigrationTool;
 extern "C" int32_t __stdcall RepairProfileACLs_Nuclear_Simple(const wchar_t* profilePath, const wchar_t* targetUsername);
 
 namespace {
-    /// <summary>
-    /// Helper function to get the real profile path from Windows registry
-    /// Falls back to C:\Users\username if registry lookup fails
-    /// </summary>
-    std::wstring GetRealProfilePath(const wchar_t* username) {
-        if (!username || username[0] == L'\0') {
-            return L"";
-        }
+/// <summary>
+/// Helper function to get the real profile path from Windows registry
+/// Falls back to C:\Users\username if registry lookup fails
+/// </summary>
+std::wstring GetRealProfilePath(const wchar_t* username) {
+    if (!username || username[0] == L'\0') {
+        return L"";
+    }
 
-        // First try to get the user's SID
-        PSID userSid = nullptr;
-        DWORD sidSize = 0;
-        DWORD domainSize = 0;
-        SID_NAME_USE sidType;
+    // First try to get the user's SID
+    DWORD sidSize = 0;
+    DWORD domainSize = 0;
+    SID_NAME_USE sidType;
         
-        // Get required buffer sizes
-        LookupAccountNameW(nullptr, username, nullptr, &sidSize, nullptr, &domainSize, &sidType);
-        if (sidSize == 0) {
-            // Fallback to default path
-            return std::wstring(L"C:\\Users\\") + username;
-        }
-
-        // Allocate buffers
-        std::vector<BYTE> sidBuffer(sidSize);
-        std::vector<wchar_t> domainBuffer(domainSize);
-        userSid = reinterpret_cast<PSID>(sidBuffer.data());
-
-        if (!LookupAccountNameW(nullptr, username, userSid, &sidSize, 
-                               domainBuffer.data(), &domainSize, &sidType)) {
-            // Fallback to default path
-            return std::wstring(L"C:\\Users\\") + username;
-        }
-
-        // Convert SID to string
-        LPWSTR sidStringPtr = nullptr;
-        if (!ConvertSidToStringSidW(userSid, &sidStringPtr)) {
-            // Fallback to default path
-            return std::wstring(L"C:\\Users\\") + username;
-        }
-
-        std::wstring sidString(sidStringPtr);
-        LocalFree(sidStringPtr);
-
-        // Build registry key path: HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\<SID>
-        std::wstring regKeyPath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + sidString;
-        
-        // Open registry key
-        HKEY hKey = nullptr;
-        LONG result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, regKeyPath.c_str(), 0, KEY_READ, &hKey);
-        if (result != ERROR_SUCCESS) {
-            // Fallback to default path
-            return std::wstring(L"C:\\Users\\") + username;
-        }
-
-        // Read ProfileImagePath value
-        wchar_t profilePath[MAX_PATH] = {0};
-        DWORD pathSize = sizeof(profilePath);
-        DWORD valueType = 0;
-        
-        result = RegQueryValueExW(hKey, L"ProfileImagePath", nullptr, &valueType, 
-                                 reinterpret_cast<LPBYTE>(profilePath), &pathSize);
-        RegCloseKey(hKey);
-
-        if (result == ERROR_SUCCESS && valueType == REG_SZ && profilePath[0] != L'\0') {
-            return std::wstring(profilePath);
-        }
-
+    // Get required buffer sizes
+    LookupAccountNameW(nullptr, username, nullptr, &sidSize, nullptr, &domainSize, &sidType);
+    if (sidSize == 0) {
         // Fallback to default path
         return std::wstring(L"C:\\Users\\") + username;
     }
+
+    // Allocate buffers
+    std::vector<BYTE> sidBuffer(sidSize);
+    std::vector<wchar_t> domainBuffer(domainSize);
+    PSID userSid = reinterpret_cast<PSID>(sidBuffer.data());
+
+    if (!LookupAccountNameW(nullptr, username, userSid, &sidSize, 
+                           domainBuffer.data(), &domainSize, &sidType)) {
+        // Fallback to default path
+        return std::wstring(L"C:\\Users\\") + username;
+    }
+
+    // Convert SID to string
+    LPWSTR sidStringPtr = nullptr;
+    if (!ConvertSidToStringSidW(userSid, &sidStringPtr)) {
+        // Fallback to default path
+        return std::wstring(L"C:\\Users\\") + username;
+    }
+
+    std::wstring sidString(sidStringPtr);
+    LocalFree(sidStringPtr);
+    sidStringPtr = nullptr;
+
+    // Build registry key path: HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\<SID>
+    std::wstring regKeyPath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + sidString;
+        
+    // Open registry key
+    HKEY hKey = nullptr;
+    LONG result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, regKeyPath.c_str(), 0, KEY_READ, &hKey);
+    if (result != ERROR_SUCCESS) {
+        // Fallback to default path
+        return std::wstring(L"C:\\Users\\") + username;
+    }
+
+    // Read ProfileImagePath value
+    wchar_t profilePath[MAX_PATH] = {0};
+    DWORD pathSize = sizeof(profilePath);
+    DWORD valueType = 0;
+        
+    result = RegQueryValueExW(hKey, L"ProfileImagePath", nullptr, &valueType, 
+                             reinterpret_cast<LPBYTE>(profilePath), &pathSize);
+    RegCloseKey(hKey);
+    hKey = nullptr;
+
+    if (result != ERROR_SUCCESS || profilePath[0] == L'\0') {
+        // Fallback to default path
+        return std::wstring(L"C:\\Users\\") + username;
+    }
+
+    // Handle both REG_SZ and REG_EXPAND_SZ value types
+    if (valueType == REG_EXPAND_SZ) {
+        wchar_t expandedPath[MAX_PATH] = {0};
+        DWORD expandedSize = ExpandEnvironmentStringsW(profilePath, expandedPath, MAX_PATH);
+        if (expandedSize > 0 && expandedSize <= MAX_PATH) {
+            return std::wstring(expandedPath);
+        }
+    }
+        
+    if (valueType == REG_SZ || valueType == REG_EXPAND_SZ) {
+        return std::wstring(profilePath);
+    }
+
+    // Fallback to default path
+    return std::wstring(L"C:\\Users\\") + username;
+}
 
     /// <summary>
     /// Helper function to perform ACL repair after successful import

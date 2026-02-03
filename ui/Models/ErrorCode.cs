@@ -1,19 +1,29 @@
-// ============================================================================
-// ErrorCode.cs
-// Error codes matching C++ ErrorHandling.hpp OwErrorCode enum
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
 
-namespace OpenWizz.UI.Models
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
+
+namespace OpenWizz.UI.Models;
+
+/// <summary>
+/// Error codes matching C++ ErrorHandling.hpp OwErrorCode enum
+/// Provides detailed error classification for better error handling
+/// </summary>
+public enum ErrorCode
 {
-    /// <summary>
-    /// Error codes matching C++ ErrorHandling.hpp OwErrorCode enum
-    /// Provides detailed error classification for better error handling
-    /// </summary>
-    public enum ErrorCode
-    {
         SUCCESS = 0,
         
         // Profile errors (1-10)
@@ -58,8 +68,7 @@ namespace OpenWizz.UI.Models
         GENERIC_FAILURE = 90,
         NOT_IMPLEMENTED = 91,
         INVALID_PARAMETER = 92,
-        OUT_OF_MEMORY = 93,
-        OPERATION_CANCELLED = 94,
-        TIMEOUT = 95
-    }
+    OUT_OF_MEMORY = 93,
+    OPERATION_CANCELLED = 94,
+    TIMEOUT = 95
 }

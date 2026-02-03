@@ -19,12 +19,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using System.Windows.Media;
-
 namespace OpenWizz.UI.Models
 {
     /// <summary>
@@ -107,15 +101,8 @@ namespace OpenWizz.UI.Models
                 if (_status != value)
                 {
                     _status = value;
-                    OnPropertyChanged();
-                    OnPropertyChanged(nameof(StatusText));
-                    OnPropertyChanged(nameof(StatusIcon));
-                    OnPropertyChanged(nameof(StatusIconMdl2));
-                    OnPropertyChanged(nameof(StatusColor));
-                    OnPropertyChanged(nameof(CanCancel));
-                    OnPropertyChanged(nameof(IsCompleted));
-                    OnPropertyChanged(nameof(IsFailed));
-                    OnPropertyChanged(nameof(IsInProgress));
+                    // Batch all status-related property changes in a single UI dispatch
+                    OnStatusPropertiesChanged();
                 }
             }
         }
@@ -314,12 +301,73 @@ namespace OpenWizz.UI.Models
         /// </summary>
         public event PropertyChangedEventHandler? PropertyChanged;
 
+        // Pre-allocated PropertyChangedEventArgs for high-frequency properties to reduce allocations
+        private static readonly PropertyChangedEventArgs StatusArgs = new(nameof(Status));
+        private static readonly PropertyChangedEventArgs StatusTextArgs = new(nameof(StatusText));
+        private static readonly PropertyChangedEventArgs StatusIconArgs = new(nameof(StatusIcon));
+        private static readonly PropertyChangedEventArgs StatusIconMdl2Args = new(nameof(StatusIconMdl2));
+        private static readonly PropertyChangedEventArgs StatusColorArgs = new(nameof(StatusColor));
+        private static readonly PropertyChangedEventArgs CanCancelArgs = new(nameof(CanCancel));
+        private static readonly PropertyChangedEventArgs IsCompletedArgs = new(nameof(IsCompleted));
+        private static readonly PropertyChangedEventArgs IsFailedArgs = new(nameof(IsFailed));
+        private static readonly PropertyChangedEventArgs IsInProgressArgs = new(nameof(IsInProgress));
+        private static readonly PropertyChangedEventArgs ProgressArgs = new(nameof(Progress));
+
         /// <summary>
-        /// Raises the PropertyChanged event
+        /// Batch notify all status-related property changes in a single UI dispatch.
+        /// This reduces context switching overhead when status changes.
+        /// </summary>
+        private void OnStatusPropertiesChanged()
+        {
+            var handler = PropertyChanged;
+            if (handler == null) return;
+
+            void RaiseAll()
+            {
+                handler(this, StatusArgs);
+                handler(this, StatusTextArgs);
+                handler(this, StatusIconArgs);
+                handler(this, StatusIconMdl2Args);
+                handler(this, StatusColorArgs);
+                handler(this, CanCancelArgs);
+                handler(this, IsCompletedArgs);
+                handler(this, IsFailedArgs);
+                handler(this, IsInProgressArgs);
+            }
+
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                RaiseAll();
+            }
+            else
+            {
+                // Use BeginInvoke (async) instead of Invoke (sync) to avoid blocking worker threads
+                dispatcher.BeginInvoke(RaiseAll, System.Windows.Threading.DispatcherPriority.DataBind);
+            }
+        }
+
+        /// <summary>
+        /// Raises the PropertyChanged event (optimized for single property)
         /// </summary>
         protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            var handler = PropertyChanged;
+            if (handler == null) return;
+
+            // Use pre-allocated args for Progress to avoid allocation in hot path
+            var args = propertyName == nameof(Progress) ? ProgressArgs : new PropertyChangedEventArgs(propertyName);
+
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                handler(this, args);
+            }
+            else
+            {
+                // Use BeginInvoke (async) instead of Invoke (sync) to avoid blocking worker threads
+                dispatcher.BeginInvoke(() => handler(this, args), System.Windows.Threading.DispatcherPriority.DataBind);
+            }
         }
     }
 

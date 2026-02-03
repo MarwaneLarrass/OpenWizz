@@ -36,6 +36,7 @@
 #include <format>
 #include <algorithm>
 #include <ranges>
+#include <array>
 #include <windows.h>
 #include <winioctl.h>
 
@@ -165,7 +166,7 @@ enum class FsDiskType {
 };
 
 /// <summary>
-/// Detect disk type for adaptive performance (backward compatible)
+/// Detect disk type for adaptive performance
 /// Returns conservative default if detection fails
 /// </summary>
 static FsDiskType DetectDiskType(const std::wstring& path) noexcept {
@@ -246,7 +247,7 @@ static FsDiskType DetectDiskType(const std::wstring& path) noexcept {
 }
 
 /// <summary>
-/// Get optimal buffer size based on disk type (adaptive for backward compatibility)
+/// Get optimal buffer size based on disk type
 /// Returns size in bytes
 /// </summary>
 static DWORD GetOptimalBufferSize(FsDiskType diskType, int manualSizeMB) noexcept {
@@ -282,7 +283,7 @@ static DWORD GetOptimalBufferSize(FsDiskType diskType, int manualSizeMB) noexcep
 }
 
 /// <summary>
-/// Get recommended thread count for parallel copy (backward compatible)
+/// Get recommended thread count for parallel copy
 /// </summary>
 static int GetRecommendedThreadCount(FsDiskType diskType) noexcept {
     auto hwThreads = static_cast<int>(std::thread::hardware_concurrency());
@@ -422,10 +423,7 @@ void FileSystemCopier::LogVerbose(const std::wstring& msg) const {
 void FileSystemCopier::CreateDirRecursive(const std::wstring& path) const noexcept {
     try {
         fs::create_directories(path);
-    } catch (const fs::filesystem_error& e) {
-        // Log the error but don't throw (noexcept function)
-        // Error is expected in some edge cases (permissions, etc.)
-        (void)e; // Suppress unused variable warning
+    } catch (const fs::filesystem_error&) {
     }
 }
 
@@ -529,18 +527,31 @@ static FileCopyResult CopyFileDataWithHash(
 {
     FileCopyResult result;
     
-    std::vector<BYTE> buffer(bufferSize);
+    // OPTIMIZATION: Use stack buffer for small files, heap for large
+    // Avoid repeated heap allocations for small transfers
+    constexpr DWORD STACK_BUFFER_SIZE = 64 * 1024; // 64KB on stack
+    std::array<BYTE, STACK_BUFFER_SIZE> stackBuffer{};
+    std::vector<BYTE> heapBuffer;
+    
+    BYTE* buffer;
+    if (bufferSize <= STACK_BUFFER_SIZE) [[likely]] {
+        buffer = stackBuffer.data();
+    } else {
+        heapBuffer.resize(bufferSize);
+        buffer = heapBuffer.data();
+    }
+    
     DWORD bytesRead = 0;
     DWORD bytesWritten = 0;
     
-    while (ReadFile(hSource, buffer.data(), bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
+    while (ReadFile(hSource, buffer, bufferSize, &bytesRead, nullptr) && bytesRead > 0) {
         // Calculate source hash only if verification enabled
-        if (calculateHash) {
-            result.srcHash ^= SimpleHash64(reinterpret_cast<const std::byte*>(buffer.data()), bytesRead);
+        if (calculateHash) [[unlikely]] {
+            result.srcHash ^= SimpleHash64(reinterpret_cast<const std::byte*>(buffer), bytesRead);
         }
         
         // Write to destination
-        if (!WriteFile(hDest, buffer.data(), bytesRead, &bytesWritten, nullptr) || bytesWritten != bytesRead) {
+        if (!WriteFile(hDest, buffer, bytesRead, &bytesWritten, nullptr) || bytesWritten != bytesRead) [[unlikely]] {
             return result; // failure
         }
         
@@ -553,6 +564,7 @@ static FileCopyResult CopyFileDataWithHash(
 
 // ============================================================================
 // Helper: Verify copied file integrity by reading back and hashing
+// OPTIMIZATION: Reuse buffer between reads
 // ============================================================================
 static bool VerifyFileCopyIntegrity(const std::wstring& dstPath, uint64_t expectedHash) {
     ScopedHandle hDest(CreateFileW(
@@ -561,16 +573,17 @@ static bool VerifyFileCopyIntegrity(const std::wstring& dstPath, uint64_t expect
         FILE_SHARE_READ,
         nullptr,
         OPEN_EXISTING,
-        FILE_ATTRIBUTE_NORMAL,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
         nullptr
     ));
     
-    if (!hDest.IsValid()) {
+    if (!hDest.IsValid()) [[unlikely]] {
         return false;
     }
     
-    const DWORD bufferSize = 1024 * 1024;
-    std::vector<BYTE> buffer(bufferSize);
+    // OPTIMIZATION: Use stack buffer to avoid heap allocation
+    constexpr DWORD bufferSize = 128 * 1024; // 128KB on stack is reasonable
+    std::array<BYTE, bufferSize> buffer{};
     DWORD bytesRead;
     uint64_t dstHash = 0;
     
@@ -638,7 +651,7 @@ static bool CopyFileWithIntegrity(const FileCopyContext& ctx) {
     // PHASE 1: Get optimal buffer size based on disk type
     DWORD bufferSize = ctx.options.adaptiveBufferSize 
         ? GetOptimalBufferSize(ctx.diskType, ctx.options.manualBufferSizeMB)
-        : 1024 * 1024; // Fallback to 1MB for backward compatibility
+        : 1024 * 1024;
     
     // Open source file with VSS fallback
     ScopedHandle hSource(OpenSourceFileWithVssFallback(
@@ -1018,9 +1031,6 @@ bool FileSystemCopier::InitializeAsyncEngine(const FsCopyOptions& options) {
     engineOptions.enableWriteThrough = true;
     engineOptions.cancelFlag = options.cancelFlag;
     engineOptions.pauseFlag = options.pauseFlag;
-    
-    // Note: For compression with async engine, use ZstdCompressor 
-    // to compress files after copy is complete
     
     return m_asyncEngine->Initialize(engineOptions);
 }

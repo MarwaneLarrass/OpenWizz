@@ -1,20 +1,31 @@
-// ============================================================================
-// AdvancedViewModel.cs
-// ViewModel pour AdvancedView - MVVM Pattern avec CommunityToolkit.Mvvm
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System.Text;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Interop;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.ViewModels;
 
 /// <summary>
-/// ViewModel pour l'interface ligne de commande avancée
+/// ViewModel pour l'interface ligne de commande avancÃ©e
 /// Utilise CommunityToolkit.Mvvm pour MVVM moderne
 /// </summary>
 public sealed partial class AdvancedViewModel : ObservableObject
@@ -53,7 +64,7 @@ public sealed partial class AdvancedViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Exécute la commande courante (Command pattern)
+    /// ExÃ©cute la commande courante (Command pattern)
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanExecuteCommand))]
     private async Task ExecuteCommandAsync()
@@ -95,7 +106,7 @@ public sealed partial class AdvancedViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Exécute une commande rapide (list, version, help, etc.)
+    /// ExÃ©cute une commande rapide (list, version, help, etc.)
     /// </summary>
     [RelayCommand]
     private async Task ExecuteQuickCommandAsync(string? commandName)
@@ -115,71 +126,45 @@ public sealed partial class AdvancedViewModel : ObservableObject
 
         var cmd = parts[0].ToLowerInvariant();
 
+        // Commands that require C# CoreAPI
         switch (cmd)
         {
-            case "help":
-                ShowHelp();
-                break;
-
-            case "version":
-                ShowVersion();
-                break;
-
             case "list":
                 ListProfiles();
-                break;
+                return;
 
             case "export":
                 if (parts.Length >= 3)
                     ExportProfile(parts[1], parts[2]);
                 else
                     AppendOutput("Usage: export <username> <path>", isError: true);
-                break;
+                return;
 
             case "import":
                 if (parts.Length >= 3)
                     ImportProfile(parts[1], parts[2]);
                 else
                     AppendOutput("Usage: import <archive> <username>", isError: true);
-                break;
-
-            case "diagnostics":
-                ShowDiagnostics();
-                break;
-
-            case "dependencies":
-                ShowDependencies();
-                break;
+                return;
 
             case "clear":
                 ClearOutput();
-                break;
-
-            default:
-                AppendOutput($"Unknown command: {cmd}", isError: true);
-                AppendOutput("Type 'help' for available commands.");
-                break;
+                return;
         }
-    }
 
-    private void ShowHelp()
-    {
-        AppendOutput("\n=== Available Commands ===");
-        AppendOutput("  list                     - List all user profiles");
-        AppendOutput("  export <user> <path>     - Export user profile to archive");
-        AppendOutput("  import <archive> <user>  - Import profile from archive");
-        AppendOutput("  version                  - Show OpenWizz version");
-        AppendOutput("  diagnostics              - Show system diagnostics");
-        AppendOutput("  dependencies             - Check dependencies status");
-        AppendOutput("  clear                    - Clear output");
-        AppendOutput("  help                     - Show this help\n");
-    }
+        // Use native command executor for other commands
+        var result = CommandExecutor.Execute(command);
+        
+        if (result.ShouldClear)
+        {
+            ClearOutput();
+            return;
+        }
 
-    private void ShowVersion()
-    {
-        AppendOutput($"OpenWizz Version: {_coreApi?.GetVersion() ?? "N/A"}");
-        AppendOutput($"Core API Available: {_coreApi?.IsAvailable ?? false}");
-        AppendOutput($".NET Runtime: {Environment.Version}");
+        if (!string.IsNullOrEmpty(result.Output))
+        {
+            AppendOutput(result.Output, isError: !result.Success);
+        }
     }
 
     private void ListProfiles()
@@ -227,20 +212,23 @@ public sealed partial class AdvancedViewModel : ObservableObject
 
         AppendOutput($"Exporting profile '{username}' to '{destinationPath}'...");
         
+        int lastReported = 0;
         var progress = new Progress<int>(percent =>
         {
-            // Update UI on UI thread
-            Application.Current?.Dispatcher.Invoke(() =>
+            // Throttle updates to every 5% to reduce UI overhead
+            if (Math.Abs(percent - lastReported) >= 5 || percent == 100)
             {
-                AppendOutput($"Progress: {percent}%");
-            });
+                lastReported = percent;
+                // Use BeginInvoke (async) to avoid blocking worker threads
+                Application.Current?.Dispatcher.BeginInvoke(() => AppendOutput($"Progress: {percent}%"));
+            }
         });
 
         var result = _coreApi.ExportProfile(username, destinationPath, progress);
 
         if (result.Success)
         {
-            AppendOutput("? Export completed successfully", isError: false);
+            AppendOutput("Export completed successfully");
         }
         else
         {
@@ -258,12 +246,16 @@ public sealed partial class AdvancedViewModel : ObservableObject
 
         AppendOutput($"Importing profile from '{archivePath}' as '{username}'...");
         
+        int lastReported = 0;
         var progress = new Progress<int>(percent =>
         {
-            Application.Current?.Dispatcher.Invoke(() =>
+            // Throttle updates to every 5% to reduce UI overhead
+            if (Math.Abs(percent - lastReported) >= 5 || percent == 100)
             {
-                AppendOutput($"Progress: {percent}%");
-            });
+                lastReported = percent;
+                // Use BeginInvoke (async) to avoid blocking worker threads
+                Application.Current?.Dispatcher.BeginInvoke(() => AppendOutput($"Progress: {percent}%"));
+            }
         });
 
         var result = _coreApi.ImportProfile(archivePath, username, progress);
@@ -274,36 +266,7 @@ public sealed partial class AdvancedViewModel : ObservableObject
         }
         else
         {
-            AppendOutput($"? Import failed: {result.ErrorMessage}", isError: true);
-        }
-    }
-
-    private void ShowDiagnostics()
-    {
-        AppendOutput("\n=== System Diagnostics ===");
-        AppendOutput($"OS Version: {Environment.OSVersion}");
-        AppendOutput($"64-bit OS: {Environment.Is64BitOperatingSystem}");
-        AppendOutput($"64-bit Process: {Environment.Is64BitProcess}");
-        AppendOutput($"Processor Count: {Environment.ProcessorCount}");
-        AppendOutput($"User: {Environment.UserName}");
-        AppendOutput($"Domain: {Environment.UserDomainName}");
-        AppendOutput($"Is Admin: {IsAdministrator()}");
-        
-        if (_coreApi is not null)
-        {
-            AppendOutput($"\nCore API Status: {_coreApi.DllStatus}");
-        }
-    }
-
-    private void ShowDependencies()
-    {
-        AppendOutput("\n=== Dependencies Status ===");
-        AppendOutput($"Core API: {(_coreApi?.IsAvailable ?? false ? "? Available" : "? Not Available")}");
-        
-        if (_coreApi is not null)
-        {
-            AppendOutput($"Version: {_coreApi.GetVersion()}");
-            AppendOutput($"Migration Support: {(_coreApi.HasMigrationSupport ? "?" : "?")}");
+            AppendOutput($"âœ— Import failed: {result.ErrorMessage}", isError: true);
         }
     }
 
@@ -317,19 +280,5 @@ public sealed partial class AdvancedViewModel : ObservableObject
     private string GetLocalizedString(string key)
     {
         return _localization?.GetString(key) ?? key;
-    }
-
-    private static bool IsAdministrator()
-    {
-        try
-        {
-            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-            var principal = new System.Security.Principal.WindowsPrincipal(identity);
-            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
-        }
-        catch
-        {
-            return false;
-        }
     }
 }

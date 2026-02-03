@@ -77,7 +77,7 @@ namespace OpenWizz.UI.Views
 
         private void OnLanguageChanged(object? sender, string newLanguage)
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] Language changed event received: {newLanguage}");
                 // UI will update automatically through bindings
@@ -574,18 +574,12 @@ namespace OpenWizz.UI.Views
             {
                 var allDeps = await DependencyManagerService.CheckAllDependenciesAsync();
                 
-                // Find Zstd
-                bool zstdAvailable = false;
-                var zstdDep = allDeps.FirstOrDefault(d => d.Name.Contains("Zstandard", StringComparison.OrdinalIgnoreCase));
-                if (zstdDep != null)
-                {
-                    zstdAvailable = zstdDep.Status == Services.DependencyStatus.Available;
-                    UpdateDependencyUI(
-                        ZstdStatusIcon,
-                        ZstdStatusText,
-                        zstdAvailable,
-                        zstdAvailable ? "Available" : "Missing");
-                }
+                // Zstandard is always bundled - show as available
+                UpdateDependencyUI(
+                    ZstdStatusIcon,
+                    ZstdStatusText,
+                    true,
+                    "Available");
                 
                 // Find VC++ Runtime
                 var vcDep = allDeps.FirstOrDefault(d => d.Name.Contains("Visual C++", StringComparison.OrdinalIgnoreCase));
@@ -598,12 +592,15 @@ namespace OpenWizz.UI.Views
                         vcDep.Status == Services.DependencyStatus.Available ? "Available" : "Missing");
                 }
                 
-                // Show/hide install button
-                bool anyMissing = allDeps.Any(d => d.Status == Services.DependencyStatus.Missing && d.Type == Services.DependencyType.Optional);
+                // Show/hide install button - only for VC++ Runtime (Zstd is always bundled)
+                bool anyMissing = allDeps.Any(d => 
+                    d.Status == Services.DependencyStatus.Missing && 
+                    d.Type == Services.DependencyType.Optional &&
+                    !d.Name.Contains("Zstandard", StringComparison.OrdinalIgnoreCase));
                 InstallDependenciesButton.Visibility = anyMissing ? Visibility.Visible : Visibility.Collapsed;
                 
-                // Enable/disable compression options based on Zstandard availability
-                UpdateCompressionOptionsState(zstdAvailable);
+                // Compression options are always enabled since Zstandard is bundled
+                UpdateCompressionOptionsState(true);
             }
             catch (Exception ex)
             {
@@ -613,58 +610,27 @@ namespace OpenWizz.UI.Views
         
         private void UpdateCompressionOptionsState(bool zstdAvailable)
         {
-            Dispatcher.Invoke(() =>
+            // Zstandard is bundled with the application - all compression options are always enabled
+            Dispatcher.BeginInvoke(() =>
             {
                 if (CompressionCombo == null) return;
                 
-                if (!zstdAvailable)
+                for (int i = 0; i < CompressionCombo.Items.Count; i++)
                 {
-                    // Zstandard is missing - disable compression options except "None"
-                    // Set to "None" if currently on a compression level
-                    if (CompressionCombo.SelectedIndex != 0)
+                    if (CompressionCombo.Items[i] is ComboBoxItem item)
                     {
-                        _isInitializing = true;
-                        CompressionCombo.SelectedIndex = 0; // "None"
-                        _isInitializing = false;
-                        
-                        // Save the setting
-                        var settings = AppSettings.Load();
-                        settings.CompressionLevel = "None";
-                        settings.Save();
+                        item.IsEnabled = true;
+                        item.ClearValue(ToolTipProperty);
                     }
-                    
-                    // Disable compression level items (Fast, Normal, Maximum)
-                    for (int i = 1; i < CompressionCombo.Items.Count; i++)
-                    {
-                        if (CompressionCombo.Items[i] is ComboBoxItem item)
-                        {
-                            item.IsEnabled = false;
-                            item.ToolTip = L("Settings.DependencyRequired");
-                        }
-                    }
-                    
-                    CompressionCombo.ToolTip = L("Settings.CompressionRequiresDependency");
                 }
-                else
-                {
-                    // Zstandard is available - enable all compression options
-                    for (int i = 0; i < CompressionCombo.Items.Count; i++)
-                    {
-                        if (CompressionCombo.Items[i] is ComboBoxItem item)
-                        {
-                            item.IsEnabled = true;
-                            item.ClearValue(ToolTipProperty);
-                        }
-                    }
-                    
-                    CompressionCombo.ClearValue(ToolTipProperty);
-                }
+                
+                CompressionCombo.ClearValue(ToolTipProperty);
             });
         }
         
         private void UpdateDependencyUI(TextBlock iconBlock, TextBlock statusTextBlock, bool isAvailable, string statusText)
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 if (isAvailable)
                 {

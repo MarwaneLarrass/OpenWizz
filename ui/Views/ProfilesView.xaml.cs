@@ -120,14 +120,24 @@ namespace OpenWizz.UI.Views
                 ApplyFilter();
                 UpdateStats();
 
-                // Calculate sizes in background
+                // Calculate sizes in background with throttled UI updates
+                DateTime lastRefresh = DateTime.MinValue;
                 var progress = new Progress<UserProfile>(p =>
                 {
-                    Dispatcher.Invoke(() => ProfilesDataGrid?.Items.Refresh());
+                    // Throttle refresh to every 250ms to avoid UI flooding
+                    var now = DateTime.UtcNow;
+                    if ((now - lastRefresh).TotalMilliseconds >= 250)
+                    {
+                        lastRefresh = now;
+                        Dispatcher.BeginInvoke(() => ProfilesDataGrid?.Items.Refresh(), 
+                            System.Windows.Threading.DispatcherPriority.DataBind);
+                    }
                 });
 
-                await _coreApi.CalculateProfileSizesAsync(_allProfiles, progress, _sizeCts.Token);
-                UpdateStats();
+            await _coreApi.CalculateProfileSizesAsync(_allProfiles, progress, _sizeCts.Token);
+            // Final refresh to ensure all data is displayed
+            await Dispatcher.InvokeAsync(() => ProfilesDataGrid?.Items.Refresh());
+            UpdateStats();
             }
             catch (OperationCanceledException)
             {

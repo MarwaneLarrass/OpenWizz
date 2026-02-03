@@ -90,7 +90,9 @@ namespace OpenWizz.UI.Views
 
         private void DetailedProgress_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            Dispatcher.Invoke(() =>
+            // Since DetailedProgress already uses BeginInvoke, we may already be on the UI thread
+            // Use BeginInvoke for consistency and to batch UI updates
+            Dispatcher.BeginInvoke(() =>
             {
                 if (_queueManager == null) return;
                 
@@ -119,12 +121,12 @@ namespace OpenWizz.UI.Views
                         ProgressStageText.Text = dp.StageText;
                         break;
                 }
-            });
+            }, System.Windows.Threading.DispatcherPriority.DataBind);
         }
 
         private void QueueManager_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 if (e.PropertyName == nameof(QueueManager.IsProcessing))
                 {
@@ -146,7 +148,7 @@ namespace OpenWizz.UI.Views
                 }
                 
                 UpdateUI();
-            });
+            }, System.Windows.Threading.DispatcherPriority.DataBind);
         }
 
         private void StartProgressTimer()
@@ -208,12 +210,12 @@ namespace OpenWizz.UI.Views
 
         private void Queue_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            Dispatcher.Invoke(UpdateUI);
+            Dispatcher.BeginInvoke(UpdateUI, System.Windows.Threading.DispatcherPriority.DataBind);
         }
 
         private void QueueManager_OperationCompleted(object? sender, QueuedOperation e)
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 StatusText.Text = $"{L("Operation.Completed")}: {e.Description}";
             });
@@ -221,7 +223,7 @@ namespace OpenWizz.UI.Views
 
         private void QueueManager_OperationFailed(object? sender, QueuedOperation e)
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 StatusText.Text = $"{L("Operation.Failed")}: {e.Description}";
                 
@@ -235,7 +237,7 @@ namespace OpenWizz.UI.Views
 
         private void QueueManager_QueueCompleted(object? sender, EventArgs e)
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 if (_queueManager == null) return;
 

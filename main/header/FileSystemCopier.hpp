@@ -50,14 +50,14 @@ namespace MigrationTool {
         int maxRetries = 3;
         int retryDelayMs = 1000;
         
-        // Phase 1 Performance Options (Adaptive for backward compatibility)
-        bool enableParallelCopy = true;       // Auto-detects hardware capabilities
-        int maxParallelThreads = 0;           // 0 = auto-detect based on CPU/disk
-        bool enableIntegrityVerification = true; // Can disable for trusted operations
-        bool adaptiveBufferSize = true;       // Auto-adjust buffer based on disk type
-        int manualBufferSizeMB = 0;           // Override buffer size (0 = auto)
+        // Performance Options
+        bool enableParallelCopy = true;
+        int maxParallelThreads = 0;
+        bool enableIntegrityVerification = true;
+        bool adaptiveBufferSize = true;
+        int manualBufferSizeMB = 0;
         
-        // Phase 2: High-Performance I/O Options
+        // High-Performance I/O Options
         bool useAsyncEngine = true;           // Use IOCP-based AsyncCopyEngine
         bool useDirectIo = true;              // FILE_FLAG_NO_BUFFERING for large files
         bool useMemoryMapped = true;          // Memory-mapped I/O for very large files

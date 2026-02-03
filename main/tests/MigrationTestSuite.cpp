@@ -368,6 +368,88 @@ namespace MigrationTool::Tests {
             true
         });
 
+        // =====================================================================
+        // Interop Contract Tests (C++/C# P/Invoke validation)
+        // =====================================================================
+        // These tests MUST pass before any P/Invoke calls are safe
+
+        RegisterTest({
+            L"Interop_StructSize_NativeMigrationConfig",
+            L"Validates NativeMigrationConfig struct size matches C# definition",
+            TestCategory::Unit,
+            TestSeverity::Critical,
+            []() { return InteropContract::Test_StructSize_NativeMigrationConfig(); },
+            nullptr, nullptr,
+            {L"interop", L"contract", L"struct", L"critical"},
+            true
+        });
+
+        RegisterTest({
+            L"Interop_StructSize_NativeMigrationStatus",
+            L"Validates NativeMigrationStatus struct size matches C# definition",
+            TestCategory::Unit,
+            TestSeverity::Critical,
+            []() { return InteropContract::Test_StructSize_NativeMigrationStatus(); },
+            nullptr, nullptr,
+            {L"interop", L"contract", L"struct"},
+            true
+        });
+
+        RegisterTest({
+            L"Interop_StructSize_NativeMigrationResult",
+            L"Validates NativeMigrationResult struct size matches C# definition",
+            TestCategory::Unit,
+            TestSeverity::Critical,
+            []() { return InteropContract::Test_StructSize_NativeMigrationResult(); },
+            nullptr, nullptr,
+            {L"interop", L"contract", L"struct"},
+            true
+        });
+
+        RegisterTest({
+            L"Interop_FieldOffsets_NativeMigrationConfig",
+            L"Validates field offsets within NativeMigrationConfig match C# layout",
+            TestCategory::Unit,
+            TestSeverity::Critical,
+            []() { return InteropContract::Test_FieldOffsets_NativeMigrationConfig(); },
+            nullptr, nullptr,
+            {L"interop", L"contract", L"offset"},
+            true
+        });
+
+        RegisterTest({
+            L"Interop_CallbackPointerSize",
+            L"Validates callback function pointers are correct size for platform",
+            TestCategory::Unit,
+            TestSeverity::Critical,
+            []() { return InteropContract::Test_CallbackPointerSize(); },
+            nullptr, nullptr,
+            {L"interop", L"contract", L"callback"},
+            true
+        });
+
+        RegisterTest({
+            L"Interop_BooleanMarshalSize",
+            L"Validates int32_t is used for booleans for correct P/Invoke marshaling",
+            TestCategory::Unit,
+            TestSeverity::Critical,
+            []() { return InteropContract::Test_BooleanMarshalSize(); },
+            nullptr, nullptr,
+            {L"interop", L"contract", L"marshal"},
+            true
+        });
+
+        RegisterTest({
+            L"Interop_UnicodeCharSize",
+            L"Validates wchar_t is 2 bytes for proper Unicode string marshaling",
+            TestCategory::Unit,
+            TestSeverity::Critical,
+            []() { return InteropContract::Test_UnicodeCharSize(); },
+            nullptr, nullptr,
+            {L"interop", L"contract", L"unicode"},
+            true
+        });
+
         OwLog::Info(std::format(L"Registered {} tests", m_registeredTests.size()), L"TestSuite");
     }
 

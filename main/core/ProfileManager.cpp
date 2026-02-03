@@ -17,6 +17,7 @@
 #include "../header/AsyncFileOperations.hpp"
 #include "../header/WifiExporter.hpp"
 #include "../header/Compression.hpp"
+#include "../header/ZstdStream.hpp"
 #include "../header/Logging.hpp"
 #include "../header/UserAccountManager.hpp"
 #include "../header/UserManifest.hpp"
@@ -147,22 +148,21 @@ namespace MigrationTool {
         } else {
             // FIX: SPECIFIC patterns instead of broad "\\Cache\\"
             copyOpts.excludePatterns = {
-                L"\\Temp\\",                           // Temporary files (safe to exclude)
-                L"\\INetCache\\",                      // Internet Explorer cache (safe to exclude)
-                L"\\Google\\Chrome\\User Data\\Default\\Cache\\",  // Chrome cache (specific)
-                L"\\Google\\Chrome\\User Data\\Default\\Code Cache\\", // Chrome code cache
-                L"\\Mozilla\\Firefox\\Profiles\\",     // Firefox cache (in profiles)
-                L"\\cache2\\",                         // Firefox cache subdirectory
-                L"\\CrashDumps\\",                     // Crash dump files (safe to exclude)
-                L"\\thumbcache",                       // Windows thumbnail cache (safe to exclude)
-                L"\\IconCache.db"                      // Windows icon cache (safe to exclude)
+                L"\\Temp\\",
+                L"\\INetCache\\",
+                L"\\Google\\Chrome\\User Data\\Default\\Cache\\",
+                L"\\Google\\Chrome\\User Data\\Default\\Code Cache\\",
+                L"\\Mozilla\\Firefox\\Profiles\\",
+                L"\\cache2\\",
+                L"\\CrashDumps\\",
+                L"\\thumbcache",
+                L"\\IconCache.db"
             };
             copyOpts.excludeExtensions = {
-                L".tmp",               // Temporary files (safe)
-                L".temp",              // Temporary files (safe)
-                L".dmp",               // Memory dumps (safe)
-                L".etl"                // Event tracing logs (safe)
-                // NOTE: .log removed - some apps use logs for critical data
+                L".tmp",
+                L".temp",
+                L".dmp",
+                L".etl"
             };
             
             OwLog::Info(L"Smart filtering enabled - browser caches and temp files excluded. "
@@ -618,66 +618,141 @@ namespace MigrationTool {
                 OwLog::Success(L"Registry export complete", L"Export");
             }
 
-            // ================================================================
-            // Finalization - Rename staging to final .wizz folder OR compress
-            // ================================================================
-            if (options.compressOutput && options.useZstdCompression) {
-                // Use zstd compression to create .wizz.zst file
-                ReportProgress(80, L"Preparing compression...");
 
-                std::filesystem::create_directories(destinationPath);
-                
-                std::wstring finalArchivePath = destinationPath;
-                if (!finalArchivePath.empty() && finalArchivePath.back() != L'\\') {
-                    finalArchivePath += L'\\';
-                }
-                finalArchivePath += username + L".wizz.zst";
-
-                // TODO: Full zstd directory compression implementation pending
-                // ZstdCompressor::CompressDirectory requires tar-like streaming
-                // For now, fall back to .wizz folder export
-                
-                OwLog::Info(L"Zstd directory compression pending full implementation", L"Export");
-                
-                // Fallback: export as .wizz folder
-                std::wstring wizzFolderPath = destinationPath;
-                if (!wizzFolderPath.empty() && wizzFolderPath.back() != L'\\') {
-                    wizzFolderPath += L'\\';
-                }
-                wizzFolderPath += username + L".wizz";
-                
-                if (std::filesystem::exists(wizzFolderPath)) {
-                    std::filesystem::remove_all(wizzFolderPath);
-                }
-                
-                std::filesystem::rename(stagingDir, wizzFolderPath);
-                
-                OwLog::Success(std::format(L"Exported to: {}", wizzFolderPath), L"Export");
-                ReportProgress(99, L"Export complete (compression will be available in future update)");
+            // ================================================================
+            // Finalization - ALWAYS compress to .wizz.zst using zstd
+            // ================================================================
+            ReportProgress(80, L"Compressing archive with zstd...");
+            
+            std::filesystem::create_directories(destinationPath);
+            
+            std::wstring finalArchivePath = destinationPath;
+            if (!finalArchivePath.empty() && finalArchivePath.back() != L'\\') {
+                finalArchivePath += L'\\';
             }
-            else {
-                // DEFAULT: Export as .wizz folder (no compression)
-                ReportProgress(90, L"Finalizing export...");
+            finalArchivePath += username + L".wizz.zst";
+            
+            // Use Windows built-in tar.exe to create TAR archive, then compress with zstd
+            // This is available on Windows 10 1803+ and Windows 11
+            std::wstring tempTarPath = stagingDir.wstring() + L".tar";
+            
+            try {
+                // Step 1: Create TAR archive using Windows tar.exe
+                ReportProgress(85, L"Creating TAR archive...");
+                std::wstring tarCommand = std::format(
+                    LR"(tar.exe -cf "{}" -C "{}" .)",
+                    tempTarPath,
+                    stagingDir.wstring()
+                );
                 
-                std::filesystem::create_directories(destinationPath);
+                OwLog::Info(L"Creating TAR: " + tarCommand, L"Export");
                 
-                std::wstring finalPath = destinationPath;
-                if (!finalPath.empty() && finalPath.back() != L'\\') {
-                    finalPath += L'\\';
+                STARTUPINFOW si = {};
+                si.cb = sizeof(si);
+                si.dwFlags = STARTF_USESHOWWINDOW;
+                si.wShowWindow = SW_HIDE;
+                
+                PROCESS_INFORMATION pi = {};
+                
+                std::vector<wchar_t> cmdLine(tarCommand.begin(), tarCommand.end());
+                cmdLine.push_back(L'\0');
+                
+                if (CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, FALSE,
+                    CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+                {
+                    WaitForSingleObject(pi.hProcess, INFINITE);
+                    
+                    DWORD exitCode = 0;
+                    GetExitCodeProcess(pi.hProcess, &exitCode);
+                    
+                    CloseHandle(pi.hProcess);
+                    CloseHandle(pi.hThread);
+                    
+                    if (exitCode != 0) {
+                        OwLog::Error(std::format(L"TAR creation failed with exit code: {}", exitCode), L"Export");
+                        throw std::runtime_error("TAR creation failed");
+                    }
                 }
-                finalPath += username + L".wizz";
-                
-                // Remove existing .wizz folder if it exists
-                if (std::filesystem::exists(finalPath)) {
-                    std::filesystem::remove_all(finalPath);
+                else {
+                    OwLog::Error(L"Failed to start tar.exe process", L"Export");
+                    throw std::runtime_error("Failed to start tar.exe");
                 }
                 
-                // Rename staging directory to final .wizz folder
-                std::filesystem::rename(stagingDir, finalPath);
+                if (!std::filesystem::exists(tempTarPath)) {
+                    OwLog::Error(L"TAR file was not created", L"Export");
+                    throw std::runtime_error("TAR file not created");
+                }
                 
-                OwLog::Success(std::format(L"Exported to: {}", finalPath), L"Export");
+                OwLog::Success(L"TAR archive created successfully", L"Export");
+                
+                // Step 2: Compress TAR with zstd using ZstdStream
+                ReportProgress(90, L"Compressing with zstd...");
+                
+                ZstdStream zstdCompressor;
+                ZstdStreamOptions zstdOpts;
+                
+                // Determine compression level based on options
+                if (!options.compressOutput) {
+                    // Store mode - no compression
+                    zstdOpts.level = ZstdCompressionLevel::Fastest;
+                } else {
+                    // Normal compression
+                    zstdOpts.level = ZstdCompressionLevel::Default;
+                }
+                
+                zstdOpts.enableChecksum = true;
+                zstdOpts.threadCount = 0; // Auto-detect CPU cores
+                
+                // Progress callback for compression
+                zstdOpts.progressCallback = [this](const ZstdStreamProgress& prog) {
+                    if (m_progressCallback && prog.blocksTotal > 0) {
+                        int percent = 90 + static_cast<int>((prog.blocksProcessed * 10) / prog.blocksTotal);
+                        m_progressCallback(std::format(L"Compressing... {:.1f}%", 
+                            (100.0 * prog.blocksProcessed) / prog.blocksTotal), percent);
+                    }
+                };
+                
+                bool compressionSuccess = zstdCompressor.CompressFile(
+                    tempTarPath,
+                    finalArchivePath,
+                    zstdOpts
+                );
+                
+                if (!compressionSuccess) {
+                    std::wstring error = zstdCompressor.GetLastError();
+                    OwLog::Error(L"Zstd compression failed: " + error, L"Export");
+                    throw std::runtime_error("Zstd compression failed");
+                }
+                
+                // Calculate compression ratio
+                auto tarSize = std::filesystem::file_size(tempTarPath);
+                auto zstSize = std::filesystem::file_size(finalArchivePath);
+                double ratio = (100.0 * zstSize) / tarSize;
+                
+                OwLog::Success(std::format(L"Compressed to {:.1f}% of original size", ratio), L"Export");
+                OwLog::Success(std::format(L"Exported to: {}", finalArchivePath), L"Export");
+                
+                // Step 3: Clean up temporary files
+                std::filesystem::remove(tempTarPath);
                 
                 ReportProgress(99, L"Export complete");
+            }
+            catch (const std::exception& ex) {
+                // Clean up on failure
+                if (std::filesystem::exists(tempTarPath)) {
+                    std::filesystem::remove(tempTarPath);
+                }
+                if (std::filesystem::exists(finalArchivePath)) {
+                    std::filesystem::remove(finalArchivePath);
+                }
+                
+                std::string what = ex.what();
+                OwLog::Error(L"Compression failed: " + std::wstring(what.begin(), what.end()), L"Export");
+                
+                return { false, ErrorHandling::MakeError(
+                    OwErrorCode::GENERIC_FAILURE,
+                    L"Failed to compress export: " + std::wstring(what.begin(), what.end()),
+                    L"ProfileManager") };
             }
 
             ReportProgress(100, std::format(L"Export complete - {} files, {} MB",

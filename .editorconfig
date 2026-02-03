@@ -38,6 +38,11 @@ csharp_style_var_elsewhere = false:suggestion
 # Suppress IDE0008 to avoid conflict with IDE0007
 dotnet_diagnostic.IDE0008.severity = silent
 
+# IDE0130: Namespace does not match folder structure
+# Suppressed because OpenWizz.Core.Impl classes implement OpenWizz.Core interfaces
+# and changing namespace breaks interface implementation
+dotnet_diagnostic.IDE0130.severity = none
+
 # Examples:
 # var user = new User();              // ✅ Type is obvious
 # var config = GetConfiguration();    // ✅ Factory method

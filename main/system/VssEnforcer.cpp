@@ -42,6 +42,33 @@ namespace MigrationTool {
 
     VssEnforcer::~VssEnforcer() = default;
 
+    // =========================================================================
+    // Static IsVssAvailable Implementation
+    // =========================================================================
+
+    bool VssEnforcer::IsVssAvailable() {
+        SC_HANDLE hSCM = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+        if (!hSCM) {
+            return false;
+        }
+
+        SC_HANDLE hService = OpenServiceW(hSCM, L"VSS", SERVICE_QUERY_STATUS);
+        if (!hService) {
+            CloseServiceHandle(hSCM);
+            return false;
+        }
+
+        SERVICE_STATUS status;
+        BOOL result = QueryServiceStatus(hService, &status);
+        
+        CloseServiceHandle(hService);
+        CloseServiceHandle(hSCM);
+
+        // VSS is available if the service exists and is either running or can be started
+        return result && (status.dwCurrentState == SERVICE_RUNNING || 
+                         status.dwCurrentState == SERVICE_STOPPED);
+    }
+
     bool VssEnforcer::CheckVssServiceRunning() {
         SC_HANDLE hSCM = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
         if (!hSCM) return false;
@@ -221,6 +248,88 @@ namespace MigrationTool {
 
         LogVss(L"VSS requirement enforced but VSS unavailable: " + status.message, L"Error");
         return false;
+    }
+
+    // =========================================================================
+    // VSS Snapshot Management
+    // =========================================================================
+
+    bool VssEnforcer::CreateSnapshot(const std::wstring& volumePath, VssSnapshotInfo& info) {
+        LogVss(L"Creating VSS snapshot for: " + volumePath);
+
+        try {
+            // Create VssHelper if not exists
+            if (!m_vssHelper) {
+                m_vssHelper = std::make_unique<VssHelper>();
+            }
+
+            // Initialize and create snapshot
+            m_vssHelper->InitializeAndSnapshot(volumePath);
+
+            if (!m_vssHelper->IsSnapshotActive()) {
+                LogVss(L"Failed to create snapshot - not active", L"Error");
+                return false;
+            }
+
+            // Fill in snapshot info
+            info.snapshotId = GUID_NULL;  // VssHelper doesn't expose raw ID currently
+            info.snapshotSetId = GUID_NULL;
+            info.originalVolumeName = m_vssHelper->GetOriginalVolume();
+            info.snapshotDeviceObject = m_vssHelper->GetSnapshotDevice();
+            info.creationTimestamp = std::chrono::system_clock::now().time_since_epoch().count();
+            info.providerType = VssProviderType::System;
+
+            // Store current snapshot
+            m_currentSnapshot = info;
+
+            LogVss(L"Snapshot created: " + info.snapshotDeviceObject);
+            return true;
+        }
+        catch (const VssException& ex) {
+            LogVss(L"VSS Exception: " + std::wstring(ex.what(), ex.what() + strlen(ex.what())), L"Error");
+            return false;
+        }
+        catch (const std::exception& ex) {
+            LogVss(L"Exception creating snapshot: " + std::wstring(ex.what(), ex.what() + strlen(ex.what())), L"Error");
+            return false;
+        }
+        catch (...) {
+            LogVss(L"Unknown exception creating snapshot", L"Error");
+            return false;
+        }
+    }
+
+    bool VssEnforcer::DeleteSnapshot(const GUID& snapshotId) {
+        LogVss(L"Deleting VSS snapshot");
+        (void)snapshotId; // Currently using VssHelper which manages its own lifecycle
+
+        try {
+            // VssHelper cleans up in destructor, but we can reset it to force cleanup
+            if (m_vssHelper) {
+                m_vssHelper.reset();
+                m_currentSnapshot = VssSnapshotInfo{};
+            }
+
+            LogVss(L"Snapshot deleted");
+            return true;
+        }
+        catch (...) {
+            LogVss(L"Error deleting snapshot", L"Error");
+            return false;
+        }
+    }
+
+    std::wstring VssEnforcer::GetSnapshotPath(const std::wstring& originalPath) {
+        if (!m_vssHelper || !m_vssHelper->IsSnapshotActive()) {
+            return std::wstring();
+        }
+
+        try {
+            return m_vssHelper->ConvertToSnapshotPath(originalPath);
+        }
+        catch (...) {
+            return std::wstring();
+        }
     }
 
     AtomicRestoreInfo VssEnforcer::BeginAtomicRestore(const std::wstring& targetPath) {

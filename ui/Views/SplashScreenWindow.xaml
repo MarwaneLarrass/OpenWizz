@@ -1,9 +1,18 @@
 <!--
-SplashScreenWindow.xaml
-Animated splash screen with loading details
+    Copyright (C) 2026 Sartome
 
-Copyright (C) 2024-2026 OpenWizz Contributors
-This file is part of OpenWizz.
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 <Window x:Class="OpenWizz.UI.Views.SplashScreenWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -123,11 +132,11 @@ This file is part of OpenWizz.
                            FontWeight="Bold" 
                            Foreground="White"
                            HorizontalAlignment="Center"/>
-                <TextBlock Text="Profile Migration Tool alpha 9" 
+                <TextBlock 
                            FontSize="14" 
                            Foreground="#94A3B8"
                            HorizontalAlignment="Center"
-                           Margin="0,4,0,0"/>
+                           Margin="0,4,0,0"><Run Text="Profile Migration Tool "/><Run Language="fr-fr" Text="BETA "/><Run Text="1"/><LineBreak/><Run/></TextBlock>
             </StackPanel>
 
             <!-- Loading Panel -->

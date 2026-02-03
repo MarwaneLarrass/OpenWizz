@@ -1,15 +1,19 @@
-// ============================================================================
-// ThemedMessageBox.xaml.cs
-// Custom themed message box with dark/light theme support and dark title bar
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
 
-using System;
-using System.Windows;
-using System.Windows.Input;
-using OpenWizz.UI.Helpers;
-using OpenWizz.UI.Services;
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 namespace OpenWizz.UI.Views
 {
@@ -20,10 +24,14 @@ namespace OpenWizz.UI.Views
 
         private ThemedMessageBoxWindow(string message, string title, MessageBoxButton buttons, MessageBoxImage icon)
         {
-            try { _loc = LocalizationService.Instance; } 
-            catch 
+            try 
+            { 
+                _loc = LocalizationService.Instance; 
+            } 
+            catch (InvalidOperationException)
             { 
                 // LocalizationService may not be available during early initialization
+                // Use fallback key values instead
             }
             
             InitializeComponent();
@@ -76,7 +84,7 @@ namespace OpenWizz.UI.Views
             {
                 case MessageBoxButton.OK:
                     OKButton.Visibility = Visibility.Visible;
-                    OKButton.Content = GetLocString("Button.OK");
+                    OKButton.Content = GetLocString("Common.OK");
                     YesButton.Visibility = Visibility.Collapsed;
                     NoButton.Visibility = Visibility.Collapsed;
                     CancelButton.Visibility = Visibility.Collapsed;
@@ -86,18 +94,18 @@ namespace OpenWizz.UI.Views
                     break;
                 case MessageBoxButton.OKCancel:
                     OKButton.Visibility = Visibility.Visible;
-                    OKButton.Content = GetLocString("Button.OK");
+                    OKButton.Content = GetLocString("Common.OK");
                     YesButton.Visibility = Visibility.Collapsed;
                     NoButton.Visibility = Visibility.Collapsed;
                     CancelButton.Visibility = Visibility.Visible;
-                    CancelButton.Content = GetLocString("Button.Cancel");
+                    CancelButton.Content = GetLocString("Common.Cancel");
                     break;
                 case MessageBoxButton.YesNo:
                     OKButton.Visibility = Visibility.Collapsed;
                     YesButton.Visibility = Visibility.Visible;
-                    YesButton.Content = GetLocString("Button.Yes");
+                    YesButton.Content = GetLocString("Common.Yes");
                     NoButton.Visibility = Visibility.Visible;
-                    NoButton.Content = GetLocString("Button.No");
+                    NoButton.Content = GetLocString("Common.No");
                     CancelButton.Visibility = Visibility.Collapsed;
                     // Hide close button for Yes/No dialogs (user must choose)
                     if (CloseButton != null)
@@ -106,11 +114,11 @@ namespace OpenWizz.UI.Views
                 case MessageBoxButton.YesNoCancel:
                     OKButton.Visibility = Visibility.Collapsed;
                     YesButton.Visibility = Visibility.Visible;
-                    YesButton.Content = GetLocString("Button.Yes");
+                    YesButton.Content = GetLocString("Common.Yes");
                     NoButton.Visibility = Visibility.Visible;
-                    NoButton.Content = GetLocString("Button.No");
+                    NoButton.Content = GetLocString("Common.No");
                     CancelButton.Visibility = Visibility.Visible;
-                    CancelButton.Content = GetLocString("Button.Cancel");
+                    CancelButton.Content = GetLocString("Common.Cancel");
                     break;
             }
         }
@@ -128,14 +136,26 @@ namespace OpenWizz.UI.Views
         {
             var dialog = new ThemedMessageBoxWindow(message, title, buttons, icon);
             
+            // Always set Topmost to ensure dialog appears above the application
+            dialog.Topmost = true;
+            
+            // Always reset position - don't remember last position
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            
             if (owner != null)
             {
                 dialog.Owner = owner;
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
+            else if (Application.Current?.MainWindow != null)
+            {
+                // Use MainWindow as owner for proper dialog behavior
+                dialog.Owner = Application.Current.MainWindow;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
             else if (Application.Current?.Windows != null)
             {
-                // Try to find active window
+                // Try to find active window as fallback
                 foreach (Window window in Application.Current.Windows)
                 {
                     if (window.IsActive)
@@ -146,6 +166,7 @@ namespace OpenWizz.UI.Views
                     }
                 }
                 
+                // If no owner found, center on screen
                 if (dialog.Owner == null)
                 {
                     dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -155,6 +176,9 @@ namespace OpenWizz.UI.Views
             {
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             }
+            
+            // After Topmost shows the dialog, disable it so it doesn't stay on top forever
+            dialog.Activated += (s, e) => { dialog.Topmost = false; };
             
             dialog.ShowDialog();
             return dialog.Result;

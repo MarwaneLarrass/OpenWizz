@@ -85,9 +85,9 @@ namespace MigrationTool {
         // Registry
         bool includeRegistry = true;
         
-        // Archive
-        bool compressOutput = false;  // Changed default to false (no compression)
-        bool useZstdCompression = false;  // NEW: Use zstd compression (.wizz.zst) if available
+        // Archive - ALWAYS outputs .wizz.zst (Zstandard compressed TAR)
+        bool compressOutput = true;  // true = compress, false = store mode (no compression)
+        bool useZstdCompression = true;  // DEPRECATED: Always true now, kept for compatibility
         std::wstring password = L"";
         
         // Advanced features (v2.3.0)

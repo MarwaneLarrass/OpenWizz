@@ -1,10 +1,19 @@
-// ============================================================================
-// UserProfile.cs
-// User profile model with optimized property change notifications
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Collections.Generic;
@@ -13,33 +22,33 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using OpenWizz.UI.Services;
 
-namespace OpenWizz.UI.Models
+namespace OpenWizz.UI.Models;
+
+/// <summary>
+/// Represents a user profile with optimized property change notifications
+/// </summary>
+public sealed class UserProfile : INotifyPropertyChanged
 {
-    /// <summary>
-    /// Represents a user profile with optimized property change notifications
-    /// </summary>
-    public sealed class UserProfile : INotifyPropertyChanged
-    {
-        // Well-known system account names that should be treated as system profiles
-        private static readonly HashSet<string> SystemAccountNames =
-        [
-            "LocalService", "NetworkService", "systemprofile", "DefaultAppPool",
-            "SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE", "DefaultAccount",
-            "WDAGUtilityAccount", "Guest"
-        ];
-        
-        // Well-known system profile path patterns (relative to Windows folder)
-        private static readonly string[] SystemProfilePathPatterns =
-        [
-            "ServiceProfiles",
-            @"system32\config\systemprofile"
-        ];
-        
-        // Constant for unknown status
-        private const string UnknownStatus = "Unknown";
-        
-        private long _profileSize;
-        private bool _isSizeCalculating;
+    // Well-known system account names that should be treated as system profiles
+    private static readonly HashSet<string> _systemAccountNames =
+    [
+        "LocalService", "NetworkService", "systemprofile", "DefaultAppPool",
+        "SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE", "DefaultAccount",
+        "WDAGUtilityAccount", "Guest"
+    ];
+    
+    // Well-known system profile path patterns (relative to Windows folder)
+    private static readonly string[] _systemProfilePathPatterns =
+    [
+        "ServiceProfiles",
+        @"system32\config\systemprofile"
+    ];
+    
+    // Constant for unknown status
+    private const string UnknownStatus = "Unknown";
+    
+    private long _profileSize;
+    private bool _isSizeCalculating;
 
         public string Username { get; set; } = string.Empty;
         public string Path { get; set; } = string.Empty;
@@ -134,15 +143,16 @@ namespace OpenWizz.UI.Models
                 if (Status == ProfileStatus.Special)
                     return true;
                 
+                
                 // Check by username
-                if (SystemAccountNames.Contains(Username))
+                if (_systemAccountNames.Contains(Username))
                     return true;
                 
                 // Check by path - service profiles are in Windows\ServiceProfiles
                 if (!string.IsNullOrEmpty(Path))
                 {
                     var windowsPath = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-                    if (SystemProfilePathPatterns.Any(pattern => 
+                    if (_systemProfilePathPatterns.Any(pattern => 
                         Path.StartsWith(System.IO.Path.Combine(windowsPath, pattern), StringComparison.OrdinalIgnoreCase)))
                     {
                         return true;
@@ -254,6 +264,13 @@ namespace OpenWizz.UI.Models
                 {
                     var loc = LocalizationService.Instance;
                     
+                    // Check for Azure AD
+                    if (DomainName?.Equals("AzureAD", StringComparison.OrdinalIgnoreCase) == true ||
+                        Username?.Contains('@') == true)
+                    {
+                        return loc?.GetString("ProfileType.AzureAD") ?? "Azure AD";
+                    }
+                    
                     if (IsDomain && !string.IsNullOrEmpty(DomainName) && 
                         !DomainName.Equals("WORKGROUP", StringComparison.OrdinalIgnoreCase) &&
                         !DomainName.Equals("Local", StringComparison.OrdinalIgnoreCase) &&
@@ -266,6 +283,13 @@ namespace OpenWizz.UI.Models
                 }
                 catch
                 {
+                    // Check for Azure AD in fallback
+                    if (DomainName?.Equals("AzureAD", StringComparison.OrdinalIgnoreCase) == true ||
+                        Username?.Contains('@') == true)
+                    {
+                        return "Azure AD";
+                    }
+                    
                     if (IsDomain && !string.IsNullOrEmpty(DomainName))
                         return $"Domain \\ {DomainName}";
                     return "Local";
@@ -343,8 +367,7 @@ namespace OpenWizz.UI.Models
         public event PropertyChangedEventHandler? PropertyChanged;
 
         private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 }

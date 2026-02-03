@@ -1,84 +1,84 @@
-// ============================================================================
-// Wow64Helper.cs
-// WOW64 Registry and File System Redirection Utilities
-//
-// Purpose:
-// - Handle registry key redirection for 32-bit apps on 64-bit Windows
-// - Handle System32/SysWOW64 path redirection
-// - Provide consistent behavior across architectures
-//
-// WOW64 Behavior:
-// - 32-bit apps accessing HKLM\Software are redirected to HKLM\Software\WOW6432Node
-// - 32-bit apps accessing %SystemRoot%\System32 are redirected to SysWOW64
-// - These helpers allow explicit access to either location
-//
-// Copyright (c) 2025-2026 OpenWizz
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-namespace OpenWizz.UI.Helpers
+namespace OpenWizz.UI.Helpers;
+
+/// <summary>
+/// Registry view for WOW64 operations
+/// </summary>
+public enum RegistryViewType
 {
-    /// <summary>
-    /// Registry view for WOW64 operations
-    /// </summary>
-    public enum RegistryViewType
-    {
-        /// <summary>Use default view based on process architecture</summary>
-        Default = 0,
-        /// <summary>Force 32-bit registry view (WOW6432Node on 64-bit OS)</summary>
-        Registry32 = 1,
-        /// <summary>Force 64-bit registry view (native on 64-bit OS)</summary>
-        Registry64 = 2
-    }
+    /// <summary>Use default view based on process architecture</summary>
+    Default = 0,
+    /// <summary>Force 32-bit registry view (WOW6432Node on 64-bit OS)</summary>
+    Registry32 = 1,
+    /// <summary>Force 64-bit registry view (native on 64-bit OS)</summary>
+    Registry64 = 2
+}
 
-    /// <summary>
-    /// Helper class for WOW64 registry and file system operations
-    /// </summary>
-    public static class Wow64Helper
-    {
-        #region P/Invoke Declarations
+/// <summary>
+/// Helper class for WOW64 registry and file system operations
+/// </summary>
+public static class Wow64Helper
+{
+    #region P/Invoke Declarations
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetCurrentProcess();
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool IsWow64Process(IntPtr hProcess, out bool isWow64);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWow64Process(IntPtr hProcess, out bool isWow64);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool Wow64DisableWow64FsRedirection(out IntPtr oldValue);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Wow64DisableWow64FsRedirection(out IntPtr oldValue);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool Wow64RevertWow64FsRedirection(IntPtr oldValue);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Wow64RevertWow64FsRedirection(IntPtr oldValue);
 
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern int RegOpenKeyExW(
-            IntPtr hKey,
-            string lpSubKey,
-            uint ulOptions,
-            uint samDesired,
-            out IntPtr phkResult);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int RegOpenKeyExW(
+        IntPtr hKey,
+        string lpSubKey,
+        uint ulOptions,
+        uint samDesired,
+        out IntPtr phkResult);
 
-        [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern int RegCloseKey(IntPtr hKey);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern int RegCloseKey(IntPtr hKey);
 
-        // Registry access rights
-        private const uint KEY_READ = 0x20019;
-        private const uint KEY_WRITE = 0x20006;
-        private const uint KEY_ALL_ACCESS = 0xF003F;
-        private const uint KEY_WOW64_32KEY = 0x0200;
-        private const uint KEY_WOW64_64KEY = 0x0100;
+    // Registry access rights
+    private const uint KEY_READ = 0x20019;
+    private const uint KEY_WRITE = 0x20006;
+    private const uint KEY_ALL_ACCESS = 0xF003F;
+    private const uint KEY_WOW64_32KEY = 0x0200;
+    private const uint KEY_WOW64_64KEY = 0x0100;
 
-        // Registry predefined keys
-        private static readonly IntPtr HKEY_LOCAL_MACHINE = new IntPtr(unchecked((int)0x80000002));
-        private static readonly IntPtr HKEY_CURRENT_USER = new IntPtr(unchecked((int)0x80000001));
-        private static readonly IntPtr HKEY_CLASSES_ROOT = new IntPtr(unchecked((int)0x80000000));
-        private static readonly IntPtr HKEY_USERS = new IntPtr(unchecked((int)0x80000003));
+    // Registry predefined keys
+    private static readonly IntPtr _hkeyLocalMachine = new(unchecked((int)0x80000002));
+    private static readonly IntPtr _hkeyCurrentUser = new(unchecked((int)0x80000001));
+    private static readonly IntPtr _hkeyClassesRoot = new(unchecked((int)0x80000000));
+    private static readonly IntPtr _hkeyUsers = new(unchecked((int)0x80000003));
 
         #endregion
 
@@ -392,17 +392,16 @@ namespace OpenWizz.UI.Helpers
         /// </summary>
         public static string GetDiagnosticInfo()
         {
-            return $"Process: {ProcessArchitecture}\n" +
-                   $"IntPtr.Size: {IntPtr.Size} bytes\n" +
-                   $"Is64BitProcess: {Is64BitProcess}\n" +
-                   $"Is64BitOS: {Is64BitOperatingSystem}\n" +
-                   $"IsWow64: {IsWow64}\n" +
-                   $"System32: {GetSystem32Path()}\n" +
-                   $"SysWOW64: {(Is64BitOperatingSystem ? GetSysWOW64Path() : "N/A")}\n" +
-                   $"ProgramFiles(64): {GetProgramFilesPath(true)}\n" +
-                   $"ProgramFiles(32): {GetProgramFilesPath(false)}";
-        }
-
-        #endregion
+        return $"Process: {ProcessArchitecture}\n" +
+               $"IntPtr.Size: {IntPtr.Size} bytes\n" +
+               $"Is64BitProcess: {Is64BitProcess}\n" +
+               $"Is64BitOS: {Is64BitOperatingSystem}\n" +
+               $"IsWow64: {IsWow64}\n" +
+               $"System32: {GetSystem32Path()}\n" +
+               $"SysWOW64: {(Is64BitOperatingSystem ? GetSysWOW64Path() : "N/A")}\n" +
+               $"ProgramFiles(64): {GetProgramFilesPath(true)}\n" +
+               $"ProgramFiles(32): {GetProgramFilesPath(false)}";
     }
+
+    #endregion
 }

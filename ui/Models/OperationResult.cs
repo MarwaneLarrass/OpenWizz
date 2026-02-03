@@ -1,18 +1,28 @@
-// ============================================================================
-// OperationResult.cs
-// Operation result with detailed error information
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
 
-namespace OpenWizz.UI.Models
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
+
+namespace OpenWizz.UI.Models;
+
+/// <summary>
+/// Operation result with detailed error information
+/// </summary>
+public class OperationResult
 {
-    /// <summary>
-    /// Operation result with detailed error information
-    /// </summary>
-    public class OperationResult
-    {
         /// <summary>
         /// Prefix used in the message to indicate a temporary password was set
         /// </summary>
@@ -99,8 +109,7 @@ namespace OpenWizz.UI.Models
             };
         }
         
-        public static OperationResult Succeeded() => new() { Success = true };
-        public static OperationResult Failed(string message, int code = -1) => 
-            new() { Success = false, ErrorMessage = message, ErrorCode = code };
-    }
+    public static OperationResult Succeeded() => new() { Success = true };
+    public static OperationResult Failed(string message, int code = -1) => 
+        new() { Success = false, ErrorMessage = message, ErrorCode = code };
 }

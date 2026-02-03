@@ -421,11 +421,9 @@ RegistryResult RegistryOperations::ExportUserHive(
     const std::wstring& outputPath,
     const RegistryExportOptions& options)
 {
-    // TODO: Implement full registry hive export
-    // For now, return a stub result
-    (void)options; // Unused for now
+(void)options;
     
-    std::wstring hivePath = L"HKU\\" + userSid;
+std::wstring hivePath = L"HKU\\" + userSid;
     
     // Use RegSaveKeyExW if available
     HKEY hKey = OpenKey(HKEY_USERS, userSid, KEY_READ);
@@ -447,10 +445,7 @@ RegistryResult RegistryOperations::ImportUserHive(
     const std::wstring& inputPath,
     const std::wstring& targetSid)
 {
-    // TODO: Implement full registry hive import
-    // For now, return a stub result
-    
-    std::wstring hiveName = L"TEMP_IMPORT_" + targetSid;
+std::wstring hiveName = L"TEMP_IMPORT_" + targetSid;
     
     // Load the hive to a temporary location
     LONG result = ::RegLoadKeyW(HKEY_USERS, hiveName.c_str(), inputPath.c_str());

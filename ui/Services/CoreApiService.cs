@@ -23,12 +23,15 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Threading.Tasks;
 using System.Threading;
+using Microsoft.Win32;
 using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Interop;
 using OpenWizz.UI.Models;
@@ -39,6 +42,71 @@ namespace OpenWizz.UI.Services
     // ArchiveSettings is in OpenWizz.UI.Helpers
 
     /// <summary>
+    /// Describes the fallback mode when native DLL is unavailable
+    /// </summary>
+    public enum FallbackMode
+    {
+        /// <summary>No fallback - native DLL is available</summary>
+        None,
+        
+        /// <summary>Basic managed fallback - read-only profile listing only</summary>
+        ManagedBasic,
+        
+        /// <summary>No functionality available - DLL required for all operations</summary>
+        Unavailable
+    }
+
+    /// <summary>
+    /// Detailed DLL status information for diagnostics
+    /// </summary>
+    public sealed class DllDiagnostics
+    {
+        public bool IsLoaded { get; init; }
+        public string? LoadedPath { get; init; }
+        public string? ErrorMessage { get; init; }
+        public string? ErrorCode { get; init; }
+        public FallbackMode FallbackMode { get; init; }
+        public string[] SearchedPaths { get; init; } = [];
+        public string[] AvailableFeatures { get; init; } = [];
+        public string[] UnavailableFeatures { get; init; } = [];
+        
+        /// <summary>
+        /// Gets a user-friendly summary of the DLL status
+        /// </summary>
+        public string GetSummary()
+        {
+            if (IsLoaded)
+            {
+                return $"✅ Native DLL loaded from: {LoadedPath}";
+            }
+            
+            return FallbackMode switch
+            {
+                FallbackMode.ManagedBasic => $"⚠️ Running in fallback mode (limited functionality). {ErrorMessage}",
+                FallbackMode.Unavailable => $"❌ Native DLL not available. {ErrorMessage}",
+                _ => $"❓ Unknown state: {ErrorMessage}"
+            };
+        }
+        
+        /// <summary>
+        /// Gets suggestions for resolving DLL loading issues
+        /// </summary>
+        public string[] GetResolutionSuggestions()
+        {
+            if (IsLoaded) return [];
+            
+            return
+            [
+                "1. Ensure OpenWizz.dll is in the same directory as the application",
+                "2. Verify Visual C++ Redistributable 2022 (x64) is installed",
+                "3. If building from source, build the 'dll' project in x64 Release configuration",
+                "4. Check Windows Event Viewer for DLL loading errors",
+                $"5. Expected DLL location: {Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OpenWizz.dll")}"
+            ];
+        }
+    }
+
+    /// <summary>
     /// Interface for core API service
     /// </summary>
     public interface ICoreApiService : IDisposable
@@ -46,6 +114,17 @@ namespace OpenWizz.UI.Services
         bool Initialize();
         bool IsAvailable { get; }
         string DllStatus { get; }
+        
+        /// <summary>
+        /// Gets detailed diagnostics about DLL loading status
+        /// </summary>
+        DllDiagnostics GetDiagnostics();
+        
+        /// <summary>
+        /// Gets the current fallback mode
+        /// </summary>
+        FallbackMode CurrentFallbackMode { get; }
+        
         List<UserProfile> GetProfiles();
         void RefreshProfiles();
         Task CalculateProfileSizesAsync(IEnumerable<UserProfile> profiles, IProgress<UserProfile>? progress = null, CancellationToken cancellationToken = default);
@@ -175,7 +254,8 @@ namespace OpenWizz.UI.Services
 
     /// <summary>
     /// Core API service with performance optimizations and proper resource management
-    /// Now uses optimized C++ functions when available for better performance
+    /// Now uses optimized C++ functions when available for better performance.
+    /// Includes graceful fallback when native DLL is unavailable.
     /// </summary>
     public class CoreApiService : ICoreApiService
     {
@@ -201,6 +281,11 @@ namespace OpenWizz.UI.Services
         private bool _disposed;
         private readonly bool _isAvailable;
         private string _dllStatus;
+        private readonly FallbackMode _fallbackMode;
+        private readonly string? _loadedDllPath;
+        private readonly string? _loadErrorMessage;
+        private readonly string? _loadErrorCode;
+        private readonly string[] _searchedPaths;
         
         // Performance: Cache last profile scan to avoid redundant C++ calls
         private List<UserProfile>? _cachedProfiles;
@@ -233,6 +318,7 @@ namespace OpenWizz.UI.Services
 
         public virtual bool IsAvailable => _isAvailable;
         public virtual string DllStatus => _dllStatus;
+        public virtual FallbackMode CurrentFallbackMode => _fallbackMode;
         
         /// <summary>
         /// Check if optimized C++ performance functions are available
@@ -244,36 +330,118 @@ namespace OpenWizz.UI.Services
         /// </summary>
         public virtual bool HasMigrationSupport => _hasMigrationSupport.Value;
 
+        /// <summary>
+        /// Gets detailed diagnostics about DLL loading status
+        /// </summary>
+        public virtual DllDiagnostics GetDiagnostics()
+        {
+            var availableFeatures = new List<string>();
+            var unavailableFeatures = new List<string>();
+            
+            if (_isAvailable)
+            {
+                availableFeatures.Add("Profile Export/Import");
+                availableFeatures.Add("VSS Snapshot Support");
+                availableFeatures.Add("Registry Operations");
+                
+                if (HasOptimizedPerformance)
+                    availableFeatures.Add("Optimized Performance API");
+                else
+                    unavailableFeatures.Add("Optimized Performance API");
+                    
+                if (HasMigrationSupport)
+                    availableFeatures.Add("Advanced Migration (SID Translation)");
+                else
+                    unavailableFeatures.Add("Advanced Migration (SID Translation)");
+            }
+            else
+            {
+                unavailableFeatures.Add("Profile Export/Import");
+                unavailableFeatures.Add("VSS Snapshot Support");
+                unavailableFeatures.Add("Registry Operations");
+                unavailableFeatures.Add("Optimized Performance API");
+                unavailableFeatures.Add("Advanced Migration");
+                
+                if (_fallbackMode == FallbackMode.ManagedBasic)
+                {
+                    availableFeatures.Add("Profile Listing (Read-Only)");
+                }
+            }
+            
+            return new DllDiagnostics
+            {
+                IsLoaded = _isAvailable,
+                LoadedPath = _loadedDllPath,
+                ErrorMessage = _loadErrorMessage,
+                ErrorCode = _loadErrorCode,
+                FallbackMode = _fallbackMode,
+                SearchedPaths = _searchedPaths,
+                AvailableFeatures = [.. availableFeatures],
+                UnavailableFeatures = [.. unavailableFeatures]
+            };
+        }
+
         public CoreApiService()
         {
+            var searchedPathsList = new List<string>();
+            
             try
             {
-                var dllPath = FindDllPath();
+                var dllPath = FindDllPath(searchedPathsList);
+                _searchedPaths = [.. searchedPathsList];
+                
                 if (string.IsNullOrEmpty(dllPath))
                 {
-                    _dllStatus = "DLL not found. Please ensure OpenWizz.dll is in the application directory or x64/Release folder.";
+                    _loadErrorMessage = "OpenWizz.dll not found in any expected location.";
+                    _loadErrorCode = "DLL_NOT_FOUND";
+                    _dllStatus = $"DLL not found. Running in fallback mode (limited functionality).";
                     _isAvailable = false;
+                    _fallbackMode = FallbackMode.ManagedBasic;
+                    
+                    Debug.WriteLine($"[CoreApiService] {_loadErrorMessage}");
+                    Debug.WriteLine($"[CoreApiService] Searched paths: {string.Join(", ", _searchedPaths)}");
+                    Debug.WriteLine($"[CoreApiService] Entering fallback mode: {_fallbackMode}");
                     return;
                 }
 
                 _coreApi = new ManagedCoreApi();
                 _isAvailable = true;
+                _loadedDllPath = dllPath;
+                _fallbackMode = FallbackMode.None;
                 _dllStatus = $"Loaded from: {dllPath}";
             }
             catch (DllNotFoundException ex)
             {
-                _dllStatus = $"DLL not found: {ex.Message}";
+                _searchedPaths = [.. searchedPathsList];
+                _loadErrorMessage = ex.Message;
+                _loadErrorCode = "DLL_NOT_FOUND";
+                _dllStatus = $"DLL not found. Running in fallback mode.";
                 _isAvailable = false;
+                _fallbackMode = FallbackMode.ManagedBasic;
+                
+                Debug.WriteLine($"[CoreApiService] DllNotFoundException: {ex.Message}");
             }
             catch (BadImageFormatException ex)
             {
-                _dllStatus = $"DLL architecture mismatch (x86/x64): {ex.Message}";
+                _searchedPaths = [.. searchedPathsList];
+                _loadErrorMessage = $"Architecture mismatch (x86/x64): {ex.Message}";
+                _loadErrorCode = "BAD_IMAGE_FORMAT";
+                _dllStatus = $"DLL architecture mismatch. Ensure you're using x64 build.";
                 _isAvailable = false;
+                _fallbackMode = FallbackMode.ManagedBasic;
+                
+                Debug.WriteLine($"[CoreApiService] BadImageFormatException: {ex.Message}");
             }
             catch (Exception ex)
             {
-                _dllStatus = $"Failed to load DLL: {ex.Message}";
+                _searchedPaths = [.. searchedPathsList];
+                _loadErrorMessage = ex.Message;
+                _loadErrorCode = ex.GetType().Name;
+                _dllStatus = $"Failed to load DLL. Running in fallback mode.";
                 _isAvailable = false;
+                _fallbackMode = FallbackMode.ManagedBasic;
+                
+                Debug.WriteLine($"[CoreApiService] {ex.GetType().Name}: {ex.Message}");
             }
         }
         
@@ -285,23 +453,31 @@ namespace OpenWizz.UI.Services
             
             _isAvailable = true;
             _dllStatus = "Mock service";
+            _fallbackMode = FallbackMode.None;
+            _searchedPaths = [];
         }
 
-        private static string? FindDllPath()
+        private static string? FindDllPath(List<string> searchedPaths)
         {
             var baseDir = AppDomain.CurrentDomain.BaseDirectory;
             
             // Primary location
             var dllPath = Path.Combine(baseDir, DllName);
+            searchedPaths.Add(dllPath);
             if (File.Exists(dllPath))
                 return dllPath;
 
-            // Development paths
+            // Development paths - try various common locations
             string[] possiblePaths = [
                 Path.Combine(baseDir, "..", "..", "..", "dll", "x64", "Release", DllName),
                 Path.Combine(baseDir, "..", "..", "..", "dll", "x64", "Debug", DllName),
                 Path.Combine(baseDir, "..", "..", "..", "x64", "Release", DllName),
                 Path.Combine(baseDir, "..", "..", "..", "x64", "Debug", DllName),
+                // Additional common development paths
+                Path.Combine(baseDir, "x64", "Release", DllName),
+                Path.Combine(baseDir, "x64", "Debug", DllName),
+                Path.Combine(baseDir, "..", "x64", "Release", DllName),
+                Path.Combine(baseDir, "..", "x64", "Debug", DllName),
             ];
 
             foreach (var path in possiblePaths)
@@ -309,6 +485,7 @@ namespace OpenWizz.UI.Services
                 try
                 {
                     var fullPath = Path.GetFullPath(path);
+                    searchedPaths.Add(fullPath);
                     if (File.Exists(fullPath))
                         return fullPath;
                 }
@@ -323,6 +500,13 @@ namespace OpenWizz.UI.Services
 
         public virtual bool Initialize()
         {
+            // In fallback mode, initialization always "succeeds" (we just have limited functionality)
+            if (_fallbackMode != FallbackMode.None)
+            {
+                Debug.WriteLine($"[CoreApiService] Initialize called in fallback mode ({_fallbackMode})");
+                return true;
+            }
+            
             if (!_isAvailable || _coreApi == null)
                 return false;
 
@@ -338,11 +522,17 @@ namespace OpenWizz.UI.Services
         }
 
         /// <summary>
-        /// Get profiles with smart caching and optimized bulk fetch
-        /// Uses optimized C++ bulk fetch when available
+        /// Get profiles with smart caching and optimized bulk fetch.
+        /// Falls back to managed implementation when native DLL unavailable.
         /// </summary>
         public virtual List<UserProfile> GetProfiles()
         {
+            // Fallback mode: use managed profile listing
+            if (_fallbackMode == FallbackMode.ManagedBasic)
+            {
+                return GetProfilesFallback();
+            }
+            
             if (!_isAvailable || _coreApi == null)
             {
                 return [];
@@ -351,7 +541,7 @@ namespace OpenWizz.UI.Services
             // Check cache validity
             if (_cachedProfiles != null && (DateTime.UtcNow - _cacheTimestamp) < CacheExpiration)
             {
-                System.Diagnostics.Debug.WriteLine("Returning cached profiles (performance optimization)");
+                Debug.WriteLine("Returning cached profiles (performance optimization)");
                 return _cachedProfiles;
             }
 
@@ -378,7 +568,8 @@ namespace OpenWizz.UI.Services
                             ProfileSize = np.ProfileSize,
                             DomainName = np.DomainName ?? string.Empty,
                             LastUseTime = np.LastUseTime,
-                            IsSizeCalculating = false
+                            // If size is 0, mark for calculation
+                            IsSizeCalculating = np.ProfileSize <= 0
                         });
                     }
                 }
@@ -391,9 +582,187 @@ namespace OpenWizz.UI.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error getting profiles from C++: {ex.Message}");
-                return _cachedProfiles ?? [];
+                Debug.WriteLine($"Error getting profiles from C++: {ex.Message}");
+                
+                // Fall back to managed implementation if native fails
+                if (_cachedProfiles == null)
+                {
+                    Debug.WriteLine("Attempting managed fallback for profile listing");
+                    return GetProfilesFallback();
+                }
+                
+                return _cachedProfiles;
             }
+        }
+
+        /// <summary>
+        /// Fallback profile listing using managed code when native DLL is unavailable.
+        /// Read-only - cannot perform export/import operations.
+        /// </summary>
+        private List<UserProfile> GetProfilesFallback()
+        {
+            // Return cached if available
+            if (_cachedProfiles != null && (DateTime.UtcNow - _cacheTimestamp) < CacheExpiration)
+            {
+                return _cachedProfiles;
+            }
+            
+            var profiles = new List<UserProfile>();
+            
+            try
+            {
+                Debug.WriteLine("[CoreApiService] Using managed fallback for profile listing");
+                
+                // Read from registry: HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList
+                const string profileListKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+                
+                using var key = Registry.LocalMachine.OpenSubKey(profileListKey);
+                if (key == null)
+                {
+                    Debug.WriteLine("[CoreApiService] Could not open ProfileList registry key");
+                    return profiles;
+                }
+                
+                foreach (var sidString in key.GetSubKeyNames())
+                {
+                    // Skip non-user SIDs (S-1-5-18 = SYSTEM, S-1-5-19 = LOCAL SERVICE, S-1-5-20 = NETWORK SERVICE)
+                    if (!sidString.StartsWith("S-1-5-21-", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    
+                    try
+                    {
+                        using var subKey = key.OpenSubKey(sidString);
+                        if (subKey == null) continue;
+                        
+                        var profilePath = subKey.GetValue("ProfileImagePath") as string;
+                        if (string.IsNullOrEmpty(profilePath)) continue;
+                        
+                        // Expand environment variables
+                        profilePath = Environment.ExpandEnvironmentVariables(profilePath);
+                        
+                        // Get username from path or SID
+                        var username = Path.GetFileName(profilePath);
+                        var domainName = string.Empty;
+                        bool isDomain = false;
+                        
+                        // Try to get a better username by resolving the SID
+                        try
+                        {
+                            var sid = new SecurityIdentifier(sidString);
+                            var ntAccount = (NTAccount)sid.Translate(typeof(NTAccount));
+                            var fullName = ntAccount.Value;
+                            
+                            // Extract domain and username (domain\user -> domain, user)
+                            if (fullName.Contains('\\'))
+                            {
+                                var parts = fullName.Split('\\', 2);
+                                domainName = parts[0];
+                                username = parts[1];
+                                
+                                // Check for Azure AD accounts
+                                bool isAzureAD = domainName.Equals("AzureAD", StringComparison.OrdinalIgnoreCase) ||
+                                                username.Contains('@') ||
+                                                (profilePath.Contains('_') && 
+                                                 (profilePath.Contains(".com") || profilePath.Contains(".onmicrosoft")));
+                                
+                                if (isAzureAD)
+                                {
+                                    isDomain = true;
+                                    if (string.IsNullOrEmpty(domainName) || 
+                                        domainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        domainName = "AzureAD";
+                                    }
+                                }
+                                else
+                                {
+                                    // Check if this is a domain account (not local machine)
+                                    isDomain = !domainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) &&
+                                              !domainName.Equals("WORKGROUP", StringComparison.OrdinalIgnoreCase) &&
+                                              !string.IsNullOrEmpty(domainName);
+                                }
+                            }
+                            else
+                            {
+                                username = fullName;
+                                
+                                // Check for Azure AD by email pattern
+                                if (username.Contains('@'))
+                                {
+                                    isDomain = true;
+                                    domainName = "AzureAD";
+                                }
+                            }
+                        }
+                        catch
+                        {
+                            // SID translation failed, use path-based username
+                            // Still check for Azure AD patterns in path
+                            if (profilePath.Contains('_') && 
+                                (profilePath.Contains(".com") || profilePath.Contains(".onmicrosoft")))
+                            {
+                                isDomain = true;
+                                domainName = "AzureAD";
+                            }
+                        }
+                        
+                        var profile = new UserProfile
+                        {
+                            Username = username,
+                            Path = profilePath,
+                            Sid = sidString,
+                            Status = Directory.Exists(profilePath) ? ProfileStatus.Available : ProfileStatus.NotFound,
+                            HasLocalProfile = Directory.Exists(profilePath),
+                            IsLoaded = false, // We can't determine this without native API
+                            ProfileSize = 0,  // Size calculation done in background
+                            IsSizeCalculating = Directory.Exists(profilePath), // Mark for calculation if exists
+                            IsDomain = isDomain,
+                            DomainName = domainName
+                        };
+                        
+                        // Check if profile is loaded (best effort)
+                        try
+                        {
+                            var ntUserDat = Path.Combine(profilePath, "NTUSER.DAT");
+                            if (File.Exists(ntUserDat))
+                            {
+                                // Try to open exclusively - if fails, it's loaded
+                                try
+                                {
+                                    using var fs = new FileStream(ntUserDat, FileMode.Open, FileAccess.Read, FileShare.None);
+                                    profile.IsLoaded = false;
+                                }
+                                catch (IOException)
+                                {
+                                    profile.IsLoaded = true;
+                                }
+                            }
+                        }
+                        catch
+                        {
+                            // Ignore errors checking loaded state
+                        }
+                        
+                        profiles.Add(profile);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[CoreApiService] Error processing profile SID {sidString}: {ex.Message}");
+                    }
+                }
+                
+                // Update cache
+                _cachedProfiles = profiles;
+                _cacheTimestamp = DateTime.UtcNow;
+                
+                Debug.WriteLine($"[CoreApiService] Fallback found {profiles.Count} profiles");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[CoreApiService] Fallback profile listing failed: {ex.Message}");
+            }
+            
+            return profiles;
         }
 
         /// <summary>
@@ -403,6 +772,13 @@ namespace OpenWizz.UI.Services
         {
             _cachedProfiles = null;
             _cacheTimestamp = DateTime.MinValue;
+            
+            // In fallback mode, just invalidate cache (next GetProfiles will re-scan)
+            if (_fallbackMode != FallbackMode.None)
+            {
+                Debug.WriteLine("[CoreApiService] Refresh requested in fallback mode - cache invalidated");
+                return;
+            }
             
             if (_coreApi != null)
             {
@@ -427,6 +803,14 @@ namespace OpenWizz.UI.Services
             CancellationToken cancellationToken = default)
         {
             var profileList = profiles.ToList();
+            
+            // In fallback mode, do basic size calculation
+            if (_fallbackMode != FallbackMode.None)
+            {
+                await CalculateProfileSizesFallbackAsync(profileList, progress, cancellationToken);
+                return;
+            }
+            
             
             // Try optimized C++ parallel scanning first (S3776 - extracted)
             if (await TryOptimizedScanAsync(profileList, progress, cancellationToken))
@@ -499,9 +883,81 @@ namespace OpenWizz.UI.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Optimized scan failed, falling back: {ex.Message}");
+                Debug.WriteLine($"Optimized scan failed, falling back: {ex.Message}");
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Fallback size calculation using managed code (slower but works without native DLL)
+        /// </summary>
+        private static async Task CalculateProfileSizesFallbackAsync(
+            List<UserProfile> profileList,
+            IProgress<UserProfile>? progress,
+            CancellationToken cancellationToken)
+        {
+            Debug.WriteLine("[CoreApiService] Using managed fallback for size calculation");
+            
+            await Task.Run(() =>
+            {
+                foreach (var profile in profileList)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        break;
+                    
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(profile.Path) && Directory.Exists(profile.Path))
+                        {
+                            profile.IsSizeCalculating = true;
+                            progress?.Report(profile);
+                            
+                            // Calculate size using managed code (slower but functional)
+                            long totalSize = 0;
+                            var dirInfo = new DirectoryInfo(profile.Path);
+                            
+                            try
+                            {
+                                foreach (var file in dirInfo.EnumerateFiles("*", new EnumerationOptions
+                                {
+                                    RecurseSubdirectories = true,
+                                    IgnoreInaccessible = true,
+                                    AttributesToSkip = FileAttributes.ReparsePoint
+                                }))
+                                {
+                                    if (cancellationToken.IsCancellationRequested)
+                                        break;
+                                    
+                                    try
+                                    {
+                                        totalSize += file.Length;
+                                    }
+                                    catch
+                                    {
+                                        // Skip inaccessible files
+                                    }
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                Debug.WriteLine($"[CoreApiService] Error calculating size for {profile.Path}: {ex.Message}");
+                            }
+                            
+                            profile.ProfileSize = totalSize;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[CoreApiService] Error processing profile {profile.Username}: {ex.Message}");
+                        profile.ProfileSize = 0;
+                    }
+                    finally
+                    {
+                        profile.IsSizeCalculating = false;
+                        progress?.Report(profile);
+                    }
+                }
+            }, cancellationToken);
         }
 
         /// <summary>
@@ -547,6 +1003,16 @@ namespace OpenWizz.UI.Services
             ArgumentException.ThrowIfNullOrWhiteSpace(username);
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
             
+            // Check for fallback mode - export requires native DLL
+            if (_fallbackMode != FallbackMode.None)
+            {
+                var diagnostics = GetDiagnostics();
+                return OperationResult.Failed(
+                    $"Export operation requires native DLL which is not available. " +
+                    $"Running in fallback mode ({_fallbackMode}). " +
+                    $"Suggestions:\n{string.Join("\n", diagnostics.GetResolutionSuggestions())}");
+            }
+            
             if (!_isAvailable || _coreApi == null)
             {
                 return OperationResult.Failed($"Core API not available. {_dllStatus}");
@@ -555,6 +1021,7 @@ namespace OpenWizz.UI.Services
             try
             {
                 NativeResult result;
+                
                 
                 if (progress != null)
                 {
@@ -598,6 +1065,16 @@ namespace OpenWizz.UI.Services
             if (!ArchiveSettings.IsValidArchive(archivePath))
             {
                 return OperationResult.Failed($"Invalid archive format: {archivePath}");
+            }
+            
+            // Check for fallback mode - import requires native DLL
+            if (_fallbackMode != FallbackMode.None)
+            {
+                var diagnostics = GetDiagnostics();
+                return OperationResult.Failed(
+                    $"Import operation requires native DLL which is not available. " +
+                    $"Running in fallback mode ({_fallbackMode}). " +
+                    $"Suggestions:\n{string.Join("\n", diagnostics.GetResolutionSuggestions())}");
             }
             
             // C++ HANDLES ACCOUNT CREATION - Don't validate account existence here!

@@ -201,7 +201,7 @@ ZstdContextPool::~ZstdContextPool() {
 ZSTD_CCtx* ZstdContextPool::AcquireCompressor() {
     {
         std::lock_guard<std::mutex> lock(m_compressorMutex);
-        if (!m_compressors.empty()) {
+        if (!m_compressors.empty()) [[likely]] {
             ZSTD_CCtx* ctx = m_compressors.back();
             m_compressors.pop_back();
             // Reset for reuse
@@ -210,15 +210,15 @@ ZSTD_CCtx* ZstdContextPool::AcquireCompressor() {
         }
     }
     
-    // Create new context
+    // Create new context (rare cold path)
     return ZSTD_createCCtx();
 }
 
 void ZstdContextPool::ReleaseCompressor(ZSTD_CCtx* ctx) {
-    if (!ctx) return;
+    if (!ctx) [[unlikely]] return;
     
     std::lock_guard<std::mutex> lock(m_compressorMutex);
-    if (m_compressors.size() < MAX_POOLED) {
+    if (m_compressors.size() < MAX_POOLED) [[likely]] {
         m_compressors.push_back(ctx);
     } else {
         ZSTD_freeCCtx(ctx);
@@ -228,7 +228,7 @@ void ZstdContextPool::ReleaseCompressor(ZSTD_CCtx* ctx) {
 ZSTD_DCtx* ZstdContextPool::AcquireDecompressor() {
     {
         std::lock_guard<std::mutex> lock(m_decompressorMutex);
-        if (!m_decompressors.empty()) {
+        if (!m_decompressors.empty()) [[likely]] {
             ZSTD_DCtx* ctx = m_decompressors.back();
             m_decompressors.pop_back();
             ZSTD_DCtx_reset(ctx, ZSTD_reset_session_and_parameters);
@@ -240,10 +240,10 @@ ZSTD_DCtx* ZstdContextPool::AcquireDecompressor() {
 }
 
 void ZstdContextPool::ReleaseDecompressor(ZSTD_DCtx* ctx) {
-    if (!ctx) return;
+    if (!ctx) [[unlikely]] return;
     
     std::lock_guard<std::mutex> lock(m_decompressorMutex);
-    if (m_decompressors.size() < MAX_POOLED) {
+    if (m_decompressors.size() < MAX_POOLED) [[likely]] {
         m_decompressors.push_back(ctx);
     } else {
         ZSTD_freeDCtx(ctx);
@@ -419,9 +419,9 @@ std::vector<CompressedBlock> ZstdStream::CompressBlocks(
             // Compress block
             CompressBlockWorker(blockIdx, blockData, compressionLevel, results, resultsMutex);
             
-            // Update progress
-            size_t processed = blocksProcessed.fetch_add(1) + 1;
-            if (options.progressCallback) {
+            // Update progress with relaxed memory ordering for performance
+            size_t processed = blocksProcessed.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (options.progressCallback) [[unlikely]] {
                 auto now = std::chrono::high_resolution_clock::now();
                 double elapsed = std::chrono::duration<double>(now - startTime).count();
                 

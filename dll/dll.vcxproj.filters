@@ -13,6 +13,8 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="CoreApiExports_Internal.hpp" />
+    <ClInclude Include="CoreApiExports_Security_Internal.hpp" />
+    <ClInclude Include="MigrationExportsInternal.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
@@ -36,6 +38,13 @@
     <ClCompile Include="CoreApiExports_ImportExport.cpp" />
     <ClCompile Include="CoreApiExports_UserAccount.cpp" />
     <ClCompile Include="CoreApiExports_Utilities.cpp" />
-    <ClCompile Include="CoreApiExports_Security.cpp" />
+    <ClCompile Include="CoreApiExports_Security_FileOps.cpp" />
+    <ClCompile Include="CoreApiExports_Security_Helpers.cpp" />
+    <ClCompile Include="CoreApiExports_Security_Main.cpp" />
+    <ClCompile Include="CoreApiExports_Security_Registry.cpp" />
+    <ClCompile Include="MigrationExportsImpl.cpp" />
+    <ClCompile Include="SecurityExports.cpp" />
+    <ClCompile Include="PrivilegeExports.cpp" />
+    <ClCompile Include="CoreApiExports_AdvancedFeatures.cpp" />
   </ItemGroup>
 </Project>

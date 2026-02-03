@@ -33,9 +33,6 @@
     <ClCompile Include="main\io\Compression.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="main\io\Compression_new.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="main\core\ProfileHelpers.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -88,6 +85,27 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="main\core\UserAccountProfileSetup.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\ui\ImportPresets.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\ProgressReporting.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\ConflictResolution.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\ArchiveVerification.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\IncrementalBackup.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\ArchivePreview.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main\core\ParallelOperations.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -251,6 +269,30 @@
     <ClInclude Include="main\header\OpenWizzApp.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="main\header\ImportPresets.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\WpfUIBridge.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ProgressReporting.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ConflictResolution.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ArchiveVerification.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\IncrementalBackup.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ArchivePreview.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="main\header\ParallelOperations.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="scripts\clean_build.ps1" />
@@ -261,20 +303,18 @@
     <None Include="setup-vcpkg.bat">
       <Filter>Source Files</Filter>
     </None>
-    <None Include="tools\Repair-ProfilePermissions.ps1" />
-    <None Include="tools\Install-Zstd.ps1" />
-    <None Include="tools\Install-Zstd-Auto.bat">
-      <Filter>Source Files</Filter>
-    </None>
-    <None Include="CHANGELOG_DeepRepair_v3.2.md" />
-    <None Include="docs\BUILD_WARNINGS_RESOLUTION.md" />
-    <None Include="scripts\Create-FrenchResx.ps1" />
-    <None Include="docs\GPSVC_Error_Fixes.md" />
-    <None Include="docs\Folder_Selection_Guide.md" />
-    <None Include="docs\Folder_Selection_Fix_Summary.md" />
-    <None Include="OpenWizz.vcxproj.filters.new" />
-    <None Include="PROFILE_SELECTION_SOLUTION.md" />
-    <None Include="COMPRESSION_CLARIFICATION.md" />
-    <None Include="SIMPLIFICATION_SUMMARY.md" />
+    <None Include="docs\Architecture.md" />
+    <None Include="docs\Core_Cpp.md" />
+    <None Include="docs\Client_CSharp.md" />
+    <None Include="docs\README.md" />
+    <None Include="docs\FileFormat.md" />
+    <None Include="docs\CONTRIBUTING.md" />
+    <None Include="docs\Import_Fixes.md" />
+    <None Include="ADVANCED_FEATURES_SUMMARY.md" />
+    <None Include="INTEGRATION_GUIDE.md" />
+    <None Include="WIRING_COMPLETE.md" />
+    <None Include="FINAL_CHECKLIST.md" />
+    <None Include="ISSUES_FIXED.md" />
+    <None Include="STARTUP_ISSUES_FIXED.md" />
   </ItemGroup>
 </Project>

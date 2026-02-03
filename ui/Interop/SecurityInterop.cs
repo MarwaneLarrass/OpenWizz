@@ -1,14 +1,19 @@
-// ============================================================================
-// SecurityInterop.cs
-// P/Invoke wrapper for Security modules - OpenWizz Security Enhancement
-//
-// Purpose:
-// - Provide safe managed interface to CryptoEngine, IntegrityVerifier
-// - Handle marshaling for security-related operations
-// - Support secure archive creation and extraction
-//
-// Copyright (c) 2025 - OpenWizz
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Runtime.InteropServices;

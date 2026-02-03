@@ -10,6 +10,9 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <algorithm>
+#include <cctype>
+#include <cwctype>
 #include <windows.h>
 
 extern "C" {
@@ -348,6 +351,190 @@ extern "C" {
         }
 
         return 1;
+    }
+
+    // =========================================================================
+    // Command Execution (Advanced Mode CLI)
+    // =========================================================================
+
+    __declspec(dllexport) int32_t __stdcall OW_ExecuteCommand(
+        const wchar_t* command,
+        wchar_t* outputBuffer,
+        int32_t bufferSize) {
+        
+        if (!command || !outputBuffer || bufferSize <= 0) return -1;
+        
+        outputBuffer[0] = L'\0';
+        
+        std::wstring cmd(command);
+        std::wstring output;
+        
+        // Trim whitespace
+        size_t start = cmd.find_first_not_of(L" \t");
+        if (start == std::wstring::npos) {
+            wcscpy_s(outputBuffer, bufferSize, L"No command provided");
+            return -1;
+        }
+        cmd = cmd.substr(start);
+        
+        // Parse command
+        std::wstring cmdLower = cmd;
+        std::transform(cmdLower.begin(), cmdLower.end(), cmdLower.begin(), ::towlower);
+        
+        // Handle built-in commands
+        if (cmdLower == L"version" || cmdLower == L"ver") {
+            output = L"OpenWizz Core v1.0.0\nBuild: Native x64\nCompression: ";
+            output += L"Native (ZIP via tar.exe)";
+            output += L"\nEncryption: AES-256-GCM";
+        }
+        else if (cmdLower == L"help" || cmdLower == L"?") {
+            output = L"Available Commands:\n";
+            output += L"  help, ?        - Show this help message\n";
+            output += L"  version, ver   - Show version information\n";
+            output += L"  list           - List user profiles\n";
+            output += L"  diagnostics    - Run system diagnostics\n";
+            output += L"  dependencies   - Check dependency status\n";
+            output += L"  clear          - Clear output\n";
+            output += L"\nExport/Import commands are handled by the C# layer.";
+        }
+        else if (cmdLower == L"diagnostics" || cmdLower == L"diag") {
+            output = L"=== Native Layer Diagnostics ===\n";
+            output += L"DLL Status: Loaded\n";
+            output += L"Architecture: x64\n";
+            
+            // Check compression capability
+            output += L"Compression Engine: Available\n";
+            output += L"Default Format: ZIP (tar.exe)\n";
+            
+            // Memory info
+            MEMORYSTATUSEX memInfo;
+            memInfo.dwLength = sizeof(MEMORYSTATUSEX);
+            if (GlobalMemoryStatusEx(&memInfo)) {
+                wchar_t memBuf[128];
+                swprintf_s(memBuf, 128, L"Available Memory: %llu MB\n", 
+                    memInfo.ullAvailPhys / (1024 * 1024));
+                output += memBuf;
+            }
+        }
+        else if (cmdLower == L"dependencies" || cmdLower == L"deps") {
+            output = L"=== Dependency Status ===\n";
+            output += L"Core Library: OK\n";
+            output += L"tar.exe: ";
+            
+            // Check for tar.exe
+            wchar_t systemPath[MAX_PATH];
+            if (GetSystemDirectoryW(systemPath, MAX_PATH)) {
+                std::wstring tarPath = std::wstring(systemPath) + L"\\tar.exe";
+                if (GetFileAttributesW(tarPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                    output += L"OK (built-in)\n";
+                } else {
+                    output += L"Not found\n";
+                }
+            }
+            
+            output += L"VSS Service: ";
+            SC_HANDLE scm = OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
+            if (scm) {
+                SC_HANDLE svc = OpenService(scm, L"VSS", SERVICE_QUERY_STATUS);
+                if (svc) {
+                    output += L"Available\n";
+                    CloseServiceHandle(svc);
+                } else {
+                    output += L"Not accessible\n";
+                }
+                CloseServiceHandle(scm);
+            } else {
+                output += L"Cannot check\n";
+            }
+        }
+        else if (cmdLower == L"list") {
+            output = L"Profile listing is handled by C# layer.\n";
+            output += L"Use GetProfiles() via CoreApiService.";
+        }
+        else if (cmdLower == L"clear") {
+            output = L"[CLEAR]";  // Special marker for UI to clear
+        }
+        else {
+            output = L"Unknown command: " + cmd + L"\n";
+            output += L"Type 'help' for available commands.";
+            
+            // Copy output and return error
+            wcsncpy_s(outputBuffer, bufferSize, output.c_str(), _TRUNCATE);
+            return -1;
+        }
+        
+        // Copy output to buffer
+        wcsncpy_s(outputBuffer, bufferSize, output.c_str(), _TRUNCATE);
+        return 0;  // Success
+    }
+
+    __declspec(dllexport) int32_t __stdcall OW_GetAvailableCommands(
+        wchar_t* outputBuffer,
+        int32_t bufferSize) {
+        
+        if (!outputBuffer || bufferSize <= 0) return 0;
+        
+        const wchar_t* commands = 
+            L"help|version|list|diagnostics|dependencies|clear";
+        
+        wcsncpy_s(outputBuffer, bufferSize, commands, _TRUNCATE);
+        return 6;  // Number of commands
+    }
+
+    __declspec(dllexport) int32_t __stdcall OW_IsZstdAvailable() {
+        // Check if zstd DLL is loadable
+        HMODULE hZstd = LoadLibraryW(L"libzstd.dll");
+        if (!hZstd) {
+            hZstd = LoadLibraryW(L"zstd.dll");
+        }
+        
+        if (hZstd) {
+            // Check for essential function
+            if (GetProcAddress(hZstd, "ZSTD_versionNumber")) {
+                // Don't unload - keep it loaded
+                return 1;
+            }
+            FreeLibrary(hZstd);
+        }
+        
+        return 0;
+    }
+
+    __declspec(dllexport) int32_t __stdcall OW_GetZstdVersion(
+        wchar_t* versionBuffer,
+        int32_t bufferSize) {
+        
+        if (!versionBuffer || bufferSize <= 0) return 0;
+        
+        HMODULE hZstd = GetModuleHandleW(L"libzstd.dll");
+        if (!hZstd) {
+            hZstd = GetModuleHandleW(L"zstd.dll");
+        }
+        if (!hZstd) {
+            hZstd = LoadLibraryW(L"libzstd.dll");
+        }
+        if (!hZstd) {
+            hZstd = LoadLibraryW(L"zstd.dll");
+        }
+        
+        if (hZstd) {
+            typedef unsigned(*ZstdVersionFunc)();
+            ZstdVersionFunc getVersion = 
+                (ZstdVersionFunc)GetProcAddress(hZstd, "ZSTD_versionNumber");
+            
+            if (getVersion) {
+                unsigned version = getVersion();
+                unsigned major = version / 10000;
+                unsigned minor = (version / 100) % 100;
+                unsigned patch = version % 100;
+                
+                swprintf_s(versionBuffer, bufferSize, L"%u.%u.%u", major, minor, patch);
+                return 1;
+            }
+        }
+        
+        versionBuffer[0] = L'\0';
+        return 0;
     }
 
 } // extern "C"

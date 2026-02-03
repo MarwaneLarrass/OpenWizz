@@ -4,7 +4,6 @@
   "App.Name": "OpenWizz",
   "App.Version": "Version {0}",
   "App.Subtitle": "Profile Migration Tool - Alpha 0.3",
-
   "Common.Loading": "Loading...",
   "Common.Ready": "Ready",
   "Common.Error": "Error",
@@ -40,18 +39,15 @@
   "Common.Retry": "Retry",
   "Common.Skip": "Skip",
   "Profiles.DeleteProfile": "Delete Profile",
-
   "Menu.Profiles": "Profiles",
   "Menu.Export": "Export",
   "Menu.Import": "Import",
   "Menu.Queue": "Queue",
   "Menu.Advanced": "Advanced",
   "Menu.Settings": "Settings",
-
   "Header.Settings": "Settings",
   "Header.RefreshTooltip": "Refresh profile list (F5)",
   "Header.SettingsTooltip": "Open settings (Ctrl+S)",
-
   "Profiles.Title": "User Profiles",
   "Profiles.TotalProfiles": "Total Profiles",
   "Profiles.Active": "Active",
@@ -79,7 +75,6 @@
   "Profiles.ConfigureImportTooltip": "Configure import settings",
   "Profiles.MultiSelectHint": "Hold Ctrl to select multiple profiles",
   "Profiles.SelectedCount": "{0} profiles selected",
-
   "ProfileStatus.Active": "Active",
   "ProfileStatus.Inactive": "Inactive",
   "ProfileStatus.Domain": "Domain",
@@ -91,10 +86,8 @@
   "ProfileStatus.System": "System",
   "ProfileStatus.Disabled": "Disabled",
   "ProfileStatus.Unknown": "Unknown",
-
   "ProfileType.Domain": "Domain",
   "ProfileType.Local": "Local",
-
   "Time.Never": "Never",
   "Time.Unknown": "Unknown",
   "Time.Today": "Today",
@@ -102,7 +95,6 @@
   "Time.DaysAgo": "{0} days ago",
   "Time.WeeksAgo": "{0} weeks ago",
   "Time.MonthsAgo": "{0} months ago",
-
   "Status.Calculating": "Calculating...",
   "Status.Unknown": "Unknown",
   "Status.Ready": "Ready",
@@ -116,7 +108,6 @@
   "Status.Found": "Found {0} profile(s)",
   "Status.Elapsed": "Elapsed",
   "Status.Remaining": "Remaining",
-
   "Export.Title": "Export Settings",
   "Export.Description": "Configure export options before adding profiles to the queue",
   "Export.Destination": "Export Destination",
@@ -154,7 +145,6 @@
   "Export.PresetComplete": "Complete",
   "Export.PresetCompleteHint": "Everything including registry",
   "Export.SaveSettings": "Save as Default",
-
   "Import.Title": "Account Transfer / Import Profile",
   "Import.Description": "Import profiles from backup archives",
   "Import.Header": "Account Transfer / Import Profile",
@@ -174,6 +164,10 @@
   "Import.Browse": "Browse...",
   "Import.Preview": "Preview",
   "Import.PreviewTooltip": "Preview archive contents",
+  "Import.Verify": "Verify",
+  "Import.VerifyTooltip": "Verify archive integrity",
+  "Import.CheckConflicts": "Check Conflicts",
+  "Import.CheckConflictsTooltip": "Check for file conflicts before importing",
   "Import.BatchMode": "Batch Mode",
   "Import.BatchQueue": "Batch Import Queue",
   "Import.ClearAll": "Clear All",
@@ -226,7 +220,6 @@
   "Import.Importing": "Importing...",
   "Import.FullCopyMode": "Full Copy Mode (Import entire profile folder)",
   "Import.FullCopyModeTooltip": "Copy the entire profile folder structure including system files and hidden data. This is more comprehensive but slower than selective import.",
-
   "Queue.Title": "Operation Queue",
   "Queue.Empty": "No operations in queue",
   "Queue.EmptyHint": "Add profiles from the Profiles tab to start exporting",
@@ -248,7 +241,6 @@
   "Queue.SetDestination": "Set Destination",
   "Queue.Remove": "Remove",
   "Queue.StopConfirm": "Are you sure you want to stop queue processing?",
-
   "Operation.Pending": "Pending",
   "Operation.InProgress": "In Progress",
   "Operation.Completed": "Completed",
@@ -256,7 +248,6 @@
   "Operation.Cancelled": "Cancelled",
   "Operation.Export": "Export",
   "Operation.Import": "Import",
-
   "Advanced.Title": "Advanced Mode - Command Line Execution",
   "Advanced.Description": "Execute custom migration commands directly. Use with caution!",
   "Advanced.Header": "Advanced Mode - Command Line Execution",
@@ -285,7 +276,6 @@
   "Advanced.Tools.ProfileCleanupDesc": "Clean temporary files and optimize profiles",
   "Advanced.Tools.Launch": "Launch",
   "Advanced.Tools.ComingSoon": "Coming Soon",
-
   "Settings.Title": "Settings",
   "Settings.Description": "Configure application preferences",
   "Settings.Appearance": "Appearance",
@@ -364,7 +354,6 @@
   "Settings.License": "GNU General Public License v3.0",
   "Settings.Website": "Visit Website",
   "Settings.CheckUpdates": "Check for Updates",
-
   "Message.Success": "Success",
   "Message.Error": "Error",
   "Message.Warning": "Warning",
@@ -402,7 +391,6 @@
   "Message.InvalidUsername": "Invalid username.",
   "Message.PasswordIncorrect": "Incorrect password.",
   "Message.CoreApiNotInitialized": "Core API service is not initialized.",
-
   "Dialog.SelectDestination": "Select export destination",
   "Dialog.SelectArchive": "Select profile archive",
   "Dialog.FolderSelection": "Folder Selection",
@@ -412,7 +400,6 @@
   "Dialog.PasswordInput.Show": "Show password",
   "Dialog.PasswordInput.OK": "OK",
   "Dialog.PasswordInput.Cancel": "Cancel",
-
   "Validation.Checking": "Checking...",
   "Validation.ArchiveReadable": "Archive readable",
   "Validation.ProfileData": "Profile data",
@@ -422,7 +409,6 @@
   "Validation.ArchiveNotFound": "Archive file not found.",
   "Validation.PleaseSelectTargetUser": "Please select a target user.",
   "Validation.InvalidUsername": "Invalid username.",
-
   "Splash.ConfiguringServices": "Configuring services...",
   "Splash.SettingUpDI": "Setting up dependency injection",
   "Splash.LoadingTheme": "Loading theme...",
@@ -437,7 +423,6 @@
   "Splash.AlmostReady": "Almost ready!",
   "Splash.Ready": "Ready!",
   "Splash.StartupFailed": "Startup failed",
-
   "Error.AddToQueueFailed": "Could not add to queue",
   "Error.LoadProfilesFailed": "Failed to load profiles",
   "Error.ExportFailed": "Export failed",
@@ -446,7 +431,6 @@
   "Error.InsufficientSpace": "Insufficient disk space",
   "Error.AccessDenied": "Access denied",
   "Error.Unknown": "An unknown error occurred",
-
   "Button.OK": "OK",
   "Button.Cancel": "Cancel",
   "Button.Yes": "Yes",
@@ -457,9 +441,7 @@
   "Button.Delete": "Delete",
   "Button.Edit": "Edit",
   "Button.Refresh": "Refresh",
-
   "Status.Cancelling": "Cancelling operation...",
-
   "Settings.DependencyStatus": "Dependency Status",
   "Settings.RefreshDependencies": "Refresh dependency status",
   "Settings.InstallDependencies": "Install Missing Dependencies",
@@ -469,5 +451,6 @@
   "Settings.InstallComplete": "Installation Complete",
   "Settings.AllDependenciesInstalled": "All dependencies are already installed.",
   "Settings.Available": "Available",
-  "Settings.Missing": "Missing"
+  "Settings.Missing": "Missing",
+  "ProfileType.AzureAD": "Azure AD"
 }

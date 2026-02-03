@@ -1,5 +1,11 @@
 // ============================================================================
-// ImportViewModel.cs - ViewModel implementation
+// ImportViewModel.cs - Core ViewModel implementation
+//
+// This is the main partial class file. Related functionality is split into:
+// - ImportViewModel.Account.cs  - Account creation and management
+// - ImportViewModel.Browse.cs   - File and folder browsing
+// - ImportViewModel.Batch.cs    - Batch import operations
+// - ImportViewModel.Cleanup.cs  - Post-import cleanup
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -17,1250 +23,551 @@
 // You should have received a copy of the GNU General Public License
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using OpenWizz.UI.Services;
-using OpenWizz.UI.Models;
-using OpenWizz.UI.Views;
-using OpenWizz.UI.Interop;
+
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Collections.Generic;
-using System.Diagnostics;
 using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Helpers;
+using OpenWizz.UI.Interop;
+using OpenWizz.UI.Models;
+using OpenWizz.UI.Views;
 
-namespace OpenWizz.UI.ViewModels
+namespace OpenWizz.UI.ViewModels;
+
+/// <summary>
+/// ViewModel for import operations. Handles profile import workflow,
+/// account creation, and archive processing.
+/// </summary>
+public partial class ImportViewModel : ObservableObject
 {
-    public partial class ImportViewModel : ObservableObject
+    private readonly ICoreApiService _coreApi;
+    private readonly DialogService _dialogService;
+    private readonly QueueManager? _queueManager;
+
+    #region Observable Properties - Core
+
+    [ObservableProperty]
+    private string _archivePath = string.Empty;
+
+    [ObservableProperty]
+    private string _targetUser = string.Empty;
+
+    [ObservableProperty]
+    private bool _restoreDocuments = true;
+
+    [ObservableProperty]
+    private bool _restoreDesktop = true;
+
+    [ObservableProperty]
+    private bool _restoreDownloads = true;
+
+    [ObservableProperty]
+    private bool _restoreAppData = true;
+
+    [ObservableProperty]
+    private bool _restoreRegistry;
+
+    [ObservableProperty]
+    private bool _overwriteExisting;
+
+    [ObservableProperty]
+    private bool _fullImport;
+
+    [ObservableProperty]
+    private int _progress;
+
+    [ObservableProperty]
+    private string _statusText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isImporting;
+
+    [ObservableProperty]
+    private bool _canImport = true;
+
+    #endregion
+
+    #region Observable Properties - Account Management
+
+    [ObservableProperty]
+    private string _newAccountName = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedDomain = string.Empty;
+
+    [ObservableProperty]
+    private bool _mergeWithExisting;
+
+    [ObservableProperty]
+    private bool _setAsDefaultProfile;
+
+    [ObservableProperty]
+    private bool _makeAdministrator;
+
+    [ObservableProperty]
+    private ObservableCollection<string> _availableDomains = [];
+
+    [ObservableProperty]
+    private ObservableCollection<string> _batchArchiveFiles = [];
+
+    [ObservableProperty]
+    private ObservableCollection<string> _availableUsernames = [];
+
+    [ObservableProperty]
+    private string _selectedExistingUser = string.Empty;
+
+    [ObservableProperty]
+    private bool _useExistingUser;
+
+    [ObservableProperty]
+    private string _newAccountPassword = string.Empty;
+
+    [ObservableProperty]
+    private bool _setCustomPassword;
+
+    [ObservableProperty]
+    private bool _removePasswordAfterImport = true;
+
+    #endregion
+
+    #region Constructor
+
+    public ImportViewModel(ICoreApiService coreApi, QueueManager? queueManager = null)
     {
-        private readonly ICoreApiService _coreApi;
-        private readonly DialogService _dialogService;
-        private readonly QueueManager? _queueManager;
+        ArgumentNullException.ThrowIfNull(coreApi);
 
-        [ObservableProperty]
-        private string _archivePath = string.Empty;
+        _coreApi = coreApi;
+        _dialogService = new DialogService();
+        _queueManager = queueManager;
 
-        [ObservableProperty]
-        private string _targetUser = string.Empty;
+        LoadAvailableDomains();
+        LoadAvailableUsers();
 
-        [ObservableProperty]
-        private bool _restoreDocuments = true;
+        UseExistingUser = false;
+    }
 
-        [ObservableProperty]
-        private bool _restoreDesktop = true;
+    #endregion
 
-        [ObservableProperty]
-        private bool _restoreDownloads = true;
+    #region Import Commands
 
-        [ObservableProperty]
-        private bool _restoreAppData = true;
-
-        [ObservableProperty]
-        private bool _restoreRegistry = false;
-
-        [ObservableProperty]
-        private bool _overwriteExisting = false;
-
-        [ObservableProperty]
-        private bool _fullImport = false;  // Full import mode - no exclusions for 1:1 restore
-
-        // NOTE: Password is no longer stored - obtained per-operation via dialog
-        // and cleared from memory immediately after use
-
-        [ObservableProperty]
-        private int _progress;
-
-        [ObservableProperty]
-        private string _statusText = string.Empty;
-
-        [ObservableProperty]
-        private bool _isImporting;
-
-        [ObservableProperty]
-        private bool _canImport = true;
-
-        // Properties for enhanced functionality
-        [ObservableProperty]
-        private string _newAccountName = string.Empty;
-
-        [ObservableProperty]
-        private string _selectedDomain = string.Empty;
-
-        [ObservableProperty]
-        private bool _mergeWithExisting;
-
-        [ObservableProperty]
-        private bool _setAsDefaultProfile;
-        
-        [ObservableProperty]
-        private bool _makeAdministrator;
-
-        [ObservableProperty]
-        private ObservableCollection<string> _availableDomains = [];
-
-        [ObservableProperty]
-        private ObservableCollection<string> _batchArchiveFiles = [];
-        
-        [ObservableProperty]
-        private ObservableCollection<string> _availableUsernames = [];
-        
-        [ObservableProperty]
-        private string _selectedExistingUser = string.Empty;
-        
-        [ObservableProperty]
-        private bool _useExistingUser = false;  // false = Create New Account mode
-
-        public ImportViewModel(ICoreApiService coreApi, QueueManager? queueManager = null)
+    [RelayCommand(CanExecute = nameof(CanImport))]
+    private async Task ImportAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ArchivePath))
         {
-            _coreApi = coreApi;
-            _dialogService = new DialogService();
-            _queueManager = queueManager;
-            
-            LoadAvailableDomains();
-            LoadAvailableUsers();
-            
-            // Default to "Create New User Account" mode
-            UseExistingUser = false;
-        }
-        
-        /// <summary>
-        /// Load list of available user accounts on the system using C++ DLL
-        /// </summary>
-        private void LoadAvailableUsers()
-        {
-            AvailableUsernames.Clear();
-            
-            // Use C++ DLL to get local user accounts
-            var users = ManagedCoreApi.GetLocalUserAccounts();
-            foreach (var user in users)
-            {
-                AvailableUsernames.Add(user);
-            }
-            
-            if (AvailableUsernames.Count > 0)
-            {
-                SelectedExistingUser = AvailableUsernames[0];
-            }
+            _dialogService.ShowWarning("Please select an archive file to import.");
+            return;
         }
 
-        /// <summary>
-        /// Check if archive is encrypted (based on extension)
-        /// </summary>
-        private static bool IsArchiveEncrypted(string archivePath)
+        string targetUsername = await GetOrCreateTargetUsername();
+        if (string.IsNullOrEmpty(targetUsername))
         {
-            if (string.IsNullOrEmpty(archivePath)) return false;
-            
-            // 7z archives may be encrypted
-            var extension = Path.GetExtension(archivePath).ToLowerInvariant();
-            return extension == ".7z" || archivePath.EndsWith(".wizz.7z", StringComparison.OrdinalIgnoreCase);
+            return;
         }
 
-        /// <summary>
-        /// Prompt for password if archive is encrypted
-        /// Returns null if cancelled, empty string if no encryption, password otherwise
-        /// </summary>
-        private static string? PromptForPassword(string archivePath)
+        string? password = PromptForPassword(ArchivePath);
+        if (password == null)
         {
-            if (!IsArchiveEncrypted(archivePath))
-            {
-                return string.Empty; // No encryption needed
-            }
-            
-            var (password, cancelled) = PasswordInputDialog.Show(
-                Application.Current.MainWindow,
-                archivePath);
-            
-            if (cancelled)
-            {
-                return null; // User cancelled
-            }
-            
-            return password;
+            StatusText = "Import cancelled";
+            return;
         }
 
-        [RelayCommand(CanExecute = nameof(CanImport))]
-        private async Task ImportAsync()
+        try
         {
-            if (string.IsNullOrWhiteSpace(ArchivePath))
-            {
-                _dialogService.ShowWarning("Please select an archive file to import.");
-                return;
-            }
+            IsImporting = true;
+            CanImport = false;
+            Progress = 0;
 
-            // Determine target username
-            string targetUsername;
-            
-            if (UseExistingUser)
+            await ProcessSingleImport(targetUsername, password);
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Error: {ex.Message}";
+            _dialogService.ShowError($"Import failed: {ex.Message}");
+        }
+        finally
+        {
+            IsImporting = false;
+            CanImport = true;
+            PasswordSecurityHelper.ClearFromMemory(ref password);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportNowAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ArchivePath) && BatchArchiveFiles.Count == 0)
+        {
+            _dialogService.ShowWarning("Please select an archive file or add files for batch import.");
+            return;
+        }
+
+        string targetUserName = await GetOrCreateTargetUsername();
+        if (string.IsNullOrEmpty(targetUserName))
+        {
+            return;
+        }
+
+        if (!await HandleProfileConflict(targetUserName))
+        {
+            return;
+        }
+
+        string? password = PromptForPassword(ArchivePath);
+        if (password == null)
+        {
+            StatusText = "Import cancelled";
+            return;
+        }
+
+        if (_queueManager == null)
+        {
+            StatusText = "Queue manager not available - using direct import";
+            await ImportAsync();
+            return;
+        }
+
+        try
+        {
+            IsImporting = true;
+            CanImport = false;
+            Progress = 0;
+
+            if (BatchArchiveFiles.Count > 0)
             {
-                if (string.IsNullOrWhiteSpace(SelectedExistingUser))
-                {
-                    _dialogService.ShowWarning("Please select an existing user account.");
-                    return;
-                }
-                targetUsername = SelectedExistingUser;
+                await ProcessBatchImportNow();
             }
             else
             {
-                if (string.IsNullOrWhiteSpace(NewAccountName))
-                {
-                    _dialogService.ShowWarning("Please enter a name for the new account.");
-                    return;
-                }
-                targetUsername = NewAccountName;
-                
-                // Create the account first
-                StatusText = $"Creating new account '{targetUsername}'...";
-                bool accountCreated = await CreateNewUserAccount(targetUsername, SelectedDomain);
-                
-                if (!accountCreated)
-                {
-                    StatusText = "Account creation failed. Import cancelled.";
-                    return;
-                }
-                
-                StatusText = $"Account '{targetUsername}' created successfully. Starting import...";
-                await Task.Delay(1000); // Give user time to see success message
+                await ProcessSingleImportNow(password);
             }
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Error: {ex.Message}";
+            _dialogService.ShowError($"Import failed: {ex.Message}");
+        }
+        finally
+        {
+            IsImporting = false;
+            CanImport = true;
+            PasswordSecurityHelper.ClearFromMemory(ref password);
+        }
+    }
 
-            // Prompt for password if archive may be encrypted
-            string? password = PromptForPassword(ArchivePath);
-            if (password == null)
+    [RelayCommand]
+    private async Task AddToQueueAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ArchivePath))
+        {
+            _dialogService.ShowWarning("Please select an archive file.");
+            return;
+        }
+
+        var targetUserName = UseExistingUser ? SelectedExistingUser : NewAccountName;
+
+        if (string.IsNullOrWhiteSpace(targetUserName))
+        {
+            _dialogService.ShowWarning("Please specify a target username.");
+            return;
+        }
+
+        if (!await HandleProfileConflict(targetUserName))
+        {
+            return;
+        }
+
+        if (!await EnsureUserAccountExists(targetUserName))
+        {
+            return;
+        }
+
+        if (_queueManager == null)
+        {
+            StatusText = "Queue manager not available";
+            return;
+        }
+
+        try
+        {
+            var archiveSize = ArchiveValidationHelper.GetArchiveSize(ArchivePath);
+            var importOperation = CreateImportOperation(targetUserName, archiveSize);
+
+            _queueManager.AddImportOperation(
+                ArchivePath,
+                targetUserName,
+                archiveSize,
+                importOperation);
+
+            StatusText = $"Added import operation to queue: {Path.GetFileName(ArchivePath)} → {targetUserName}";
+            StatusText += "\n(Password will be prompted when processing queue)";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Error adding to queue: {ex.Message}";
+            _dialogService.ShowError(ex.Message);
+        }
+    }
+
+    #endregion
+
+    #region Import Processing
+
+    private async Task ProcessSingleImport(string targetUsername, string? password = null)
+    {
+        if (!ArchiveValidationHelper.ArchiveExists(ArchivePath))
+        {
+            _dialogService.ShowError("Archive file not found.");
+            return;
+        }
+
+        StatusText = $"Importing profile to '{targetUsername}'...";
+
+        var progressReporter = new Progress<int>(value =>
+        {
+            Progress = value;
+            StatusText = $"Importing... {value}%";
+        });
+
+        var result = await Task.Run(() =>
+            _coreApi.ImportProfile(ArchivePath, targetUsername, progressReporter, password));
+
+        if (result.Success)
+        {
+            Progress = 100;
+            StatusText = $"Import completed successfully to '{targetUsername}'!";
+            ShowImportCompletionMessage(targetUsername);
+            CleanupDesktopLogFiles(targetUsername);
+        }
+        else
+        {
+            HandleImportError(result);
+        }
+    }
+
+    private async Task ProcessSingleImportNow(string? password = null)
+    {
+        if (!ArchiveValidationHelper.ArchiveExists(ArchivePath))
+        {
+            _dialogService.ShowError("Archive file not found.");
+            return;
+        }
+
+        string targetUserName = UseExistingUser ? SelectedExistingUser : NewAccountName;
+
+        if (!UseExistingUser)
+        {
+            StatusText = $"Creating new account: {NewAccountName}...";
+            bool accountCreated = await CreateNewUserAccount(NewAccountName, SelectedDomain);
+
+            if (!accountCreated)
             {
-                StatusText = "Import cancelled";
+                _dialogService.ShowError("Failed to create new user account.");
                 return;
             }
 
-            try
-            {
-                IsImporting = true;
-                CanImport = false;
-                Progress = 0;
-
-                await ProcessSingleImport(targetUsername, password);
-            }
-            catch (Exception ex)
-            {
-                StatusText = $"Error: {ex.Message}";
-                _dialogService.ShowError($"Import failed: {ex.Message}");
-            }
-            finally
-            {
-                IsImporting = false;
-                CanImport = true;
-                
-                // SECURITY: Clear password from memory
-                ClearPasswordFromMemory(ref password);
-            }
+            targetUserName = NewAccountName;
+            StatusText = $"Account '{NewAccountName}' created successfully.";
+            await Task.Delay(1000);
         }
 
-        private async Task ProcessSingleImport(string targetUsername, string? password = null)
+        var importOperation = CreateImportOperation(targetUserName, 
+            ArchiveValidationHelper.GetArchiveSize(ArchivePath));
+
+        StatusText = $"Importing profile to {targetUserName}...";
+
+        var progressReporter = new Progress<int>(value =>
         {
-            if (!File.Exists(ArchivePath))
-            {
-                _dialogService.ShowError("Archive file not found.");
-                return;
-            }
+            Progress = value;
+            StatusText = $"Importing... {value}%";
+        });
 
-            StatusText = $"Importing profile to '{targetUsername}'...";
-            
-            var progressReporter = new Progress<int>(value =>
-            {
-                Progress = value;
-                StatusText = $"Importing... {value}%";
-            });
+        var result = await _queueManager!.ImportNow(
+            ArchivePath,
+            targetUserName,
+            importOperation.ArchiveSize,
+            importOperation,
+            progressReporter,
+            password);
 
-            var result = await Task.Run(() =>
-                _coreApi.ImportProfile(ArchivePath, targetUsername, progressReporter, password));
+        if (result.Success)
+        {
+            Progress = 100;
+            StatusText = "Import completed successfully!";
+            _dialogService.ShowInfo($"Profile imported successfully to user '{targetUserName}'.");
 
-            if (result.Success)
+            if (SetAsDefaultProfile)
             {
-                Progress = 100;
-                StatusText = $"Import completed successfully to '{targetUsername}'!";
-                _dialogService.ShowInfo($"Profile imported successfully to user '{targetUsername}'.");
-            }
-            else
-            {
-                // Check if password error - prompt again
-                if (result.ErrorCode == (int)ErrorCode.ARCHIVE_PASSWORD_REQUIRED || 
-                    result.ErrorMessage.Contains("password", StringComparison.OrdinalIgnoreCase))
-                {
-                    _dialogService.ShowError("Wrong password or archive requires a password. Please try again.");
-                }
-                else
-                {
-                    StatusText = $"Import failed: {result.ErrorMessage}";
-                    _dialogService.ShowError($"Import failed: {result.ErrorMessage}");
-                }
+                await SetUserAsDefaultProfile(targetUserName);
             }
         }
-
-
-        private async Task<bool> CreateNewUserAccount(string username, string domain)
+        else
         {
-            return await Task.Run(() =>
+            HandleImportError(result);
+        }
+    }
+
+    #endregion
+
+    #region Helper Methods
+
+    private async Task<string> GetOrCreateTargetUsername()
+    {
+        if (UseExistingUser)
+        {
+            if (string.IsNullOrWhiteSpace(SelectedExistingUser))
             {
-                try
-                {
-                    // Validate local account only (S3776 - extracted)
-                    if (!IsLocalAccount(domain))
-                    {
-                        _dialogService.ShowError("Only local account creation is supported.\n\nDomain accounts must be created through Active Directory.");
-                        return false;
-                    }
-
-                    // Check if user already exists (S3776 - extracted)
-                    if (TryHandleExistingUser(username))
-                    {
-                        return true;
-                    }
-
-                    // Create new user account (S3776 - extracted)
-                    return CreateAndInitializeUser(username);
-                }
-                catch (Exception ex)
-                {
-                    _dialogService.ShowError($"Failed to create account '{username}':\n\n{ex.Message}");
-                    Debug.WriteLine($"Account creation error: {ex}");
-                    return false;
-                }
-            });
+                _dialogService.ShowWarning("Please select an existing user account.");
+                return string.Empty;
+            }
+            return SelectedExistingUser;
         }
 
-        /// <summary>
-        /// Helper: Check if account is local (S3776 - reduce cognitive complexity)
-        /// </summary>
-        private static bool IsLocalAccount(string domain)
+        if (string.IsNullOrWhiteSpace(NewAccountName))
         {
-            return string.IsNullOrEmpty(domain) || 
-                   domain.Contains("(Local)") ||
-                   domain.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+            _dialogService.ShowWarning("Please enter a name for the new account.");
+            return string.Empty;
         }
 
-        /// <summary>
-        /// Helper: Handle existing user account (S3776 - reduce cognitive complexity)
-        /// </summary>
-        private bool TryHandleExistingUser(string username)
-        {
-            if (!ManagedCoreApi.UserAccountExists(username))
-            {
-                return false;
-            }
+        StatusText = $"Creating new account '{NewAccountName}'...";
+        bool accountCreated = await CreateNewUserAccount(NewAccountName, SelectedDomain);
 
-            _dialogService.ShowInfo($"User account '{username}' already exists. Will import into existing account.");
-            
-            if (!EnsureProfileInitialized(username))
-            {
-                _dialogService.ShowWarning($"Account exists but profile may not be fully initialized.\nPlease log in as '{username}' once before importing.");
-            }
-            
+        if (!accountCreated)
+        {
+            StatusText = "Account creation failed. Import cancelled.";
+            return string.Empty;
+        }
+
+        StatusText = $"Account '{NewAccountName}' created successfully. Starting import...";
+        await Task.Delay(1000);
+        return NewAccountName;
+    }
+
+    private async Task<bool> HandleProfileConflict(string targetUserName)
+    {
+        var conflictInfo = _coreApi.CheckProfileExists(targetUserName);
+        if (conflictInfo?.ProfileExists != true)
+        {
             return true;
         }
 
-        /// <summary>
-        /// Helper: Create and initialize new user (S3776 - reduce cognitive complexity)
-        /// </summary>
-        private bool CreateAndInitializeUser(string username)
-        {
-            StatusText = $"Creating Windows account '{username}'...";
-            
-            string tempPassword = GenerateRandomPassword();
-            
-            bool created = ManagedCoreApi.CreateUserAccount(
-                username,
-                tempPassword,
-                MakeAdministrator,
-                out string errorMessage);
-            
-            if (!created)
-            {
-                return HandleUserCreationError(username, errorMessage);
-            }
-            
-            StatusText = $"Account '{username}' created. Initializing profile...";
-            
-            if (!InitializeProfileDirectory(username))
-            {
-                _dialogService.ShowWarning(
-                    $"Account '{username}' created successfully, but profile initialization may be incomplete.\n\n" +
-                    $"The import will attempt to proceed, but you may need to log in as '{username}' once if issues occur.");
-                return true;
-            }
-            
-            var accountType = MakeAdministrator ? "Administrator" : "Standard User";
-            StatusText = $"Account '{username}' created as {accountType}. Profile initialized.";
-            
-            return true;
-        }
+        var archiveName = Path.GetFileName(ArchivePath);
+        var mergeResult = _dialogService.ShowMergeDetectionDialog(conflictInfo, archiveName);
 
-        /// <summary>
-        /// Helper: Handle user creation errors (S3776 - reduce cognitive complexity)
-        /// </summary>
-        private bool HandleUserCreationError(string username, string errorMessage)
+        if (mergeResult.Cancelled)
         {
-            if (errorMessage.Contains("already exists", StringComparison.OrdinalIgnoreCase))
-            {
-                _dialogService.ShowInfo($"User account '{username}' already exists. Will import into existing account.");
-                return EnsureProfileInitialized(username);
-            }
-            
-            if (errorMessage.Contains("Access denied", StringComparison.OrdinalIgnoreCase) ||
-                errorMessage.Contains("Administrator", StringComparison.OrdinalIgnoreCase))
-            {
-                _dialogService.ShowError("Access denied. Please ensure OpenWizz is running as Administrator.");
-                return false;
-            }
-            
-            if (errorMessage.Contains("password", StringComparison.OrdinalIgnoreCase))
-            {
-                _dialogService.ShowError($"Password policy error: {errorMessage}\n\nThe account could not be created due to password requirements.");
-                return false;
-            }
-            
-            _dialogService.ShowError($"Failed to create account '{username}':\n\n{errorMessage}");
-            Debug.WriteLine($"Account creation error: {errorMessage}");
+            StatusText = "Import cancelled by user.";
             return false;
         }
 
-        /// <summary>
-        /// Initialize profile directory for a newly created account using C++ DLL
-        /// </summary>
-        private static bool InitializeProfileDirectory(string username)
+        OverwriteExisting = mergeResult.SelectedOption == ProfileMergeOption.Overwrite;
+        return true;
+    }
+
+    private async Task<bool> EnsureUserAccountExists(string targetUserName)
+    {
+        if (UserAccountExists(targetUserName))
         {
-            try
-            {
-                bool initialized = ManagedCoreApi.InitializeUserProfile(username, out string errorMessage);
-                
-                if (!initialized)
-                {
-                    Debug.WriteLine($"Profile initialization warning: {errorMessage}");
-                    // Non-fatal - profile will be created on first login
-                }
-                
-                Debug.WriteLine($"Profile directory initialized for {username}");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Profile initialization error: {ex.Message}");
-                return false;
-            }
+            return true;
         }
 
-        /// <summary>
-        /// Ensure existing account has initialized profile
-        /// </summary>
-        private static bool EnsureProfileInitialized(string username)
+        var result = _dialogService.ShowConfirmation(
+            $"User account '{targetUserName}' does not exist.\n\n" +
+            $"Would you like to create it now?\n\n" +
+            $"The account will be created as a {(MakeAdministrator ? "Administrator" : "Standard User")}.");
+
+        if (!result)
         {
-            try
-            {
-                // Get the expected profile path
-                var usersPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                var usersRoot = Path.GetDirectoryName(usersPath) ?? @"C:\Users";
-                var profilePath = Path.Combine(usersRoot, username);
-                
-                // Check if profile directory exists
-                if (!Directory.Exists(profilePath))
-                {
-                    Debug.WriteLine($"Profile directory doesn't exist for {username}, initializing...");
-                    return InitializeProfileDirectory(username);
-                }
-                
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Profile check error: {ex.Message}");
-                return false;
-            }
+            var availableUsers = GetLocalUserAccounts();
+            var userList = availableUsers.Count > 0
+                ? string.Join(", ", availableUsers.Take(5)) + (availableUsers.Count > 5 ? "..." : "")
+                : "No users found";
+
+            _dialogService.ShowError(
+                $"Cannot add to queue.\n\n" +
+                $"Available users: {userList}\n\n" +
+                $"Please select an existing user account or allow account creation.");
+            return false;
         }
 
-        private async Task SetUserAsDefaultProfile(string username)
+        StatusText = $"Creating account '{targetUserName}'...";
+        bool accountCreated = await CreateNewUserAccount(targetUserName, SelectedDomain);
+
+        if (!accountCreated)
         {
-            await Task.Run(() =>
-            {
-                try
-                {
-                    // This would require registry modifications to set default profile
-                    // Implementation depends on system configuration
-                    StatusText += $"\nSet '{username}' as default profile.";
-                }
-                catch
-                {
-                    // Silently fail
-                }
-            });
+            _dialogService.ShowError("Failed to create user account. Cannot add to queue.");
+            return false;
         }
 
-        private void LoadAvailableDomains()
-        {
-            AvailableDomains.Clear();
-            
-            // Add local machine
-            AvailableDomains.Add($"{Environment.MachineName} (Local)");
-            
-            // Try to detect domain
-            try
-            {
-                string domainName = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().DomainName;
-                if (!string.IsNullOrWhiteSpace(domainName) && domainName != Environment.MachineName)
-                {
-                    AvailableDomains.Add(domainName);
-                }
-            }
-            catch
-            {
-                // Domain detection failed, only local available
-            }
+        StatusText = $"Account '{targetUserName}' created successfully.";
+        await Task.Delay(500);
+        return true;
+    }
 
-            // Select default
-            SelectedDomain = AvailableDomains.FirstOrDefault() ?? string.Empty;
+    private ImportOperation CreateImportOperation(string targetUserName, long archiveSize)
+    {
+        return new ImportOperation
+        {
+            ArchivePath = ArchivePath,
+            TargetUsername = targetUserName,
+            ArchiveSize = archiveSize,
+            RestoreDocuments = RestoreDocuments,
+            RestoreDesktop = RestoreDesktop,
+            RestoreDownloads = RestoreDownloads,
+            RestoreAppData = RestoreAppData,
+            RestoreRegistry = RestoreRegistry,
+            OverwriteExisting = OverwriteExisting
+        };
+    }
+
+    private void HandleImportError(OperationResult result)
+    {
+        HandleImportError(result.ErrorCode, result.ErrorMessage);
+    }
+
+    private void HandleImportError(Services.QueueOperationResult result)
+    {
+        // QueueOperationResult doesn't have ErrorCode, check message only
+        HandleImportError(-1, result.ErrorMessage);
+    }
+
+    private void HandleImportError(int errorCode, string? errorMessage)
+    {
+        if (errorCode == (int)ErrorCode.ARCHIVE_PASSWORD_REQUIRED ||
+            (errorMessage?.Contains("password", StringComparison.OrdinalIgnoreCase) == true))
+        {
+            StatusText = "Wrong password. Please try again.";
+            _dialogService.ShowError("Wrong password or archive requires a password. Please try again.");
         }
-
-        private static string GenerateRandomPassword()
+        else
         {
-            const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-            var random = new Random();
-            return string.Create(16, (chars, random), static (span, state) =>
-            {
-                for (int i = 0; i < span.Length; i++)
-                    span[i] = state.chars[state.random.Next(state.chars.Length)];
-            });
-        }
-
-        [RelayCommand]
-        private void BrowseArchive()
-        {
-            // Smart detection: if current path is a folder, assume user wants folders
-            bool currentPathIsFolder = !string.IsNullOrEmpty(ArchivePath) && 
-                                      Directory.Exists(ArchivePath);
-
-            // If Shift key is held, force showing the choice dialog
-            bool forceChoice = System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.LeftShift) ||
-                              System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.RightShift);
-
-            if (forceChoice)
-            {
-                // User is holding Shift - show choice dialog
-                ShowBrowseChoice();
-                return;
-            }
-
-            if (currentPathIsFolder)
-            {
-                // Current path is already a folder - open folder picker directly
-                BrowseForFolder();
-            }
-            else
-            {
-                // Default: show choice dialog for first-time users
-                ShowBrowseChoice();
-            }
-        }
-
-        /// <summary>
-        /// Show the choice dialog: Folder or File
-        /// </summary>
-        private void ShowBrowseChoice()
-        {
-            var choice = _dialogService.ShowConfirmation(
-                "What would you like to select?\n\n" +
-                "YES = Folder (.wizz profile folder)\n" +
-                "NO = File (.zip or .7z archive)\n\n" +
-                "Tip: Hold Shift while clicking Browse to always see this dialog.",
-                "Select Archive Type");
-
-            if (choice)
-            {
-                BrowseForFolder();
-            }
-            else
-            {
-                BrowseForFile();
-            }
-        }
-
-        /// <summary>
-        /// Browse for .wizz folders or any directory
-        /// </summary>
-        private void BrowseForFolder()
-        {
-            var folderDialog = new System.Windows.Forms.FolderBrowserDialog
-            {
-                Description = "Select a profile folder (.wizz folder or any directory containing profile data)",
-                ShowNewFolderButton = false,
-                // Start in the current directory if available
-                SelectedPath = !string.IsNullOrEmpty(ArchivePath) && Directory.Exists(ArchivePath) 
-                    ? ArchivePath 
-                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            };
-
-            if (folderDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                string selectedPath = folderDialog.SelectedPath;
-
-                if (Directory.Exists(selectedPath))
-                {
-                    // Validate the folder contains profile data
-                    bool isValid = selectedPath.EndsWith(".wizz", StringComparison.OrdinalIgnoreCase) ||
-                                   File.Exists(Path.Combine(selectedPath, "profile.json")) ||
-                                   File.Exists(Path.Combine(selectedPath, "manifest.json")) ||
-                                   File.Exists(Path.Combine(selectedPath, "NTUSER.DAT"));
-
-                    if (!isValid)
-                    {
-                        var confirm = _dialogService.ShowConfirmation(
-                            $"The selected folder does not appear to contain profile data.\n\n" +
-                            $"Selected: {selectedPath}\n\n" +
-                            $"Expected:\n" +
-                            $"  - Folder ending with .wizz, OR\n" +
-                            $"  - Contains profile.json/manifest.json, OR\n" +
-                            $"  - Contains NTUSER.DAT\n\n" +
-                            $"Use this folder anyway?",
-                            "Profile Validation Warning");
-
-                        if (!confirm)
-                        {
-                            StatusText = "Folder selection cancelled - not a valid profile folder";
-                            return;
-                        }
-                    }
-
-                    ArchivePath = selectedPath;
-                    StatusText = $"Selected folder: {Path.GetFileName(selectedPath)}";
-                }
-            }
-        }
-
-        /// <summary>
-        /// Browse for compressed archive files (.zip, .7z)
-        /// </summary>
-        private void BrowseForFile()
-        {
-            var fileDialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "Select compressed profile archive",
-                Filter = "Compressed Archives (*.zip;*.7z)|*.zip;*.7z;*.wizz.zip;*.wizz.7z|All Files (*.*)|*.*",
-                CheckFileExists = true,
-                CheckPathExists = true,
-                // Start in the current directory if available
-                InitialDirectory = !string.IsNullOrEmpty(ArchivePath) && File.Exists(ArchivePath)
-                    ? Path.GetDirectoryName(ArchivePath)
-                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            };
-
-            if (fileDialog.ShowDialog() == true)
-            {
-                ArchivePath = fileDialog.FileName;
-                StatusText = $"Selected file: {Path.GetFileName(fileDialog.FileName)}";
-            }
-        }
-
-        [RelayCommand]
-        private void AddBatchFile()
-        {
-            // Show choice dialog
-            var choice = _dialogService.ShowConfirmation(
-                "What would you like to add?\n\n" +
-                "YES = Folders (add one .wizz folder at a time)\n" +
-                "NO = Files (select multiple .zip/.7z files)\n\n" +
-                "For multiple folders, add them one by one.",
-                "Batch Import Type");
-
-            if (choice)
-            {
-                // User chose folder
-                AddBatchFolder();
-            }
-            else
-            {
-                // User chose files
-                AddBatchFiles();
-            }
-        }
-
-        /// <summary>
-        /// Add a single folder to batch queue
-        /// </summary>
-        private void AddBatchFolder()
-        {
-            var folderDialog = new System.Windows.Forms.FolderBrowserDialog
-            {
-                Description = "Select a profile folder to add to batch queue",
-                ShowNewFolderButton = false
-            };
-
-            if (folderDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                string selectedPath = folderDialog.SelectedPath;
-
-                if (Directory.Exists(selectedPath))
-                {
-                    // Validate folder
-                    bool isValid = selectedPath.EndsWith(".wizz", StringComparison.OrdinalIgnoreCase) ||
-                                   File.Exists(Path.Combine(selectedPath, "profile.json")) ||
-                                   File.Exists(Path.Combine(selectedPath, "manifest.json")) ||
-                                   File.Exists(Path.Combine(selectedPath, "NTUSER.DAT"));
-
-                    if (!isValid)
-                    {
-                        _dialogService.ShowWarning(
-                            $"The selected folder does not appear to contain profile data:\n{selectedPath}\n\n" +
-                            $"Batch import requires valid profile folders ending with .wizz or containing profile.json/NTUSER.DAT.");
-                        return;
-                    }
-
-                    if (!BatchArchiveFiles.Contains(selectedPath))
-                    {
-                        BatchArchiveFiles.Add(selectedPath);
-                        StatusText = $"{BatchArchiveFiles.Count} items in batch queue.";
-                    }
-                    else
-                    {
-                        StatusText = "Folder already in batch queue.";
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// Add multiple files to batch queue
-        /// </summary>
-        private void AddBatchFiles()
-        {
-            var fileDialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "Select compressed archive files for batch import",
-                Filter = "Compressed Archives (*.zip;*.7z)|*.zip;*.7z;*.wizz.zip;*.wizz.7z|All Files (*.*)|*.*",
-                Multiselect = true,
-                CheckFileExists = true,
-                CheckPathExists = true
-            };
-
-            if (fileDialog.ShowDialog() == true)
-            {
-                int added = 0;
-                foreach (var file in fileDialog.FileNames)
-                {
-                    if (File.Exists(file) && !BatchArchiveFiles.Contains(file))
-                    {
-                        BatchArchiveFiles.Add(file);
-                        added++;
-                    }
-                }
-
-                StatusText = added > 0
-                    ? $"Added {added} files. Total: {BatchArchiveFiles.Count} items in batch queue."
-                    : $"{BatchArchiveFiles.Count} items in batch queue (no new files added).";
-            }
-        }
-
-        [RelayCommand]
-        private void RemoveBatchFile(string filePath)
-        {
-            BatchArchiveFiles.Remove(filePath);
-            StatusText = $"{BatchArchiveFiles.Count} files in batch queue.";
-        }
-
-        [RelayCommand]
-        private void ClearBatchFiles()
-        {
-            if (BatchArchiveFiles.Count > 0 && _dialogService.ShowConfirmation($"Clear all {BatchArchiveFiles.Count} files from batch queue?"))
-            {
-                BatchArchiveFiles.Clear();
-                StatusText = "Batch queue cleared.";
-            }
-        }
-
-        [RelayCommand]
-        private void RefreshDomains()
-        {
-            LoadAvailableDomains();
-            StatusText = "Available domains refreshed.";
-        }
-        
-        [RelayCommand]
-        private void RefreshUsers()
-        {
-            LoadAvailableUsers();
-            StatusText = "User list refreshed.";
-        }
-
-        /// <summary>
-        /// Import profile immediately - adds to queue and starts processing
-        /// </summary>
-        [RelayCommand]
-        private async Task ImportNowAsync()
-        {
-            if (string.IsNullOrWhiteSpace(ArchivePath) && BatchArchiveFiles.Count == 0)
-            {
-                _dialogService.ShowWarning("Please select an archive file or add files for batch import.");
-                return;
-            }
-
-            if (UseExistingUser && string.IsNullOrWhiteSpace(SelectedExistingUser))
-            {
-                _dialogService.ShowWarning("Please select a target user.");
-                return;
-            }
-
-            if (!UseExistingUser && string.IsNullOrWhiteSpace(NewAccountName))
-            {
-                _dialogService.ShowWarning("Please enter a name for the new account.");
-                return;
-            }
-            
-            // Determine target username
-            string targetUserName = UseExistingUser ? SelectedExistingUser : NewAccountName;
-            
-            if (string.IsNullOrWhiteSpace(targetUserName))
-            {
-                _dialogService.ShowWarning("Please specify a target username.");
-                return;
-            }
-            
-            // Check for existing profile (merge detection)
-            var conflictInfo = _coreApi.CheckProfileExists(targetUserName);
-            if (conflictInfo?.ProfileExists == true)
-            {
-                var archiveName = System.IO.Path.GetFileName(ArchivePath);
-                var mergeResult = _dialogService.ShowMergeDetectionDialog(conflictInfo, archiveName);
-                
-                if (mergeResult.Cancelled)
-                {
-                    StatusText = "Import cancelled by user.";
-                    return;
-                }
-                
-                // Update overwrite setting based on user choice
-                if (mergeResult.SelectedOption == ProfileMergeOption.Overwrite)
-                {
-                    OverwriteExisting = true;
-                }
-                else if (mergeResult.SelectedOption == ProfileMergeOption.SkipExisting)
-                {
-                    OverwriteExisting = false;
-                }
-            }
-            
-            // If account doesn't exist, offer to create it
-            if (!UserAccountExists(targetUserName))
-            {
-                var result = _dialogService.ShowConfirmation(
-                    $"User account '{targetUserName}' does not exist.\n\n" +
-                    $"Would you like to create it automatically?\n\n" +
-                    $"The account will be created as a {(MakeAdministrator ? "Administrator" : "Standard User")}.");
-                
-                if (!result)
-                {
-                    var availableUsers = GetLocalUserAccounts();
-                    var userList = availableUsers.Count > 0 
-                        ? string.Join(", ", availableUsers.Take(5)) + (availableUsers.Count > 5 ? "..." : "")
-                        : "No users found";
-                        
-                    _dialogService.ShowError(
-                        $"Import cancelled.\n\n" +
-                        $"Available users: {userList}\n\n" +
-                        $"Please select an existing user account or allow account creation.");
-                    return;
-                }
-                
-                // Create the account
-                StatusText = $"Creating account '{targetUserName}'...";
-                bool accountCreated = await CreateNewUserAccount(targetUserName, SelectedDomain);
-                
-                if (!accountCreated)
-                {
-                    _dialogService.ShowError("Failed to create user account. Import cancelled.");
-                    return;
-                }
-                
-                StatusText = $"Account '{targetUserName}' created successfully.";
-                await Task.Delay(1000);
-            }
-
-            // Prompt for password if archive may be encrypted
-            string? password = PromptForPassword(ArchivePath);
-            if (password == null)
-            {
-                StatusText = "Import cancelled";
-                return;
-            }
-
-            if (_queueManager == null)
-            {
-                StatusText = "Queue manager not available - using direct import";
-                await ImportAsync();
-                return;
-            }
-
-            try
-            {
-                IsImporting = true;
-                CanImport = false;
-                Progress = 0;
-
-                if (BatchArchiveFiles.Count > 0)
-                {
-                    await ProcessBatchImportNow();
-                }
-                else
-                {
-                    await ProcessSingleImportNow(password);
-                }
-            }
-            catch (Exception ex)
-            {
-                StatusText = $"Error: {ex.Message}";
-                _dialogService.ShowError($"Import failed: {ex.Message}");
-            }
-            finally
-            {
-                IsImporting = false;
-                CanImport = true;
-                
-                // SECURITY: Clear password from memory
-                ClearPasswordFromMemory(ref password);
-            }
-        }
-
-        private async Task ProcessSingleImportNow(string? password = null)
-        {
-            if (!File.Exists(ArchivePath))
-            {
-                _dialogService.ShowError("Archive file not found.");
-                return;
-            }
-
-            StatusText = "Starting import...";
-            string targetUserName = UseExistingUser ? SelectedExistingUser : NewAccountName;
-
-            // Create new account if requested
-            if (!UseExistingUser)
-            {
-                StatusText = $"Creating new account: {NewAccountName}...";
-                bool accountCreated = await CreateNewUserAccount(NewAccountName, SelectedDomain);
-                
-                if (!accountCreated)
-                {
-                    _dialogService.ShowError("Failed to create new user account.");
-                    return;
-                }
-
-                targetUserName = NewAccountName;
-                StatusText = $"Account '{NewAccountName}' created successfully.";
-                await Task.Delay(1000);
-            }
-
-            // Create configured import operation with all settings
-            var importOperation = new ImportOperation
-            {
-                ArchivePath = ArchivePath,
-                TargetUsername = targetUserName,
-                ArchiveSize = File.Exists(ArchivePath) ? new FileInfo(ArchivePath).Length : 0,
-                RestoreDocuments = RestoreDocuments,
-                RestoreDesktop = RestoreDesktop,
-                RestoreDownloads = RestoreDownloads,
-                RestoreAppData = RestoreAppData,
-                RestoreRegistry = RestoreRegistry,
-                OverwriteExisting = OverwriteExisting
-            };
-
-            // Perform import with progress tracking
-            StatusText = $"Importing profile to {targetUserName}...";
-            
-            var progressReporter = new Progress<int>(value =>
-            {
-                Progress = value;
-                StatusText = $"Importing... {value}%";
-            });
-
-            var result = await _queueManager!.ImportNow(
-                ArchivePath,
-                targetUserName,
-                importOperation.ArchiveSize,
-                importOperation,
-                progressReporter,
-                password);
-
-            if (result.Success)
-            {
-                Progress = 100;
-                StatusText = "Import completed successfully!";
-                _dialogService.ShowInfo($"Profile imported successfully to user '{targetUserName}'.");
-
-                // Set as default profile if requested
-                if (SetAsDefaultProfile)
-                {
-                    await SetUserAsDefaultProfile(targetUserName);
-                }
-            }
-            else
-            {
-                // Check if password error
-                if (result.ErrorMessage?.Contains("password", StringComparison.OrdinalIgnoreCase) == true)
-                {
-                    StatusText = "Wrong password. Please try again.";
-                    _dialogService.ShowError("Wrong password or archive requires a password. Please try again.");
-                }
-                else
-                {
-                    StatusText = $"Import failed: {result.ErrorMessage}";
-                    _dialogService.ShowError($"Import failed: {result.ErrorMessage}");
-                }
-            }
-        }
-
-        private async Task ProcessBatchImportNow()
-        {
-            int totalFiles = BatchArchiveFiles.Count;
-            int completed = 0;
-            int failed = 0;
-
-            StatusText = $"Batch import: Processing {totalFiles} archives...";
-
-            foreach (var archiveFile in BatchArchiveFiles.ToList())
-            {
-                try
-                {
-                    if (!File.Exists(archiveFile))
-                    {
-                        failed++;
-                        continue;
-                    }
-
-                    // Prompt for password for each encrypted archive
-                    string? password = PromptForPassword(archiveFile);
-                    if (password == null)
-                    {
-                        // User cancelled - skip
-                        failed++;
-                        continue;
-                    }
-
-                    StatusText = $"Processing {Path.GetFileName(archiveFile)} ({completed + 1}/{totalFiles})...";
-
-                    var progressReporter = new Progress<int>(value =>
-                    {
-                        int overallProgress = ((completed * 100) + value) / totalFiles;
-                        Progress = overallProgress;
-                    });
-
-                    var archiveSize = new FileInfo(archiveFile).Length;
-                    var result = await _queueManager!.ImportNow(
-                        archiveFile,
-                        TargetUser,
-                        archiveSize,
-                        null,
-                        progressReporter,
-                        password);
-
-                    // Clear password after use
-                    ClearPasswordFromMemory(ref password);
-
-                    if (result.Success)
-                    {
-                        completed++;
-                    }
-                    else
-                    {
-                        failed++;
-                    }
-                }
-                catch
-                {
-                    failed++;
-                }
-            }
-
-            Progress = 100;
-            StatusText = $"Batch import completed: {completed} succeeded, {failed} failed.";
-            _dialogService.ShowInfo($"Batch import finished.\n\nSuccessful: {completed}\nFailed: {failed}");
-        }
-
-        /// <summary>
-        /// Add import operation to queue without starting
-        /// </summary>
-        [RelayCommand]
-        private async Task AddToQueueAsync()
-        {
-            if (string.IsNullOrWhiteSpace(ArchivePath))
-            {
-                _dialogService.ShowWarning("Please select an archive file.");
-                return;
-            }
-
-            // Determine target username
-            var targetUserName = UseExistingUser ? SelectedExistingUser : NewAccountName;
-            
-            if (string.IsNullOrWhiteSpace(targetUserName))
-            {
-                _dialogService.ShowWarning("Please specify a target username.");
-                return;
-            }
-            
-            // Check for existing profile (merge detection)
-            var conflictInfo = _coreApi.CheckProfileExists(targetUserName);
-            if (conflictInfo?.ProfileExists == true)
-            {
-                var archiveName = System.IO.Path.GetFileName(ArchivePath);
-                var mergeResult = _dialogService.ShowMergeDetectionDialog(conflictInfo, archiveName);
-                
-                if (mergeResult.Cancelled)
-                {
-                    StatusText = "Operation cancelled by user.";
-                    return;
-                }
-                
-                // Update overwrite setting based on user choice
-                if (mergeResult.SelectedOption == ProfileMergeOption.Overwrite)
-                {
-                    OverwriteExisting = true;
-                }
-                else if (mergeResult.SelectedOption == ProfileMergeOption.SkipExisting)
-                {
-                    OverwriteExisting = false;
-                }
-            }
-            
-            // If account doesn't exist, offer to create it
-            if (!UserAccountExists(targetUserName))
-            {
-                var result = _dialogService.ShowConfirmation(
-                    $"User account '{targetUserName}' does not exist.\n\n" +
-                    $"Would you like to create it now?\n\n" +
-                    $"The account will be created as a {(MakeAdministrator ? "Administrator" : "Standard User")}.");
-                
-                if (!result)
-                {
-                    var availableUsers = GetLocalUserAccounts();
-                    var userList = availableUsers.Count > 0 
-                        ? string.Join(", ", availableUsers.Take(5)) + (availableUsers.Count > 5 ? "..." : "")
-                        : "No users found";
-                        
-                    _dialogService.ShowError(
-                        $"Cannot add to queue.\n\n" +
-                        $"Available users: {userList}\n\n" +
-                        $"Please select an existing user account or allow account creation.");
-                    return;
-                }
-                
-                // Create the account
-                StatusText = $"Creating account '{targetUserName}'...";
-                bool accountCreated = await CreateNewUserAccount(targetUserName, SelectedDomain);
-                
-                if (!accountCreated)
-                {
-                    _dialogService.ShowError("Failed to create user account. Cannot add to queue.");
-                    return;
-                }
-                
-                StatusText = $"Account '{targetUserName}' created successfully.";
-                await Task.Delay(500);
-            }
-
-            if (_queueManager == null)
-            {
-                StatusText = "Queue manager not available";
-                return;
-            }
-
-            // Note: Password will be prompted when the queue operation is executed
-            try
-            {
-                var archiveSize = File.Exists(ArchivePath) ? new FileInfo(ArchivePath).Length : 0;
-
-                // Create configured import operation
-                var importOperation = new ImportOperation
-                {
-                    ArchivePath = ArchivePath,
-                    TargetUsername = targetUserName,
-                    ArchiveSize = archiveSize,
-                    RestoreDocuments = RestoreDocuments,
-                    RestoreDesktop = RestoreDesktop,
-                    RestoreDownloads = RestoreDownloads,
-                    RestoreAppData = RestoreAppData,
-                    RestoreRegistry = RestoreRegistry,
-                    OverwriteExisting = OverwriteExisting
-                };
-
-                _queueManager.AddImportOperation(
-                    ArchivePath,
-                    targetUserName,
-                    archiveSize,
-                    importOperation);
-
-                StatusText = $"Added import operation to queue: {Path.GetFileName(ArchivePath)} ? {targetUserName}";
-                StatusText += "\n(Password will be prompted when processing queue)";
-            }
-            catch (Exception ex)
-            {
-                StatusText = $"Error adding to queue: {ex.Message}";
-                _dialogService.ShowError(ex.Message);
-            }
-        }
-
-        /// <summary>
-        /// Check if a Windows user account exists on the system using C++ DLL
-        /// </summary>
-        private static bool UserAccountExists(string username)
-        {
-            try
-            {
-                return ManagedCoreApi.UserAccountExists(username);
-            }
-            catch
-            {
-                // If we can't check, return false to be safe
-                return false;
-            }
-        }
-        
-        /// <summary>
-        /// Get list of all local user accounts using C++ DLL
-        /// </summary>
-        private static List<string> GetLocalUserAccounts()
-        {
-            try
-            {
-                return ManagedCoreApi.GetLocalUserAccounts();
-            }
-            catch
-            {
-                // Return empty list if we can't enumerate users
-                return [];
-            }
-        }
-
-        /// <summary>
-        /// Securely clear password string from memory
-        /// </summary>
-        private static void ClearPasswordFromMemory(ref string? password)
-        {
-            if (password == null) return;
-            
-            try
-            {
-                // Overwrite string characters (best effort - strings are immutable in .NET)
-                unsafe
-                {
-                    fixed (char* ptr = password)
-                    {
-                        for (int i = 0; i < password.Length; i++)
-                            ptr[i] = '\0';
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore if unable to clear
-            }
-            finally
-            {
-                password = null;
-            }
+            StatusText = $"Import failed: {errorMessage}";
+            _dialogService.ShowError($"Import failed: {errorMessage}");
         }
     }
+
+    /// <summary>
+    /// Prompts for password if archive is encrypted.
+    /// </summary>
+    /// <returns>Password string, empty if no encryption needed, or null if cancelled</returns>
+    private static string? PromptForPassword(string archivePath)
+    {
+        if (!ArchiveValidationHelper.IsArchiveEncrypted(archivePath))
+        {
+            return string.Empty;
+        }
+
+        var (password, cancelled) = PasswordInputDialog.Show(
+            Application.Current.MainWindow,
+            archivePath);
+
+        return cancelled ? null : password;
+    }
+
+    #endregion
 }

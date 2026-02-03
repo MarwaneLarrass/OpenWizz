@@ -1,10 +1,19 @@
-// ============================================================================
-// MainWindow.Import.Metadata.cs
-// Archive metadata and preview functionality for MainWindow (partial class)
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Diagnostics;
@@ -95,21 +104,30 @@ public partial class MainWindow
             _archiveMetadata["Created"] = fileInfo.CreationTime.ToString("yyyy-MM-dd HH:mm");
             _archiveMetadata["Modified"] = fileInfo.LastWriteTime.ToString("yyyy-MM-dd HH:mm");
             
-            // Detect archive format
+            // Detect archive format and estimate processing time
             var fileName = Path.GetFileName(archivePath).ToLowerInvariant();
             if (fileName.EndsWith(".7z") || fileName.EndsWith(".wizz.7z"))
             {
                 _archiveMetadata[StringConstants.Format] = "7-Zip (password-protected)";
                 _archiveMetadata["Password"] = "Required";
+                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "7z");
             }
-            else if (fileName.EndsWith(".zip") || fileName.EndsWith(".wizz.zip") || fileName.EndsWith(StringConstants.WizzExtension))
+            else if (fileName.EndsWith(".zip") || fileName.EndsWith(".wizz.zip"))
             {
                 _archiveMetadata[StringConstants.Format] = "ZIP (standard)";
                 _archiveMetadata["Password"] = "Not required";
+                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "zip");
+            }
+            else if (fileName.EndsWith(StringConstants.WizzExtension) || fileName.EndsWith(".zst"))
+            {
+                _archiveMetadata[StringConstants.Format] = "Zstandard (fast)";
+                _archiveMetadata["Password"] = "Not required";
+                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "zst");
             }
             else
             {
                 _archiveMetadata[StringConstants.Format] = "Unknown";
+                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "unknown");
             }
             
             // Try to extract username from filename (e.g., "JohnDoe.wizz.zip")
@@ -143,10 +161,17 @@ public partial class MainWindow
                 ArchiveSizeText.Text = size;
             }
             
-            // Update Archive Format
-            if (ArchiveFormatText is not null && _archiveMetadata.TryGetValue(StringConstants.Format, out var format))
+            // Update Archive Format - show time estimation instead of just format
+            if (ArchiveFormatText is not null)
             {
-                ArchiveFormatText.Text = format;
+                if (_archiveMetadata.TryGetValue("Time Estimation", out var timeEst))
+                {
+                    ArchiveFormatText.Text = timeEst;
+                }
+                else if (_archiveMetadata.TryGetValue(StringConstants.Format, out var format))
+                {
+                    ArchiveFormatText.Text = format;
+                }
             }
             
             // Update Source Account (detected from filename)
@@ -210,6 +235,37 @@ public partial class MainWindow
             domainBox.Text = string.Empty;
             domainBox.IsReadOnly = false; // Ensure it's editable
         }
+    }
+
+    /// <summary>
+    /// Estimates processing time based on archive size and format
+    /// </summary>
+    private static string EstimateProcessingTime(long sizeBytes, string format)
+    {
+        // Estimation based on typical compression/decompression speeds
+        // Zstandard: ~500 MB/s decompression
+        // ZIP: ~100 MB/s decompression
+        // 7-Zip: ~50 MB/s decompression (with password checking)
+        double sizeMB = sizeBytes / (1024.0 * 1024.0);
+        
+        double speedMBps = format.ToLower() switch
+        {
+            "zst" => 500.0,  // Zstandard is very fast
+            "zip" => 100.0,  // ZIP is moderate
+            "7z" => 50.0,    // 7-Zip with encryption is slower
+            _ => 100.0       // Default estimate
+        };
+        
+        double estimatedSeconds = sizeMB / speedMBps;
+        
+        if (estimatedSeconds < 1)
+            return "< 1 second";
+        else if (estimatedSeconds < 60)
+            return $"~ {(int)estimatedSeconds} seconds";
+        else if (estimatedSeconds < 3600)
+            return $"~ {(int)(estimatedSeconds / 60)} minutes";
+        else
+            return $"~ {(int)(estimatedSeconds / 3600)} hours";
     }
 
     #endregion

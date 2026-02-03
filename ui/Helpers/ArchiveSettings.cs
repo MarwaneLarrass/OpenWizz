@@ -1,52 +1,94 @@
-// ============================================================================
-// ArchiveSettings.cs
-// Constants and settings for archive file handling
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
-namespace OpenWizz.UI.Helpers
+namespace OpenWizz.UI.Helpers;
+
+/// <summary>
+/// Archive file settings and constants
+/// All exports use .wizz.zst format (Zstandard compression)
+/// </summary>
+public static class ArchiveSettings
 {
     /// <summary>
-    /// Archive file settings and constants
+    /// Archive extension - always .wizz.zst (Zstandard compressed)
     /// </summary>
-    public static class ArchiveSettings
-    {
-        public const string Extension = ".wizz.zst";  // Always compressed with zstd
-        
-        /// <summary>
-        /// File filter for open/save dialogs
-        /// </summary>
-        public const string FileFilter = 
-            "OpenWizz Profiles (*.wizz.zst)|*.wizz.zst|" +
-            "All Files (*.*)|*.*";
-        
-        private static readonly HashSet<string> ValidExtensions = new(StringComparer.OrdinalIgnoreCase) 
-        { 
-            ".wizz.zst", ".zst"
-        };
+    public const string Extension = ".wizz.zst";
 
-        public static string GetExportFileName(string username) => $"{username}.wizz.zst";
-        
-        public static bool IsValidArchive(string filePath)
-        {
-            if (string.IsNullOrEmpty(filePath))
-                return false;
-            
-            // Check if it's a file
-            if (!File.Exists(filePath))
-                return false;
-            
-            var fileName = Path.GetFileName(filePath);
-            
-            return fileName.EndsWith(".wizz.zst", StringComparison.OrdinalIgnoreCase) ||
-                   ValidExtensions.Contains(Path.GetExtension(filePath));
-        }
+    /// <summary>
+    /// File filter for open/save dialogs
+    /// </summary>
+    public const string FileFilter =
+        "OpenWizz Profiles (*.wizz.zst)|*.wizz.zst|" +
+        "All Files (*.*)|*.*";
+
+    // Valid extensions for archive validation
+    private static readonly HashSet<string> _validExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".zst"  // Path.GetExtension returns .zst for .wizz.zst files
+    };
+
+    /// <summary>
+    /// Generates a safe export filename for a given username
+    /// </summary>
+    /// <param name="username">The username to include in the filename</param>
+    /// <returns>A sanitized filename ending with .wizz.zst</returns>
+    public static string GetExportFileName(string username)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+            return $"export{Extension}";
+
+        // Security: Remove invalid filename characters to prevent path injection
+        var invalidChars = Path.GetInvalidFileNameChars();
+        var safeUsername = new string(username.Where(c => !invalidChars.Contains(c)).ToArray());
+
+        // Handle case where username consists entirely of invalid chars
+        if (string.IsNullOrEmpty(safeUsername))
+            return $"export{Extension}";
+
+        return $"{safeUsername}{Extension}";
+    }
+
+    /// <summary>
+    /// Validates whether the specified path is a recognized archive format
+    /// </summary>
+    /// <param name="filePath">Path to validate</param>
+    /// <returns>True if valid archive path, false otherwise</returns>
+    public static bool IsValidArchive(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return false;
+
+        // Must exist as a file
+        if (!File.Exists(filePath))
+            return false;
+
+        var fileName = Path.GetFileName(filePath);
+
+        // Primary check: Must end with .wizz.zst
+        if (fileName.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // Secondary check: Accept raw .zst files
+        var ext = Path.GetExtension(filePath);
+        return _validExtensions.Contains(ext);
     }
 }
-

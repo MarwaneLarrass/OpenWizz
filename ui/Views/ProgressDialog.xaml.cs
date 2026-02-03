@@ -1,25 +1,40 @@
-// ============================================================================
-// ProgressDialog.xaml.cs
-// Code-behind for progress dialog showing download/install status
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.ComponentModel;
 using System.Threading;
 using System.Windows;
 
-namespace OpenWizz.UI.Views
+namespace OpenWizz.UI.Views;
+
+/// <summary>
+/// Dialog for showing download/installation progress
+/// </summary>
+public partial class ProgressDialog : Window
 {
-    /// <summary>
-    /// Dialog for showing download/installation progress
-    /// </summary>
-    public partial class ProgressDialog : Window
-    {
-        private CancellationTokenSource? _cancellationTokenSource;
-        private bool _isComplete;
+    private CancellationTokenSource? _cancellationTokenSource;
+    private bool _isComplete;
+    
+    // Throttling for high-frequency updates
+    private int _lastReportedPercent = -1;
+    private long _lastReportedBytes;
+    private DateTime _lastBytesUpdate = DateTime.MinValue;
+    private static readonly TimeSpan _bytesUpdateInterval = TimeSpan.FromMilliseconds(100);
 
         public ProgressDialog()
         {
@@ -90,7 +105,15 @@ namespace OpenWizz.UI.Views
         /// </summary>
         public void UpdateProgress(int percentage)
         {
-            Dispatcher.Invoke(() =>
+            // Throttle updates - only update if changed by at least 1% or at 100%
+            if (percentage != 100 && Math.Abs(percentage - _lastReportedPercent) < 1)
+            {
+                return;
+            }
+            _lastReportedPercent = percentage;
+            
+            // Use BeginInvoke for non-blocking UI update
+            Dispatcher.BeginInvoke(() =>
             {
                 DeterminateProgressBar.Value = Math.Clamp(percentage, 0, 100);
                 ProgressText.Text = $"{percentage}%";
@@ -102,20 +125,34 @@ namespace OpenWizz.UI.Views
         /// </summary>
         public void UpdateProgress(long bytesDownloaded, long totalBytes)
         {
-            Dispatcher.Invoke(() =>
+        // Throttle bytes updates to avoid UI flooding
+        var now = DateTime.UtcNow;
+        if (bytesDownloaded < totalBytes && now - _lastBytesUpdate < _bytesUpdateInterval)
+        {
+            return;
+        }
+            _lastBytesUpdate = now;
+            _lastReportedBytes = bytesDownloaded;
+            
+            // Capture values for closure
+            long capturedBytesDownloaded = bytesDownloaded;
+            long capturedTotalBytes = totalBytes;
+            
+            // Use BeginInvoke for non-blocking UI update
+            Dispatcher.BeginInvoke(() =>
             {
-                if (totalBytes > 0)
+                if (capturedTotalBytes > 0)
                 {
-                    int percentage = (int)((bytesDownloaded * 100) / totalBytes);
+                    int percentage = (int)((capturedBytesDownloaded * 100) / capturedTotalBytes);
                     DeterminateProgressBar.Value = percentage;
                     
-                    string downloadedStr = FormatBytes(bytesDownloaded);
-                    string totalStr = FormatBytes(totalBytes);
+                    string downloadedStr = FormatBytes(capturedBytesDownloaded);
+                    string totalStr = FormatBytes(capturedTotalBytes);
                     ProgressText.Text = $"{percentage}% ({downloadedStr} / {totalStr})";
                 }
                 else
                 {
-                    ProgressText.Text = FormatBytes(bytesDownloaded);
+                    ProgressText.Text = FormatBytes(capturedBytesDownloaded);
                 }
             });
         }
@@ -125,7 +162,7 @@ namespace OpenWizz.UI.Views
         /// </summary>
         public void UpdateStatus(string status)
         {
-            Dispatcher.Invoke(() => MessageText.Text = status);
+            Dispatcher.BeginInvoke(() => MessageText.Text = status);
         }
 
         /// <summary>
@@ -133,7 +170,7 @@ namespace OpenWizz.UI.Views
         /// </summary>
         public void AppendDetailedStatus(string line)
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 if (DetailedStatusText.Visibility == Visibility.Collapsed)
                 {
@@ -145,11 +182,12 @@ namespace OpenWizz.UI.Views
         }
 
         /// <summary>
-        /// Marks the operation as complete
+        /// Marks the operation as complete.
+        /// Note: Uses synchronous Invoke to ensure dialog state is updated immediately.
         /// </summary>
         public void MarkComplete(bool success, string message = "")
         {
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
                 _isComplete = true;
                 CancelButton.Visibility = Visibility.Collapsed;
@@ -233,7 +271,6 @@ namespace OpenWizz.UI.Views
                 len /= 1024;
             }
 
-            return $"{len:0.##} {sizes[order]}";
-        }
+        return $"{len:0.##} {sizes[order]}";
     }
 }

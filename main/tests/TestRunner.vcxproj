@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -179,6 +179,7 @@
     <ClCompile Include="Test_GroupPolicyRootCauses.cpp" />
     <ClCompile Include="Test_ManifestLogic.cpp" />
     <ClCompile Include="Test_UserManagement.cpp" />
+    <ClCompile Include="Test_InteropContract.cpp" />
   </ItemGroup>
   <!-- Header Files (for IntelliSense) -->
   <ItemGroup>

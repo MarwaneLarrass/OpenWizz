@@ -1,21 +1,28 @@
-// ============================================================================
-// QueueTypes.cs
-// Types for queue management operations
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
 
-using System.ComponentModel;
-using OpenWizz.UI.Models;
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
 
-namespace OpenWizz.UI.Services
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
+
+namespace OpenWizz.UI.Services;
+
+/// <summary>
+/// Detailed progress information for operations
+/// </summary>
+public class DetailedProgress : INotifyPropertyChanged
 {
-    /// <summary>
-    /// Detailed progress information for operations
-    /// </summary>
-    public class DetailedProgress : INotifyPropertyChanged
-    {
         private string _currentOperation = string.Empty;
         private string _currentFile = string.Empty;
         private long _bytesProcessed;
@@ -156,13 +163,45 @@ namespace OpenWizz.UI.Services
             CurrentStage = string.Empty;
             CurrentStageNumber = 0;
             TotalStages = 0;
-        }
+    }
+    
+    public event PropertyChangedEventHandler? PropertyChanged;
+    
+    // Pre-allocated PropertyChangedEventArgs for frequently updated properties
+    private static readonly PropertyChangedEventArgs _bytesProcessedArgs = new(nameof(BytesProcessed));
+    private static readonly PropertyChangedEventArgs _bytesProgressTextArgs = new(nameof(BytesProgressText));
+    private static readonly PropertyChangedEventArgs _speedMBpsArgs = new(nameof(SpeedMBps));
+    private static readonly PropertyChangedEventArgs _speedTextArgs = new(nameof(SpeedText));
+    private static readonly PropertyChangedEventArgs _estimatedSecondsRemainingArgs = new(nameof(EstimatedSecondsRemaining));
+    private static readonly PropertyChangedEventArgs _timeRemainingTextArgs = new(nameof(TimeRemainingText));
+    
+    protected void OnPropertyChanged(string propertyName)
+    {
+        var handler = PropertyChanged;
+        if (handler == null) return;
         
-        public event PropertyChangedEventHandler? PropertyChanged;
-        
-        protected void OnPropertyChanged(string propertyName)
+        // Use pre-allocated args for high-frequency properties
+        var args = propertyName switch
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            nameof(BytesProcessed) => _bytesProcessedArgs,
+            nameof(BytesProgressText) => _bytesProgressTextArgs,
+            nameof(SpeedMBps) => _speedMBpsArgs,
+            nameof(SpeedText) => _speedTextArgs,
+            nameof(EstimatedSecondsRemaining) => _estimatedSecondsRemainingArgs,
+            nameof(TimeRemainingText) => _timeRemainingTextArgs,
+            _ => new PropertyChangedEventArgs(propertyName)
+        };
+            
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                handler(this, args);
+            }
+            else
+            {
+                // Use BeginInvoke (async) instead of Invoke (sync) to avoid blocking worker threads
+                dispatcher.BeginInvoke(() => handler(this, args), System.Windows.Threading.DispatcherPriority.DataBind);
+            }
         }
     }
 
@@ -171,8 +210,7 @@ namespace OpenWizz.UI.Services
     /// </summary>
     public class QueueOperationResult
     {
-        public bool Success { get; set; }
-        public string? ErrorMessage { get; set; }
-        public QueuedOperation? Operation { get; set; }
-    }
+    public bool Success { get; set; }
+    public string? ErrorMessage { get; set; }
+    public QueuedOperation? Operation { get; set; }
 }

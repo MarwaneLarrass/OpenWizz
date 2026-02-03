@@ -63,13 +63,37 @@
     <ClCompile Include="..\main\core\OperationCallback.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
-    <ClCompile Include="..\main\core\UserAccountManager.cpp">
+    <ClCompile Include="..\main\core\UserAccountCore.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\UserAccountGroups.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\UserAccountSecurity.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\UserAccountPermissions.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\UserAccountLogonRights.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\UserAccountProfileSetup.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
     <ClCompile Include="..\main\core\UserManifest.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
-    <ClCompile Include="..\main\core\Types.cpp">
+    <ClCompile Include="..\main\core\FileOperations.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\RegistryOperations.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\ProfileSizeCalculator.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\CompressionEngine.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
   </ItemGroup>
@@ -88,6 +112,12 @@
       <Filter>Source Files\System</Filter>
     </ClCompile>
     <ClCompile Include="..\main\system\SecurityValidator.cpp">
+      <Filter>Source Files\System</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\system\SecurityUtils.cpp">
+      <Filter>Source Files\System</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\system\ProfileSecurityManager.cpp">
       <Filter>Source Files\System</Filter>
     </ClCompile>
     <ClCompile Include="..\main\system\ShellFolderRedirection.cpp">
@@ -117,6 +147,12 @@
     <ClCompile Include="..\main\io\Compression.cpp">
       <Filter>Source Files\IO</Filter>
     </ClCompile>
+    <ClCompile Include="..\main\io\CompressionUtils.cpp">
+      <Filter>Source Files\IO</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\io\ArchiveValidation.cpp">
+      <Filter>Source Files\IO</Filter>
+    </ClCompile>
     <ClCompile Include="..\main\io\Config.cpp">
       <Filter>Source Files\IO</Filter>
     </ClCompile>
@@ -130,6 +166,12 @@
       <Filter>Source Files\IO</Filter>
     </ClCompile>
     <ClCompile Include="..\main\io\ProcessRunner.cpp">
+      <Filter>Source Files\IO</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\io\ZstdStream.cpp">
+      <Filter>Source Files\IO</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\io\AsyncCopyEngine.cpp">
       <Filter>Source Files\IO</Filter>
     </ClCompile>
   </ItemGroup>
@@ -232,6 +274,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\Compression.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\CompressionUtils.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\ArchiveValidation.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\Config.hpp">
@@ -373,6 +421,33 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\WifiExportResult.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\CompressionEngine.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\FileOperations.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\ProfileSizeCalculator.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\RegistryOperations.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\SecurityUtils.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\ProfileSecurityManager.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\ZstdStream.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\AsyncCopyEngine.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\DirectIoUtils.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -18,36 +18,6 @@
   </data>
   <data name="App_Version" xml:space="preserve">
     <value>Versión {0}</value>
-  </data>
-  <data name="Button_Apply" xml:space="preserve">
-    <value>Aplicar</value>
-  </data>
-  <data name="Button_Cancel" xml:space="preserve">
-    <value>Cancelar</value>
-  </data>
-  <data name="Button_Close" xml:space="preserve">
-    <value>Cerrar</value>
-  </data>
-  <data name="Button_Delete" xml:space="preserve">
-    <value>Eliminar</value>
-  </data>
-  <data name="Button_Edit" xml:space="preserve">
-    <value>Editar</value>
-  </data>
-  <data name="Button_No" xml:space="preserve">
-    <value>No</value>
-  </data>
-  <data name="Button_OK" xml:space="preserve">
-    <value>Aceptar</value>
-  </data>
-  <data name="Button_Refresh" xml:space="preserve">
-    <value>Actualizar</value>
-  </data>
-  <data name="Button_Save" xml:space="preserve">
-    <value>Guardar</value>
-  </data>
-  <data name="Button_Yes" xml:space="preserve">
-    <value>Sí</value>
   </data>
   <data name="Common_Add" xml:space="preserve">
     <value>Agregar</value>
@@ -154,14 +124,8 @@
   <data name="Dialog_FolderSelection" xml:space="preserve">
     <value>Selección de Carpeta</value>
   </data>
-  <data name="Dialog_PasswordInput_Cancel" xml:space="preserve">
-    <value>Cancelar</value>
-  </data>
   <data name="Dialog_PasswordInput_Message" xml:space="preserve">
     <value>Ingrese la contraseña para abrir el archivo:</value>
-  </data>
-  <data name="Dialog_PasswordInput_OK" xml:space="preserve">
-    <value>Aceptar</value>
   </data>
   <data name="Dialog_PasswordInput_Placeholder" xml:space="preserve">
     <value>Ingrese contraseña</value>

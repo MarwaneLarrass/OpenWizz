@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -24,6 +24,13 @@
     <ProjectGuid>{98745799-112f-4c70-a599-934f10427172}</ProjectGuid>
     <RootNamespace>OpenWizzDLL</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <!-- vcpkg Integration -->
+  <PropertyGroup>
+    <VcpkgEnabled>true</VcpkgEnabled>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows-static</VcpkgTriplet>
+    <VcpkgManifestRoot>$(SolutionDir)</VcpkgManifestRoot>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
@@ -203,10 +210,12 @@
   <!-- DLL-specific source files only -->
   <ItemGroup>
     <ClInclude Include="CoreApiExports_Security_Internal.hpp" />
+    <ClInclude Include="MigrationExportsInternal.hpp" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="CoreApiExports_Internal.hpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="CoreApiExports_AdvancedFeatures.cpp" />
     <ClCompile Include="CoreApiExports_Security_FileOps.cpp" />
     <ClCompile Include="CoreApiExports_Security_Helpers.cpp" />
     <ClCompile Include="CoreApiExports_Security_Main.cpp" />
@@ -220,6 +229,7 @@
     </ClCompile>
     <ClCompile Include="CoreApiExportsAdvanced.cpp" />
     <ClCompile Include="MigrationExports.cpp" />
+    <ClCompile Include="MigrationExportsImpl.cpp" />
     <ClCompile Include="LocalizationExports.cpp" />
     <ClCompile Include="DependencyManagerExports.cpp" />
     <ClCompile Include="CoreApiPerformance.cpp" />
@@ -231,6 +241,8 @@
     <ClCompile Include="CoreApiExports_ImportExport.cpp" />
     <ClCompile Include="CoreApiExports_UserAccount.cpp" />
     <ClCompile Include="CoreApiExports_Utilities.cpp" />
+    <ClCompile Include="SecurityExports.cpp" />
+    <ClCompile Include="PrivilegeExports.cpp" />
   </ItemGroup>
   <!-- Project Reference to Core Library -->
   <ItemGroup>

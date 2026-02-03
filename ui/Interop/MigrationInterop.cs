@@ -1,22 +1,19 @@
-// ============================================================================
-// MigrationInterop.cs
-// P/Invoke Wrappers for Advanced Migration Features
-//
-// Purpose:
-// - Provide C# interface to SID translation
-// - Provide C# interface to registry remapping
-// - Provide C# interface to shell folder redirection
-// - Support domain/Azure AD migration
-//
-// Features:
-// 1. SID Translation (ACL migration between users)
-// 2. Registry Remapping (path and username updates)
-// 3. Shell Folder Redirection (Documents, Desktop, etc.)
-// 4. Domain Detection (local, domain, Azure AD)
-// 5. Complete Profile Migration (all-in-one)
-//
-// Copyright (c) 2025-2026 OpenWizz
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Collections.Generic;
@@ -324,6 +321,51 @@ namespace OpenWizz.UI
     }
 
     /// <summary>
+    /// Compression algorithm selection for archive creation.
+    /// </summary>
+    public enum CompressionAlgo
+    {
+        /// <summary>
+        /// Use built-in Windows tar.exe with ZIP/Deflate (always available).
+        /// </summary>
+        Native = 0,
+        
+        /// <summary>
+        /// Use Zstandard compression (requires libzstd.dll).
+        /// Provides better compression ratio and speed than Deflate.
+        /// </summary>
+        Zstd = 1,
+        
+        /// <summary>
+        /// No compression - store files uncompressed.
+        /// Fastest option, useful for already compressed data.
+        /// </summary>
+        Store = 2
+    }
+
+    /// <summary>
+    /// Compression level for archive creation.
+    /// Maps to algorithm-specific levels internally.
+    /// </summary>
+    public enum CompressionLevel
+    {
+        /// <summary>
+        /// Fastest compression, lowest ratio. Zstd level 1.
+        /// </summary>
+        Low = 0,
+        
+        /// <summary>
+        /// Balanced speed and compression. Zstd level 3.
+        /// </summary>
+        Normal = 1,
+        
+        /// <summary>
+        /// Maximum compression, slower. Zstd level 19.
+        /// </summary>
+        High = 2
+    }
+
+    /// <summary>
     /// Migration options for profile migration
     /// </summary>
     public class MigrationOptions
@@ -341,6 +383,17 @@ namespace OpenWizz.UI
         public bool TranslateDacl { get; set; } = true;
         public bool TranslateSacl { get; set; } = false;
         public bool PreserveNetworkRedirections { get; set; } = true;
+        
+        /// <summary>
+        /// Compression algorithm to use for archive creation.
+        /// Default is Native (built-in Windows compression).
+        /// </summary>
+        public CompressionAlgo CompressionAlgorithm { get; set; } = CompressionAlgo.Native;
+        
+        /// <summary>
+        /// Compression level. Only applies when CompressionAlgorithm is Zstd.
+        /// </summary>
+        public CompressionLevel CompressionLevel { get; set; } = CompressionLevel.Normal;
     }
 
     /// <summary>

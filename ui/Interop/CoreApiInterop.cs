@@ -1,19 +1,19 @@
-// ============================================================================
-// CoreApiInterop.cs
-// Optimized P/Invoke wrapper for CoreApi DLL - .NET 10 Enhanced
-//
-// Purpose:
-// - Provide safe managed interface to native CoreApi
-// - Handle marshaling efficiently
-// - Manage native resources with IDisposable pattern
-// - Support both x86 (32-bit) and x64 (64-bit) architectures
-//
-// CRITICAL: All structs MUST match C++ exactly!
-// C# MarshalAs(UnmanagedType.Bool) = 4 bytes (BOOL/int32)
-// C++ bool = 1 byte - Use int32_t in C++ instead!
-//
-// Copyright (c) 2025 - OpenWizz
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Collections.Generic;
@@ -25,6 +25,48 @@ using System.Text;
 
 namespace OpenWizz.UI.Interop
 {
+    // =========================================================================
+    // Shared String Marshalling Helpers
+    // =========================================================================
+
+    /// <summary>
+    /// Shared helper for efficient string marshalling in custom marshallers
+    /// </summary>
+    internal static class StringMarshalHelper
+    {
+        /// <summary>
+        /// Efficiently copy managed string to unmanaged fixed char buffer
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static unsafe void CopyString(string? source, char* dest, int maxLength)
+        {
+            if (string.IsNullOrEmpty(source))
+            {
+                dest[0] = '\0';
+                return;
+            }
+            
+            ReadOnlySpan<char> sourceSpan = source.AsSpan();
+            int len = Math.Min(sourceSpan.Length, maxLength - 1);
+            
+            fixed (char* srcPtr = sourceSpan)
+            {
+                Buffer.MemoryCopy(srcPtr, dest, maxLength * sizeof(char), len * sizeof(char));
+            }
+            dest[len] = '\0';
+        }
+
+        /// <summary>
+        /// Efficiently create managed string from null-terminated unmanaged char buffer
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static unsafe string CreateString(char* source)
+        {
+            if (source == null) return string.Empty;
+            return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(source).ToString();
+        }
+    }
+
     // =========================================================================
     // Custom Marshallers for LibraryImport source generation
     // These enable compile-time P/Invoke marshalling for complex structs
@@ -49,8 +91,8 @@ namespace OpenWizz.UI.Interop
             var unmanaged = new NativeErrorUnmanaged { Code = managed.Code };
             unsafe
             {
-                CopyString(managed.Message, unmanaged.Message, 512);
-                CopyString(managed.Context, unmanaged.Context, 128);
+                StringMarshalHelper.CopyString(managed.Message, unmanaged.Message, 512);
+                StringMarshalHelper.CopyString(managed.Context, unmanaged.Context, 128);
             }
             return unmanaged;
         }
@@ -62,23 +104,10 @@ namespace OpenWizz.UI.Interop
                 return new NativeError
                 {
                     Code = unmanaged.Code,
-                    Message = new string(unmanaged.Message),
-                    Context = new string(unmanaged.Context)
+                    Message = StringMarshalHelper.CreateString(unmanaged.Message),
+                    Context = StringMarshalHelper.CreateString(unmanaged.Context)
                 };
             }
-        }
-
-        private static unsafe void CopyString(string? source, char* dest, int maxLength)
-        {
-            if (string.IsNullOrEmpty(source))
-            {
-                dest[0] = '\0';
-                return;
-            }
-            int len = Math.Min(source.Length, maxLength - 1);
-            for (int i = 0; i < len; i++)
-                dest[i] = source[i];
-            dest[len] = '\0';
         }
     }
 
@@ -142,10 +171,10 @@ namespace OpenWizz.UI.Interop
             };
             unsafe
             {
-                CopyString(managed.Username, unmanaged.Username, 256);
-                CopyString(managed.Path, unmanaged.Path, 260);
-                CopyString(managed.Sid, unmanaged.Sid, 128);
-                CopyString(managed.DomainName, unmanaged.DomainName, 128);
+                StringMarshalHelper.CopyString(managed.Username, unmanaged.Username, 256);
+                StringMarshalHelper.CopyString(managed.Path, unmanaged.Path, 260);
+                StringMarshalHelper.CopyString(managed.Sid, unmanaged.Sid, 128);
+                StringMarshalHelper.CopyString(managed.DomainName, unmanaged.DomainName, 128);
             }
             return unmanaged;
         }
@@ -156,26 +185,18 @@ namespace OpenWizz.UI.Interop
             {
                 return new NativeProfile
                 {
-                    Username = new string(unmanaged.Username),
-                    Path = new string(unmanaged.Path),
-                    Sid = new string(unmanaged.Sid),
+                    Username = StringMarshalHelper.CreateString(unmanaged.Username),
+                    Path = StringMarshalHelper.CreateString(unmanaged.Path),
+                    Sid = StringMarshalHelper.CreateString(unmanaged.Sid),
                     Status = unmanaged.Status,
                     IsDomainInt = unmanaged.IsDomainInt,
                     HasLocalProfileInt = unmanaged.HasLocalProfileInt,
                     IsLoadedInt = unmanaged.IsLoadedInt,
                     ProfileSize = unmanaged.ProfileSize,
-                    DomainName = new string(unmanaged.DomainName),
+                    DomainName = StringMarshalHelper.CreateString(unmanaged.DomainName),
                     LastUseTime = unmanaged.LastUseTime
                 };
             }
-        }
-
-        private static unsafe void CopyString(string? source, char* dest, int maxLength)
-        {
-            if (string.IsNullOrEmpty(source)) { dest[0] = '\0'; return; }
-            int len = Math.Min(source.Length, maxLength - 1);
-            for (int i = 0; i < len; i++) dest[i] = source[i];
-            dest[len] = '\0';
         }
     }
 
@@ -207,8 +228,8 @@ namespace OpenWizz.UI.Interop
             };
             unsafe
             {
-                CopyString(managed.ExistingProfilePath, unmanaged.ExistingProfilePath, 260);
-                CopyString(managed.Username, unmanaged.Username, 256);
+                StringMarshalHelper.CopyString(managed.ExistingProfilePath, unmanaged.ExistingProfilePath, 260);
+                StringMarshalHelper.CopyString(managed.Username, unmanaged.Username, 256);
             }
             return unmanaged;
         }
@@ -220,21 +241,13 @@ namespace OpenWizz.UI.Interop
                 return new NativeProfileConflictInfo
                 {
                     ProfileExistsInt = unmanaged.ProfileExistsInt,
-                    ExistingProfilePath = new string(unmanaged.ExistingProfilePath),
+                    ExistingProfilePath = StringMarshalHelper.CreateString(unmanaged.ExistingProfilePath),
                     ExistingProfileSize = unmanaged.ExistingProfileSize,
                     ExistingProfileLastModified = unmanaged.ExistingProfileLastModified,
                     IsProfileLoadedInt = unmanaged.IsProfileLoadedInt,
-                    Username = new string(unmanaged.Username)
+                    Username = StringMarshalHelper.CreateString(unmanaged.Username)
                 };
             }
-        }
-
-        private static unsafe void CopyString(string? source, char* dest, int maxLength)
-        {
-            if (string.IsNullOrEmpty(source)) { dest[0] = '\0'; return; }
-            int len = Math.Min(source.Length, maxLength - 1);
-            for (int i = 0; i < len; i++) dest[i] = source[i];
-            dest[len] = '\0';
         }
     }
 
@@ -263,9 +276,9 @@ namespace OpenWizz.UI.Interop
             };
             unsafe
             {
-                CopyString(managed.Username, unmanaged.Username, 256);
-                CopyString(managed.FullName, unmanaged.FullName, 256);
-                CopyString(managed.Description, unmanaged.Description, 512);
+                StringMarshalHelper.CopyString(managed.Username, unmanaged.Username, 256);
+                StringMarshalHelper.CopyString(managed.FullName, unmanaged.FullName, 256);
+                StringMarshalHelper.CopyString(managed.Description, unmanaged.Description, 512);
             }
             return unmanaged;
         }
@@ -276,21 +289,13 @@ namespace OpenWizz.UI.Interop
             {
                 return new NativeUserInfo
                 {
-                    Username = new string(unmanaged.Username),
-                    FullName = new string(unmanaged.FullName),
-                    Description = new string(unmanaged.Description),
+                    Username = StringMarshalHelper.CreateString(unmanaged.Username),
+                    FullName = StringMarshalHelper.CreateString(unmanaged.FullName),
+                    Description = StringMarshalHelper.CreateString(unmanaged.Description),
                     IsAdminInt = unmanaged.IsAdminInt,
                     IsDisabledInt = unmanaged.IsDisabledInt
                 };
             }
-        }
-
-        private static unsafe void CopyString(string? source, char* dest, int maxLength)
-        {
-            if (string.IsNullOrEmpty(source)) { dest[0] = '\0'; return; }
-            int len = Math.Min(source.Length, maxLength - 1);
-            for (int i = 0; i < len; i++) dest[i] = source[i];
-            dest[len] = '\0';
         }
     }
 
@@ -315,10 +320,10 @@ namespace OpenWizz.UI.Interop
             var unmanaged = new NativeCreateUserOptionsUnmanaged { MakeAdministrator = managed.MakeAdministrator };
             unsafe
             {
-                CopyString(managed.Username, unmanaged.Username, 256);
-                CopyString(managed.Password, unmanaged.Password, 256);
-                CopyString(managed.FullName, unmanaged.FullName, 256);
-                CopyString(managed.Description, unmanaged.Description, 512);
+                StringMarshalHelper.CopyString(managed.Username, unmanaged.Username, 256);
+                StringMarshalHelper.CopyString(managed.Password, unmanaged.Password, 256);
+                StringMarshalHelper.CopyString(managed.FullName, unmanaged.FullName, 256);
+                StringMarshalHelper.CopyString(managed.Description, unmanaged.Description, 512);
             }
             return unmanaged;
         }
@@ -329,22 +334,13 @@ namespace OpenWizz.UI.Interop
             {
                 return new NativeCreateUserOptions
                 {
-                    Username = new string(unmanaged.Username),
-                    Password = new string(unmanaged.Password),
-                    FullName = new string(unmanaged.FullName),
-                    Description = new string(unmanaged.Description),
+                    Username = StringMarshalHelper.CreateString(unmanaged.Username),
+                    Password = StringMarshalHelper.CreateString(unmanaged.Password),
+                    FullName = StringMarshalHelper.CreateString(unmanaged.FullName),
+                    Description = StringMarshalHelper.CreateString(unmanaged.Description),
                     MakeAdministrator = unmanaged.MakeAdministrator
                 };
             }
-        }
-
-
-        private static unsafe void CopyString(string? source, char* dest, int maxLength)
-        {
-            if (string.IsNullOrEmpty(source)) { dest[0] = '\0'; return; }
-            int len = Math.Min(source.Length, maxLength - 1);
-            for (int i = 0; i < len; i++) dest[i] = source[i];
-            dest[len] = '\0';
         }
     }
 

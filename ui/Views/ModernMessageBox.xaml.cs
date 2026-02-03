@@ -19,13 +19,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Windows;
-using System.Windows.Input;
-using System.Windows.Media;
-using OpenWizz.UI.Helpers;
-using OpenWizz.UI.Services;
-
 namespace OpenWizz.UI.Views
 {
     /// <summary>
@@ -140,22 +133,23 @@ namespace OpenWizz.UI.Views
             switch (buttons)
             {
                 case ModernMessageBoxButtons.OK:
-                    btn1Text = loc.GetString("Button.OK");
+                    btn1Text = loc.GetString("Common.OK");
                     break;
                 case ModernMessageBoxButtons.OKCancel:
-                    btn1Text = loc.GetString("Button.OK");
-                    btn2Text = loc.GetString("Button.Cancel");
+                    btn1Text = loc.GetString("Common.OK");
+                    btn2Text = loc.GetString("Common.Cancel");
                     break;
                 case ModernMessageBoxButtons.YesNo:
-                    btn1Text = loc.GetString("Button.Yes");
-                    btn2Text = loc.GetString("Button.No");
+                    btn1Text = loc.GetString("Common.Yes");
+                    btn2Text = loc.GetString("Common.No");
                     break;
                 case ModernMessageBoxButtons.YesNoCancel:
-                    btn1Text = loc.GetString("Button.Yes");
-                    btn2Text = loc.GetString("Button.No");
-                    btn3Text = loc.GetString("Button.Cancel");
+                    btn1Text = loc.GetString("Common.Yes");
+                    btn2Text = loc.GetString("Common.No");
+                    btn3Text = loc.GetString("Common.Cancel");
                     break;
             }
+
 
             return ShowCustom(message, title, type, buttons, btn1Text!, btn2Text, btn3Text, owner);
         }
@@ -176,23 +170,50 @@ namespace OpenWizz.UI.Views
             var dialog = new ModernMessageBox();
             dialog.Configure(message, title, type, buttons, button1Text, button2Text, button3Text);
 
+            // Always set Topmost to ensure dialog appears above the application
+            dialog.Topmost = true;
+            
+            // Always reset position - don't remember last position
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+
             // Set owner
             if (owner != null)
             {
                 dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            else if (Application.Current?.MainWindow != null)
+            {
+                // Use MainWindow as owner for proper dialog behavior
+                dialog.Owner = Application.Current.MainWindow;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
             else if (Application.Current?.Windows != null)
             {
-                // Try to find the active window
+                // Try to find the active window as fallback
                 foreach (Window window in Application.Current.Windows)
                 {
                     if (window.IsActive && window != dialog)
                     {
                         dialog.Owner = window;
+                        dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
                         break;
                     }
                 }
+                
+                // If no owner found, center on screen
+                if (dialog.Owner == null)
+                {
+                    dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                }
             }
+            else
+            {
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+            
+            // After Topmost shows the dialog, disable it so it doesn't stay on top forever
+            dialog.Activated += (s, e) => { dialog.Topmost = false; };
 
             dialog.ShowDialog();
             return dialog.Result;

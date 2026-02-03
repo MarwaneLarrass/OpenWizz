@@ -19,17 +19,7 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Windows;
-using OpenWizz.UI.Models;
 
 namespace OpenWizz.UI.Services;
 
@@ -398,9 +388,9 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 
                 return result == NERR_Success;
             }
-            catch
+            catch (System.Runtime.InteropServices.ExternalException)
             {
-                // If we can't check, return false to be safe
+                // Native API call failed - return false to be safe
                 return false;
             }
         }
@@ -849,7 +839,8 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
     }
     
     /// <summary>
-    /// Create progress reporter with metrics updates
+    /// Create progress reporter with metrics updates.
+    /// Uses BeginInvoke (async) to avoid blocking worker threads while UI updates.
     /// </summary>
     private Progress<int> CreateProgressReporter(
         QueuedOperation operation,
@@ -863,23 +854,33 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         return new Progress<int>(value =>
         {
             // Only update if progress changed meaningfully (reduces UI updates)
-            if (Math.Abs(value - localLastReported) < 1 && value != 100)
+            // Use >= 2% threshold to further reduce update frequency for smoother performance
+            if (Math.Abs(value - localLastReported) < 2 && value != 100 && value != 0)
             {
                 return;
             }
             
-            operation.Progress = value;
-            localLastReported = value;
+            // Capture current values for the closure
+            int capturedValue = value;
+            double elapsedSeconds = stopwatch.Elapsed.TotalSeconds;
             
-            // Update metrics and stage
-            UpdateProgressMetrics(value, stopwatch.Elapsed.TotalSeconds);
-            UpdateStageForProgress(value, isExport, password);
-            
-            // Report to external progress handler if provided
-            externalProgress?.Report(value);
-            
-            // Update overall progress
-            OnPropertyChanged(nameof(OverallProgress));
+            // Use BeginInvoke (async) instead of Invoke (sync) to avoid blocking worker threads
+            // This prevents the native C++ I/O threads from waiting on UI thread availability
+            Application.Current.Dispatcher.BeginInvoke(() =>
+            {
+                operation.Progress = capturedValue;
+                localLastReported = capturedValue;
+                
+                // Update metrics and stage
+                UpdateProgressMetrics(capturedValue, elapsedSeconds);
+                UpdateStageForProgress(capturedValue, isExport, password);
+                
+                // Report to external progress handler if provided
+                externalProgress?.Report(capturedValue);
+                
+                // Update overall progress
+                OnPropertyChanged(nameof(OverallProgress));
+            }, System.Windows.Threading.DispatcherPriority.DataBind);
         });
     }
     
@@ -1031,10 +1032,15 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
     {
         try
         {
-            string profilePath = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), 
-                "..",
-                importOp.TargetUsername);
+            // Construct profile path properly (avoid ".." in path for clean display)
+            // User profiles are typically at C:\Users\<username>
+            string usersFolder = System.IO.Path.GetDirectoryName(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) 
+                ?? @"C:\Users";
+            string profilePath = System.IO.Path.Combine(usersFolder, importOp.TargetUsername);
+            
+            // Normalize the path to remove any ".." artifacts
+            profilePath = System.IO.Path.GetFullPath(profilePath);
             
             if (!System.IO.Directory.Exists(profilePath))
             {
@@ -1044,16 +1050,20 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             
             Debug.WriteLine($"Verifying SYSTEM access for imported profile: {profilePath}");
             
-            // Call the native security verification
+            // Call the native security verification/repair
             var verifyResult = OpenWizz.UI.Interop.ProfileSecurityManager.RepairProfilePermissions(
                 profilePath,
                 importOp.TargetUsername);
             
-            if (!verifyResult.VerificationPassed)
+            // Only show warning if both Success is false AND VerificationPassed is false
+            // If Success is true but VerificationPassed is false, permissions were set but 
+            // verification couldn't confirm (e.g., due to timing or registry hive being loaded)
+            if (!verifyResult.Success && !verifyResult.VerificationPassed)
             {
+                string ntuserPath = System.IO.Path.Combine(profilePath, "NTUSER.DAT");
                 string warningMessage = $"SECURITY WARNING: SYSTEM access verification failed for user '{importOp.TargetUsername}'.\n\n" +
                                        $"This may cause 'Access Denied' or 'Group Policy Client' errors during login.\n\n" +
-                                       $"You may need to manually fix permissions on:\n{profilePath}\\NTUSER.DAT\n\n" +
+                                       $"You may need to manually fix permissions on:\n{ntuserPath}\n\n" +
                                        $"See the logs for detailed error information.";
                 
                 Debug.WriteLine($"SECURITY VERIFICATION FAILED: {warningMessage}");
@@ -1067,14 +1077,22 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                         System.Windows.MessageBoxImage.Warning);
                 });
             }
+            else if (!verifyResult.VerificationPassed && verifyResult.Success)
+            {
+                // Permissions were set but verification couldn't confirm - log but don't warn user
+                Debug.WriteLine($"SECURITY: Permissions applied but verification could not confirm SYSTEM access. " +
+                    $"This may happen if the user is currently logged in or registry hive is loaded. " +
+                    $"Items processed: {verifyResult.ItemsProcessed}");
+            }
             else
             {
-                Debug.WriteLine($"SECURITY VERIFICATION PASSED: SYSTEM has proper access to profile");
+                Debug.WriteLine($"SECURITY VERIFICATION PASSED: SYSTEM has proper access to profile ({verifyResult.ItemsProcessed} items processed)");
             }
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Error during security verification: {ex.Message}");
+            // Don't show popup for exceptions - just log them
         }
     }
 

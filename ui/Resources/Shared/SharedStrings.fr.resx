@@ -30,6 +30,7 @@
   <data name="Common_Add" xml:space="preserve">
     <value>Ajouter</value>
   </data>
+
   <data name="Common_All" xml:space="preserve">
     <value>Tout</value>
   </data>
@@ -132,14 +133,8 @@
   <data name="Dialog_FolderSelection" xml:space="preserve">
     <value>Sélection de dossier</value>
   </data>
-  <data name="Dialog_PasswordInput_Cancel" xml:space="preserve">
-    <value>Annuler</value>
-  </data>
   <data name="Dialog_PasswordInput_Message" xml:space="preserve">
     <value>Entrez le mot de passe pour ouvrir l'archive :</value>
-  </data>
-  <data name="Dialog_PasswordInput_OK" xml:space="preserve">
-    <value>OK</value>
   </data>
   <data name="Dialog_PasswordInput_Placeholder" xml:space="preserve">
     <value>Entrez le mot de passe</value>
@@ -150,6 +145,7 @@
   <data name="Dialog_PasswordInput_Title" xml:space="preserve">
     <value>Mot de passe requis</value>
   </data>
+
   <data name="Dialog_SelectArchive" xml:space="preserve">
     <value>Sélectionner l'archive de profil</value>
   </data>
@@ -494,35 +490,5 @@ Vous devrez peut-être configurer manuellement :
   </data>
   <data name="Validation_TargetUser" xml:space="preserve">
     <value>Utilisateur cible</value>
-  </data>
-  <data name="Button_Apply" xml:space="preserve">
-    <value>Appliquer</value>
-  </data>
-  <data name="Button_Yes" xml:space="preserve">
-    <value>Oui</value>
-  </data>
-  <data name="Button_Save" xml:space="preserve">
-    <value>Sauvegarder</value>
-  </data>
-  <data name="Button_Refresh" xml:space="preserve">
-    <value>Actualiser</value>
-  </data>
-  <data name="Button_OK" xml:space="preserve">
-    <value>Ok</value>
-  </data>
-  <data name="Button_No" xml:space="preserve">
-    <value>Non</value>
-  </data>
-  <data name="Button_Edit" xml:space="preserve">
-    <value>Editer</value>
-  </data>
-  <data name="Button_Delete" xml:space="preserve">
-    <value>Supprimer</value>
-  </data>
-  <data name="Button_Close" xml:space="preserve">
-    <value>Fermer</value>
-  </data>
-  <data name="Button_Cancel" xml:space="preserve">
-    <value>Annuler</value>
   </data>
 </root>

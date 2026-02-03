@@ -26,6 +26,14 @@
 #include <array>
 #include <cstdint>
 
+// Undefine Windows macros that conflict with our method names
+#ifdef EncryptFile
+#undef EncryptFile
+#endif
+#ifdef DecryptFile
+#undef DecryptFile
+#endif
+
 namespace MigrationTool {
 namespace Crypto {
 

@@ -1,10 +1,10 @@
 // ============================================================================
 // Compression.cpp
-// Module de compression/décompression pour MigrationTool DLL
+// Compression/decompression module for MigrationTool DLL
 // 
-// Responsabilités:
-// - Création d'archives (ZIP via tar.exe, extensible à 7z)
-// - Extraction d'archives
+// Responsibilities:
+// - Archive creation (TAR+zstd for .wizz.zst)
+// - Archive extraction (zstd+TAR decompression)
 // - Secure archive with encryption and integrity
 //
 // Note: Utility functions are in CompressionUtils.cpp
@@ -23,6 +23,7 @@
 #include "../header/CryptoEngine.hpp"
 #include "../header/IntegrityVerifier.hpp"
 #include "../header/SanitizationFilter.hpp"
+#include "../header/ZstdStream.hpp"
 #include <windows.h>
 #include <iostream>
 #include <fstream>
@@ -52,7 +53,7 @@ namespace MigrationTool {
         ProcessRunner processRunner;
 
         try {
-            // 1. Log et validations initiales
+            // 1. Log and initial validations
             logger->Info(L"=== CREATE ARCHIVE START ===", L"CreateArchive");
             logger->Info(L"Archive path: " + archivePath, L"CreateArchive");
             logger->Info(L"Source paths count: " + std::to_wstring(sourcePaths.size()), L"CreateArchive");
@@ -73,7 +74,7 @@ namespace MigrationTool {
                 return result;
             }
 
-            // 2. Validation des chemins sources
+            // 2. Source paths validation
             logger->Debug(L"Validating source paths...", L"CreateArchive");
             std::vector<std::wstring> validPaths = ValidateSourcePaths(sourcePaths);
 
@@ -93,7 +94,7 @@ namespace MigrationTool {
                 logger->Debug(L"  Source: " + validPath, L"CreateArchive");
             }
 
-            // 3. Calcul de la taille d'entrée
+            // 3. Input size calculation
             logger->Info(L"Calculating input size...", L"CreateArchive");
             LogInfoInternal(L"Calculating input size...");
             result.inputBytes = CalculateInputSize(validPaths);
@@ -105,7 +106,7 @@ namespace MigrationTool {
                 logger->Warn(L"WARNING: Input size is 0 bytes - source paths may be empty or inaccessible", L"CreateArchive");
             }
 
-            // 4. Préparation du répertoire de destination
+            // 4. Destination directory preparation
             std::filesystem::path destPath(archivePath);
             if (destPath.has_parent_path()) {
                 try {
@@ -119,7 +120,7 @@ namespace MigrationTool {
                 }
             }
 
-            // 5. Création de la liste de fichiers temporaire
+            // 5. Create temporary file list
             std::wstring listFilePath;
             try {
                 listFilePath = CreateFileList(validPaths, options.verbose);
@@ -131,7 +132,7 @@ namespace MigrationTool {
             }
             TemporaryFile tempFile(listFilePath);
 
-            // 6. Construction de la commande
+            // 6. Command construction
             CommandBuildResult cmdResult = BuildCreateArchiveCommand(
                 archivePath, listFilePath, validPaths, options, logger);
             
@@ -156,7 +157,7 @@ namespace MigrationTool {
                 return result;
             }
 
-            // 8. Exécution de la compression
+            // 8. Execute compression
             logger->Info(L"Starting compression...", L"CreateArchive");
             logger->Debug(L"Command: " + cmdResult.command, L"CreateArchive");
             LogInfoInternal(std::format(L"Compressing {} items...", validPaths.size()));
@@ -166,7 +167,7 @@ namespace MigrationTool {
             logger->Info(L"Compression command exit code: " + std::to_wstring(procResult.exitCode), L"CreateArchive");
             LogProcessStderr(procResult, logger);
 
-            // 9. Traitement du résultat
+            // 9. Process result
             if (procResult.IsSuccess()) {
                 HandleCompressionSuccess(result, procResult, destPath, logger);
             } else {
@@ -201,6 +202,7 @@ namespace MigrationTool {
 
     // =========================================================================
     // ExtractArchive Implementation
+    // Handles both .wizz.zst (zstd+TAR) and legacy formats
     // =========================================================================
 
     CompressionResult ExtractArchive(
@@ -216,153 +218,174 @@ namespace MigrationTool {
 
         auto* logger = OpLogger::Compression();
         OperationScope scope(logger, L"ExtractArchive", L"Compression");
-        ProcessRunner processRunner;
 
         try {
-            // 1. Log et validations initiales
             logger->Info(L"=== EXTRACT ARCHIVE START ===", L"ExtractArchive");
             logger->Info(L"Archive path: " + archivePath, L"ExtractArchive");
             logger->Info(L"Destination: " + destinationFolder, L"ExtractArchive");
-            logger->Info(L"Password provided: " + std::wstring(options.password.empty() ? L"No" : L"Yes"), L"ExtractArchive");
 
             if (archivePath.empty()) {
                 result.message = L"Archive path is empty";
                 logger->Error(result.message, L"ExtractArchive");
-                LogErrorInternal(result.message);
                 return result;
             }
 
             if (destinationFolder.empty()) {
                 result.message = L"Destination folder is empty";
                 logger->Error(result.message, L"ExtractArchive");
-                LogErrorInternal(result.message);
                 return result;
             }
 
-            if (!options.dryRun && !std::filesystem::exists(archivePath)) {
+            if (!std::filesystem::exists(archivePath)) {
                 result.message = std::format(L"Archive not found: {}", archivePath);
                 logger->Error(result.message, L"ExtractArchive");
-                LogErrorInternal(result.message);
                 return result;
             }
 
-            LogInfoInternal(std::format(L"Extracting archive: {}", archivePath));
-            LogInfoInternal(std::format(L"Destination: {}", destinationFolder));
+            // Create destination directory
+            std::filesystem::create_directories(destinationFolder);
 
-            // 2. Détection du format
-            OwCompressionFormat detectedFormat = (options.format != OwCompressionFormat::WizzFolder) 
-                ? options.format 
-                : DetectArchiveFormat(archivePath);
+            // Check if this is a .wizz.zst file (zstd compressed TAR)
+            std::wstring extension = std::filesystem::path(archivePath).extension().wstring();
+            std::wstring filename = std::filesystem::path(archivePath).filename().wstring();
+            bool isWizzZst = (filename.ends_with(L".wizz.zst") || filename.ends_with(L".WIZZ.ZST"));
 
-            // 3. Validation de l'intégrité de l'archive
-            if (!options.dryRun) {
-                logger->Info(L"Validating archive integrity...", L"ExtractArchive");
-                std::wstring validationError;
-                if (!ValidateArchiveIntegrity(archivePath, detectedFormat, validationError)) {
-                    result.message = L"Archive validation failed: " + validationError;
+            if (isWizzZst) {
+                // Handle .wizz.zst (zstd+TAR) extraction
+                logger->Info(L"Detected .wizz.zst format (zstd+TAR)", L"ExtractArchive");
+                
+                // Step 1: Decompress zstd to TAR
+                std::wstring tempTarPath = destinationFolder + L"\\__temp_extract__.tar";
+                
+                logger->Info(L"Decompressing zstd...", L"ExtractArchive");
+                
+                ZstdStream zstdDecompressor;
+                ZstdStreamOptions zstdOpts;
+                zstdOpts.enableChecksum = true;
+                
+                bool decompSuccess = zstdDecompressor.DecompressFile(
+                    archivePath,
+                    tempTarPath,
+                    zstdOpts
+                );
+                
+                if (!decompSuccess) {
+                    result.message = L"Zstd decompression failed: " + zstdDecompressor.GetLastError();
                     logger->Error(result.message, L"ExtractArchive");
-                    logger->Error(L"VALIDATION FAILURE DETAILS:", L"ExtractArchive");
-                    logger->Error(L"  Archive: " + archivePath, L"ExtractArchive");
-                    logger->Error(L"  Error: " + validationError, L"ExtractArchive");
-                    LogErrorInternal(result.message);
                     return result;
                 }
-                logger->Success(L"Archive header validation passed", L"ExtractArchive");
-                LogInfoInternal(L"Archive header validation passed");
-            }
-
-            // 4. Lecture de la taille de l'archive
-            if (!options.dryRun) {
-                try {
-                    result.inputBytes = std::filesystem::file_size(archivePath);
-                    logger->Info(L"Archive size: " + std::to_wstring(result.inputBytes) + 
-                        L" bytes (" + std::to_wstring(result.inputBytes / 1024 / 1024) + L" MB)", L"ExtractArchive");
-                    LogInfoInternal(std::format(L"Archive size: {} MB", result.inputBytes / 1024 / 1024));
-                        
-                    if (result.inputBytes < 22) {
-                        logger->Warn(L"WARNING: Archive file is too small to be valid", L"ExtractArchive");
+                
+                logger->Success(L"Zstd decompression complete", L"ExtractArchive");
+                
+                // Step 2: Extract TAR using Windows tar.exe
+                logger->Info(L"Extracting TAR archive...", L"ExtractArchive");
+                
+                std::wstring tarCommand = std::format(
+                    LR"(tar.exe -xf "{}" -C "{}")",
+                    tempTarPath,
+                    destinationFolder
+                );
+                
+                STARTUPINFOW si = {};
+                si.cb = sizeof(si);
+                si.dwFlags = STARTF_USESHOWWINDOW;
+                si.wShowWindow = SW_HIDE;
+                
+                PROCESS_INFORMATION pi = {};
+                
+                std::vector<wchar_t> cmdLine(tarCommand.begin(), tarCommand.end());
+                cmdLine.push_back(L'\0');
+                
+                if (CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, FALSE,
+                    CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+                {
+                    // Wait with timeout (30 minutes max for large archives)
+                    constexpr DWORD EXTRACTION_TIMEOUT_MS = 30 * 60 * 1000;
+                    DWORD waitResult = WaitForSingleObject(pi.hProcess, EXTRACTION_TIMEOUT_MS);
+                    
+                    DWORD exitCode = 0;
+                    
+                    if (waitResult == WAIT_TIMEOUT) {
+                        // Process is still running after timeout - terminate it
+                        logger->Warn(L"TAR extraction timeout - terminating process", L"ExtractArchive");
+                        TerminateProcess(pi.hProcess, 1);
+                        exitCode = 1;
+                    } else {
+                        GetExitCodeProcess(pi.hProcess, &exitCode);
+                    }
+                    
+                    CloseHandle(pi.hProcess);
+                    CloseHandle(pi.hThread);
+                    
+                    // Clean up temporary TAR file
+                    if (std::filesystem::exists(tempTarPath)) {
+                        try {
+                            std::filesystem::remove(tempTarPath);
+                        } catch (const std::exception& e) {
+                            logger->Warn(L"Failed to cleanup temp TAR: " + StringToWString(e.what()), L"ExtractArchive");
+                        }
+                    }
+                    
+                    if (waitResult == WAIT_TIMEOUT) {
+                        result.message = L"TAR extraction timed out after 30 minutes";
+                        logger->Error(result.message, L"ExtractArchive");
+                        return result;
+                    }
+                    
+                    if (exitCode != 0) {
+                        result.message = std::format(L"TAR extraction failed with exit code: {}", exitCode);
+                        logger->Error(result.message, L"ExtractArchive");
+                        return result;
                     }
                 }
-                catch (const std::filesystem::filesystem_error& e) {
-                    result.message = std::format(L"Filesystem error: {}", StringToWString(e.what()));
+                else {
+                    // Clean up on failure
+                    if (std::filesystem::exists(tempTarPath)) {
+                        try {
+                            std::filesystem::remove(tempTarPath);
+                        } catch (...) {
+                            // Ignore cleanup errors
+                        }
+                    }
+                    DWORD lastError = GetLastError();
+                    result.message = std::format(L"Failed to start tar.exe process (error: {})", lastError);
                     logger->Error(result.message, L"ExtractArchive");
-                    LogErrorInternal(result.message);
                     return result;
                 }
-            }
-
-            // 5. Préparation du répertoire de destination
-            if (!options.dryRun) {
-                try {
-                    std::filesystem::create_directories(destinationFolder);
-                    LogVerbose(L"Destination directory ensured", options.verbose);
-                }
-                catch (const std::filesystem::filesystem_error& e) {
-                    result.message = std::format(L"Failed to create destination: {}", StringToWString(e.what()));
-                    LogErrorInternal(result.message);
-                    return result;
-                }
-            }
-
-            // 6. Construction de la commande
-            CommandBuildResult cmdResult = BuildExtractArchiveCommand(
-                archivePath, destinationFolder, detectedFormat, options.password, logger);
-            
-            if (!cmdResult.success) {
-                result.message = cmdResult.errorMessage;
-                LogErrorInternal(result.message);
-                return result;
-            }
-
-            LogVerbose(L"Command: " + cmdResult.command, options.verbose);
-
-            // 7. Mode Dry-Run
-            if (options.dryRun) {
-                LogInfoInternal(std::format(L"[DRY-RUN] Would execute: {}", cmdResult.command));
+                
+                
+                logger->Success(L"TAR extraction complete", L"ExtractArchive");
+                
                 result.success = true;
-                result.message = L"Dry run completed successfully";
+                result.message = L"Archive extracted successfully";
+                result.inputBytes = std::filesystem::file_size(archivePath);
+                result.outputBytes = 0; // Calculate extracted size if needed
+                
+                logger->Success(L"=== EXTRACT ARCHIVE END ===", L"ExtractArchive");
+                scope.SetSuccess(true);
                 return result;
             }
-
-            // 8. Exécution de l'extraction
-            logger->Info(L"Starting extraction...", L"ExtractArchive");
-            logger->Debug(L"Command: " + cmdResult.command, L"ExtractArchive");
-            LogInfoInternal(L"Extracting...");
-            
-            ProcessResult procResult = processRunner.Execute(cmdResult.command);
-            
-            logger->Info(L"Extraction command exit code: " + std::to_wstring(procResult.exitCode), L"ExtractArchive");
-            LogProcessStderr(procResult, logger);
-
-            // 9. Traitement du résultat
-            if (procResult.IsSuccess()) {
-                HandleExtractionSuccess(result, procResult, destinationFolder, logger);
-            } else {
-                HandleExtractionFailure(result, procResult, archivePath, destinationFolder, 
-                                        detectedFormat, !options.password.empty(), logger);
+            else {
+                // Legacy format or unsupported - return error
+                result.message = L"Unsupported archive format. Only .wizz.zst (zstd+TAR) is supported.";
+                logger->Error(result.message, L"ExtractArchive");
+                return result;
             }
-
-            logger->Info(L"=== EXTRACT ARCHIVE END ===", L"ExtractArchive");
-            scope.SetSuccess(result.success);
-            scope.AddDetail(L"Output=" + std::to_wstring(result.outputBytes / 1024 / 1024) + L" MB");
         }
         catch (const std::filesystem::filesystem_error& e) {
             result.success = false;
             result.message = std::format(L"Filesystem error: {}", StringToWString(e.what()));
             logger->Critical(result.message, L"ExtractArchive");
-            LogErrorInternal(result.message);
         }
         catch (const std::exception& e) {
             result.success = false;
             result.message = std::format(L"Unexpected error: {}", StringToWString(e.what()));
             logger->Critical(result.message, L"ExtractArchive");
-            LogErrorInternal(result.message);
         }
         catch (...) {
             result.success = false;
             result.message = L"Unknown error occurred during extraction";
             logger->Critical(result.message, L"ExtractArchive");
-            LogErrorInternal(result.message);
         }
 
         return result;

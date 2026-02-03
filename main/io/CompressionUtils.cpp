@@ -38,9 +38,23 @@ namespace MigrationTool {
     std::wstring StringToWString(const std::string& str) {
         if (str.empty()) return std::wstring();
 
-        int sizeNeeded = MultiByteToWideChar(CP_UTF8, 0, str.c_str(),
+        // Try UTF-8 first (for proper UTF-8 encoded strings)
+        int sizeNeeded = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str.c_str(),
             static_cast<int>(str.size()), NULL, 0);
-        if (sizeNeeded <= 0) return std::wstring();
+        
+        // If UTF-8 conversion fails, the string might be in system ANSI codepage
+        // (e.g., from std::exception::what() with French accents)
+        if (sizeNeeded <= 0) {
+            // Fall back to system ANSI codepage (CP_ACP) for exception messages
+            sizeNeeded = MultiByteToWideChar(CP_ACP, 0, str.c_str(),
+                static_cast<int>(str.size()), NULL, 0);
+            if (sizeNeeded <= 0) return std::wstring();
+
+            std::wstring result(static_cast<size_t>(sizeNeeded), L'\0');
+            MultiByteToWideChar(CP_ACP, 0, str.c_str(),
+                static_cast<int>(str.size()), &result[0], sizeNeeded);
+            return result;
+        }
 
         std::wstring result(static_cast<size_t>(sizeNeeded), L'\0');
         MultiByteToWideChar(CP_UTF8, 0, str.c_str(),

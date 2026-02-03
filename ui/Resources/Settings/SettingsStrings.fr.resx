@@ -352,16 +352,16 @@
     <value>Dark theme for low-light conditions</value>
   </data>
   <data name="Settings_Theme_Light" xml:space="preserve">
-    <value>Light</value>
+    <value>Claire</value>
   </data>
   <data name="Settings_Theme_LightDesc" xml:space="preserve">
-    <value>Bright theme for daytime use</value>
+    <value>Thème claire pour le jour</value>
   </data>
   <data name="Settings_Theme_System" xml:space="preserve">
-    <value>System Default</value>
+    <value>Système par Défaut</value>
   </data>
   <data name="Settings_Theme_SystemDesc" xml:space="preserve">
-    <value>Follow Windows theme settings</value>
+    <value>Suit le thème Windows</value>
   </data>
   <data name="Settings_ThemeDesc" xml:space="preserve">
     <value>Choose the visual theme.</value>
@@ -370,19 +370,19 @@
     <value>Paramètres</value>
   </data>
   <data name="Settings_UseVSS" xml:space="preserve">
-    <value>Use Volume Shadow Copy</value>
+    <value>Utilise le Volume Shadow Copy</value>
   </data>
   <data name="Settings_VerifyAfterExport" xml:space="preserve">
-    <value>Verify After Export</value>
+    <value>Vérifier après export</value>
   </data>
   <data name="Settings_Version" xml:space="preserve">
     <value>Version</value>
   </data>
   <data name="Settings_Website" xml:space="preserve">
-    <value>Visit Website</value>
+    <value>Visiter le Site</value>
   </data>
   <data name="Settings_WiFiIncludedNote" xml:space="preserve">
-    <value>WiFi network profiles are automatically included when available in the archive.</value>
+    <value>Les profiles wifi sont automatiquement inclus lors de vos transferts</value>
   </data>
   <data name="Settings_DependencyRequired" xml:space="preserve">
     <value>(Dependency Required)</value>

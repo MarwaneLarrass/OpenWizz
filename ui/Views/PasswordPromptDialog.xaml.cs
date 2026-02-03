@@ -1,19 +1,22 @@
-// ============================================================================
-// PasswordPromptDialog.xaml.cs
-// Dialog for prompting encryption password during export operation
-// Password exists only in memory during the wizard session
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
 
-using System;
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
 using System.Security;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using OpenWizz.UI.Services;
+using System.Runtime.InteropServices;
 
 namespace OpenWizz.UI.Views
 {
@@ -44,19 +47,19 @@ namespace OpenWizz.UI.Views
         /// </summary>
         public string GetPasswordString()
         {
-            if (Password == null || Password.Length == 0)
+            if (Password is null || Password.Length == 0)
                 return string.Empty;
             
             IntPtr ptr = IntPtr.Zero;
             try
             {
-                ptr = System.Runtime.InteropServices.Marshal.SecureStringToBSTR(Password);
-                return System.Runtime.InteropServices.Marshal.PtrToStringBSTR(ptr);
+                ptr = Marshal.SecureStringToBSTR(Password);
+                return Marshal.PtrToStringBSTR(ptr);
             }
             finally
             {
                 if (ptr != IntPtr.Zero)
-                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(ptr);
+                    Marshal.ZeroFreeBSTR(ptr);
             }
         }
         
@@ -90,10 +93,26 @@ namespace OpenWizz.UI.Views
         {
             var dialog = new PasswordPromptDialog();
             
+            // Always set Topmost to ensure dialog appears above the application
+            dialog.Topmost = true;
+            
             if (owner != null)
             {
                 dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
+            else if (Application.Current?.MainWindow != null)
+            {
+                dialog.Owner = Application.Current.MainWindow;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            else
+            {
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+            
+            // After Topmost shows the dialog, disable it so it doesn't stay on top forever
+            dialog.Activated += (s, e) => { dialog.Topmost = false; };
             
             dialog.ShowDialog();
             return dialog.Result;

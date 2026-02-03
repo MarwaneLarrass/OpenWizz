@@ -211,6 +211,9 @@ namespace OpenWizz.UI
                     ShowWarning($"{L("Message.Error")}: {ex.Message}");
                 }
                     
+                // Initialize preset manager
+                InitializePresetManager();
+                    
                 // Initialize import UI
                 InitializeImportTab();
                     
@@ -297,6 +300,11 @@ namespace OpenWizz.UI
                 _isInitialized = true; // Allow UI interaction even on error
                 await RefreshProfilesAsync(); // Try to load mock profiles
             }
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            base.OnClosed(e);
         }
 
         #endregion

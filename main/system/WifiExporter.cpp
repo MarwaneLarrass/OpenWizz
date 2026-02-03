@@ -104,6 +104,60 @@ namespace MigrationTool {
     }
 
     // ========================================================================
+    // NEW: Check if WiFi profile already exists
+    // ========================================================================
+    
+    static bool WifiProfileExists(const std::wstring& ssid) {
+        if (ssid.empty() || ssid == L"Unknown") {
+            return false;
+        }
+
+        // Use netsh to check if profile exists
+        std::wstring checkCmd = L"wlan show profile name=\"" + ssid + L"\"";
+        
+        STARTUPINFOW si = { sizeof(si) };
+        si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
+        si.wShowWindow = SW_HIDE;
+
+        // Create pipe to capture output
+        SECURITY_ATTRIBUTES sa = { sizeof(SECURITY_ATTRIBUTES), NULL, TRUE };
+        HANDLE hReadPipe, hWritePipe;
+        if (!CreatePipe(&hReadPipe, &hWritePipe, &sa, 0)) {
+            return false;
+        }
+
+        si.hStdOutput = hWritePipe;
+        si.hStdError = hWritePipe;
+
+        PROCESS_INFORMATION pi = {};
+        std::wstring fullCmd = L"netsh.exe " + checkCmd;
+        std::vector<wchar_t> cmdBuf(fullCmd.begin(), fullCmd.end());
+        cmdBuf.push_back(0);
+
+        if (!CreateProcessW(NULL, cmdBuf.data(), NULL, NULL, TRUE,
+            CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+            CloseHandle(hReadPipe);
+            CloseHandle(hWritePipe);
+            return false;
+        }
+
+        ScopedHandle hProcess(pi.hProcess);
+        ScopedHandle hThread(pi.hThread);
+        CloseHandle(hWritePipe);
+
+        // Wait for command to complete
+        WaitForSingleObject(pi.hProcess, 5000);
+
+        DWORD exitCode = 0;
+        GetExitCodeProcess(pi.hProcess, &exitCode);
+
+        CloseHandle(hReadPipe);
+
+        // Exit code 0 means profile exists
+        return (exitCode == 0);
+    }
+
+    // ========================================================================
     // WifiExporter Implementation
     // ========================================================================
 
@@ -170,6 +224,7 @@ namespace MigrationTool {
         WifiImportResult result;
         int successCount = 0;
         int failCount = 0;
+        int skippedCount = 0;
 
         if (!fs::exists(sourceFolder)) {
             result.message = L"Source folder not found";
@@ -181,6 +236,15 @@ namespace MigrationTool {
                 if (entry.path().extension() == L".xml") {
                     std::wstring xmlPath = entry.path().wstring();
                     std::wstring ssid = ExtractSsidFromXml(entry.path());
+                    
+                    // CHECK: Skip if profile already exists
+                    if (WifiProfileExists(ssid)) {
+                        OwLog::Info(L"WiFi profile already exists, skipping: " + ssid, L"WiFi");
+                        skippedCount++;
+                        result.importedSsids.push_back(ssid + L" (skipped - already exists)");
+                        continue;
+                    }
+                    
                     std::wstring args = L"wlan add profile filename=\"" + xmlPath + L"\"";
 
                     if (ExecuteNetshCommand(args, options.dryRun)) {
@@ -201,6 +265,9 @@ namespace MigrationTool {
 
         result.success = (failCount == 0);
         result.message = L"Imported: " + std::to_wstring(successCount);
+        if (skippedCount > 0) {
+            result.message += L", Skipped (already exists): " + std::to_wstring(skippedCount);
+        }
         if (failCount > 0) {
             result.message += L", Failed: " + std::to_wstring(failCount);
         }

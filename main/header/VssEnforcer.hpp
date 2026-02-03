@@ -24,6 +24,7 @@
 #include <memory>
 #include <functional>
 #include <cstdint>
+#include <guiddef.h>  // For GUID
 
 namespace MigrationTool {
 
@@ -49,6 +50,31 @@ namespace MigrationTool {
         std::wstring volumePath;
         uint64_t freeSpaceBytes = 0;
         uint64_t requiredSpaceBytes = 0;
+    };
+
+    // =========================================================================
+    // VSS Snapshot Info
+    // =========================================================================
+
+    /// <summary>
+    /// VSS provider type
+    /// </summary>
+    enum class VssProviderType {
+        System = 0,
+        Software = 1,
+        Hardware = 2
+    };
+
+    /// <summary>
+    /// Information about a VSS snapshot
+    /// </summary>
+    struct VssSnapshotInfo {
+        GUID snapshotId = {};
+        GUID snapshotSetId = {};
+        std::wstring originalVolumeName;
+        std::wstring snapshotDeviceObject;
+        int64_t creationTimestamp = 0;
+        VssProviderType providerType = VssProviderType::System;
     };
 
     // =========================================================================
@@ -113,11 +139,40 @@ namespace MigrationTool {
         VssEnforcer& operator=(const VssEnforcer&) = delete;
 
         /// <summary>
+        /// Static check if VSS is available on this system (service running)
+        /// </summary>
+        /// <returns>true if VSS service is running and accessible</returns>
+        static bool IsVssAvailable();
+
+        /// <summary>
         /// Check VSS availability for a volume
         /// </summary>
         /// <param name="volumePath">Volume to check (e.g., "C:" or "C:\Users")</param>
         /// <returns>VSS status information</returns>
         VssStatusInfo CheckVssAvailability(const std::wstring& volumePath);
+
+        /// <summary>
+        /// Create a VSS snapshot for a volume
+        /// </summary>
+        /// <param name="volumePath">Volume to snapshot (e.g., "C:")</param>
+        /// <param name="info">Output snapshot information</param>
+        /// <returns>true if snapshot created successfully</returns>
+        bool CreateSnapshot(const std::wstring& volumePath, VssSnapshotInfo& info);
+
+        /// <summary>
+        /// Delete a VSS snapshot by ID
+        /// </summary>
+        /// <param name="snapshotId">Snapshot ID to delete</param>
+        /// <returns>true if deleted successfully</returns>
+        bool DeleteSnapshot(const GUID& snapshotId);
+
+        /// <summary>
+        /// Get the snapshot path for an original path
+        /// Converts C:\Users\Bob to \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\Users\Bob
+        /// </summary>
+        /// <param name="originalPath">Original file path</param>
+        /// <returns>Snapshot path or empty if no snapshot active</returns>
+        std::wstring GetSnapshotPath(const std::wstring& originalPath);
 
         /// <summary>
         /// Enforce VSS requirement - throws if unavailable and required
@@ -177,6 +232,8 @@ namespace MigrationTool {
 
     private:
         Config m_config;
+        std::unique_ptr<class VssHelper> m_vssHelper;  // Forward declared VssHelper
+        VssSnapshotInfo m_currentSnapshot;              // Current active snapshot
 
         bool StartVssService();
         bool CheckVssServiceRunning();

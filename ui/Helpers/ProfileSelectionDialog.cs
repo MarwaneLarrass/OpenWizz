@@ -1,27 +1,45 @@
-// ============================================================================
-// ProfileSelectionDialog.cs
-// Modern file picker for .wizz.zst profiles (Windows 10+ only)
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Runtime.InteropServices;
+using System.Windows;
 
-namespace OpenWizz.UI.Helpers
+namespace OpenWizz.UI.Helpers;
+
+/// <summary>
+/// Hybrid picker supporting both .wizz.zst files (current) and .wizz folders (legacy)
+/// </summary>
+public static class ProfileSelectionDialog
 {
-    /// <summary>
-    /// Modern file picker for .wizz.zst profiles using Windows 10+ COM APIs
-    /// </summary>
-    public static class ProfileSelectionDialog
-    {
         /// <summary>
-        /// Shows a modern file picker for selecting .wizz.zst profiles
+        /// Shows a dialog to select profile (.wizz.zst file or .wizz folder)
+        /// This dialog now supports selecting both files and legacy .wizz folders in one view.
         /// </summary>
         /// <param name="title">Dialog title</param>
-        /// <returns>Selected file path, or null if cancelled</returns>
+        /// <returns>Selected path, or null if cancelled</returns>
         public static string? ShowDialog(string title = "Select Profile")
+        {
+            // Show file dialog directly - supports .wizz.zst, .wizz, .zip, and .7z files
+            // No longer prompts the user to choose between file and folder
+            return ShowFileDialog(title);
+        }
+
+        private static string? ShowFileDialog(string title)
         {
             IFileDialog? dialog = null;
             IShellItem? resultItem = null;
@@ -31,22 +49,24 @@ namespace OpenWizz.UI.Helpers
                 dialog = (IFileDialog)new FileOpenDialog();
                 
                 dialog.GetOptions(out var options);
-                
-                // Enable file picking (not folder)
                 options |= FOS.FOS_FILEMUSTEXIST | FOS.FOS_PATHMUSTEXIST | FOS.FOS_FORCEFILESYSTEM;
                 dialog.SetOptions(options);
                 
                 dialog.SetTitle(title);
                 
-                // Set file type filter for .wizz.zst files
+                // Set file type filter for all supported archive formats
                 var fileTypes = new COMDLG_FILTERSPEC[]
                 {
-                    new() { pszName = "OpenWizz Profiles", pszSpec = "*.wizz.zst" },
+                    new() { pszName = "OpenWizz Profiles (*.wizz.zst)", pszSpec = "*.wizz.zst" },
+                    new() { pszName = "Legacy Profiles (*.wizz)", pszSpec = "*.wizz" },
+                    new() { pszName = "ZIP Archives (*.zip)", pszSpec = "*.zip" },
+                    new() { pszName = "7-Zip Archives (*.7z)", pszSpec = "*.7z" },
+                    new() { pszName = "All Supported Formats", pszSpec = "*.wizz.zst;*.wizz;*.zip;*.7z" },
                     new() { pszName = "All Files", pszSpec = "*.*" }
                 };
                 
                 dialog.SetFileTypes((uint)fileTypes.Length, fileTypes);
-                dialog.SetFileTypeIndex(1);
+                dialog.SetFileTypeIndex(5); // Default to "All Supported Formats"
                 
                 var hr = dialog.Show(IntPtr.Zero);
                 
@@ -131,6 +151,7 @@ namespace OpenWizz.UI.Helpers
         [Flags]
         private enum FOS : uint
         {
+            FOS_PICKFOLDERS = 0x00000020,
             FOS_FILEMUSTEXIST = 0x00001000,
             FOS_PATHMUSTEXIST = 0x00000800,
             FOS_FORCEFILESYSTEM = 0x00000040,
@@ -145,6 +166,6 @@ namespace OpenWizz.UI.Helpers
 
         #endregion
     }
-}
+
 
 

@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // ExportViewModel.cs - ViewModel implementation
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
@@ -17,17 +17,16 @@
 // You should have received a copy of the GNU General Public License
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using OpenWizz.UI.Helpers;
-using OpenWizz.UI.Services;
-using OpenWizz.UI.Views;
+
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Helpers;
+using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI.ViewModels
 {
@@ -71,6 +70,9 @@ namespace OpenWizz.UI.ViewModels
 
         [ObservableProperty]
         private bool _fullCopy = false;  // Full copy mode - no exclusions for 1:1 backup
+
+        [ObservableProperty]
+        private bool _verifyAfterExport = false;  // Verify archive integrity after export
 
         // NOTE: Password is no longer stored as property - it's obtained per-operation via dialog
         // and cleared from memory immediately after use
@@ -131,9 +133,14 @@ namespace OpenWizz.UI.ViewModels
                 SuccessCount = 0;
                 FailCount = 0;
 
-                if (!Directory.Exists(DestinationPath))
+                // Extract folder from destination path (may be full file path with custom filename)
+                var destinationFolder = Path.GetDirectoryName(DestinationPath) ?? DestinationPath;
+                var customFileName = Path.GetFileName(DestinationPath);
+                bool isFullPath = !string.IsNullOrEmpty(customFileName) && customFileName.Contains(".");
+
+                if (!Directory.Exists(destinationFolder))
                 {
-                    Directory.CreateDirectory(DestinationPath);
+                    Directory.CreateDirectory(destinationFolder);
                 }
 
                 var totalProfiles = SelectedProfiles.Count;
@@ -150,13 +157,57 @@ namespace OpenWizz.UI.ViewModels
                         Progress = overallProgress;
                     });
 
-                    // Pass password to export operation
+                    // Pass folder to C++ API (it generates the filename automatically)
                     var result = await Task.Run(() => 
-                        _coreApi.ExportProfile(profile, DestinationPath, progressReporter, password));
+                        _coreApi.ExportProfile(profile, destinationFolder, progressReporter, password));
+
+                    string? finalArchivePath = null;
+                    
+                    // If user specified a custom filename, rename the generated file
+                    if (result.Success && isFullPath && totalProfiles == 1)
+                    {
+                        var generatedFileName = ArchiveSettings.GetExportFileName(profile);
+                        var generatedPath = Path.Combine(destinationFolder, generatedFileName);
+                        var targetPath = DestinationPath;
+
+                        if (File.Exists(generatedPath) && !generatedPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try
+                            {
+                                // Delete target if it exists (SaveFileDialog already prompted for overwrite)
+                                if (File.Exists(targetPath))
+                                {
+                                    File.Delete(targetPath);
+                                }
+                                File.Move(generatedPath, targetPath);
+                                finalArchivePath = targetPath;
+                            }
+                            catch (Exception ex)
+                            {
+                                StatusText = $"Export succeeded but failed to rename: {ex.Message}";
+                                finalArchivePath = generatedPath;
+                            }
+                        }
+                        else
+                        {
+                            finalArchivePath = generatedPath;
+                        }
+                    }
+                    else if (result.Success)
+                    {
+                        var generatedFileName = ArchiveSettings.GetExportFileName(profile);
+                        finalArchivePath = Path.Combine(destinationFolder, generatedFileName);
+                    }
 
                     if (result.Success)
                     {
                         SuccessCount++;
+                        
+                        // Verify archive if option is enabled
+                        if (VerifyAfterExport && finalArchivePath != null && File.Exists(finalArchivePath))
+                        {
+                            await VerifyExportedArchive(finalArchivePath);
+                        }
                     }
                     else
                     {
@@ -165,8 +216,7 @@ namespace OpenWizz.UI.ViewModels
                 }
 
                 Progress = 100;
-                var archiveType = encryptionResult.EnableEncryption ? "7z (AES-256 encrypted)" : "ZIP";
-                StatusText = $"Export completed! Success: {SuccessCount}, Failed: {FailCount} ({archiveType})";
+                StatusText = $"Export completed! Success: {SuccessCount}, Failed: {FailCount} (.wizz.zst)";
             }
             catch (Exception ex)
             {
@@ -236,9 +286,14 @@ namespace OpenWizz.UI.ViewModels
                 SuccessCount = 0;
                 FailCount = 0;
 
-                if (!Directory.Exists(DestinationPath))
+                // Extract folder from destination path (may be full file path with custom filename)
+                var destinationFolder = Path.GetDirectoryName(DestinationPath) ?? DestinationPath;
+                var customFileName = Path.GetFileName(DestinationPath);
+                bool isFullPath = !string.IsNullOrEmpty(customFileName) && customFileName.Contains(".");
+
+                if (!Directory.Exists(destinationFolder))
                 {
-                    Directory.CreateDirectory(DestinationPath);
+                    Directory.CreateDirectory(destinationFolder);
                 }
 
                 var totalProfiles = SelectedProfiles.Count;
@@ -258,10 +313,35 @@ namespace OpenWizz.UI.ViewModels
                     // Use ExportNow which adds to queue and processes immediately with password
                     var result = await _queueManager.ExportNow(
                         profile,
-                        DestinationPath,
+                        destinationFolder,
                         0, // Profile size will be calculated if needed
                         progressReporter,
                         password);
+
+                    // If user specified a custom filename, rename the generated file
+                    if (result.Success && isFullPath && totalProfiles == 1)
+                    {
+                        var generatedFileName = ArchiveSettings.GetExportFileName(profile);
+                        var generatedPath = Path.Combine(destinationFolder, generatedFileName);
+                        var targetPath = DestinationPath;
+
+                        if (File.Exists(generatedPath) && !generatedPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try
+                            {
+                                // Delete target if it exists (SaveFileDialog already prompted for overwrite)
+                                if (File.Exists(targetPath))
+                                {
+                                    File.Delete(targetPath);
+                                }
+                                File.Move(generatedPath, targetPath);
+                            }
+                            catch (Exception ex)
+                            {
+                                StatusText = $"Export succeeded but failed to rename: {ex.Message}";
+                            }
+                        }
+                    }
 
                     if (result.Success)
                     {
@@ -275,8 +355,7 @@ namespace OpenWizz.UI.ViewModels
                 }
 
                 Progress = 100;
-                var archiveType = encryptionResult.EnableEncryption ? "7z (AES-256 encrypted)" : "ZIP";
-                StatusText = $"Export completed! Success: {SuccessCount}, Failed: {FailCount} ({archiveType})";
+                StatusText = $"Export completed! Success: {SuccessCount}, Failed: {FailCount} (.wizz.zst)";
             }
             catch (Exception ex)
             {
@@ -317,7 +396,6 @@ namespace OpenWizz.UI.ViewModels
                 return;
             }
 
-            // Note: For queue operations, password will be prompted when the operation is executed
             try
             {
                 var addedCount = 0;
@@ -358,14 +436,14 @@ namespace OpenWizz.UI.ViewModels
         private void BrowseDestination()
         {
             // Generate proper default filename
-            string defaultFileName = "export.wizz";
+            string defaultFileName = "export.wizz.zst";
             if (SelectedProfiles != null && SelectedProfiles.Count == 1)
             {
                 defaultFileName = ArchiveSettings.GetExportFileName(SelectedProfiles[0]);
             }
             else if (SelectedProfiles != null && SelectedProfiles.Count > 1)
             {
-                defaultFileName = $"MultiProfile_backup_{DateTime.Now:yyyyMMdd}.wizz";
+                defaultFileName = $"MultiProfile_backup_{DateTime.Now:yyyyMMdd}.wizz.zst";
             }
 
             var dialog = new Microsoft.Win32.SaveFileDialog
@@ -379,41 +457,59 @@ namespace OpenWizz.UI.ViewModels
 
             if (dialog.ShowDialog() == true)
             {
-                // Get the directory from the full path
-                var folder = System.IO.Path.GetDirectoryName(dialog.FileName);
-                if (!string.IsNullOrEmpty(folder))
-                {
-                    DestinationPath = folder;
-                }
+                // Store the complete file path (directory + filename) chosen by user
+                // This allows user to customize the export filename
+                DestinationPath = dialog.FileName;
             }
         }
 
         /// <summary>
-        /// Securely clear password string from memory
+        /// Securely clear password string from memory.
+        /// Delegates to PasswordSecurityHelper for consistent implementation.
         /// </summary>
         private static void ClearPasswordFromMemory(ref string? password)
         {
-            if (password == null) return;
-            
+            PasswordSecurityHelper.ClearFromMemory(ref password);
+        }
+
+        /// <summary>
+        /// Verify exported archive integrity.
+        /// </summary>
+        private async Task VerifyExportedArchive(string archivePath)
+        {
             try
             {
-                // Overwrite string characters (best effort - strings are immutable in .NET)
-                unsafe
+                var originalStatus = StatusText;
+                StatusText = $"Verifying {Path.GetFileName(archivePath)}...";
+
+                var service = new Services.AdvancedArchiveService();
+                var result = await service.VerifyArchiveAsync(archivePath, Services.VerificationLevel.Quick);
+
+                if (result.Success)
                 {
-                    fixed (char* ptr = password)
+                    StatusText = $"{originalStatus} - Verified ✓";
+                }
+                else
+                {
+                    StatusText = $"{originalStatus} - Verification failed: {result.ErrorMessage}";
+                    
+                    // Show warning to user
+                    Application.Current.Dispatcher.Invoke(() =>
                     {
-                        for (int i = 0; i < password.Length; i++)
-                            ptr[i] = '\0';
-                    }
+                        ModernMessageBox.Show(
+                            $"Archive verification failed for:\n{Path.GetFileName(archivePath)}\n\n" +
+                            $"Error: {result.ErrorMessage}\n\n" +
+                            $"The archive may be corrupted or incomplete.",
+                            "Verification Warning",
+                            ModernMessageBoxType.Warning,
+                            ModernMessageBoxButtons.OK,
+                            Application.Current.MainWindow);
+                    });
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore if unable to clear
-            }
-            finally
-            {
-                password = null;
+                StatusText = $"{StatusText} - Verification error: {ex.Message}";
             }
         }
     }

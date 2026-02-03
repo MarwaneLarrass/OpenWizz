@@ -82,10 +82,6 @@ bool AsyncCopyEngine::Initialize(const AsyncCopyEngineOptions& options) {
         m_progressThread = std::thread(&AsyncCopyEngine::ProgressReporterThread, this);
     }
     
-    // Note: Real-time compression during copy requires integrating ZstdStream
-    // into the copy pipeline. For now, use ZstdCompressor separately after copy.
-    // TODO: Integrate on-the-fly compression in future version
-    
     m_initialized = true;
     OwLog::Info(std::format(L"AsyncCopyEngine initialized with {} worker threads, {} max in-flight ops",
         threadCount, options.maxInFlightOps), L"AsyncCopyEngine");
@@ -141,7 +137,7 @@ void AsyncCopyEngine::Shutdown() {
 // ============================================================================
 
 void AsyncCopyEngine::IoWorkerThread() {
-    while (!m_shutdown) {
+    while (!m_shutdown) [[likely]] {
         DWORD bytesTransferred = 0;
         ULONG_PTR completionKey = 0;
         LPOVERLAPPED overlapped = nullptr;
@@ -153,11 +149,11 @@ void AsyncCopyEngine::IoWorkerThread() {
             &overlapped,
             IoConstants::IO_TIMEOUT_MS);
         
-        if (m_shutdown) break;
+        if (m_shutdown) [[unlikely]] break;
         
-        if (!result) {
+        if (!result) [[unlikely]] {
             DWORD error = GetLastError();
-            if (error == WAIT_TIMEOUT) {
+            if (error == WAIT_TIMEOUT) [[likely]] {
                 continue;
             }
             
@@ -169,24 +165,24 @@ void AsyncCopyEngine::IoWorkerThread() {
             continue;
         }
         
-        if (!overlapped) {
+        if (!overlapped) [[unlikely]] {
             // Shutdown signal or spurious wakeup
             continue;
         }
         
-        // Process completed operation
+        // Process completed operation - common path
         auto* op = reinterpret_cast<IoOperation*>(overlapped);
         ProcessCompletedIo(op, bytesTransferred, 0);
     }
 }
 
 void AsyncCopyEngine::ProcessCompletedIo(IoOperation* op, DWORD bytesTransferred, DWORD error) {
-    if (!op) return;
+    if (!op) [[unlikely]] return;
     
     op->bytesTransferred = bytesTransferred;
     op->errorCode = error;
     
-    if (error != 0) {
+    if (error != 0) [[unlikely]] {
         op->state = IoOpState::Failed;
         
         // Format error message
@@ -201,15 +197,15 @@ void AsyncCopyEngine::ProcessCompletedIo(IoOperation* op, DWORD bytesTransferred
             op->filePath, op->errorMessage, error), L"AsyncCopyEngine");
     } else {
         op->state = IoOpState::Completed;
-        m_totalBytesTransferred += bytesTransferred;
+        m_totalBytesTransferred.fetch_add(bytesTransferred, std::memory_order_relaxed);
     }
     
     // Decrement in-flight count
-    m_inFlightCount.fetch_sub(1);
+    m_inFlightCount.fetch_sub(1, std::memory_order_release);
     m_inFlightCv.notify_one();
     
     // Resume coroutine if waiting
-    if (op->continuation) {
+    if (op->continuation) [[unlikely]] {
         op->continuation.resume();
     }
 }
@@ -221,11 +217,11 @@ void AsyncCopyEngine::ProcessCompletedIo(IoOperation* op, DWORD bytesTransferred
 IoOperation* AsyncCopyEngine::AcquireOperation() {
     std::lock_guard<std::mutex> lock(m_operationPoolMutex);
     
-    if (!m_operationPool.empty()) {
+    if (!m_operationPool.empty()) [[likely]] {
         auto op = std::move(m_operationPool.back());
         m_operationPool.pop_back();
         
-        // Reset the operation
+        // Reset the operation efficiently
         auto* ptr = op.release();
         std::memset(&ptr->overlapped, 0, sizeof(OVERLAPPED));
         ptr->state = IoOpState::Pending;
@@ -238,16 +234,16 @@ IoOperation* AsyncCopyEngine::AcquireOperation() {
         return ptr;
     }
     
-    // Pool exhausted, create new
+    // Pool exhausted, create new (rare path)
     return new IoOperation();
 }
 
 void AsyncCopyEngine::ReleaseOperation(IoOperation* op) {
-    if (!op) return;
+    if (!op) [[unlikely]] return;
     
     std::lock_guard<std::mutex> lock(m_operationPoolMutex);
     
-    if (m_operationPool.size() < OPERATION_POOL_SIZE) {
+    if (m_operationPool.size() < OPERATION_POOL_SIZE) [[likely]] {
         m_operationPool.push_back(std::unique_ptr<IoOperation>(op));
     } else {
         delete op;

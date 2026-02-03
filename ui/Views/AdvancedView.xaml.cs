@@ -24,6 +24,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using OpenWizz.UI.Interop;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.Views
@@ -78,6 +79,7 @@ namespace OpenWizz.UI.Views
             ClearOutput();
             AppendOutput("OpenWizz Command Line Interface");
             AppendOutput($"Version: {_coreApi?.GetVersion() ?? "N/A"}");
+            AppendOutput($"Compression: {CompressionFactory.GetStatusMessage()}");
             AppendOutput("Type 'help' for available commands.\n");
         }
 
@@ -113,7 +115,10 @@ namespace OpenWizz.UI.Views
         {
             var command = CommandBox.Text?.Trim();
             if (string.IsNullOrEmpty(command))
+            {
+                AppendOutput("No command entered. Type 'help' for available commands.", isError: true);
                 return;
+            }
 
             AppendOutput($"> wizz {command}");
             CommandBox.Clear();
@@ -135,61 +140,47 @@ namespace OpenWizz.UI.Views
 
             var cmd = parts[0].ToLowerInvariant();
 
+            // Commands that require C# CoreAPI
             switch (cmd)
             {
-                case "help":
-                    ShowHelp();
-                    break;
-
-                case "version":
-                    AppendOutput($"OpenWizz Version: {_coreApi?.GetVersion() ?? "N/A"}");
-                    break;
-
                 case "list":
                     ListProfiles();
-                    break;
-
-                case "diagnostics":
-                    RunDiagnostics();
-                    break;
-
-                case "dependencies":
-                    CheckDependencies();
-                    break;
+                    return;
 
                 case "export":
                     if (parts.Length < 3)
                         AppendOutput("Usage: export <username> <destination_path>", isError: true);
                     else
                         ExportProfile(parts[1], parts[2]);
-                    break;
+                    return;
 
                 case "import":
                     if (parts.Length < 3)
                         AppendOutput("Usage: import <archive_path> <target_username>", isError: true);
                     else
                         ImportProfile(parts[1], parts[2]);
-                    break;
-
-                default:
-                    AppendOutput($"Unknown command: {cmd}", isError: true);
-                    AppendOutput("Type 'help' for available commands.");
-                    break;
+                    return;
             }
 
-            AppendOutput(""); // Empty line for readability
+            // Try native command execution for other commands
+            var result = CommandExecutor.Execute(command);
+            
+            if (result.ShouldClear)
+            {
+                ClearOutput();
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(result.Output))
+            {
+                AppendOutput(result.Output, isError: !result.Success);
+            }
         }
 
         private void ShowHelp()
         {
-            AppendOutput("Available Commands:");
-            AppendOutput("  help          - Show this help message");
-            AppendOutput("  version       - Show OpenWizz version");
-            AppendOutput("  list          - List all user profiles");
-            AppendOutput("  diagnostics   - Run system diagnostics");
-            AppendOutput("  dependencies  - Check dependencies");
-            AppendOutput("  export <user> <path> - Export a profile");
-            AppendOutput("  import <archive> <user> - Import a profile");
+            var result = CommandExecutor.Execute("help");
+            AppendOutput(result.Output);
         }
 
         private void ListProfiles()
@@ -214,27 +205,6 @@ namespace OpenWizz.UI.Views
                 var size = profile.FormattedSize;
                 AppendOutput($"  {status} {profile.Username} - {size} - {profile.Path}");
             }
-        }
-
-        private void RunDiagnostics()
-        {
-            AppendOutput("Running diagnostics...");
-            AppendOutput($"  DLL Status: {_coreApi?.DllStatus ?? "N/A"}");
-            AppendOutput($"  Is Available: {_coreApi?.IsAvailable ?? false}");
-            AppendOutput($"  Has Migration Support: {_coreApi?.HasMigrationSupport ?? false}");
-            AppendOutput($"  Has Optimized Performance: {CoreApiService.HasOptimizedPerformance}");
-            AppendOutput($"  OS Version: {Environment.OSVersion}");
-            AppendOutput($"  64-bit Process: {Environment.Is64BitProcess}");
-            AppendOutput($"  Current User: {Environment.UserName}");
-            AppendOutput("Diagnostics complete.");
-        }
-
-        private void CheckDependencies()
-        {
-            AppendOutput("Checking dependencies...");
-            AppendOutput($"  .NET Runtime: {Environment.Version}");
-            AppendOutput($"  OpenWizz.dll: {(_coreApi?.IsAvailable == true ? "Loaded" : "Not loaded")}");
-            AppendOutput("Dependencies check complete.");
         }
 
         private void ExportProfile(string username, string destinationPath)
@@ -289,8 +259,8 @@ namespace OpenWizz.UI.Views
 
             _outputBuffer.AppendLine(line);
             
-            // Update UI on dispatcher thread
-            Application.Current?.Dispatcher.Invoke(() =>
+            // Update UI on dispatcher thread using BeginInvoke for non-blocking updates
+            Application.Current?.Dispatcher.BeginInvoke(() =>
             {
                 OutputBox.Text = _outputBuffer.ToString();
                 OutputBox.ScrollToEnd();

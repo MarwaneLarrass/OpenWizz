@@ -19,10 +19,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System.Windows;
-using System.Windows.Input;
-using OpenWizz.UI.Helpers;
-
 namespace OpenWizz.UI.Views
 {
     /// <summary>
@@ -108,10 +104,29 @@ namespace OpenWizz.UI.Views
         /// </summary>
         public static (string Password, bool Cancelled) Show(Window owner, string archiveName)
         {
-            var dialog = new PasswordInputDialog(archiveName)
+            var dialog = new PasswordInputDialog(archiveName);
+            
+            // Always set Topmost to ensure dialog appears above the application
+            dialog.Topmost = true;
+            
+            // Set owner and position
+            if (owner != null)
             {
-                Owner = owner
-            };
+                dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            else if (Application.Current?.MainWindow != null)
+            {
+                dialog.Owner = Application.Current.MainWindow;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            else
+            {
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+            
+            // After Topmost shows the dialog, disable it so it doesn't stay on top forever
+            dialog.Activated += (s, e) => { dialog.Topmost = false; };
             
             dialog.ShowDialog();
             

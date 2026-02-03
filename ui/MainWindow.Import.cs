@@ -1,10 +1,19 @@
-// ============================================================================
-// MainWindow.Import.cs
-// Import tab functionality for MainWindow (partial class)
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
-// This file is part of OpenWizz.
-// ============================================================================
+/*
+    Copyright (C) 2026 Sartome
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
 
 using System;
 using System.Collections.Generic;
@@ -347,7 +356,9 @@ public partial class MainWindow
         
         /// <summary>
         /// Extracts domain and username from archive filename
-        /// Supports formats: "DOMAIN.username.wizz.zip" or "username.wizz.zip"
+        /// Supports formats: "DOMAIN\\username.wizz.zst" or "username.wizz.zst"
+        /// Note: Usernames may contain dots (e.g., "first.last") - do not split on dots
+        /// Only split on backslash for domain\\username format
         /// </summary>
         private void ExtractUserInfoFromFilename(string archivePath)
         {
@@ -371,17 +382,22 @@ public partial class MainWindow
                 var domainBox = FindName("DomainNameBox") as TextBox;
                 var usernameBox = NewAccountNameBox;
                 
-                // Check if it contains domain (DOMAIN.username format)
-                if (userPart.Contains('.'))
+                // Check if it contains domain (DOMAIN\\username format with backslash)
+                // Note: Backslash in filename would be replaced with dash or underscore
+                // So we look for domain-username or domain_username pattern only if:
+                // 1. First segment is ALL CAPS (typical domain naming)
+                // 2. Followed by exactly one more segment
+                if (userPart.Contains('\\'))
                 {
-                    var domainUserParts = userPart.Split('.');
+                    // Explicit domain\\username separator (rare in filenames but possible)
+                    var domainUserParts = userPart.Split('\\');
                     if (domainUserParts.Length is 2)
                     {
                         // First part is domain, second is username
                         if (domainBox is not null)
                         {
                             domainBox.Text = domainUserParts[0];
-                            domainBox.IsReadOnly = false; // Allow manual editing after auto-fill
+                            domainBox.IsReadOnly = false;
                         }
                         if (usernameBox is not null && string.IsNullOrEmpty(usernameBox.Text))
                         {
@@ -397,7 +413,7 @@ public partial class MainWindow
                     }
                 }
                 
-                // No domain detected, clear domain field and show just username
+                // No domain detected - treat entire userPart as username (may contain dots)
                 ClearDomainField();
                 
                 if (usernameBox is not null && string.IsNullOrEmpty(usernameBox.Text))
@@ -602,6 +618,8 @@ public partial class MainWindow
                 return;
             }
             
+            
+            
             // Check if archive is selected and exists
             var archivePath = ImportArchiveBox?.Text?.Trim();
             bool hasValidArchive = !string.IsNullOrEmpty(archivePath) && File.Exists(archivePath);
@@ -621,6 +639,192 @@ public partial class MainWindow
             }
             
             AddImportToQueueButton.IsEnabled = hasValidArchive && hasValidUser;
+            
+            // Update advanced feature button states (with null checks)
+            if (PreviewArchiveButton != null)
+                PreviewArchiveButton.IsEnabled = hasValidArchive;
+            if (VerifyArchiveButton != null)
+                VerifyArchiveButton.IsEnabled = hasValidArchive;
+            if (CheckConflictsButton != null)
+                CheckConflictsButton.IsEnabled = hasValidArchive && hasValidUser;
+        }
+
+        #endregion
+
+        #region Advanced Features Event Handlers
+
+        private async void PreviewArchive_Click(object sender, RoutedEventArgs e)
+        {
+            var archivePath = ImportArchiveBox?.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
+            {
+                ShowWarning("Please select a valid archive file first.");
+                return;
+            }
+
+            try
+            {
+                await ArchivePreviewDialog.ShowPreviewAsync(this, archivePath);
+            }
+            catch (Exception ex)
+            {
+                ShowError($"Failed to preview archive:\n{ex.Message}");
+            }
+        }
+
+        private async void VerifyArchive_Click(object sender, RoutedEventArgs e)
+        {
+            var archivePath = ImportArchiveBox?.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
+            {
+                ShowWarning("Please select a valid archive file first.");
+                return;
+            }
+
+            try
+            {
+                var service = new AdvancedArchiveService();
+                
+                var progressDialog = new ProgressDialog
+                {
+                    Owner = this,
+                    Title = "Verifying Archive",
+                    Subtitle = Path.GetFileName(archivePath),
+                    Message = "Checking archive integrity...",
+                    IsIndeterminate = true
+                };
+                
+                progressDialog.Show();
+
+                var result = await service.VerifyArchiveAsync(archivePath, VerificationLevel.Standard);
+
+                progressDialog.Close();
+
+                if (result.Success)
+                {
+                    ModernMessageBox.Show(
+                        $"✅ Archive verified successfully!\n\n" +
+                        $"Files verified: {result.VerifiedOK:N0}\n" +
+                        $"Archive size: {FormatFileSize((long)result.ArchiveSize)}\n" +
+                        (result.UncompressedSize > 0 ? 
+                            $"Uncompressed: {FormatFileSize((long)result.UncompressedSize)}\n" +
+                            $"Compression: {result.CompressionRatio:P1}\n" : "") +
+                        $"Time: {result.VerificationTimeMs:N0}ms",
+                        "Verification Complete",
+                        ModernMessageBoxType.Success,
+                        ModernMessageBoxButtons.OK,
+                        this);
+                }
+                else
+                {
+                    string message = $"❌ Archive verification failed!\n\n";
+                    if (result.Missing > 0) message += $"Missing: {result.Missing}\n";
+                    if (result.Corrupted > 0) message += $"Corrupted: {result.Corrupted}\n";
+                    if (result.SizeMismatch > 0) message += $"Size errors: {result.SizeMismatch}\n";
+                    if (!string.IsNullOrEmpty(result.ErrorMessage)) message += $"\n{result.ErrorMessage}";
+
+                    ModernMessageBox.Show(message, "Verification Failed",
+                        ModernMessageBoxType.Error, ModernMessageBoxButtons.OK, this);
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError($"Verification error:\n{ex.Message}");
+            }
+        }
+
+        private async void CheckConflicts_Click(object sender, RoutedEventArgs e)
+        {
+            var archivePath = ImportArchiveBox?.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
+            {
+                ShowWarning("Please select a valid archive file first.");
+                return;
+            }
+
+            string targetUsername = "";
+            if (CreateNewAccountRadio?.IsChecked == true)
+            {
+                targetUsername = NewAccountNameBox?.Text?.Trim() ?? "";
+            }
+            else if (UseExistingAccountRadio?.IsChecked == true && ImportTargetCombo?.SelectedItem is ComboBoxItem item)
+            {
+                targetUsername = item.Tag?.ToString() ?? "";
+            }
+
+            if (string.IsNullOrWhiteSpace(targetUsername))
+            {
+                ShowWarning("Please select or create a target user account first.");
+                return;
+            }
+
+            try
+            {
+                var progressDialog = new ProgressDialog
+                {
+                    Owner = this,
+                    Title = "Scanning for Conflicts",
+                    Subtitle = Path.GetFileName(archivePath),
+                    Message = "Checking for file conflicts...",
+                    IsIndeterminate = true
+                };
+                
+                progressDialog.Show();
+
+                var service = new AdvancedArchiveService();
+                
+                string targetProfilePath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "..", 
+                    targetUsername);
+
+                if (!Directory.Exists(targetProfilePath))
+                {
+                    progressDialog.Close();
+                    ShowInfo("Target profile does not exist yet.\nNo conflicts will occur.");
+                    return;
+                }
+
+                var conflicts = await service.ScanForConflictsAsync(archivePath, targetProfilePath, 1000);
+
+                progressDialog.Close();
+
+                if (conflicts == null)
+                {
+                    ShowError("Failed to scan for conflicts.");
+                    return;
+                }
+
+                if (conflicts.TotalConflicts == 0)
+                {
+                    ModernMessageBox.Show(
+                        "No conflicts detected!\n\n" +
+                        "All files can be imported without issues.",
+                        "No Conflicts",
+                        ModernMessageBoxType.Success,
+                        ModernMessageBoxButtons.OK,
+                        this);
+                    return;
+                }
+
+                // Show conflict resolution dialog
+                var resolutions = ConflictResolutionDialog.ShowDialog(this, conflicts);
+                
+                if (resolutions != null)
+                {
+                    ModernMessageBox.Show(
+                        $"Conflict resolutions saved ({resolutions.Count} actions).\n\n" +
+                        $"These will be applied during import.",
+                        "Resolutions Saved",
+                        ModernMessageBoxType.Information,
+                        ModernMessageBoxButtons.OK,
+                        this);
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError($"Conflict scan error:\n{ex.Message}");
+            }
         }
 
         #endregion
