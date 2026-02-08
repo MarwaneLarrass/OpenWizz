@@ -30,6 +30,7 @@ using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows;
 using OpenWizz.UI.Helpers;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 using OpenWizz.UI.Models;
 
@@ -45,7 +46,7 @@ namespace OpenWizz.UI
 
         private readonly CoreApiService? _coreApi;
         private readonly QueueManager? _queueManager;
-        private LocalizationService? _loc;
+        private readonly LocalizationManager _loc = LocalizationManager.Instance;
         private DialogService? _dialogService;
         private ObservableCollection<UserProfile> _allProfiles = [];
         private UserProfile? _selectedProfile;
@@ -66,9 +67,13 @@ namespace OpenWizz.UI
 
         #region Localization Helpers
 
-        // Localization shortcut helper - uses null-coalescing to handle potential null
-        private string L(string key) => _loc?.GetString(key) ?? key;
-        private string L(string key, params object[] args) => _loc?.GetString(key, args) ?? key;
+        // Localization shortcut helper for RESX resources
+        private string L(string key) => _loc[key];
+        private string L(string key, params object[] args)
+        {
+            var format = _loc[key];
+            try { return string.Format(format, args); } catch { return format; }
+        }
 
         #endregion
 
@@ -81,10 +86,6 @@ namespace OpenWizz.UI
         // Initialize services first - these were causing issues as field initializers
         try
         {
-            System.Diagnostics.Debug.WriteLine("[MainWindow] Initializing LocalizationService...");
-            _loc = LocalizationService.Instance;
-            System.Diagnostics.Debug.WriteLine("[MainWindow] LocalizationService initialized");
-                
             System.Diagnostics.Debug.WriteLine("[MainWindow] Creating DialogService...");
             _dialogService = new DialogService();
             System.Diagnostics.Debug.WriteLine("[MainWindow] DialogService created");
@@ -166,13 +167,14 @@ namespace OpenWizz.UI
                 };
                     
                 // Subscribe to language changes to update UI
-                if (_loc is not null)
+                // Subscribe to localization changes
+                _loc.PropertyChanged += (_, args) =>
                 {
-                    _loc.LanguageChanged += (_, lang) =>
+                    if (string.IsNullOrEmpty(args.PropertyName) || args.PropertyName == "CurrentCulture")
                     {
                         UpdateLocalizedStrings();
-                    };
-                }
+                    }
+                };
                     
                 // Subscribe to ShowSystemProfiles setting changes
                 Views.SettingsView.ShowSystemProfilesChanged += OnShowSystemProfilesChanged;

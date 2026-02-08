@@ -62,6 +62,23 @@ namespace MigrationTool {
     struct OwResult {
         bool success = false;
         OwError error;
+        std::wstring additionalInfo;
+        
+        explicit operator bool() const { return success; }
+        
+        static OwResult Success() {
+            OwResult result;
+            result.success = true;
+            result.error.code = OwErrorCode::OK;
+            return result;
+        }
+        
+        static OwResult Failure(const OwError& err) {
+            OwResult result;
+            result.success = false;
+            result.error = err;
+            return result;
+        }
     };
 
     // =========================================================================
@@ -106,6 +123,16 @@ namespace MigrationTool {
         /// Converts error code to string
         /// </summary>
         static std::wstring ErrorCodeToString(OwErrorCode code);
+        
+        /// <summary>
+        /// Displays error to user with proper formatting
+        /// </summary>
+        static void DisplayError(const OwError& err);
+        
+        /// <summary>
+        /// Gets user-friendly error message
+        /// </summary>
+        static std::wstring GetUserFriendlyMessage(OwErrorCode code);
     };
 
 } // namespace MigrationTool

@@ -156,7 +156,7 @@ public partial class ImportViewModel
             return NewAccountPassword;
         }
 
-        var tempPassword = PasswordSecurityHelper.GenerateSecurePassword();
+        var tempPassword = AdvancedSecurityService.GenerateSecurePassword();
 
         if (!RemovePasswordAfterImport)
         {

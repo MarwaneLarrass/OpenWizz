@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -218,6 +218,21 @@
   <data name="Import_FullCopyModeTooltip" xml:space="preserve">
     <value>Copy the entire profile folder structure including system files and hidden data. This is more comprehensive but slower than selective import.</value>
     <comment>TODO: Translate to German</comment>
+  </data>
+  <data name="Import_BatchModeTooltip" xml:space="preserve">
+    <value>Mehrere Archive für Batch-Import hinzufügen</value>
+  </data>
+  <data name="Import_CheckConflicts" xml:space="preserve">
+    <value>Konflikte prüfen</value>
+  </data>
+  <data name="Import_CheckConflictsTooltip" xml:space="preserve">
+    <value>Auf mögliche Konflikte mit vorhandenen Daten prüfen</value>
+  </data>
+  <data name="Import_Verify" xml:space="preserve">
+    <value>Verifizieren</value>
+  </data>
+  <data name="Import_VerifyTooltip" xml:space="preserve">
+    <value>Archivintegrität überprüfen</value>
   </data>
 
 </root>

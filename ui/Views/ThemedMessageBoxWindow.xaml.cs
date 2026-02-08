@@ -15,24 +15,18 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+using OpenWizz.UI.Resources;
+
 namespace OpenWizz.UI.Views
 {
     public partial class ThemedMessageBoxWindow : Window
     {
         public MessageBoxResult Result { get; private set; } = MessageBoxResult.None;
-        private readonly LocalizationService? _loc;
+        private readonly LocalizationManager _loc;
 
         private ThemedMessageBoxWindow(string message, string title, MessageBoxButton buttons, MessageBoxImage icon)
         {
-            try 
-            { 
-                _loc = LocalizationService.Instance; 
-            } 
-            catch (InvalidOperationException)
-            { 
-                // LocalizationService may not be available during early initialization
-                // Use fallback key values instead
-            }
+            _loc = LocalizationManager.Instance;
             
             InitializeComponent();
             
@@ -75,8 +69,8 @@ namespace OpenWizz.UI.Views
             ConfigureButtons(buttons);
         }
         
-        // Helper to get localized string with fallback
-        private string GetLocString(string key) => _loc?[key] ?? key;
+        // Helper to get localized string with fallback (key format: Shared.Key_Name)
+        private string GetLocString(string key) => _loc[key];
         
         private void ConfigureButtons(MessageBoxButton buttons)
         {
@@ -84,7 +78,7 @@ namespace OpenWizz.UI.Views
             {
                 case MessageBoxButton.OK:
                     OKButton.Visibility = Visibility.Visible;
-                    OKButton.Content = GetLocString("Common.OK");
+                    OKButton.Content = GetLocString("Shared.Common_OK");
                     YesButton.Visibility = Visibility.Collapsed;
                     NoButton.Visibility = Visibility.Collapsed;
                     CancelButton.Visibility = Visibility.Collapsed;
@@ -94,18 +88,18 @@ namespace OpenWizz.UI.Views
                     break;
                 case MessageBoxButton.OKCancel:
                     OKButton.Visibility = Visibility.Visible;
-                    OKButton.Content = GetLocString("Common.OK");
+                    OKButton.Content = GetLocString("Shared.Common_OK");
                     YesButton.Visibility = Visibility.Collapsed;
                     NoButton.Visibility = Visibility.Collapsed;
                     CancelButton.Visibility = Visibility.Visible;
-                    CancelButton.Content = GetLocString("Common.Cancel");
+                    CancelButton.Content = GetLocString("Shared.Common_Cancel");
                     break;
                 case MessageBoxButton.YesNo:
                     OKButton.Visibility = Visibility.Collapsed;
                     YesButton.Visibility = Visibility.Visible;
-                    YesButton.Content = GetLocString("Common.Yes");
+                    YesButton.Content = GetLocString("Shared.Common_Yes");
                     NoButton.Visibility = Visibility.Visible;
-                    NoButton.Content = GetLocString("Common.No");
+                    NoButton.Content = GetLocString("Shared.Common_No");
                     CancelButton.Visibility = Visibility.Collapsed;
                     // Hide close button for Yes/No dialogs (user must choose)
                     if (CloseButton != null)
@@ -114,11 +108,11 @@ namespace OpenWizz.UI.Views
                 case MessageBoxButton.YesNoCancel:
                     OKButton.Visibility = Visibility.Collapsed;
                     YesButton.Visibility = Visibility.Visible;
-                    YesButton.Content = GetLocString("Common.Yes");
+                    YesButton.Content = GetLocString("Shared.Common_Yes");
                     NoButton.Visibility = Visibility.Visible;
-                    NoButton.Content = GetLocString("Common.No");
+                    NoButton.Content = GetLocString("Shared.Common_No");
                     CancelButton.Visibility = Visibility.Visible;
-                    CancelButton.Content = GetLocString("Common.Cancel");
+                    CancelButton.Content = GetLocString("Shared.Common_Cancel");
                     break;
             }
         }

@@ -37,13 +37,13 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
@@ -51,13 +51,13 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
@@ -110,7 +110,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
-      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
+      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>`n      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalDependencies>vssapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -131,7 +131,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
-      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
+      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>`n      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalDependencies>vssapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -152,7 +152,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
-      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
+      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>`n      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalDependencies>vssapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -172,7 +172,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
-      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
+      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>`n      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalDependencies>vssapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -190,7 +190,12 @@
     <ClCompile Include="core\SessionEnumerator.cpp" />
     <ClCompile Include="core\Types.cpp" />
     <ClCompile Include="core\OperationCallback.cpp" />
-    <ClCompile Include="core\UserAccountManager.cpp" />
+    <ClCompile Include="core\UserAccountCore.cpp" />
+    <ClCompile Include="core\UserAccountGroups.cpp" />
+    <ClCompile Include="core\UserAccountLogonRights.cpp" />
+    <ClCompile Include="core\UserAccountPermissions.cpp" />
+    <ClCompile Include="core\UserAccountProfileSetup.cpp" />
+    <ClCompile Include="core\UserAccountSecurity.cpp" />
     <ClCompile Include="system\FileSystemCopier.cpp" />
     <ClCompile Include="system\Privileges.cpp" />
     <ClCompile Include="system\RegistryEngine.cpp" />
@@ -213,7 +218,6 @@
     <ClCompile Include="util\SmartFilter.cpp" />
     <ClCompile Include="util\StringUtils.cpp" />
     <ClCompile Include="util\SystemEssentials.cpp" />
-    <ClCompile Include="util\UserAccountManager.cpp" />
     <ClCompile Include="util\ValidationUtils.cpp" />
     <ClCompile Include="interop\CoreApiInterop.cpp" />
     <ClCompile Include="ui\UIHelper.cpp" />

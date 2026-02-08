@@ -303,6 +303,45 @@ Algunos elementos se han actualizado automáticamente. Para que todos los cambio
   <data name="Operation_Pending" xml:space="preserve">
     <value>Pendiente</value>
   </data>
+  <data name="ProfileStatus_Active" xml:space="preserve">
+    <value>Activo</value>
+  </data>
+  <data name="ProfileStatus_Disabled" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="ProfileStatus_Domain" xml:space="preserve">
+    <value>Dominio</value>
+  </data>
+  <data name="ProfileStatus_DomainCached" xml:space="preserve">
+    <value>Dominio (en caché)</value>
+  </data>
+  <data name="ProfileStatus_Inactive" xml:space="preserve">
+    <value>Inactivo</value>
+  </data>
+  <data name="ProfileStatus_NotBuilt" xml:space="preserve">
+    <value>No creado</value>
+  </data>
+  <data name="ProfileStatus_Open" xml:space="preserve">
+    <value>En uso</value>
+  </data>
+  <data name="ProfileStatus_Orphaned" xml:space="preserve">
+    <value>Huérfano</value>
+  </data>
+  <data name="ProfileStatus_System" xml:space="preserve">
+    <value>Sistema</value>
+  </data>
+  <data name="ProfileStatus_Unknown" xml:space="preserve">
+    <value>Desconocido</value>
+  </data>
+  <data name="ProfileType_AzureAD" xml:space="preserve">
+    <value>Azure AD</value>
+  </data>
+  <data name="ProfileType_Domain" xml:space="preserve">
+    <value>Dominio</value>
+  </data>
+  <data name="ProfileType_Local" xml:space="preserve">
+    <value>Local</value>
+  </data>
   <data name="Splash_AlmostReady" xml:space="preserve">
     <value>¡Casi listo!</value>
   </data>
@@ -344,6 +383,9 @@ Algunos elementos se han actualizado automáticamente. Para que todos los cambio
   </data>
   <data name="Splash_StartupFailed" xml:space="preserve">
     <value>Inicio fallido</value>
+  </data>
+  <data name="Status_AddedToQueue" xml:space="preserve">
+    <value>Añadido a la cola</value>
   </data>
   <data name="Status_Calculating" xml:space="preserve">
     <value>Calculando...</value>
@@ -444,8 +486,7 @@ Algunos elementos se han actualizado automáticamente. Para que todos los cambio
     <comment>TODO: Translate to Spanish</comment>
   </data>
   <data name="Message_GoToQueueNow" xml:space="preserve">
-    <value>Would you like to go to the Queue tab now?</value>
-    <comment>TODO: Translate to Spanish</comment>
+    <value>¿Desea ir a la pestaña de Cola ahora?</value>
   </data>
   <data name="Message_GroupPolicyBlocked" xml:space="preserve">
     <value>Login to account &amp;apos;{0}&amp;apos; may fail due to group policy restrictions.
@@ -489,6 +530,126 @@ You may need to manually configure:
   <data name="Message_ProfilesAddedToQueue" xml:space="preserve">
     <value>{0} profiles have been added to the export queue:</value>
     <comment>TODO: Translate to Spanish</comment>
+  </data>
+  <data name="Dialog_PasswordRequired_Title" xml:space="preserve">
+    <value>Contraseña requerida</value>
+  </data>
+  <data name="Dialog_PasswordRequired_Subtitle" xml:space="preserve">
+    <value>Introducir contraseña del archivo</value>
+  </data>
+  <data name="Dialog_PasswordRequired_Message" xml:space="preserve">
+    <value>Este archivo está cifrado. Por favor, introduzca la contraseña utilizada durante la exportación.</value>
+  </data>
+  <data name="Dialog_ShowHidePassword" xml:space="preserve">
+    <value>Mostrar/Ocultar contraseña</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Title" xml:space="preserve">
+    <value>Resolver conflictos de importación</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Header" xml:space="preserve">
+    <value>Conflictos de archivos detectados</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Summary" xml:space="preserve">
+    <value>Algunos archivos ya existen en el destino. Elija cómo manejar cada conflicto.</value>
+  </data>
+  <data name="Dialog_ConflictResolution_ApplyToAll" xml:space="preserve">
+    <value>Aplicar a todos los conflictos:</value>
+  </data>
+  <data name="Dialog_ConflictResolution_SkipAll" xml:space="preserve">
+    <value>Omitir todo</value>
+  </data>
+  <data name="Dialog_ConflictResolution_OverwriteAll" xml:space="preserve">
+    <value>Sobrescribir todo</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepBothAll" xml:space="preserve">
+    <value>Conservar ambos (Todo)</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepNewerAll" xml:space="preserve">
+    <value>Conservar más reciente (Todo)</value>
+  </data>
+  <data name="Dialog_ConflictResolution_SourceImport" xml:space="preserve">
+    <value>Fuente (Importación)</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Existing" xml:space="preserve">
+    <value>Existente</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Size" xml:space="preserve">
+    <value>Tamaño:</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Modified" xml:space="preserve">
+    <value>Modificado:</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Skip" xml:space="preserve">
+    <value>Omitir</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Overwrite" xml:space="preserve">
+    <value>Sobrescribir</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepBoth" xml:space="preserve">
+    <value>Conservar ambos</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepNewer" xml:space="preserve">
+    <value>Conservar más reciente</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepLarger" xml:space="preserve">
+    <value>Conservar más grande</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Undecided" xml:space="preserve">
+    <value>Indeciso</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Title" xml:space="preserve">
+    <value>Vista previa del archivo</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Profile" xml:space="preserve">
+    <value>Perfil:</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ArchiveSize" xml:space="preserve">
+    <value>Tamaño del archivo</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Uncompressed" xml:space="preserve">
+    <value>Sin comprimir</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Compression" xml:space="preserve">
+    <value>Compresión</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Files" xml:space="preserve">
+    <value>Archivos</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Folders" xml:space="preserve">
+    <value>Carpetas</value>
+  </data>
+  <data name="Dialog_Progress_InstallingDependency" xml:space="preserve">
+    <value>Instalando dependencia</value>
+  </data>
+  <data name="Dialog_Progress_Downloading" xml:space="preserve">
+    <value>Descargando dependencia...</value>
+  </data>
+  <data name="Dialog_Progress_PreparingDownload" xml:space="preserve">
+    <value>Preparando descarga...</value>
+  </data>
+  <data name="Splash_Subtitle" xml:space="preserve">
+    <value>Herramienta de Migración de Perfiles BETA 1</value>
+  </data>
+  <data name="Splash_Initializing" xml:space="preserve">
+    <value>Inicializando...</value>
+  </data>
+  <data name="Splash_PleaseWait" xml:space="preserve">
+    <value>Por favor espere...</value>
+  </data>
+  <data name="Splash_Copyright" xml:space="preserve">
+    <value>(c) 2024-2026 Colaboradores de OpenWizz</value>
+  </data>
+  <data name="Dialog_MessageBox_DefaultTitle" xml:space="preserve">
+    <value>Mensaje</value>
+  </data>
+  <data name="Dialog_MessageBox_DefaultMessage" xml:space="preserve">
+    <value>El contenido del mensaje va aquí</value>
+  </data>
+  <data name="Common_Removed" xml:space="preserve">
+    <value>Eliminado</value>
+  </data>
+  <data name="Queue_Cleared" xml:space="preserve">
+    <value>Cola borrada</value>
   </data>
 
 </root>

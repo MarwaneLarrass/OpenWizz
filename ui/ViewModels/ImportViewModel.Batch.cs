@@ -191,7 +191,7 @@ public partial class ImportViewModel
                     password);
 
                 // Clear password after use
-                PasswordSecurityHelper.ClearFromMemory(ref password);
+                AdvancedSecurityService.ClearFromMemory(ref password);
 
                 if (result.Success)
                 {

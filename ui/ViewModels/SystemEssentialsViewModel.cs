@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // SystemEssentialsViewModel.cs - ViewModel implementation
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
@@ -132,7 +132,7 @@ namespace OpenWizz.UI.ViewModels
                 InstalledDrivers.Clear();
                 foreach (var driver in drivers)
                 {
-                    if (!driver.IsInbox) // Only show 3rd-party drivers
+                    if (driver.IsThirdPartyDriver) // Only show 3rd-party drivers
                     {
                         InstalledDrivers.Add(driver);
                     }

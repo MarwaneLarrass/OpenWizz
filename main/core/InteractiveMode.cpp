@@ -169,6 +169,7 @@ void OpenWizzApp::ExportProfile() {
     auto profiles = m_coreApi.ScanProfiles();
     if (profiles.empty()) {
         Console::PrintError(L"No profiles available for export");
+        OwLog::Warn(L"Export cancelled - no profiles found", L"Export");
         return;
     }
 
@@ -184,6 +185,47 @@ void OpenWizzApp::ExportProfile() {
 
     if (input.empty() || destination.empty()) {
         Console::PrintError(L"Input and destination are required");
+        OwLog::Warn(L"Export cancelled - missing input", L"Export");
+        return;
+    }
+    
+    // Validate destination path
+    try {
+        std::filesystem::path destPath(destination);
+        if (!std::filesystem::exists(destPath)) {
+            if (!Console::Confirm(L"Destination directory does not exist. Create it?")) {
+                Console::PrintWarning(L"Export cancelled");
+                return;
+            }
+            
+            try {
+                std::filesystem::create_directories(destPath);
+                Console::PrintSuccess(L"Created destination directory");
+            } catch (const std::filesystem::filesystem_error& e) {
+                Console::PrintError(L"Failed to create directory: " + 
+                                  std::wstring(e.what(), e.what() + strlen(e.what())));
+                return;
+            }
+        }
+        
+        // Check if directory is writable
+        std::wstring testFile = destPath.wstring() + L"\\.openwizz_test";
+        try {
+            std::wofstream test(testFile);
+            if (!test) {
+                Console::PrintError(L"Destination directory is not writable");
+                return;
+            }
+            test.close();
+            std::filesystem::remove(testFile);
+        } catch (...) {
+            Console::PrintError(L"Cannot write to destination directory");
+            return;
+        }
+        
+    } catch (const std::exception& e) {
+        Console::PrintError(L"Invalid destination path: " + 
+                          std::wstring(e.what(), e.what() + strlen(e.what())));
         return;
     }
 
@@ -196,6 +238,8 @@ void OpenWizzApp::ExportProfile() {
         while (std::getline(ss, token, L',')) {
             token.erase(0, token.find_first_not_of(L" \t"));
             token.erase(token.find_last_not_of(L" \t") + 1);
+            
+            if (token.empty()) continue;
             
             bool isNumber = true;
             for (wchar_t ch : token) {
@@ -211,15 +255,18 @@ void OpenWizzApp::ExportProfile() {
                     if (index >= 1 && index <= static_cast<int>(profiles.size())) {
                         selectedUsernames.push_back(profiles[index - 1].username);
                     } else {
-                        Console::PrintError(L"Invalid index: " + token);
+                        Console::PrintError(L"Invalid index: " + token + L" (valid range: 1-" + 
+                                          std::to_wstring(profiles.size()) + L")");
                         return;
                     }
-                } catch (...) {
+                } catch (const std::exception& e) {
                     Console::PrintError(L"Invalid number format: " + token);
+                    OwLog::Error(L"Number parse error: " + 
+                               std::wstring(e.what(), e.what() + strlen(e.what())), L"Export");
                     return;
                 }
             } else {
-                Console::PrintError(L"Multi-select only supports numbers");
+                Console::PrintError(L"Multi-select only supports numbers, not usernames");
                 return;
             }
         }
@@ -238,11 +285,14 @@ void OpenWizzApp::ExportProfile() {
                 if (index >= 1 && index <= static_cast<int>(profiles.size())) {
                     selectedUsernames.push_back(profiles[index - 1].username);
                 } else {
-                    Console::PrintError(L"Invalid index");
+                    Console::PrintError(L"Invalid index (valid range: 1-" + 
+                                      std::to_wstring(profiles.size()) + L")");
                     return;
                 }
-            } catch (...) {
+            } catch (const std::exception& e) {
                 Console::PrintError(L"Invalid number format");
+                OwLog::Error(L"Number parse error: " + 
+                           std::wstring(e.what(), e.what() + strlen(e.what())), L"Export");
                 return;
             }
         } else {
@@ -257,9 +307,15 @@ void OpenWizzApp::ExportProfile() {
             
             if (!found) {
                 Console::PrintError(L"Profile not found: " + input);
+                Console::PrintInfo(L"Available profiles are listed above");
                 return;
             }
         }
+    }
+    
+    if (selectedUsernames.empty()) {
+        Console::PrintError(L"No profiles selected");
+        return;
     }
 
     if (selectedUsernames.size() == 1) {
@@ -279,11 +335,13 @@ void OpenWizzApp::ExportProfile() {
         : L"Start export for " + std::to_wstring(selectedUsernames.size()) + L" profiles?";
     
     if (!Console::Confirm(confirmMsg)) {
-        Console::PrintWarning(L"Export cancelled");
+        Console::PrintWarning(L"Export cancelled by user");
+        OwLog::Info(L"Export cancelled by user", L"Export");
         return;
     }
 
     Console::PrintInfo(L"Starting export...");
+    OwLog::Info(L"Exporting " + std::to_wstring(selectedUsernames.size()) + L" profile(s)", L"Export");
 
     int successCount = 0;
     int failCount = 0;
@@ -291,20 +349,45 @@ void OpenWizzApp::ExportProfile() {
     for (const auto& username : selectedUsernames) {
         OwLog::Info(L"Export started for: " + username, L"Export");
         
-        ExportOptions exportOpts;
-        exportOpts.password = password;
-        
-        auto result = m_coreApi.StartExport(username, destination, exportOpts);
-        
-        if (result.success) {
-            successCount++;
-            std::wstring archiveType = password.empty() ? L"ZIP" : L"7z (encrypted)";
-            Console::PrintSuccess(L"Export completed: " + username + L" (" + archiveType + L")");
-            OwLog::Success(L"Export completed: " + username, L"Export");
-        } else {
+        try {
+            ExportOptions exportOpts;
+            exportOpts.password = password;
+            
+            auto result = m_coreApi.StartExport(username, destination, exportOpts);
+            
+            if (result.success) {
+                successCount++;
+                std::wstring archiveType = password.empty() ? L"ZIP" : L"7z (encrypted)";
+                Console::PrintSuccess(L"Export completed: " + username + L" (" + archiveType + L")");
+                OwLog::Success(L"Export completed: " + username, L"Export");
+            } else {
+                failCount++;
+                Console::PrintError(L"Export failed for " + username);
+                
+                if (!result.error.message.empty()) {
+                    Console::PrintError(L"  Reason: " + result.error.message);
+                }
+                
+                ErrorHandling::LogError(result.error);
+                
+                if (selectedUsernames.size() > 1) {
+                    if (!Console::Confirm(L"Continue with remaining profiles?")) {
+                        Console::PrintWarning(L"Export batch cancelled");
+                        break;
+                    }
+                }
+            }
+        } catch (const std::exception& e) {
             failCount++;
-            Console::PrintError(L"Export failed for " + username + L": " + result.error.message);
-            OwLog::Error(L"Export failed: " + result.error.message, L"Export");
+            Console::PrintError(L"Export exception for " + username + L": " + 
+                              std::wstring(e.what(), e.what() + strlen(e.what())));
+            OwLog::Error(L"Export exception: " + username, L"Export");
+            
+            if (selectedUsernames.size() > 1) {
+                if (!Console::Confirm(L"Continue with remaining profiles?")) {
+                    break;
+                }
+            }
         }
     }
 
@@ -318,20 +401,60 @@ void OpenWizzApp::ExportProfile() {
         std::wcout << L"  Failed: " << failCount << std::endl;
         Console::ResetColor();
     }
+    
+    OwLog::Info(L"Export summary: " + std::to_wstring(successCount) + L" succeeded, " + 
+                std::to_wstring(failCount) + L" failed", L"Export");
 }
 
 void OpenWizzApp::ImportProfile() {
     Console::PrintHeader(L"IMPORT PROFILE");
 
-    std::wstring archivePath = Console::ReadLine(L"Enter archive path (.zip)");
+    std::wstring archivePath = Console::ReadLine(L"Enter archive path (.zip or .7z)");
     
     if (archivePath.empty()) {
         Console::PrintError(L"Archive path is required");
+        OwLog::Warn(L"Import cancelled - no path provided", L"Import");
         return;
     }
-
-    if (!std::filesystem::exists(archivePath)) {
-        Console::PrintError(L"Archive file not found: " + archivePath);
+    
+    // Validate archive path
+    try {
+        if (!std::filesystem::exists(archivePath)) {
+            Console::PrintError(L"Archive file not found: " + archivePath);
+            OwLog::Error(L"Archive not found: " + archivePath, L"Import");
+            return;
+        }
+        
+        // Check file extension
+        std::filesystem::path path(archivePath);
+        std::wstring ext = path.extension().wstring();
+        std::transform(ext.begin(), ext.end(), ext.begin(), ::towlower);
+        
+        if (ext != L".zip" && ext != L".7z") {
+            Console::PrintWarning(L"Warning: Expected .zip or .7z archive");
+            if (!Console::Confirm(L"Continue anyway?")) {
+                Console::PrintWarning(L"Import cancelled");
+                return;
+            }
+        }
+        
+        // Check file size
+        auto fileSize = std::filesystem::file_size(archivePath);
+        if (fileSize == 0) {
+            Console::PrintError(L"Archive file is empty");
+            return;
+        }
+        
+        double sizeMB = fileSize / (1024.0 * 1024.0);
+        Console::PrintInfo(L"Archive size: " + std::to_wstring(static_cast<int>(sizeMB)) + L" MB");
+        
+    } catch (const std::filesystem::filesystem_error& e) {
+        Console::PrintError(L"Filesystem error: " + 
+                          std::wstring(e.what(), e.what() + strlen(e.what())));
+        return;
+    } catch (const std::exception& e) {
+        Console::PrintError(L"Error validating archive: " + 
+                          std::wstring(e.what(), e.what() + strlen(e.what())));
         return;
     }
 
@@ -349,6 +472,7 @@ void OpenWizzApp::ImportProfile() {
 
     if (input.empty()) {
         Console::PrintError(L"Target user is required");
+        OwLog::Warn(L"Import cancelled - no target user", L"Import");
         return;
     }
 
@@ -368,33 +492,70 @@ void OpenWizzApp::ImportProfile() {
                 targetUser = profiles[index - 1].username;
                 Console::PrintInfo(L"Selected: " + targetUser);
             } else {
-                Console::PrintError(L"Invalid index");
+                Console::PrintError(L"Invalid index (valid range: 1-" + 
+                                  std::to_wstring(profiles.size()) + L")");
                 return;
             }
-        } catch (...) {
+        } catch (const std::exception& e) {
             Console::PrintError(L"Invalid number format");
+            OwLog::Error(L"Number parse error: " + 
+                       std::wstring(e.what(), e.what() + strlen(e.what())), L"Import");
             return;
         }
     } else {
         targetUser = input;
+        
+        // Verify username is valid
+        if (targetUser.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos) {
+            Console::PrintError(L"Invalid username - contains illegal characters");
+            return;
+        }
     }
+    
+    // Warning about overwriting
+    Console::PrintWarning(L"WARNING: This will overwrite existing profile data!");
+    Console::PrintInfo(L"Target user: " + targetUser);
+    Console::PrintInfo(L"Archive: " + archivePath);
 
-    if (!Console::Confirm(L"Import profile to '" + targetUser + L"'?")) {
-        Console::PrintWarning(L"Import cancelled");
+    if (!Console::Confirm(L"\nProceed with import?")) {
+        Console::PrintWarning(L"Import cancelled by user");
+        OwLog::Info(L"Import cancelled by user", L"Import");
         return;
     }
 
     Console::PrintInfo(L"Starting import...");
-    OwLog::Info(L"Import started: " + archivePath, L"Import");
+    Console::PrintInfo(L"This may take several minutes depending on profile size");
+    OwLog::Info(L"Import started: " + archivePath + L" -> " + targetUser, L"Import");
 
-    auto result = m_coreApi.StartImport(archivePath, targetUser);
+    try {
+        auto result = m_coreApi.StartImport(archivePath, targetUser);
 
-    if (result.success) {
-        Console::PrintSuccess(L"Import completed successfully");
-        OwLog::Success(L"Import completed", L"Import");
-    } else {
-        Console::PrintError(L"Import failed: " + result.error.message);
-        OwLog::Error(L"Import failed: " + result.error.message, L"Import");
+        if (result.success) {
+            Console::PrintSuccess(L"Import completed successfully");
+            Console::PrintInfo(L"Target user: " + targetUser);
+            
+            if (!result.additionalInfo.empty()) {
+                Console::PrintInfo(result.additionalInfo);
+            }
+            
+            OwLog::Success(L"Import completed for: " + targetUser, L"Import");
+        } else {
+            Console::PrintError(L"Import failed");
+            
+            if (!result.error.message.empty()) {
+                Console::PrintError(L"Reason: " + result.error.message);
+            }
+            
+            ErrorHandling::DisplayError(result.error);
+        }
+    } catch (const std::filesystem::filesystem_error& e) {
+        Console::PrintError(L"Filesystem error during import: " + 
+                          std::wstring(e.what(), e.what() + strlen(e.what())));
+        OwLog::Error(L"Import filesystem error", L"Import");
+    } catch (const std::exception& e) {
+        Console::PrintError(L"Import exception: " + 
+                          std::wstring(e.what(), e.what() + strlen(e.what())));
+        OwLog::Error(L"Import exception", L"Import");
     }
 }
 

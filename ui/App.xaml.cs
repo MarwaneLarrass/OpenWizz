@@ -20,11 +20,14 @@
 // ============================================================================
 
 using System;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWizz.UI.Helpers;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 using OpenWizz.UI.ViewModels;
 using OpenWizz.UI.Views;
@@ -41,7 +44,7 @@ namespace OpenWizz.UI
 
         /// <summary>
         /// Static constructor - ensures localization is initialized before ANY XAML is parsed.
-        /// This is critical for proper localization.
+        /// This is critical for proper localization using the new RESX-based system.
         /// </summary>
         static App()
         {
@@ -55,20 +58,19 @@ namespace OpenWizz.UI
         }
 
         /// <summary>
-        /// Initialize localization BEFORE any XAML parsing occurs.
-        /// This ensures all {loc:LocalizedString} extensions have translations available.
+        /// Initialize localization BEFORE any XAML parsing occurs using the new RESX-based system.
+        /// This ensures all resource bindings have translations available.
         /// </summary>
         private static void InitializeLocalizationBeforeXaml()
         {
             try
             {
-                Debug("=== Initializing Localization (Before XAML) ===");
+                Debug("=== Initializing RESX-based Localization (Before XAML) ===");
                 Debug($"AppContext.BaseDirectory: {AppContext.BaseDirectory}");
                 Debug($"Settings file path: {AppSettings.SettingsPath}");
                 
-                // Force initialization of LocalizationService singleton
-                var service = LocalizationService.Instance;
-                Debug($"Service initialized: {service.IsInitialized}");
+                // Get LocalizationManager instance
+                var localizationManager = LocalizationManager.Instance;
                 
                 // Load saved language preference from settings
                 var settings = AppSettings.Load();
@@ -79,9 +81,10 @@ namespace OpenWizz.UI
                 string languageToApply;
                 if (string.IsNullOrEmpty(savedLanguage) || savedLanguage == "auto")
                 {
-                    // Detect and apply system language
-                    languageToApply = service.DetectSystemLanguage();
-                    Debug($"Auto-detect selected, system language detected: {languageToApply}");
+                    // Use system's current UI culture
+                    var systemCulture = CultureInfo.CurrentUICulture;
+                    languageToApply = systemCulture.TwoLetterISOLanguageName.ToLowerInvariant();
+                    Debug($"Auto-detect selected, system language: {languageToApply}");
                 }
                 else
                 {
@@ -90,40 +93,19 @@ namespace OpenWizz.UI
                     Debug($"Using saved specific language: {languageToApply}");
                 }
                 
-                // Apply the language
-                service.SetLanguage(languageToApply);
-                Debug($"Language applied: {service.CurrentLanguage}");
-                
-                // Verify translations are working with multiple keys
-                var testKeys = new[] { "App.Name", "Import.Header", "ProfileStatus.Open", "Time.Today" };
-                var failedCount = 0;
-                
-                foreach (var testKey in testKeys)
+                // Apply the culture
+                try
                 {
-                    var testValue = service.GetString(testKey);
-                    if (testValue == testKey)
-                    {
-                        Debug($"WARNING: Translation returned key for '{testKey}' - missing translation!");
-                        failedCount++;
-                    }
-                    else
-                    {
-                        Debug($"Translation OK: '{testKey}' = '{testValue}'");
-                    }
+                    localizationManager.SetCulture(languageToApply);
+                    Debug($"Culture applied: {localizationManager.CurrentCulture.Name}");
+                }
+                catch (Exception ex)
+                {
+                    Debug($"Failed to set culture '{languageToApply}': {ex.Message}. Using default.");
                 }
                 
-                if (failedCount > 0)
-                {
-                    Debug($"WARNING: {failedCount}/{testKeys.Length} translations failed - JSON files may not be loading!");
-                    Debug($"Diagnostics:\n{service.GetDiagnostics()}");
-                }
-                else
-                {
-                    Debug("All test translations passed!");
-                }
-                
-                Debug($"Final language: {service.CurrentLanguage}");
-                Debug("=== Localization Initialization Complete ===");
+                Debug($"Final culture: {localizationManager.CurrentCulture.Name}");
+                Debug("=== RESX Localization Initialization Complete ===");
             }
             catch (Exception ex)
             {
@@ -133,14 +115,31 @@ namespace OpenWizz.UI
         }
 
         /// <summary>
-        /// Gets the current localization service instance.
-        /// </summary>
-        public static ILocalizationService Localization => LocalizationService.Instance;
-
-        /// <summary>
         /// Gets the current theme service instance.
         /// </summary>
         public static IThemeService Theme => ThemeService.Instance;
+
+        /// <summary>
+        /// Gets a localized string by key using RESX resources.
+        /// Key format: "Module.Key" (e.g., "Shared.App_Title", "Import.Header")
+        /// </summary>
+        public static string L(string key) => LocalizationManager.Instance[key];
+
+        /// <summary>
+        /// Gets a localized string with format parameters using RESX resources.
+        /// </summary>
+        public static string L(string key, params object[] args) 
+        {
+            var format = LocalizationManager.Instance[key];
+            try
+            {
+                return string.Format(format, args);
+            }
+            catch
+            {
+                return format;
+            }
+        }
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -178,13 +177,13 @@ namespace OpenWizz.UI
                     Debug($"Startup error: {ex.Message}");
                     
                     // Show error on splash screen
-                    _splashScreen?.SetError(L("Splash.StartupFailed"), ex.Message);
+                    _splashScreen?.SetError(L("Shared.Splash_StartupFailed"), ex.Message);
                     await Task.Delay(3000);
                     
                     await Dispatcher.InvokeAsync(() =>
                     {
                         MessageBox.Show(
-                            $"{L("Common.Error")}: {ex.Message}\n\n{ex.InnerException?.Message}",
+                            $"{L("Shared.Common_Error")}: {ex.Message}\n\n{ex.InnerException?.Message}",
                             "OpenWizz Error",
                             MessageBoxButton.OK,
                             MessageBoxImage.Error);
@@ -197,17 +196,22 @@ namespace OpenWizz.UI
         private async Task InitializeApplicationAsync()
         {
             // Step 1: Configure Dependency Injection (10%)
-            _splashScreen?.UpdateProgress(10, L("Splash.ConfiguringServices"), L("Splash.SettingUpDI"));
+            _splashScreen?.UpdateProgress(10, L("Shared.Splash_ConfiguringServices"), L("Shared.Splash_SettingUpDI"));
             await Task.Delay(200);
             ConfigureServices();
 
-            // Step 2: Check Dependencies (20%)
-            _splashScreen?.UpdateProgress(20, "Checking Dependencies", "Verifying required components...");
+            // Step 2: Run Startup Diagnostics (20%)
+            _splashScreen?.UpdateProgress(20, "Running Diagnostics", "Checking for potential issues...");
+            await Task.Delay(200);
+            var diagnosticReport = await RunStartupDiagnosticsAsync();
+
+            // Step 3: Check Dependencies (30%)
+            _splashScreen?.UpdateProgress(30, "Checking Dependencies", "Verifying required components...");
             await Task.Delay(200);
             await CheckAndHandleDependenciesAsync();
 
             // Step 3: Initialize Theme Service (35%)
-            _splashScreen?.UpdateProgress(35, L("Splash.LoadingTheme"), L("Splash.DetectingTheme"));
+            _splashScreen?.UpdateProgress(35, L("Shared.Splash_LoadingTheme"), L("Shared.Splash_DetectingTheme"));
             await Task.Delay(200);
             
             // Load and apply theme from settings
@@ -221,18 +225,18 @@ namespace OpenWizz.UI
             ThemeService.Instance.SetTheme(savedTheme);
 
             // Step 4: Localization already initialized in static constructor (50%)
-            _splashScreen?.UpdateProgress(50, L("Splash.LoadingLocalization"), L("Splash.DetectingLanguage"));
+            _splashScreen?.UpdateProgress(50, L("Shared.Splash_LoadingLocalization"), L("Shared.Splash_DetectingLanguage"));
             await Task.Delay(200);
             // Language was already set in InitializeLocalizationBeforeXaml()
 
             // Step 5: Initialize Core API (65%)
-            _splashScreen?.UpdateProgress(65, L("Splash.InitializingCore"), L("Splash.ConnectingLibrary"));
+            _splashScreen?.UpdateProgress(65, L("Shared.Splash_InitializingCore"), L("Shared.Splash_ConnectingLibrary"));
             await Task.Delay(300);
             var coreApi = _serviceProvider?.GetRequiredService<ICoreApiService>();
             coreApi?.Initialize();
 
             // Step 6: Initialize Privileges and VSS (75%)
-            _splashScreen?.UpdateProgress(75, L("Splash.InitializingPrivileges"), L("Splash.EnablingSecurityTokens"));
+            _splashScreen?.UpdateProgress(75, L("Shared.Splash_InitializingPrivileges"), L("Shared.Splash_EnablingSecurityTokens"));
             await Task.Delay(200);
             var privilegeService = _serviceProvider?.GetService<IMigrationPrivilegeService>();
             PrivilegeInitResult? privilegeResult = null;
@@ -251,11 +255,11 @@ namespace OpenWizz.UI
             }
 
             // Step 7: Loading UI Resources (85%)
-            _splashScreen?.UpdateProgress(85, L("Splash.LoadingInterface"), L("Splash.PreparingWindow"));
+            _splashScreen?.UpdateProgress(85, L("Shared.Splash_LoadingInterface"), L("Shared.Splash_PreparingWindow"));
             await Task.Delay(200);
 
             // Step 7: Create Main Window (95%)
-            _splashScreen?.UpdateProgress(95, L("Splash.Finalizing"), L("Splash.AlmostReady"));
+            _splashScreen?.UpdateProgress(95, L("Shared.Splash_Finalizing"), L("Shared.Splash_AlmostReady"));
             await Task.Delay(150);
 
             MainWindow? mainWindow = null;
@@ -312,7 +316,7 @@ namespace OpenWizz.UI
             }
 
             // Step 7: Complete (100%)
-            _splashScreen?.SetSuccess(L("Splash.Ready"));
+            _splashScreen?.SetSuccess(L("Shared.Splash_Ready"));
             await Task.Delay(400);
 
             // Show main window and close splash screen
@@ -347,9 +351,8 @@ namespace OpenWizz.UI
             services.AddSingleton<IMigrationPrivilegeService, MigrationPrivilegeService>();
             services.AddSingleton<QueueManager>();
             
-            // Register Theme and Localization as singletons
+            // Register Theme service
             services.AddSingleton<IThemeService>(ThemeService.Instance);
-            services.AddSingleton<ILocalizationService>(LocalizationService.Instance);
 
             // Register ViewModels
             services.AddTransient<MainViewModel>();
@@ -388,14 +391,130 @@ namespace OpenWizz.UI
         }
 
         /// <summary>
-        /// Gets a localized string by key (shorthand).
+        /// Run comprehensive startup diagnostics
         /// </summary>
-        public static string L(string key) => Localization.GetString(key);
+        private async Task<DiagnosticReport?> RunStartupDiagnosticsAsync()
+        {
+            try
+            {
+                Debug("=== Running Startup Diagnostics ===");
+                
+                var diagnosticService = new StartupDiagnosticService();
+                var report = await diagnosticService.RunDiagnosticsAsync(status =>
+                {
+                    Debug($"Diagnostic: {status}");
+                    // UpdateProgress expects int, so we'll skip updating progress bar during diagnostic details
+                });
 
-        /// <summary>
-        /// Gets a localized string with format parameters.
-        /// </summary>
-        public static string L(string key, params object[] args) => Localization.GetString(key, args);
+                Debug(report.GetSummary());
+
+                // Log all issues
+                foreach (var issue in report.Issues.OrderByDescending(i => i.Severity))
+                {
+                    Debug($"[{issue.Severity}] {issue.Category}: {issue.Title}");
+                    if (!string.IsNullOrEmpty(issue.Description))
+                        Debug($"  {issue.Description}");
+                    if (!string.IsNullOrEmpty(issue.SuggestedFix))
+                        Debug($"  Fix: {issue.SuggestedFix}");
+                }
+
+                // Show critical/error issues to the user
+                if (report.HasCriticalIssues || report.HasErrors)
+                {
+                    var criticalIssues = report.Issues
+                        .Where(i => i.Severity == DiagnosticSeverity.Critical || i.Severity == DiagnosticSeverity.Error)
+                        .ToList();
+
+                    var errorMessage = new StringBuilder();
+                    errorMessage.AppendLine("OpenWizz detected the following issues during startup:");
+                    errorMessage.AppendLine();
+
+                    foreach (var issue in criticalIssues.Take(5)) // Show max 5 issues
+                    {
+                        errorMessage.AppendLine($"❌ {issue.Title}");
+                        errorMessage.AppendLine($"   {issue.Description}");
+                        if (!string.IsNullOrEmpty(issue.SuggestedFix))
+                            errorMessage.AppendLine($"   💡 {issue.SuggestedFix}");
+                        errorMessage.AppendLine();
+                    }
+
+                    if (criticalIssues.Count > 5)
+                    {
+                        errorMessage.AppendLine($"... and {criticalIssues.Count - 5} more issue(s).");
+                        errorMessage.AppendLine();
+                    }
+
+                    errorMessage.AppendLine("Check the log file for complete diagnostic report.");
+
+                    // Write full report to log file
+                    try
+                    {
+                        var logPath = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                            "OpenWizz",
+                            "Logs",
+                            $"diagnostic_report_{DateTime.Now:yyyyMMdd_HHmmss}.txt"
+                        );
+                        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                        File.WriteAllText(logPath, report.ToString());
+                        errorMessage.AppendLine($"Full report: {logPath}");
+                    }
+                    catch (Exception logEx)
+                    {
+                        Debug($"Could not write diagnostic log: {logEx.Message}");
+                    }
+
+                    // For critical issues, ask user if they want to continue
+                    if (report.HasCriticalIssues)
+                    {
+                        await Dispatcher.InvokeAsync(() =>
+                        {
+                            var result = MessageBox.Show(
+                                errorMessage.ToString() + "\n\nDo you want to continue anyway? The application may not work correctly.",
+                                "Critical Issues Detected - OpenWizz",
+                                MessageBoxButton.YesNo,
+                                MessageBoxImage.Warning,
+                                MessageBoxResult.No);
+
+                            if (result == MessageBoxResult.No)
+                            {
+                                Shutdown(2); // Exit code 2 = diagnostic failure
+                            }
+                        });
+                    }
+                    else
+                    {
+                        // Just errors, show but continue
+                        await Dispatcher.InvokeAsync(() =>
+                        {
+                            MessageBox.Show(
+                                errorMessage.ToString(),
+                                "Issues Detected - OpenWizz",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Information);
+                        });
+                    }
+                }
+                else if (report.HasWarnings)
+                {
+                    // Just log warnings, don't show dialog
+                    Debug($"Startup diagnostics found {report.Issues.Count(i => i.Severity == DiagnosticSeverity.Warning)} warnings (not showing to user)");
+                }
+                else
+                {
+                    Debug("✅ All startup diagnostics passed!");
+                }
+
+                Debug("=== Diagnostic Scan Complete ===");
+                return report;
+            }
+            catch (Exception ex)
+            {
+                Debug($"ERROR running startup diagnostics: {ex.Message}");
+                Debug(ex.StackTrace ?? "");
+                return null;
+            }
+        }
 
         /// <summary>
         /// Check dependencies at startup and notify user about missing components
@@ -427,24 +546,22 @@ namespace OpenWizz.UI
                         }
                     }
                     
-                    // Show notification after main window loads (non-blocking)
-                    _ = Dispatcher.InvokeAsync(async () =>
+                    // Silently attempt to install optional dependencies in background (no prompts)
+                    _ = Task.Run(async () =>
                     {
-                        await Task.Delay(2000); // Wait for main window to fully load
-                        
-                        // Show subtle notification for optional dependencies
-                        foreach (var dep in missingOptional)
+                        try
                         {
-                            Debug($"Optional dependency '{dep.Name}' is missing - feature '{dep.FeatureAffected}' will be disabled");
+                            Debug("Attempting silent installation of optional dependencies...");
+                            foreach (var dep in missingOptional)
+                            {
+                                // For now, we don't have other optional dependencies besides zstd
+                                // If more are added later, implement silent install for them here
+                                Debug($"Optional dependency '{dep.Name}' noted but not auto-installing (only zstd is handled)");
+                            }
                         }
-                        
-                        // If user hasn't been notified before, show one-time message
-                        var settings = AppSettings.Load();
-                        if (!settings.DependencyNotificationShown)
+                        catch (Exception ex)
                         {
-                            ShowOptionalDependencyNotification(missingOptional);
-                            settings.DependencyNotificationShown = true;
-                            settings.Save();
+                            Debug($"Background optional dependency install failed: {ex.Message}");
                         }
                     });
                 }
@@ -456,13 +573,34 @@ namespace OpenWizz.UI
                 {
                     Debug($"CRITICAL: {missingRequired.Count} required dependencies missing!");
                     
-                    await Dispatcher.InvokeAsync(async () =>
+                    // Auto-install zstd silently without prompting
+                    var zstdDep = missingRequired.FirstOrDefault(d => d.Name.Contains("Zstandard", StringComparison.OrdinalIgnoreCase));
+                    if (zstdDep != null)
                     {
-                        foreach (var dep in missingRequired)
+                        Debug("Zstd missing - attempting silent auto-install...");
+                        bool installed = await DependencyManagerService.CheckAndUpdateZstdAsync(autoUpdate: true);
+                        if (installed)
                         {
-                            await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep);
+                            Debug("Zstd installed successfully during startup");
+                            missingRequired.Remove(zstdDep);
                         }
-                    });
+                        else
+                        {
+                            Debug("Zstd silent install failed - will retry on demand");
+                        }
+                    }
+                    
+                    // For other required dependencies (not zstd), notify user
+                    if (missingRequired.Count > 0)
+                    {
+                        await Dispatcher.InvokeAsync(async () =>
+                        {
+                            foreach (var dep in missingRequired)
+                            {
+                                await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep);
+                            }
+                        });
+                    }
                 }
                 else
                 {

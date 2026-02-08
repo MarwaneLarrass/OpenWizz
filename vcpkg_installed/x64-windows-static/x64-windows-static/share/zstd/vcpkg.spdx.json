@@ -3,13 +3,13 @@
   "spdxVersion": "SPDX-2.2",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "documentNamespace": "https://spdx.org/spdxdocs/zstd-x64-windows-static-1.5.7-bab3b1a2-07a4-47d6-912e-caf771ff69ba",
-  "name": "zstd:x64-windows-static@1.5.7 6eee84324c6f27faddbb82decffd4189480ed02effa8b09b4a24680426f5489d",
+  "documentNamespace": "https://spdx.org/spdxdocs/zstd-x64-windows-static-1.5.7-62b9c289-1e62-4441-b99f-5cba0fbb021c",
+  "name": "zstd:x64-windows-static@1.5.7 c5a777af19d2017f56ce3cbe502cf00aa49933cb3f469d42a38fa0ed1f095690",
   "creationInfo": {
     "creators": [
       "Tool: vcpkg-2025-12-16-44bb3ce006467fc13ba37ca099f64077b8bbf84d"
     ],
-    "created": "2026-02-02T12:46:27Z"
+    "created": "2026-02-07T01:20:47Z"
   },
   "relationships": [
     {
@@ -133,7 +133,7 @@
       "name": "zstd",
       "SPDXID": "SPDXRef-port",
       "versionInfo": "1.5.7",
-      "downloadLocation": "git+https://github.com/Microsoft/vcpkg#ports/zstd",
+      "downloadLocation": "git+https://github.com/Microsoft/vcpkg@31b7320fab13790c6861cb3c2d50dc8f60ca3602",
       "homepage": "https://facebook.github.io/zstd/",
       "licenseConcluded": "(BSD-3-Clause OR GPL-2.0-only)",
       "licenseDeclared": "NOASSERTION",
@@ -144,7 +144,7 @@
     {
       "name": "zstd:x64-windows-static",
       "SPDXID": "SPDXRef-binary",
-      "versionInfo": "6eee84324c6f27faddbb82decffd4189480ed02effa8b09b4a24680426f5489d",
+      "versionInfo": "c5a777af19d2017f56ce3cbe502cf00aa49933cb3f469d42a38fa0ed1f095690",
       "downloadLocation": "NONE",
       "licenseConcluded": "(BSD-3-Clause OR GPL-2.0-only)",
       "licenseDeclared": "NOASSERTION",
@@ -269,7 +269,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "b0ae1467323216afaad7f49c8b4934e0d40cb977a2cf4601fddc782a3f923405"
+          "checksumValue": "1ed81e43a6d26dd31e24ac5967c8ee7a3b3034b4e4193ecf02ab9927efdb9d74"
         }
       ],
       "licenseConcluded": "NOASSERTION",
@@ -329,7 +329,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "4053a65358192dd9ce5db8d6a086351d63d16c1e66c1441a2c13a9ad8149f50c"
+          "checksumValue": "a902bf7d50a6b0cd5e5babd15c6a86b564714bca95f37e82798ce7278f2d86e1"
         }
       ],
       "licenseConcluded": "NOASSERTION",
@@ -413,7 +413,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "6ae450b69c3f30c681602201998de146569d2333a16cb0e3dcb9e65460c69059"
+          "checksumValue": "71a99144810cdc3f22f5e90a35ef420c6aea6f106cb6cd46a3a33b451a5be469"
         }
       ],
       "licenseConcluded": "NOASSERTION",

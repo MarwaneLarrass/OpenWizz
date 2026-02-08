@@ -38,10 +38,12 @@ public partial class MainWindow
         {
             try
             {
+                System.Diagnostics.Debug.WriteLine("[MainWindow] RefreshProfilesAsync started");
                 SetStatus(L("Status.Scanning"), true);
 
                 if (_coreApi is null)
                 {
+                    System.Diagnostics.Debug.WriteLine("[MainWindow] CoreApi is null");
                     SetStatus(L(StringConstants.MessageError), false, true);
                     ShowError(L("Message.CoreApiNotInitialized"));
                     return;
@@ -54,10 +56,13 @@ public partial class MainWindow
                 {
                     try
                     {
+                        System.Diagnostics.Debug.WriteLine("[MainWindow] Calling GetProfiles...");
                         profiles = _coreApi.GetProfiles();
+                        System.Diagnostics.Debug.WriteLine($"[MainWindow] Got {profiles?.Count ?? 0} profiles");
                     }
                     catch (Exception ex)
                     {
+                        System.Diagnostics.Debug.WriteLine($"[MainWindow] GetProfiles error: {ex.Message}");
                         error = ex;
                     }
                 });
@@ -71,6 +76,7 @@ public partial class MainWindow
                 }
 
                 _allProfiles = new ObservableCollection<UserProfile>(profiles ?? []);
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] _allProfiles set with {_allProfiles.Count} profiles");
 
                 if (_allProfiles.Count == 0)
                 {
@@ -79,16 +85,38 @@ public partial class MainWindow
                 else
                 {
                     // Show profiles immediately (sizes will show "Calculating...")
-                    UpdateProfileDisplay();
-                    UpdateStats();
+                    // Ensure we're on UI thread for UI updates
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        System.Diagnostics.Debug.WriteLine("[MainWindow] Updating display on UI thread");
+                        UpdateProfileDisplay();
+                        UpdateStats();
+                        
+                        // If DataGrid is still null, retry after a short delay
+                        if (ProfilesDataGrid is null)
+                        {
+                            System.Diagnostics.Debug.WriteLine("[MainWindow] ProfilesDataGrid is null, scheduling retry");
+                            _ = Dispatcher.InvokeAsync(async () =>
+                            {
+                                await Task.Delay(100);
+                                System.Diagnostics.Debug.WriteLine("[MainWindow] Retrying UpdateProfileDisplay");
+                                UpdateProfileDisplay();
+                                UpdateStats();
+                            }, System.Windows.Threading.DispatcherPriority.Loaded);
+                        }
+                    });
+                    
                     SetStatus(L("Status.Found", _allProfiles.Count) + " - " + L("Status.CalculatingSizes"), true);
 
                     // Start background size calculation
                     await CalculateSizesInBackgroundAsync();
                 }
+                
+                System.Diagnostics.Debug.WriteLine("[MainWindow] RefreshProfilesAsync completed");
             }
             catch (Exception ex)
             {
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] RefreshProfilesAsync exception: {ex.Message}");
                 SetStatus(L(StringConstants.MessageError) + ": " + ex.Message, false, true);
                 ShowError(L(StringConstants.MessageError) + ": " + ex.Message);
                 _allProfiles = [];
@@ -126,39 +154,59 @@ public partial class MainWindow
 
         private void UpdateProfileDisplay()
         {
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] UpdateProfileDisplay called, ProfilesDataGrid is {(ProfilesDataGrid == null ? "null" : "available")}");
+            
             if (ProfilesDataGrid is null)
             {
+                System.Diagnostics.Debug.WriteLine("[MainWindow] ProfilesDataGrid is null, cannot update display");
                 return;
             }
-            ProfilesDataGrid.ItemsSource = FilterProfiles([.. _allProfiles]);
+            
+            var filtered = FilterProfiles([.. _allProfiles]);
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Setting ItemsSource with {filtered.Count} filtered profiles");
+            ProfilesDataGrid.ItemsSource = filtered;
         }
 
         private List<UserProfile> FilterProfiles(List<UserProfile> profiles)
         {
-            if (profiles is null) return [];
+            if (profiles is null)
+            {
+                System.Diagnostics.Debug.WriteLine("[MainWindow] FilterProfiles: Input is null");
+                return [];
+            }
+            
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] FilterProfiles: Starting with {profiles.Count} profiles");
             
             var result = profiles.AsEnumerable();
 
             // Filter system profiles based on setting
             if (!_showSystemProfiles)
             {
+                var beforeCount = result.Count();
                 result = result.Where(p => !p.IsSystemProfile);
+                var afterCount = result.Count();
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] FilterProfiles: System profile filter removed {beforeCount - afterCount} profiles (ShowSystem={_showSystemProfiles})");
             }
 
             // Apply search filter
             var searchText = SearchBox?.Text ?? "";
             if (!string.IsNullOrWhiteSpace(searchText))
             {
+                var beforeCount = result.Count();
                 result = result.Where(p => 
                     (p.Username?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                     (p.Path?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                     (p.DomainName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false));
+                var afterCount = result.Count();
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] FilterProfiles: Search filter '{searchText}' removed {beforeCount - afterCount} profiles");
             }
 
             // Apply type filter
-            if (FilterCombo?.SelectedIndex > 0)
+            var filterIndex = FilterCombo?.SelectedIndex ?? 0;
+            if (filterIndex > 0)
             {
-                switch (FilterCombo.SelectedIndex)
+                var beforeCount = result.Count();
+                switch (filterIndex)
                 {
                     case 1: // Active Only
                         result = result.Where(p => p.IsActive);
@@ -176,13 +224,19 @@ public partial class MainWindow
                         result = result.Where(p => p.IsDisabled);
                         break;
                 }
+                var afterCount = result.Count();
+                System.Diagnostics.Debug.WriteLine($"[MainWindow] FilterProfiles: Type filter (index {filterIndex}) removed {beforeCount - afterCount} profiles");
             }
 
             // Sort: Active first, then by username
-            return [.. result
+            var finalList = result
                 .OrderByDescending(p => p.IsActive)
                 .ThenByDescending(p => p.IsLoaded)
-                .ThenBy(p => p.Username)];
+                .ThenBy(p => p.Username)
+                .ToList();
+            
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] FilterProfiles: Returning {finalList.Count} filtered profiles");
+            return finalList;
         }
 
         private void UpdateStats()

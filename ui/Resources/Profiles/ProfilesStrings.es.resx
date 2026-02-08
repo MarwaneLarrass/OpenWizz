@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -181,16 +181,19 @@
     <value>Mantenga Ctrl para seleccionar varios perfiles</value>
   </data>
   <data name="Profiles_NoSelection" xml:space="preserve">
-    <value>Seleccione un perfil para acciones rápidas</value>
+    <value>Ningún perfil seleccionado</value>
+  </data>
+  <data name="Profiles_OneSelected" xml:space="preserve">
+    <value>Seleccionado: {0}</value>
+  </data>
+  <data name="Profiles_MultipleSelected" xml:space="preserve">
+    <value>{0} perfiles seleccionados</value>
   </data>
   <data name="Profiles_Search" xml:space="preserve">
     <value>Buscar perfiles...</value>
   </data>
   <data name="Profiles_Selected" xml:space="preserve">
     <value>Seleccionado: {0} ({1})</value>
-  </data>
-  <data name="Profiles_SelectedCount" xml:space="preserve">
-    <value>{0} perfiles seleccionados</value>
   </data>
   <data name="Profiles_Title" xml:space="preserve">
     <value>Perfiles de Usuario</value>
@@ -239,5 +242,20 @@
   </data>
   <data name="ProfileType_Local" xml:space="preserve">
     <value>Local</value>
+  </data>
+  <data name="Profiles_DeleteProfileTooltip" xml:space="preserve">
+    <value>Eliminar perfil(es) seleccionado(s)</value>
+  </data>
+  <data name="Profiles_DeleteConfirmSingle" xml:space="preserve">
+    <value>¿Eliminar perfil '{0}'? Esta acción no se puede deshacer.</value>
+  </data>
+  <data name="Profiles_DeleteConfirmMultiple" xml:space="preserve">
+    <value>¿Eliminar {0} perfiles? Esta acción no se puede deshacer.</value>
+  </data>
+  <data name="Profiles_DeleteTitle" xml:space="preserve">
+    <value>Confirmar eliminación</value>
+  </data>
+  <data name="Profiles_DeleteFailed" xml:space="preserve">
+    <value>Error al eliminar {0}: {1}</value>
   </data>
 </root>

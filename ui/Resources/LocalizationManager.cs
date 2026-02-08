@@ -16,9 +16,11 @@
 */
 
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Resources;
 using System.Threading;
 
 namespace OpenWizz.UI.Resources
@@ -96,19 +98,17 @@ namespace OpenWizz.UI.Resources
             {
                 try
                 {
-                    // Décomposer la clé en module.propriété
-                    var parts = key.Split('.');
-                    if (parts.Length < 2) return key;
+                    // Décomposer la clé en module.propriété (ex: "Profiles.Profiles_Column_Path")
+                    var dotIndex = key.IndexOf('.');
+                    if (dotIndex < 0) return key;
 
-                    var moduleName = parts[0];
-                    var propertyName = parts[1];
+                    var moduleName = key[..dotIndex];
+                    var propertyName = key[(dotIndex + 1)..];
 
                     // Mapper le nom du module au type de ressource
-                    var resourceType = GetResourceType(moduleName);
-                    if (resourceType == null) return key;
+                    var resourceManager = GetResourceManager(moduleName);
+                    if (resourceManager == null) return key;
 
-                    // Obtenir le ResourceManager
-                    var resourceManager = new System.Resources.ResourceManager(resourceType);
                     var value = resourceManager.GetString(propertyName, _currentCulture);
 
                     return value ?? key;
@@ -121,19 +121,26 @@ namespace OpenWizz.UI.Resources
             }
         }
 
-        [UnconditionalSuppressMessage("Trimming", "IL2057",
-            Justification = "Resource types are well-known at compile time. Module names come from predefined set (Shared, Migration, Settings, etc.)")]
-        private Type? GetResourceType(string moduleName)
+        private static readonly FrozenDictionary<string, ResourceManager> ResourceManagers = new Dictionary<string, ResourceManager>
         {
-            var typeName = $"OpenWizz.UI.Resources.{moduleName}.{moduleName}Strings";
-            var type = Type.GetType(typeName);
-            
-            if (type == null)
+            ["Shared"] = Shared.SharedStrings.ResourceManager,
+            ["Profiles"] = Profiles.ProfilesStrings.ResourceManager,
+            ["Import"] = Import.ImportStrings.ResourceManager,
+            ["Export"] = Export.ExportStrings.ResourceManager,
+            ["Queue"] = Queue.QueueStrings.ResourceManager,
+            ["Settings"] = Settings.SettingsStrings.ResourceManager,
+            ["Advanced"] = Advanced.AdvancedStrings.ResourceManager
+        }.ToFrozenDictionary();
+
+        private static ResourceManager? GetResourceManager(string moduleName)
+        {
+            if (ResourceManagers.TryGetValue(moduleName, out var manager))
             {
-                System.Diagnostics.Debug.WriteLine($"[LocalizationManager] Resource type not found: {typeName}");
+                return manager;
             }
-            
-            return type;
+
+            System.Diagnostics.Debug.WriteLine($"[LocalizationManager] Unknown module: {moduleName}");
+            return null;
         }
 
         private void OnPropertyChanged(string propertyName)

@@ -75,4 +75,22 @@
   <data name="Queue_Title" xml:space="preserve">
     <value>File d'opérations</value>
   </data>
+  <data name="Queue_CurrentFile" xml:space="preserve">
+    <value>Fichier actuel</value>
+  </data>
+  <data name="Queue_DataProgress" xml:space="preserve">
+    <value>Progression des données</value>
+  </data>
+  <data name="Queue_SpeedEta" xml:space="preserve">
+    <value>Vitesse / Temps restant</value>
+  </data>
+  <data name="Queue_MoveUpTooltip" xml:space="preserve">
+    <value>Déplacer vers le haut</value>
+  </data>
+  <data name="Queue_MoveDownTooltip" xml:space="preserve">
+    <value>Déplacer vers le bas</value>
+  </data>
+  <data name="Queue_RemoveTooltip" xml:space="preserve">
+    <value>Retirer de la file</value>
+  </data>
 </root>

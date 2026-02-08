@@ -3,13 +3,13 @@
   "spdxVersion": "SPDX-2.2",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "documentNamespace": "https://spdx.org/spdxdocs/vcpkg-cmake-config-x64-windows-2024-05-23-fb76fd70-2d02-4fba-8492-f8aa8465e91f",
-  "name": "vcpkg-cmake-config:x64-windows@2024-05-23 42c935a395c48d137bb63365dbdf491a1b2efb88750bb88926e9973bee1e55ef",
+  "documentNamespace": "https://spdx.org/spdxdocs/vcpkg-cmake-config-x64-windows-2024-05-23-dee0a325-6917-4d39-8281-ca9489ecb7dd",
+  "name": "vcpkg-cmake-config:x64-windows@2024-05-23 20d425d5db27a6658727e657f75a3704f9fad176e6f4ac0babb75713f67a7b44",
   "creationInfo": {
     "creators": [
       "Tool: vcpkg-2025-12-16-44bb3ce006467fc13ba37ca099f64077b8bbf84d"
     ],
-    "created": "2026-02-02T12:46:05Z"
+    "created": "2026-02-07T01:20:32Z"
   },
   "relationships": [
     {
@@ -73,7 +73,7 @@
       "name": "vcpkg-cmake-config",
       "SPDXID": "SPDXRef-port",
       "versionInfo": "2024-05-23",
-      "downloadLocation": "git+https://github.com/Microsoft/vcpkg#ports/vcpkg-cmake-config",
+      "downloadLocation": "git+https://github.com/Microsoft/vcpkg@97a63e4bc1a17422ffe4eff71da53b4b561a7841",
       "licenseConcluded": "MIT",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
@@ -82,7 +82,7 @@
     {
       "name": "vcpkg-cmake-config:x64-windows",
       "SPDXID": "SPDXRef-binary",
-      "versionInfo": "42c935a395c48d137bb63365dbdf491a1b2efb88750bb88926e9973bee1e55ef",
+      "versionInfo": "20d425d5db27a6658727e657f75a3704f9fad176e6f4ac0babb75713f67a7b44",
       "downloadLocation": "NONE",
       "licenseConcluded": "MIT",
       "licenseDeclared": "NOASSERTION",

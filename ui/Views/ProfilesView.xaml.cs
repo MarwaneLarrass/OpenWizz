@@ -27,6 +27,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using OpenWizz.UI.Models;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.Views
@@ -36,7 +37,7 @@ namespace OpenWizz.UI.Views
     /// </summary>
     public partial class ProfilesView : UserControl
     {
-        private readonly LocalizationService? _loc;
+        private readonly LocalizationManager _loc = LocalizationManager.Instance;
         private ICoreApiService? _coreApi;
         private QueueManager? _queueManager;
         
@@ -55,19 +56,15 @@ namespace OpenWizz.UI.Views
         /// </summary>
         public event EventHandler<List<UserProfile>>? ProfilesAddedToQueue;
 
-        private string L(string key) => _loc?.GetString(key) ?? key;
+        private string L(string key) => _loc[key];
+        private string L(string key, params object[] args)
+        {
+            var format = _loc[key];
+            try { return string.Format(format, args); } catch { return format; }
+        }
 
         public ProfilesView()
         {
-            try
-            {
-                _loc = LocalizationService.Instance;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ProfilesView] LocalizationService init failed: {ex.Message}");
-            }
-
             InitializeComponent();
             Loaded += ProfilesView_Loaded;
         }
@@ -86,19 +83,27 @@ namespace OpenWizz.UI.Views
             if (_isLoaded) return;
             _isLoaded = true;
 
+            // If not initialized via Initialize() method, create services
             if (_coreApi == null)
             {
                 try
                 {
+                    System.Diagnostics.Debug.WriteLine("[ProfilesView] Creating CoreApiService...");
                     _coreApi = new CoreApiService();
                     _queueManager = new QueueManager(_coreApi);
+                    
+                    // Initialize CoreApi
+                    await Task.Run(() => _coreApi.Initialize());
+                    System.Diagnostics.Debug.WriteLine("[ProfilesView] CoreApiService initialized");
                 }
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine($"[ProfilesView] CoreAPI init failed: {ex.Message}");
+                    return;
                 }
             }
 
+            // Load profiles on first view
             await RefreshProfilesAsync();
         }
 
@@ -109,16 +114,32 @@ namespace OpenWizz.UI.Views
         {
             try
             {
+                System.Diagnostics.Debug.WriteLine("[ProfilesView] RefreshProfilesAsync started");
+                
                 _sizeCts?.Cancel();
                 _sizeCts = new CancellationTokenSource();
 
-                if (_coreApi == null) return;
+                if (_coreApi == null)
+                {
+                    System.Diagnostics.Debug.WriteLine("[ProfilesView] CoreApi is null, cannot refresh");
+                    return;
+                }
 
+                // Ensure CoreApi is initialized (idempotent operation)
                 await Task.Run(() => _coreApi.Initialize());
+                
+                System.Diagnostics.Debug.WriteLine("[ProfilesView] Getting profiles...");
                 _allProfiles = await Task.Run(() => _coreApi.GetProfiles());
+                System.Diagnostics.Debug.WriteLine($"[ProfilesView] Got {_allProfiles.Count} profiles");
 
-                ApplyFilter();
-                UpdateStats();
+                // Apply filter and update UI on UI thread
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    ApplyFilter();
+                    UpdateStats();
+                });
+                
+                System.Diagnostics.Debug.WriteLine($"[ProfilesView] Profiles displayed: {_filteredProfiles.Count}");
 
                 // Calculate sizes in background with throttled UI updates
                 DateTime lastRefresh = DateTime.MinValue;
@@ -134,18 +155,25 @@ namespace OpenWizz.UI.Views
                     }
                 });
 
-            await _coreApi.CalculateProfileSizesAsync(_allProfiles, progress, _sizeCts.Token);
-            // Final refresh to ensure all data is displayed
-            await Dispatcher.InvokeAsync(() => ProfilesDataGrid?.Items.Refresh());
-            UpdateStats();
+                await _coreApi.CalculateProfileSizesAsync(_allProfiles, progress, _sizeCts.Token);
+                
+                // Final refresh to ensure all data is displayed
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    ProfilesDataGrid?.Items.Refresh();
+                    UpdateStats();
+                });
+                
+                System.Diagnostics.Debug.WriteLine("[ProfilesView] RefreshProfilesAsync completed");
             }
             catch (OperationCanceledException)
             {
-                // Cancelled, ignore
+                System.Diagnostics.Debug.WriteLine("[ProfilesView] Profile refresh cancelled");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[ProfilesView] RefreshProfilesAsync error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[ProfilesView] Stack trace: {ex.StackTrace}");
             }
         }
 
@@ -226,9 +254,9 @@ namespace OpenWizz.UI.Views
             {
                 SelectedProfileText.Text = count switch
                 {
-                    0 => L("Profiles.NoSelection"),
-                    1 => string.Format(L("Profiles.OneSelected"), selected[0].Username),
-                    _ => string.Format(L("Profiles.MultipleSelected"), count)
+                    0 => L("Profiles_NoSelection"),
+                    1 => L("Profiles_OneSelected", selected[0].Username),
+                    _ => L("Profiles_MultipleSelected", count)
                 };
             }
         }
@@ -239,10 +267,10 @@ namespace OpenWizz.UI.Views
             if (selected.Count == 0) return;
 
             var message = selected.Count == 1
-                ? $"Delete profile '{selected[0].Username}'? This cannot be undone."
-                : $"Delete {selected.Count} profiles? This cannot be undone.";
+                ? L("Profiles_DeleteConfirmSingle", selected[0].Username)
+                : L("Profiles_DeleteConfirmMultiple", selected.Count);
 
-            if (MessageBox.Show(message, "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (MessageBox.Show(message, L("Profiles_DeleteTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
 
             foreach (var profile in selected)
@@ -251,7 +279,8 @@ namespace OpenWizz.UI.Views
                 var result = _coreApi.DeleteProfile(profile.Username);
                 if (!result.Success)
                 {
-                    MessageBox.Show($"Failed to delete {profile.Username}: {result.ErrorMessage}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(L("Profiles_DeleteFailed", profile.Username, result.ErrorMessage), 
+                        L("Common_Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
 

@@ -161,15 +161,6 @@ namespace OpenWizz.UI.Services
         public bool IsValid { get; set; }
     }
 
-    public class DriverInfo
-    {
-        public string ProviderName { get; set; } = string.Empty;
-        public string Description { get; set; } = string.Empty;
-        public string ClassName { get; set; } = string.Empty;
-        public string Version { get; set; } = string.Empty;
-        public bool IsInbox { get; set; }
-    }
-
     public class AppXInfo
     {
         public string PackageName { get; set; } = string.Empty;

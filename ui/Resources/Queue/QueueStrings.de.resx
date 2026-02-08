@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -66,5 +66,23 @@
   </data>
   <data name="Queue_Title" xml:space="preserve">
     <value>Vorgangs-Warteschlange</value>
+  </data>
+  <data name="Queue_CurrentFile" xml:space="preserve">
+    <value>Aktuelle Datei</value>
+  </data>
+  <data name="Queue_DataProgress" xml:space="preserve">
+    <value>Datenfortschritt</value>
+  </data>
+  <data name="Queue_SpeedEta" xml:space="preserve">
+    <value>Geschwindigkeit / ETA</value>
+  </data>
+  <data name="Queue_MoveUpTooltip" xml:space="preserve">
+    <value>Nach oben verschieben</value>
+  </data>
+  <data name="Queue_MoveDownTooltip" xml:space="preserve">
+    <value>Nach unten verschieben</value>
+  </data>
+  <data name="Queue_RemoveTooltip" xml:space="preserve">
+    <value>Aus Warteschlange entfernen</value>
   </data>
 </root>

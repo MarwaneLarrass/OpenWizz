@@ -860,4 +860,457 @@ namespace OpenWizz.UI
     }
 
     #endregion
+
+    // =========================================================================
+    // Advanced Security API (Phase 2: C++ First Architecture)
+    // =========================================================================
+
+    #region Advanced API Structures
+
+    /// <summary>
+    /// Password hash result - matches OW_PasswordHashResult in C++
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)]
+    public unsafe struct AdvancedPasswordHashResult
+    {
+        public int Success;
+        public fixed byte Hash[64];
+        public fixed byte Salt[32];
+        public int HashLength;
+        public int SaltLength;
+        public int MemoryCostKB;
+        public int TimeCost;
+        public int Parallelism;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string ErrorMessage;
+        
+        public readonly bool IsSuccess => Success != 0;
+    }
+
+    /// <summary>
+    /// Password verification result - matches OW_PasswordVerifyResult in C++
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)]
+    public struct AdvancedPasswordVerifyResult
+    {
+        public int Success;
+        public int IsValid;
+        public long VerificationTimeNs;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string ErrorMessage;
+        
+        public readonly bool IsSuccess => Success != 0;
+        public readonly bool PasswordMatches => IsValid != 0;
+    }
+
+    /// <summary>
+    /// Directory scan result - matches OW_ScanResult in C++
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)]
+    public struct AdvancedScanResult
+    {
+        public int Success;
+        public ulong TotalFiles;
+        public ulong TotalDirectories;
+        public ulong TotalBytes;
+        public ulong AccessibleBytes;
+        public ulong InaccessibleFiles;
+        public long ScanTimeMs;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string RootPath;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
+        public string ErrorMessage;
+        
+        public readonly bool IsSuccess => Success != 0;
+    }
+
+    /// <summary>
+    /// Scan options - matches OW_ScanOptions in C++
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct AdvancedScanOptions
+    {
+        public int IncludeHidden;
+        public int IncludeSystem;
+        public int FollowSymlinks;
+        public int CalculateHashes;
+        public int MaxDepth;
+        public ulong MinFileSize;
+        public ulong MaxFileSize;
+        
+        public static AdvancedScanOptions Default => new()
+        {
+            IncludeHidden = 1,
+            IncludeSystem = 0,
+            FollowSymlinks = 0,
+            CalculateHashes = 0,
+            MaxDepth = 0,
+            MinFileSize = 0,
+            MaxFileSize = 0
+        };
+    }
+
+    #endregion
+
+    #region Advanced API Native Declarations
+
+    /// <summary>
+    /// Advanced Security/Scanner P/Invoke declarations
+    /// </summary>
+    internal static partial class AdvancedSecurityNative
+    {
+        private const string DllName = "OpenWizz.dll";
+
+        // =========================================================================
+        // Security Engine - Password Hashing
+        // =========================================================================
+
+        [DllImport(DllName, EntryPoint = "OW_Security_HashPassword", 
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int HashPassword(
+            string password,
+            byte[]? salt,
+            int saltLength,
+            int memoryCostKB,
+            int timeCost,
+            int parallelism,
+            out AdvancedPasswordHashResult result);
+
+        [DllImport(DllName, EntryPoint = "OW_Security_VerifyPassword",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int VerifyPassword(
+            string password,
+            byte[] storedHash,
+            int hashLength,
+            byte[] salt,
+            int saltLength,
+            out AdvancedPasswordVerifyResult result);
+
+        [DllImport(DllName, EntryPoint = "OW_Security_GenerateSecurePassword",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int GenerateSecurePassword(
+            [MarshalAs(UnmanagedType.LPWStr)] char[] buffer,
+            int maxLength,
+            int desiredLength,
+            int includeSpecialChars);
+
+        [DllImport(DllName, EntryPoint = "OW_Security_SecureZeroMemory",
+            CallingConvention = CallingConvention.StdCall)]
+        public static extern void SecureZeroMemory(IntPtr buffer, nuint length);
+
+        // =========================================================================
+        // Security Engine - System Checks
+        // =========================================================================
+
+        [DllImport(DllName, EntryPoint = "OW_Security_IsElevated",
+            CallingConvention = CallingConvention.StdCall)]
+        public static extern int IsElevated();
+
+        [DllImport(DllName, EntryPoint = "OW_Security_IsWow64",
+            CallingConvention = CallingConvention.StdCall)]
+        public static extern int IsWow64();
+
+        [DllImport(DllName, EntryPoint = "OW_Security_GetProcessArchitecture",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int GetProcessArchitecture(
+            [MarshalAs(UnmanagedType.LPWStr)] char[] buffer,
+            int maxLength);
+
+        // =========================================================================
+        // Scanner Engine
+        // =========================================================================
+
+        /// <summary>Progress callback delegate for scanner operations</summary>
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public delegate void ScanProgressCallback(string status, int percent);
+
+        [DllImport(DllName, EntryPoint = "OW_Scanner_ScanDirectory",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int ScanDirectory(
+            string rootPath,
+            ref AdvancedScanOptions options,
+            ScanProgressCallback? progressCallback,
+            out AdvancedScanResult result);
+
+        [DllImport(DllName, EntryPoint = "OW_Scanner_IsProfileInUse",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int IsProfileInUse(string username);
+
+        [DllImport(DllName, EntryPoint = "OW_Scanner_HasLockedFiles",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int HasLockedFiles(string directoryPath);
+
+        [DllImport(DllName, EntryPoint = "OW_Scanner_GetProfileSize",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int GetProfileSize(
+            string profilePath,
+            out ulong totalSize,
+            out ulong accessibleSize);
+
+        // =========================================================================
+        // VSS Controller
+        // =========================================================================
+
+        [DllImport(DllName, EntryPoint = "OW_Vss_IsAvailable",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int VssIsAvailable(string volumePath);
+
+        // =========================================================================
+        // System Essentials
+        // =========================================================================
+
+        [DllImport(DllName, EntryPoint = "OW_System_ListDrivers",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int ListDrivers(
+            [Out] DriverInfo[] driversBuffer,
+            int maxDrivers,
+            out int foundCount,
+            int includeInbox);
+
+        [DllImport(DllName, EntryPoint = "OW_System_ExportDrivers",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int ExportDrivers(
+            string destinationPath,
+            int includeInbox,
+            ScanProgressCallback? progressCallback);
+
+        [DllImport(DllName, EntryPoint = "OW_System_ExtractProductKeys",
+            CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
+        public static extern int ExtractProductKeys(
+            [Out] ProductKeyInfo[] keysBuffer,
+            int maxKeys,
+            out int foundCount);
+    }
+
+    /// <summary>
+    /// Driver information structure - matches OW_DriverInfo in C++
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)]
+    public struct DriverInfo
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string Provider;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string Version;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string InfPath;
+        public int IsInbox;
+        public int IsThirdParty;
+        
+        public readonly bool IsInboxDriver => IsInbox != 0;
+        public readonly bool IsThirdPartyDriver => IsThirdParty != 0;
+    }
+
+    /// <summary>
+    /// Product key information structure - matches OW_ProductKey in C++
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)]
+    public struct ProductKeyInfo
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string Product;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string Key;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string Source;
+        public int IsValid;
+        
+        public readonly bool IsValidKey => IsValid != 0;
+    }
+
+    #endregion
+
+    #region Advanced API Managed Wrappers
+
+    /// <summary>
+    /// High-level service for advanced security and scanner operations.
+    /// All operations delegate to native C++ code.
+    /// </summary>
+    public static class AdvancedSecurityService
+    {
+        /// <summary>
+        /// Generate a cryptographically secure random password.
+        /// Password is generated in native memory to avoid managed heap exposure.
+        /// </summary>
+        public static string GenerateSecurePassword(int length = 16, bool includeSpecialChars = true)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(length, 8);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(length, 128);
+            
+            var buffer = new char[length + 1];
+            try
+            {
+                int result = AdvancedSecurityNative.GenerateSecurePassword(
+                    buffer, buffer.Length, length, includeSpecialChars ? 1 : 0);
+                
+                return result > 0 ? new string(buffer, 0, result) : string.Empty;
+            }
+            finally
+            {
+                Array.Clear(buffer);
+            }
+        }
+
+        /// <summary>
+        /// Check if current process is running with elevated privileges.
+        /// </summary>
+        public static bool IsElevated() => AdvancedSecurityNative.IsElevated() != 0;
+
+        /// <summary>
+        /// Check if running as 32-bit process on 64-bit Windows.
+        /// </summary>
+        public static bool IsWow64() => AdvancedSecurityNative.IsWow64() != 0;
+
+        /// <summary>
+        /// Get process architecture string ("x86" or "x64").
+        /// </summary>
+        public static string GetProcessArchitecture()
+        {
+            var buffer = new char[8];
+            AdvancedSecurityNative.GetProcessArchitecture(buffer, buffer.Length);
+            return new string(buffer).TrimEnd('\0');
+        }
+
+        /// <summary>
+        /// Check if a user profile is currently in use.
+        /// </summary>
+        public static bool IsProfileInUse(string username) 
+            => AdvancedSecurityNative.IsProfileInUse(username) != 0;
+
+        /// <summary>
+        /// Check if a directory contains locked files.
+        /// </summary>
+        public static bool HasLockedFiles(string directoryPath)
+            => AdvancedSecurityNative.HasLockedFiles(directoryPath) != 0;
+
+        /// <summary>
+        /// Get the size of a profile directory.
+        /// </summary>
+        public static (ulong TotalSize, ulong AccessibleSize) GetProfileSize(string profilePath)
+        {
+            AdvancedSecurityNative.GetProfileSize(profilePath, out var total, out var accessible);
+            return (total, accessible);
+        }
+
+        /// <summary>
+        /// Scan a directory asynchronously.
+        /// </summary>
+        public static Task<AdvancedScanResult> ScanDirectoryAsync(
+            string rootPath,
+            IProgress<(string Status, int Percent)>? progress = null,
+            AdvancedScanOptions? options = null)
+        {
+            return Task.Run(() =>
+            {
+                var opts = options ?? AdvancedScanOptions.Default;
+                AdvancedSecurityNative.ScanProgressCallback? callback = null;
+                
+                if (progress != null)
+                {
+                    callback = (status, percent) => progress.Report((status, percent));
+                }
+                
+                AdvancedSecurityNative.ScanDirectory(rootPath, ref opts, callback, out var result);
+                return result;
+            });
+        }
+
+        /// <summary>
+        /// Check if VSS is available for a volume.
+        /// </summary>
+        public static bool IsVssAvailable(string volumePath)
+            => AdvancedSecurityNative.VssIsAvailable(volumePath) != 0;
+
+        /// <summary>
+        /// List installed device drivers.
+        /// </summary>
+        /// <param name="includeInbox">Include Microsoft inbox drivers</param>
+        /// <returns>Array of driver information</returns>
+        public static DriverInfo[] ListDrivers(bool includeInbox = false)
+        {
+            var buffer = new DriverInfo[500];  // Max 500 drivers
+            AdvancedSecurityNative.ListDrivers(buffer, buffer.Length, out var foundCount, includeInbox ? 1 : 0);
+            
+            if (foundCount <= 0) return [];
+            
+            var result = new DriverInfo[foundCount];
+            Array.Copy(buffer, result, foundCount);
+            return result;
+        }
+
+        /// <summary>
+        /// Export all third-party drivers to a directory.
+        /// </summary>
+        public static Task<bool> ExportDriversAsync(
+            string destinationPath,
+            bool includeInbox = false,
+            IProgress<(string Status, int Percent)>? progress = null)
+        {
+            return Task.Run(() =>
+            {
+                AdvancedSecurityNative.ScanProgressCallback? callback = null;
+                if (progress != null)
+                {
+                    callback = (status, percent) => progress.Report((status, percent));
+                }
+                
+                return AdvancedSecurityNative.ExportDrivers(destinationPath, includeInbox ? 1 : 0, callback) != 0;
+            });
+        }
+
+        /// <summary>
+        /// Extract product keys from the system.
+        /// </summary>
+        public static ProductKeyInfo[] ExtractProductKeys()
+        {
+            var buffer = new ProductKeyInfo[20];  // Max 20 keys
+            AdvancedSecurityNative.ExtractProductKeys(buffer, buffer.Length, out var foundCount);
+            
+            if (foundCount <= 0) return [];
+            
+            var result = new ProductKeyInfo[foundCount];
+            Array.Copy(buffer, result, foundCount);
+            return result;
+        }
+
+        /// <summary>
+        /// Attempts to securely clear a password string from memory.
+        /// This is best-effort only - .NET strings are immutable and may have copies.
+        /// The actual security comes from using native secure memory for password storage.
+        /// </summary>
+        /// <param name="password">Reference to the password string to clear</param>
+        public static void ClearFromMemory(ref string? password)
+        {
+            if (password == null)
+                return;
+
+            try
+            {
+                // Best-effort overwrite of string characters
+                // This modifies the string in place (unsafe but necessary for security)
+                unsafe
+                {
+                    fixed (char* ptr = password)
+                    {
+                        for (int i = 0; i < password.Length; i++)
+                        {
+                            ptr[i] = '\0';
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore if unable to clear - this is best-effort
+            }
+            finally
+            {
+                password = null;
+            }
+        }
+    }
+
+    #endregion
 }

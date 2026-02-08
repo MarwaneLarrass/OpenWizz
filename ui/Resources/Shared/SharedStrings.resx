@@ -358,6 +358,45 @@ You may need to manually configure:
   <data name="Operation_Pending" xml:space="preserve">
     <value>Pending</value>
   </data>
+  <data name="ProfileStatus_Active" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="ProfileStatus_Disabled" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+  <data name="ProfileStatus_Domain" xml:space="preserve">
+    <value>Domain</value>
+  </data>
+  <data name="ProfileStatus_DomainCached" xml:space="preserve">
+    <value>Domain (Cached)</value>
+  </data>
+  <data name="ProfileStatus_Inactive" xml:space="preserve">
+    <value>Inactive</value>
+  </data>
+  <data name="ProfileStatus_NotBuilt" xml:space="preserve">
+    <value>Not Built</value>
+  </data>
+  <data name="ProfileStatus_Open" xml:space="preserve">
+    <value>In Use</value>
+  </data>
+  <data name="ProfileStatus_Orphaned" xml:space="preserve">
+    <value>Orphaned</value>
+  </data>
+  <data name="ProfileStatus_System" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="ProfileStatus_Unknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="ProfileType_AzureAD" xml:space="preserve">
+    <value>Azure AD</value>
+  </data>
+  <data name="ProfileType_Domain" xml:space="preserve">
+    <value>Domain</value>
+  </data>
+  <data name="ProfileType_Local" xml:space="preserve">
+    <value>Local</value>
+  </data>
   <data name="Splash_AlmostReady" xml:space="preserve">
     <value>Almost ready!</value>
   </data>
@@ -400,6 +439,27 @@ You may need to manually configure:
   <data name="Splash_StartupFailed" xml:space="preserve">
     <value>Startup failed</value>
   </data>
+  <data name="Splash_Subtitle" xml:space="preserve">
+    <value>Profile Migration Tool BETA 1</value>
+  </data>
+  <data name="Splash_Initializing" xml:space="preserve">
+    <value>Initializing...</value>
+  </data>
+  <data name="Splash_PleaseWait" xml:space="preserve">
+    <value>Please wait...</value>
+  </data>
+  <data name="Splash_Copyright" xml:space="preserve">
+    <value>(c) 2024-2026 OpenWizz Contributors</value>
+  </data>
+  <data name="Dialog_MessageBox_DefaultTitle" xml:space="preserve">
+    <value>Message</value>
+  </data>
+  <data name="Dialog_MessageBox_DefaultMessage" xml:space="preserve">
+    <value>Message content goes here</value>
+  </data>
+  <data name="Status_AddedToQueue" xml:space="preserve">
+    <value>Added to queue</value>
+  </data>
   <data name="Status_Calculating" xml:space="preserve">
     <value>Calculating...</value>
   </data>
@@ -435,6 +495,9 @@ You may need to manually configure:
   </data>
   <data name="Status_Scanning" xml:space="preserve">
     <value>Scanning profiles...</value>
+  </data>
+  <data name="Status_Preparing" xml:space="preserve">
+    <value>Preparing...</value>
   </data>
   <data name="Status_Unknown" xml:space="preserve">
     <value>Unknown</value>
@@ -489,5 +552,107 @@ You may need to manually configure:
   </data>
   <data name="Validation_TargetUser" xml:space="preserve">
     <value>Target user</value>
+  </data>
+  <data name="Dialog_PasswordRequired_Title" xml:space="preserve">
+    <value>Password Required</value>
+  </data>
+  <data name="Dialog_PasswordRequired_Subtitle" xml:space="preserve">
+    <value>Enter Archive Password</value>
+  </data>
+  <data name="Dialog_PasswordRequired_Message" xml:space="preserve">
+    <value>This archive is encrypted. Please enter the password used during export.</value>
+  </data>
+  <data name="Dialog_ShowHidePassword" xml:space="preserve">
+    <value>Show/Hide Password</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Title" xml:space="preserve">
+    <value>Resolve Import Conflicts</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Header" xml:space="preserve">
+    <value>File Conflicts Detected</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Summary" xml:space="preserve">
+    <value>Some files already exist at the destination. Choose how to handle each conflict.</value>
+  </data>
+  <data name="Dialog_ConflictResolution_ApplyToAll" xml:space="preserve">
+    <value>Apply to all conflicts:</value>
+  </data>
+  <data name="Dialog_ConflictResolution_SkipAll" xml:space="preserve">
+    <value>Skip All</value>
+  </data>
+  <data name="Dialog_ConflictResolution_OverwriteAll" xml:space="preserve">
+    <value>Overwrite All</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepBothAll" xml:space="preserve">
+    <value>Keep Both (All)</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepNewerAll" xml:space="preserve">
+    <value>Keep Newer (All)</value>
+  </data>
+  <data name="Dialog_ConflictResolution_SourceImport" xml:space="preserve">
+    <value>Source (Import)</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Existing" xml:space="preserve">
+    <value>Existing</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Size" xml:space="preserve">
+    <value>Size:</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Modified" xml:space="preserve">
+    <value>Modified:</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Skip" xml:space="preserve">
+    <value>Skip</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Overwrite" xml:space="preserve">
+    <value>Overwrite</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepBoth" xml:space="preserve">
+    <value>Keep Both</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepNewer" xml:space="preserve">
+    <value>Keep Newer</value>
+  </data>
+  <data name="Dialog_ConflictResolution_KeepLarger" xml:space="preserve">
+    <value>Keep Larger</value>
+  </data>
+  <data name="Dialog_ConflictResolution_Undecided" xml:space="preserve">
+    <value>Undecided</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Title" xml:space="preserve">
+    <value>Archive Preview</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Profile" xml:space="preserve">
+    <value>Profile:</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ArchiveSize" xml:space="preserve">
+    <value>Archive Size</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Uncompressed" xml:space="preserve">
+    <value>Uncompressed</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Compression" xml:space="preserve">
+    <value>Compression</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Files" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Folders" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="Dialog_Progress_InstallingDependency" xml:space="preserve">
+    <value>Installing Dependency</value>
+  </data>
+  <data name="Dialog_Progress_Downloading" xml:space="preserve">
+    <value>Downloading Dependency...</value>
+  </data>
+  <data name="Dialog_Progress_PreparingDownload" xml:space="preserve">
+    <value>Preparing download...</value>
+  </data>
+  <data name="Common_Removed" xml:space="preserve">
+    <value>Removed</value>
+  </data>
+  <data name="Queue_Cleared" xml:space="preserve">
+    <value>Queue cleared</value>
   </data>
 </root>

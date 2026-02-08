@@ -20,7 +20,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using OpenWizz.UI.Services;
+using OpenWizz.UI.Resources;
 
 namespace OpenWizz.UI.Models;
 
@@ -98,8 +98,9 @@ public sealed class UserProfile : INotifyPropertyChanged
             {
                 try
                 {
-                    if (IsSizeCalculating) return LocalizationService.Instance?.GetString("Status.Calculating") ?? "Calculating...";
-                    if (ProfileSize <= 0) return LocalizationService.Instance?.GetString("Status.Unknown") ?? UnknownStatus;
+                    var loc = LocalizationManager.Instance;
+                    if (IsSizeCalculating) return loc["Shared.Status_Calculating"];
+                    if (ProfileSize <= 0) return loc["Shared.Status_Unknown"];
                 }
                 catch
                 {
@@ -184,29 +185,28 @@ public sealed class UserProfile : INotifyPropertyChanged
             {
                 try
                 {
-                    var loc = LocalizationService.Instance;
-                    if (loc == null) return GetFallbackStatusText();
+                    var loc = LocalizationManager.Instance;
                     
                     if (IsSystemProfile)
-                        return loc.GetString("ProfileStatus.System");
+                        return loc["Shared.ProfileStatus_System"];
                     
                     if (IsLoaded)
-                        return loc.GetString("ProfileStatus.Open");
+                        return loc["Shared.ProfileStatus_Open"];
                     
                     if (IsDisabled)
-                        return loc.GetString("ProfileStatus.Disabled");
+                        return loc["Shared.ProfileStatus_Disabled"];
                     
                     return Status switch
                     {
-                        ProfileStatus.Active => loc.GetString("ProfileStatus.Active"),
-                        ProfileStatus.Inactive => loc.GetString("ProfileStatus.Inactive"),
-                        ProfileStatus.Domain => loc.GetString("ProfileStatus.Domain"),
-                        ProfileStatus.DomainCached => loc.GetString("ProfileStatus.DomainCached"),
-                        ProfileStatus.NeverOpened => loc.GetString("ProfileStatus.NotBuilt"),
-                        ProfileStatus.Orphaned => loc.GetString("ProfileStatus.Orphaned"),
-                        ProfileStatus.Special => loc.GetString("ProfileStatus.System"),
-                        ProfileStatus.Disabled => loc.GetString("ProfileStatus.Disabled"),
-                        _ => loc.GetString("ProfileStatus.Unknown")
+                        ProfileStatus.Active => loc["Shared.ProfileStatus_Active"],
+                        ProfileStatus.Inactive => loc["Shared.ProfileStatus_Inactive"],
+                        ProfileStatus.Domain => loc["Shared.ProfileStatus_Domain"],
+                        ProfileStatus.DomainCached => loc["Shared.ProfileStatus_DomainCached"],
+                        ProfileStatus.NeverOpened => loc["Shared.ProfileStatus_NotBuilt"],
+                        ProfileStatus.Orphaned => loc["Shared.ProfileStatus_Orphaned"],
+                        ProfileStatus.Special => loc["Shared.ProfileStatus_System"],
+                        ProfileStatus.Disabled => loc["Shared.ProfileStatus_Disabled"],
+                        _ => loc["Shared.ProfileStatus_Unknown"]
                     };
                 }
                 catch
@@ -262,13 +262,13 @@ public sealed class UserProfile : INotifyPropertyChanged
             {
                 try
                 {
-                    var loc = LocalizationService.Instance;
+                    var loc = LocalizationManager.Instance;
                     
                     // Check for Azure AD
                     if (DomainName?.Equals("AzureAD", StringComparison.OrdinalIgnoreCase) == true ||
                         Username?.Contains('@') == true)
                     {
-                        return loc?.GetString("ProfileType.AzureAD") ?? "Azure AD";
+                        return loc["Shared.ProfileType_AzureAD"];
                     }
                     
                     if (IsDomain && !string.IsNullOrEmpty(DomainName) && 
@@ -276,10 +276,10 @@ public sealed class UserProfile : INotifyPropertyChanged
                         !DomainName.Equals("Local", StringComparison.OrdinalIgnoreCase) &&
                         !DomainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
                     {
-                        return $"{loc?.GetString("ProfileType.Domain") ?? "Domain"} \\ {DomainName}";
+                        return $"{loc["Shared.ProfileType_Domain"]} \\ {DomainName}";
                     }
                     
-                    return loc?.GetString("ProfileType.Local") ?? "Local";
+                    return loc["Shared.ProfileType_Local"];
                 }
                 catch
                 {
@@ -306,39 +306,25 @@ public sealed class UserProfile : INotifyPropertyChanged
             {
                 try
                 {
-                    var loc = LocalizationService.Instance;
+                    var loc = LocalizationManager.Instance;
                     
-                    if (LastUseTime <= 0) return loc?.GetString("Time.Never") ?? "Never";
+                    if (LastUseTime <= 0) return loc["Shared.Time_Never"];
                     
                     var dateTime = DateTime.FromFileTime(LastUseTime);
                     
                     if (dateTime < new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Local) || dateTime > DateTime.UtcNow.AddDays(1))
-                        return loc?.GetString("Time.Unknown") ?? UnknownStatus;
+                        return loc["Shared.Time_Unknown"];
                     
                     var daysDiff = (DateTime.UtcNow - dateTime.ToUniversalTime()).TotalDays;
                     
-                    if (loc != null)
-                    {
-                        return daysDiff switch
-                        {
-                            < 0 => loc.GetString("Time.Unknown"),
-                            < 1 => loc.GetString("Time.Today"),
-                            < 2 => loc.GetString("Time.Yesterday"),
-                            < 7 => loc.GetString("Time.DaysAgo", (int)daysDiff),
-                            < 30 => loc.GetString("Time.WeeksAgo", (int)(daysDiff / 7)),
-                            < 365 => loc.GetString("Time.MonthsAgo", (int)(daysDiff / 30)),
-                            _ => dateTime.ToString("MMM yyyy")
-                        };
-                    }
-                    
                     return daysDiff switch
                     {
-                        < 0 => UnknownStatus,
-                        < 1 => "Today",
-                        < 2 => "Yesterday",
-                        < 7 => $"{(int)daysDiff} days ago",
-                        < 30 => $"{(int)(daysDiff / 7)} weeks ago",
-                        < 365 => $"{(int)(daysDiff / 30)} months ago",
+                        < 0 => loc["Shared.Time_Unknown"],
+                        < 1 => loc["Shared.Time_Today"],
+                        < 2 => loc["Shared.Time_Yesterday"],
+                        < 7 => string.Format(loc["Shared.Time_DaysAgo"], (int)daysDiff),
+                        < 30 => string.Format(loc["Shared.Time_WeeksAgo"], (int)(daysDiff / 7)),
+                        < 365 => string.Format(loc["Shared.Time_MonthsAgo"], (int)(daysDiff / 30)),
                         _ => dateTime.ToString("MMM yyyy")
                     };
                 }

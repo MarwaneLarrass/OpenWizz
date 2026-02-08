@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // AdvancedApiService.cs - Advanced API Service Implementation
 //
 // NOTE: Model classes (AdvancedExportOptions, FolderNode, P2PConfig, etc.)
@@ -679,47 +679,61 @@ namespace OpenWizz.UI.Services
             
             try
             {
-                // Use WMI to query installed drivers
-                using var searcher = new System.Management.ManagementObjectSearcher(
-                    "SELECT * FROM Win32_PnPSignedDriver");
+                // Use native C++ implementation via AdvancedSecurityService
+                var nativeDrivers = AdvancedSecurityService.ListDrivers(includeInbox: false);
                 
-                foreach (System.Management.ManagementBaseObject driverBase in searcher.Get())
+                foreach (var driver in nativeDrivers)
                 {
-                    if (driverBase is not System.Management.ManagementObject driver)
-                        continue;
-                        
-                    try
-                    {
-                        var deviceName = driver["DeviceName"]?.ToString() ?? string.Empty;
-                        var providerName = driver["DriverProviderName"]?.ToString() ?? "Unknown";
-                        var deviceClass = driver["DeviceClass"]?.ToString() ?? "Unknown";
-                        var driverVersion = driver["DriverVersion"]?.ToString() ?? string.Empty;
-                        
-                        // Filter out empty or system drivers
-                        if (!string.IsNullOrEmpty(deviceName) && deviceName != "Unknown Device")
-                        {
-                            drivers.Add(new DriverInfo
-                            {
-                                ProviderName = providerName,
-                                Description = deviceName,
-                                ClassName = deviceClass,
-                                Version = driverVersion,
-                                IsInbox = providerName.Contains("Microsoft", StringComparison.OrdinalIgnoreCase)
-                            });
-                        }
-                    }
-                    catch
-                    {
-                        // Skip problematic drivers
-                    }
+                    drivers.Add(driver);
                 }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Error in GetInstalledDrivers: {ex.Message}");
+                
+                // Fallback to WMI if native implementation fails
+                try
+                {
+                    using var searcher = new System.Management.ManagementObjectSearcher(
+                        "SELECT * FROM Win32_PnPSignedDriver");
+                    
+                    foreach (System.Management.ManagementBaseObject driverBase in searcher.Get())
+                    {
+                        if (driverBase is not System.Management.ManagementObject driver)
+                            continue;
+                            
+                        try
+                        {
+                            var deviceName = driver["DeviceName"]?.ToString() ?? string.Empty;
+                            var providerName = driver["DriverProviderName"]?.ToString() ?? "Unknown";
+                            var driverVersion = driver["DriverVersion"]?.ToString() ?? string.Empty;
+                            
+                            if (!string.IsNullOrEmpty(deviceName) && deviceName != "Unknown Device")
+                            {
+                                drivers.Add(new DriverInfo
+                                {
+                                    Name = deviceName,
+                                    Provider = providerName,
+                                    Version = driverVersion,
+                                    InfPath = string.Empty,
+                                    IsInbox = providerName.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) ? 1 : 0,
+                                    IsThirdParty = !providerName.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) ? 1 : 0
+                                });
+                            }
+                        }
+                        catch
+                        {
+                            // Skip problematic drivers
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore WMI fallback failures
+                }
             }
 
-            return [.. drivers.OrderBy(d => d.ClassName).ThenBy(d => d.Description)];
+            return [.. drivers.OrderBy(d => d.Provider).ThenBy(d => d.Name)];
         }
 
         public bool ExportDrivers(string outputFolder)
@@ -1264,9 +1278,9 @@ namespace OpenWizz.UI.Services
         {
             return
             [
-                new() { ProviderName = "Intel", Description = "Intel UHD Graphics 620", ClassName = "Display", IsInbox = false },
-                new() { ProviderName = "Realtek", Description = "Realtek High Definition Audio", ClassName = "Audio", IsInbox = false },
-                new() { ProviderName = "Microsoft", Description = "Microsoft Basic Display", ClassName = "Display", IsInbox = true }
+                new() { Name = "Intel UHD Graphics 620", Provider = "Intel", Version = "27.20.100.8681", InfPath = "oem10.inf", IsInbox = 0, IsThirdParty = 1 },
+                new() { Name = "Realtek High Definition Audio", Provider = "Realtek", Version = "6.0.9126.1", InfPath = "oem15.inf", IsInbox = 0, IsThirdParty = 1 },
+                new() { Name = "Microsoft Basic Display", Provider = "Microsoft", Version = "10.0.19041.1", InfPath = "display.inf", IsInbox = 1, IsThirdParty = 0 }
             ];
         }
 

@@ -20,6 +20,7 @@
 // ============================================================================
 
 using System.Media;
+using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI.Services;
 
@@ -50,13 +51,38 @@ public static class NotificationService
                 return;
             }
             
-            dispatcher.Invoke(() =>
+            // Use BeginInvoke instead of Invoke to avoid blocking
+            // Also ensure the message box is properly parented to the main window
+            dispatcher.BeginInvoke(() =>
             {
-                _ = MessageBox.Show(
-                    message, 
-                    title, 
-                    MessageBoxButton.OK, 
-                    MessageBoxImage.Information);
+                try
+                {
+                    var owner = Application.Current?.MainWindow;
+                    if (owner != null && owner.IsVisible)
+                    {
+                        // Show non-modal notification using ModernMessageBox if available
+                        // Fall back to standard MessageBox with proper owner
+                        Views.ModernMessageBox.Show(
+                            message,
+                            title,
+                            Views.ModernMessageBoxType.Information,
+                            Views.ModernMessageBoxButtons.OK,
+                            owner);
+                    }
+                    else
+                    {
+                        // Fallback if no main window
+                        _ = MessageBox.Show(
+                            message,
+                            title,
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning($"[NotificationService] Failed to show message box: {ex.Message}");
+                }
             });
         }
         catch (System.Exception ex)

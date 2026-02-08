@@ -20,6 +20,7 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenWizz.UI.Interop;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.ViewModels;
@@ -31,7 +32,7 @@ namespace OpenWizz.UI.ViewModels;
 public sealed partial class AdvancedViewModel : ObservableObject
 {
     private readonly ICoreApiService? _coreApi;
-    private readonly LocalizationService? _localization;
+    private readonly LocalizationManager _localization = LocalizationManager.Instance;
     private readonly StringBuilder _outputBuffer = new();
 
     [ObservableProperty]
@@ -50,7 +51,6 @@ public sealed partial class AdvancedViewModel : ObservableObject
     public AdvancedViewModel(ICoreApiService? coreApi)
     {
         _coreApi = coreApi ?? new CoreApiService();
-        _localization = LocalizationService.Instance;
         
         InitializeOutput();
     }
@@ -279,6 +279,6 @@ public sealed partial class AdvancedViewModel : ObservableObject
 
     private string GetLocalizedString(string key)
     {
-        return _localization?.GetString(key) ?? key;
+        return _localization[key];
     }
 }

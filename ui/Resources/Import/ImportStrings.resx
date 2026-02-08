@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -216,5 +216,20 @@
   </data>
   <data name="Import_ValidateTooltip" xml:space="preserve">
     <value>Run pre-import validation checks</value>
+  </data>
+  <data name="Import_BatchModeTooltip" xml:space="preserve">
+    <value>Add multiple archives for batch import</value>
+  </data>
+  <data name="Import_CheckConflicts" xml:space="preserve">
+    <value>Check Conflicts</value>
+  </data>
+  <data name="Import_CheckConflictsTooltip" xml:space="preserve">
+    <value>Check for potential conflicts with existing data</value>
+  </data>
+  <data name="Import_Verify" xml:space="preserve">
+    <value>Verify</value>
+  </data>
+  <data name="Import_VerifyTooltip" xml:space="preserve">
+    <value>Verify archive integrity</value>
   </data>
 </root>

@@ -19,22 +19,12 @@
     <!-- Suppress trimming warnings from WPF generated code that cannot be fixed -->
     <!-- CS0618: LocalizationService deprecated but still in use during migration -->
     <NoWarn>$(NoWarn);IL2026;IL2067;IL2075;CS0618</NoWarn>
-    <!-- Platform support: Build for specific platform or AnyCPU -->
-    <Platforms>AnyCPU;x86;x64</Platforms>
+    <!-- Platform support: FORCE x64 to avoid Wow6432Node registry redirection -->
+    <!-- Profile migration requires native 64-bit access to registry -->
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
     <!-- Application manifest for UAC elevation (requireAdministrator) -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
-  </PropertyGroup>
-
-  <!-- Platform-specific settings -->
-  <PropertyGroup Condition="'$(Platform)'=='AnyCPU'">
-    <PlatformTarget>AnyCPU</PlatformTarget>
-    <Prefer32Bit>false</Prefer32Bit>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Platform)'=='x86'">
-    <PlatformTarget>x86</PlatformTarget>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Platform)'=='x64'">
-    <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
 
   <!-- .NET 10 Performance Optimizations -->
@@ -167,6 +157,41 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
+    <Compile Update="Resources\Advanced\AdvancedStrings.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>AdvancedStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Update="Resources\Export\ExportStrings.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>ExportStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Update="Resources\Import\ImportStrings.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>ImportStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Update="Resources\Profiles\ProfilesStrings.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>ProfilesStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Update="Resources\Queue\QueueStrings.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>QueueStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Update="Resources\Settings\SettingsStrings.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>SettingsStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Update="Resources\Shared\SharedStrings.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>SharedStrings.resx</DependentUpon>
+    </Compile>
   </ItemGroup>
 
   <ItemGroup>
@@ -196,6 +221,76 @@
     <EmbeddedResource Update="Properties\Resources.de.resx">
       <DependentUpon>Resources.resx</DependentUpon>
     </EmbeddedResource>
+    
+    <!-- Shared Strings -->
+    <EmbeddedResource Update="Resources\Shared\SharedStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>SharedStrings.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\Shared\SharedStrings.*.resx">
+      <DependentUpon>SharedStrings.resx</DependentUpon>
+    </EmbeddedResource>
+    
+    <!-- Profiles Strings -->
+    <EmbeddedResource Update="Resources\Profiles\ProfilesStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>ProfilesStrings.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\Profiles\ProfilesStrings.*.resx">
+      <DependentUpon>ProfilesStrings.resx</DependentUpon>
+    </EmbeddedResource>
+    
+    <!-- Import Strings -->
+    <EmbeddedResource Update="Resources\Import\ImportStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>ImportStrings.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\Import\ImportStrings.*.resx">
+      <DependentUpon>ImportStrings.resx</DependentUpon>
+    </EmbeddedResource>
+    
+    <!-- Export Strings -->
+    <EmbeddedResource Update="Resources\Export\ExportStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>ExportStrings.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\Export\ExportStrings.*.resx">
+      <DependentUpon>ExportStrings.resx</DependentUpon>
+    </EmbeddedResource>
+    
+    <!-- Queue Strings -->
+    <EmbeddedResource Update="Resources\Queue\QueueStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>QueueStrings.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\Queue\QueueStrings.*.resx">
+      <DependentUpon>QueueStrings.resx</DependentUpon>
+    </EmbeddedResource>
+    
+    <!-- Settings Strings -->
+    <EmbeddedResource Update="Resources\Settings\SettingsStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>SettingsStrings.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\Settings\SettingsStrings.*.resx">
+      <DependentUpon>SettingsStrings.resx</DependentUpon>
+    </EmbeddedResource>
+    
+    <!-- Advanced Strings -->
+    <EmbeddedResource Update="Resources\Advanced\AdvancedStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>AdvancedStrings.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Resources\Advanced\AdvancedStrings.*.resx">
+      <DependentUpon>AdvancedStrings.resx</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Languages\" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Installer\OpenWizz.Bundle.wixproj" />
+    <None Include="ui\ui.slnx" />
   </ItemGroup>
 
   <!-- Post-build event to copy native DLL based on platform -->
@@ -206,13 +301,11 @@
       <NativeArch Condition="'$(PlatformTarget)'=='x64' OR '$(Platform)'=='x64'">x64</NativeArch>
       <NativeArch Condition="'$(NativeArch)'==''">x64</NativeArch>
       
-      <!-- DLL search paths based on architecture -->
-      <DllProjectOutput Condition="'$(NativeArch)'=='x86'">$(SolutionDir)ui\bin\x86\$(Configuration)\net10.0-windows10.0.17763.0\OpenWizz.dll</DllProjectOutput>
-      <DllProjectOutput Condition="'$(NativeArch)'=='x64'">$(SolutionDir)ui\bin\$(Configuration)\net10.0-windows10.0.17763.0\OpenWizz.dll</DllProjectOutput>
-      
+      <!-- Native C++ DLL build output paths -->
       <Win32Output>$(SolutionDir)Win32\$(Configuration)\OpenWizz.dll</Win32Output>
       <X64Output>$(SolutionDir)x64\$(Configuration)\OpenWizz.dll</X64Output>
       
+      <!-- .NET application output path (with RuntimeIdentifier) -->
       <NativeDllDest>$(OutDir)OpenWizz.dll</NativeDllDest>
     </PropertyGroup>
     
@@ -221,10 +314,19 @@
       <MessageImportance Condition="'$(BuildVerbosity)' != 'detailed' AND '$(BuildVerbosity)' != 'diagnostic'">low</MessageImportance>
     </PropertyGroup>
     
-    <!-- Copy from DLL project output based on architecture -->
-    <Copy SourceFiles="$(DllProjectOutput)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="Exists('$(DllProjectOutput)')">
-      <Output TaskParameter="CopiedFiles" ItemName="CopiedDll" />
+    <!-- Copy from x64 folder for 64-bit builds -->
+    <Copy SourceFiles="$(X64Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x64' AND Exists('$(X64Output)')">
+      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllX64" />
     </Copy>
+    <Message Text="Copied native OpenWizz.dll from x64 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllX64)' != ''" />
+    
+    <!-- Copy from Win32 folder for 32-bit builds -->
+    <Copy SourceFiles="$(Win32Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x86' AND Exists('$(Win32Output)')">
+      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllWin32" />
+    </Copy>
+    <Message Text="Copied native OpenWizz.dll from Win32 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllWin32)' != ''" />
+    
+    <!-- Success message when DLL is found -->
     <Message Text="âœ“ Copied native OpenWizz.dll ($(NativeArch)) from DLL project" Importance="$(MessageImportance)" Condition="'@(CopiedDll)' != ''" />
     
     <!-- Fallback to Win32 folder for x86 -->

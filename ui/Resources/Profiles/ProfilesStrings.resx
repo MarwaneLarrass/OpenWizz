@@ -181,16 +181,19 @@
     <value>Hold Ctrl to select multiple profiles</value>
   </data>
   <data name="Profiles_NoSelection" xml:space="preserve">
-    <value>Select a profile for quick actions</value>
+    <value>No profile selected</value>
+  </data>
+  <data name="Profiles_OneSelected" xml:space="preserve">
+    <value>Selected: {0}</value>
+  </data>
+  <data name="Profiles_MultipleSelected" xml:space="preserve">
+    <value>{0} profiles selected</value>
   </data>
   <data name="Profiles_Search" xml:space="preserve">
     <value>Search profiles...</value>
   </data>
   <data name="Profiles_Selected" xml:space="preserve">
     <value>Selected: {0} ({1})</value>
-  </data>
-  <data name="Profiles_SelectedCount" xml:space="preserve">
-    <value>{0} profiles selected</value>
   </data>
   <data name="Profiles_Title" xml:space="preserve">
     <value>User Profiles</value>
@@ -239,5 +242,20 @@
   </data>
   <data name="ProfileType_Local" xml:space="preserve">
     <value>Local</value>
+  </data>
+  <data name="Profiles_DeleteProfileTooltip" xml:space="preserve">
+    <value>Delete selected profile(s)</value>
+  </data>
+  <data name="Profiles_DeleteConfirmSingle" xml:space="preserve">
+    <value>Delete profile '{0}'? This cannot be undone.</value>
+  </data>
+  <data name="Profiles_DeleteConfirmMultiple" xml:space="preserve">
+    <value>Delete {0} profiles? This cannot be undone.</value>
+  </data>
+  <data name="Profiles_DeleteTitle" xml:space="preserve">
+    <value>Confirm Delete</value>
+  </data>
+  <data name="Profiles_DeleteFailed" xml:space="preserve">
+    <value>Failed to delete {0}: {1}</value>
   </data>
 </root>

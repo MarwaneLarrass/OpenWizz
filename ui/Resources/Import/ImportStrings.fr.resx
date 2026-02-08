@@ -225,4 +225,19 @@
   <data name="Import_ValidateTooltip" xml:space="preserve">
     <value>Exécuter les vérifications de validation pré-importation</value>
   </data>
+  <data name="Import_BatchModeTooltip" xml:space="preserve">
+    <value>Ajouter plusieurs archives pour l'importation par lot</value>
+  </data>
+  <data name="Import_CheckConflicts" xml:space="preserve">
+    <value>Vérifier les conflits</value>
+  </data>
+  <data name="Import_CheckConflictsTooltip" xml:space="preserve">
+    <value>Vérifier les conflits potentiels avec les données existantes</value>
+  </data>
+  <data name="Import_Verify" xml:space="preserve">
+    <value>Vérifier</value>
+  </data>
+  <data name="Import_VerifyTooltip" xml:space="preserve">
+    <value>Vérifier l'intégrité de l'archive</value>
+  </data>
 </root>

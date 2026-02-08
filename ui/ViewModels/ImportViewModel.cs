@@ -194,7 +194,7 @@ public partial class ImportViewModel : ObservableObject
         {
             IsImporting = false;
             CanImport = true;
-            PasswordSecurityHelper.ClearFromMemory(ref password);
+            AdvancedSecurityService.ClearFromMemory(ref password);
         }
     }
 
@@ -256,7 +256,7 @@ public partial class ImportViewModel : ObservableObject
         {
             IsImporting = false;
             CanImport = true;
-            PasswordSecurityHelper.ClearFromMemory(ref password);
+            AdvancedSecurityService.ClearFromMemory(ref password);
         }
     }
 

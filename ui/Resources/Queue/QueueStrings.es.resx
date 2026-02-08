@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -66,5 +66,23 @@
   </data>
   <data name="Queue_Title" xml:space="preserve">
     <value>Cola de Operaciones</value>
+  </data>
+  <data name="Queue_CurrentFile" xml:space="preserve">
+    <value>Archivo Actual</value>
+  </data>
+  <data name="Queue_DataProgress" xml:space="preserve">
+    <value>Progreso de Datos</value>
+  </data>
+  <data name="Queue_SpeedEta" xml:space="preserve">
+    <value>Velocidad / Tiempo Estimado</value>
+  </data>
+  <data name="Queue_MoveUpTooltip" xml:space="preserve">
+    <value>Mover hacia arriba</value>
+  </data>
+  <data name="Queue_MoveDownTooltip" xml:space="preserve">
+    <value>Mover hacia abajo</value>
+  </data>
+  <data name="Queue_RemoveTooltip" xml:space="preserve">
+    <value>Quitar de la cola</value>
   </data>
 </root>

@@ -25,6 +25,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using OpenWizz.UI.Interop;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.Views
@@ -35,21 +36,12 @@ namespace OpenWizz.UI.Views
     /// </summary>
     public partial class AdvancedView : UserControl
     {
-        private readonly LocalizationService? _loc;
+        private readonly LocalizationManager _loc = LocalizationManager.Instance;
         private ICoreApiService? _coreApi;
         private readonly StringBuilder _outputBuffer = new();
 
         public AdvancedView()
         {
-            try
-            {
-                _loc = LocalizationService.Instance;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[AdvancedView] LocalizationService init failed: {ex.Message}");
-            }
-
             InitializeComponent();
             Loaded += AdvancedView_Loaded;
         }

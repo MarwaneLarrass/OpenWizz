@@ -22,6 +22,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenWizz.UI.Helpers;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 using System;
 using System.Collections.ObjectModel;
@@ -36,7 +37,7 @@ namespace OpenWizz.UI.ViewModels
     public partial class DeadDiskRecoveryViewModel(IAdvancedCoreApiService coreApi) : ObservableObject
     {
         private readonly IAdvancedCoreApiService _coreApi = coreApi;
-        private readonly LocalizationService _localization = LocalizationService.Instance;
+        private readonly LocalizationManager _localization = LocalizationManager.Instance;
 
         [ObservableProperty]
         private ObservableCollection<DiskInfo> _availableDisks = [];
@@ -60,7 +61,7 @@ namespace OpenWizz.UI.ViewModels
         private bool _isExporting;
 
         [ObservableProperty]
-        private string _statusText = LocalizationService.Instance["DeadDisk.SelectDisk"];
+        private string _statusText = "Select a disk to scan";
 
         [ObservableProperty]
         private int _progress;
@@ -91,7 +92,8 @@ namespace OpenWizz.UI.ViewModels
                     AvailableDisks.Add(disk);
                 }
                 
-                StatusText = _localization.GetString("DeadDisk.FoundDisks", AvailableDisks.Count);
+                
+                StatusText = string.Format(_localization["DeadDisk.FoundDisks"], AvailableDisks.Count);
             }
             catch (Exception ex)
             {
@@ -107,7 +109,7 @@ namespace OpenWizz.UI.ViewModels
             try
             {
                 IsScanning = true;
-                StatusText = _localization.GetString("DeadDisk.ScanningProfiles", SelectedDisk.DriveLetter);
+                StatusText = string.Format(_localization["DeadDisk.ScanningProfiles"], SelectedDisk.DriveLetter);
                 Progress = 0;
 
                 var profiles = await Task.Run(() => 
@@ -119,7 +121,8 @@ namespace OpenWizz.UI.ViewModels
                     OfflineProfiles.Add(profile);
                 }
 
-                StatusText = _localization.GetString("DeadDisk.FoundProfiles", OfflineProfiles.Count, SelectedDisk.DriveLetter);
+
+                StatusText = string.Format(_localization["DeadDisk.FoundProfiles"], OfflineProfiles.Count, SelectedDisk.DriveLetter);
                 Progress = 100;
             }
             catch (Exception ex)
@@ -140,7 +143,7 @@ namespace OpenWizz.UI.ViewModels
             try
             {
                 IsExporting = true;
-                StatusText = _localization.GetString("DeadDisk.Exporting", SelectedProfile.Username);
+                StatusText = string.Format(_localization["DeadDisk.Exporting"], SelectedProfile.Username);
                 Progress = 0;
 
                 var result = await Task.Run(() => 
@@ -148,7 +151,7 @@ namespace OpenWizz.UI.ViewModels
 
                 if (result.Success)
                 {
-                    StatusText = _localization.GetString("DeadDisk.ExportSuccess", SelectedProfile.Username);
+                    StatusText = string.Format(_localization["DeadDisk.ExportSuccess"], SelectedProfile.Username);
                     Progress = 100;
                 }
                 else

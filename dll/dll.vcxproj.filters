@@ -15,6 +15,7 @@
     <ClInclude Include="CoreApiExports_Internal.hpp" />
     <ClInclude Include="CoreApiExports_Security_Internal.hpp" />
     <ClInclude Include="MigrationExportsInternal.hpp" />
+    <ClInclude Include="ProfileManagement.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
@@ -46,5 +47,10 @@
     <ClCompile Include="SecurityExports.cpp" />
     <ClCompile Include="PrivilegeExports.cpp" />
     <ClCompile Include="CoreApiExports_AdvancedFeatures.cpp" />
+    <ClCompile Include="CoreApiExports_Advanced.cpp" />
+    <ClCompile Include="ProfileManagement_Enum.cpp" />
+    <ClCompile Include="ProfileManagement_FileOps.cpp" />
+    <ClCompile Include="ProfileManagement_Delete.cpp" />
+    <ClCompile Include="CpuFeaturesExports.cpp" />
   </ItemGroup>
 </Project>

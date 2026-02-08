@@ -42,7 +42,22 @@
   </ItemGroup>
   <!-- Source Files - Root -->
   <ItemGroup>
-    <ClCompile Include="..\main\main.cpp">
+    <ClCompile Include="..\main\core\ProgressReporting.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\ConflictResolution.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\ArchiveVerification.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\IncrementalBackup.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\ArchivePreview.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\ParallelOperations.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -248,26 +263,6 @@
     </ClCompile>
   </ItemGroup>
   <!-- Source Files - Tests -->
-  <ItemGroup>
-    <ClCompile Include="..\main\tests\MigrationTestSuite.cpp">
-      <Filter>Source Files\Tests</Filter>
-    </ClCompile>
-    <ClCompile Include="..\main\tests\TestRunner.cpp">
-      <Filter>Source Files\Tests</Filter>
-    </ClCompile>
-    <ClCompile Include="..\main\tests\Test_EdgeCases.cpp">
-      <Filter>Source Files\Tests</Filter>
-    </ClCompile>
-    <ClCompile Include="..\main\tests\Test_FileSystem.cpp">
-      <Filter>Source Files\Tests</Filter>
-    </ClCompile>
-    <ClCompile Include="..\main\tests\Test_ManifestLogic.cpp">
-      <Filter>Source Files\Tests</Filter>
-    </ClCompile>
-    <ClCompile Include="..\main\tests\Test_UserManagement.cpp">
-      <Filter>Source Files\Tests</Filter>
-    </ClCompile>
-  </ItemGroup>
   <!-- Header Files -->
   <ItemGroup>
     <ClInclude Include="..\main\header\Common.hpp">
@@ -291,9 +286,6 @@
     <ClInclude Include="..\main\header\CoreApiInterop.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\main\header\CryptoEngine.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="..\main\header\DependencyManager.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -309,9 +301,6 @@
     <ClInclude Include="..\main\header\ForensicMode.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\main\header\IntegrityVerifier.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="..\main\header\Logging.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -319,9 +308,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\MigrationReportGenerator.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\main\header\MigrationTestSuite.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\OperationCallback.hpp">
@@ -351,9 +337,6 @@
     <ClInclude Include="..\main\header\ProfileManager.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\main\header\ProfileHelpers.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="..\main\header\ProgressCallback.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -367,9 +350,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\RegistryRemapping.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\main\header\SanitizationFilter.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\ScopedHandle.hpp">

@@ -110,12 +110,13 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)lib\vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <Lib>
+      <AdditionalLibraryDirectories>$(SolutionDir)lib\vcpkg_installed\x64-windows-static\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>zstd.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
   </ItemDefinitionGroup>
@@ -128,8 +129,8 @@
       <SDLCheck>false</SDLCheck>
       <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)lib\vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor /fp:fast /GL /Gw /Gy %(AdditionalOptions)</AdditionalOptions>
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
@@ -143,6 +144,7 @@
     </ClCompile>
     <Lib>
       <LinkTimeCodeGeneration>true</LinkTimeCodeGeneration>
+      <AdditionalLibraryDirectories>$(SolutionDir)lib\vcpkg_installed\x64-windows-static\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>zstd.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
   </ItemDefinitionGroup>
@@ -153,12 +155,13 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)lib\vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <Lib>
+      <AdditionalLibraryDirectories>$(SolutionDir)lib\vcpkg_installed\x64-windows-static\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>zstd.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
   </ItemDefinitionGroup>
@@ -171,8 +174,8 @@
       <SDLCheck>false</SDLCheck>
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)lib\vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor /fp:fast /GL /Gw /Gy %(AdditionalOptions)</AdditionalOptions>
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
@@ -186,6 +189,7 @@
     </ClCompile>
     <Lib>
       <LinkTimeCodeGeneration>true</LinkTimeCodeGeneration>
+      <AdditionalLibraryDirectories>$(SolutionDir)lib\vcpkg_installed\x64-windows-static\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>zstd.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Lib>
   </ItemDefinitionGroup>
@@ -240,6 +244,7 @@
     <ClCompile Include="..\main\io\Paths.cpp" />
     <ClCompile Include="..\main\io\AsyncFileOperations.cpp" />
     <ClCompile Include="..\main\io\ProcessRunner.cpp" />
+    <ClCompile Include="..\main\io\ZstdStream.cpp" />
     <!-- Utilities -->
     <ClCompile Include="..\main\util\ErrorHandling.cpp" />
     <ClCompile Include="..\main\util\ForensicMode.cpp" />
@@ -256,6 +261,9 @@
     <ClCompile Include="..\main\util\DomainResolutionCache.cpp" />
     <!-- UI Helpers -->
     <ClCompile Include="..\main\ui\UIHelper.cpp" />
+    <!-- CPU/SIMD Features -->
+    <ClCompile Include="..\main\cpu\CpuFeatures.cpp" />
+    <ClCompile Include="..\main\cpu\SimdOperations.cpp" />
     <!-- Interop -->
     <ClCompile Include="..\main\interop\CoreApiInterop.cpp" />
     <!-- Crypto -->
@@ -327,11 +335,13 @@
     <ClInclude Include="..\main\header\ZstdStream.hpp" />
     <ClInclude Include="..\main\header\AsyncCopyEngine.hpp" />
     <ClInclude Include="..\main\header\DirectIoUtils.hpp" />
-  </ItemGroup>
-  <!-- High-Performance I/O Source Files -->
-  <ItemGroup>
-    <ClCompile Include="..\main\io\ZstdStream.cpp" />
-    <ClCompile Include="..\main\io\AsyncCopyEngine.cpp" />
+    <ClInclude Include="..\main\header\CpuFeatures.hpp" />
+    <ClInclude Include="..\main\header\SimdOperations.hpp" />
+    <ClInclude Include="..\main\header\SimdCompat.hpp" />
+    <ClInclude Include="..\main\header\Types.hpp" />
+    <ClInclude Include="..\main\header\IntegrityVerifier.hpp" />
+    <ClInclude Include="..\main\header\CryptoEngine.hpp" />
+    <ClInclude Include="..\main\header\SanitizationFilter.hpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

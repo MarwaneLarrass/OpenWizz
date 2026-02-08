@@ -465,11 +465,11 @@ namespace OpenWizz.UI.ViewModels
 
         /// <summary>
         /// Securely clear password string from memory.
-        /// Delegates to PasswordSecurityHelper for consistent implementation.
+        /// Delegates to AdvancedSecurityService for native-backed implementation.
         /// </summary>
         private static void ClearPasswordFromMemory(ref string? password)
         {
-            PasswordSecurityHelper.ClearFromMemory(ref password);
+            AdvancedSecurityService.ClearFromMemory(ref password);
         }
 
         /// <summary>

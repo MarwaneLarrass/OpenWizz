@@ -25,6 +25,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using OpenWizz.UI.Helpers;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.Views
@@ -64,24 +65,28 @@ namespace OpenWizz.UI.Views
             _isInitializing = false;
             
             // Subscribe to service events
-            LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+            LocalizationManager.Instance.PropertyChanged += OnLocalizationChanged;
             ThemeService.Instance.ThemeChanged += OnThemeChanged;
         }
 
         private void SettingsView_Unloaded(object sender, RoutedEventArgs e)
         {
             // Unsubscribe to prevent memory leaks
-            LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+            LocalizationManager.Instance.PropertyChanged -= OnLocalizationChanged;
             ThemeService.Instance.ThemeChanged -= OnThemeChanged;
         }
 
-        private void OnLanguageChanged(object? sender, string newLanguage)
+        private void OnLocalizationChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            Dispatcher.BeginInvoke(() =>
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == "CurrentCulture")
             {
-                System.Diagnostics.Debug.WriteLine($"[SettingsView] Language changed event received: {newLanguage}");
-                // UI will update automatically through bindings
-            });
+                Dispatcher.BeginInvoke(() =>
+                {
+                    var culture = LocalizationManager.Instance.CurrentCulture;
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Language changed event received: {culture.Name}");
+                    // UI will update automatically through bindings
+                });
+            }
         }
 
         private static void OnThemeChanged(object? sender, AppTheme newTheme)
@@ -167,7 +172,7 @@ namespace OpenWizz.UI.Views
                 // Update dependency status
                 _ = UpdateDependencyStatusAsync();
                 
-                System.Diagnostics.Debug.WriteLine($"[SettingsView] Settings loaded - Theme: {currentTheme}, Language: {savedLang}, CurrentServiceLang: {LocalizationService.Instance.CurrentLanguage}");
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Settings loaded - Theme: {currentTheme}, Language: {savedLang}, CurrentServiceLang: {LocalizationManager.Instance.CurrentCulture.Name}");
             }
             catch (Exception ex)
             {
@@ -250,17 +255,18 @@ namespace OpenWizz.UI.Views
                     string actualLang;
                     if (langCode == "auto")
                     {
-                        actualLang = LocalizationService.Instance.DetectSystemLanguage();
-                        LocalizationService.Instance.SetLanguage(actualLang);
+                        actualLang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                        LocalizationManager.Instance.SetCulture(actualLang);
                         System.Diagnostics.Debug.WriteLine($"[SettingsView] Auto-detect applied: {actualLang}");
                     }
                     else
                     {
-                        LocalizationService.Instance.SetLanguage(langCode);
+                        LocalizationManager.Instance.SetCulture(langCode);
                         System.Diagnostics.Debug.WriteLine($"[SettingsView] Specific language applied: {langCode}");
                     }
                     
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Current service language: {LocalizationService.Instance.CurrentLanguage}");
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] Current service language: {LocalizationManager.Instance.CurrentCulture.Name}");
+                    
                     
                     // Ask user if they want to restart for complete effect - use ThemedMessageBoxWindow
                     var result = ThemedMessageBoxWindow.Show(
@@ -440,7 +446,8 @@ namespace OpenWizz.UI.Views
                     ThemeCombo.SelectedIndex = 0;
 
                     // Reset language to auto-detect
-                    LocalizationService.Instance.DetectAndSetSystemLanguage();
+                    var systemLang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                    LocalizationManager.Instance.SetCulture(systemLang);
                     LanguageCombo.SelectedIndex = 0;
 
                     // Reset ShowSystemProfiles
@@ -492,12 +499,16 @@ namespace OpenWizz.UI.Views
         /// <summary>
         /// Helper method to get localized strings.
         /// </summary>
-        private static string L(string key) => LocalizationService.Instance?.GetString(key) ?? key;
+        private static string L(string key) => LocalizationManager.Instance[key];
         
         /// <summary>
         /// Helper method to get localized strings with parameters.
         /// </summary>
-        private static string L(string key, params object[] args) => LocalizationService.Instance?.GetString(key, args) ?? key;
+        private static string L(string key, params object[] args)
+        {
+            var format = LocalizationManager.Instance[key];
+            try { return string.Format(format, args); } catch { return format; }
+        }
         
         // ============================================================================
         // Dependency Management

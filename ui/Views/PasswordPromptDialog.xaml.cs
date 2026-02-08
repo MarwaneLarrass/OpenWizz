@@ -17,6 +17,7 @@
 
 using System.Security;
 using System.Runtime.InteropServices;
+using OpenWizz.UI.Resources;
 
 namespace OpenWizz.UI.Views
 {
@@ -334,6 +335,6 @@ namespace OpenWizz.UI.Views
             base.OnClosed(e);
         }
         
-        private static string L(string key) => LocalizationService.Instance.GetString(key);
+        private static string L(string key) => LocalizationManager.Instance[key];
     }
 }

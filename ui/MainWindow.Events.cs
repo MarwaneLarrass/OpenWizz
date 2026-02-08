@@ -42,6 +42,20 @@ public partial class MainWindow
             MainTabControl.SelectedIndex = 2; // Import tab (Dashboard=0, Profiles=1, Import=2)
         }
 
+        private void MainTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // When switching to Profiles tab (index 0), ensure profiles are displayed
+            if (MainTabControl.SelectedIndex == 0 && _isInitialized)
+            {
+                System.Diagnostics.Debug.WriteLine("[MainWindow] Switched to Profiles tab, ensuring display is updated");
+                
+                // Ensure the display is updated when switching to this tab
+                // This handles the case where the DataGrid wasn't ready during initial load
+                UpdateProfileDisplay();
+                UpdateStats();
+            }
+        }
+
         #endregion
 
         #region Profile Grid Event Handlers

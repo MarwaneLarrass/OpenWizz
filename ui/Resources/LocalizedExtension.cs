@@ -17,6 +17,7 @@
 
 using System;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
@@ -29,67 +30,97 @@ namespace OpenWizz.UI.Resources
     /// ou     {res:Localized Shared.App_Title}
     /// </summary>
     [MarkupExtensionReturnType(typeof(BindingExpression))]
-    public class LocalizedExtension : MarkupExtension
+    public sealed class LocalizedExtension : MarkupExtension
     {
-        public string? Module { get; set; }
-        public string? Key { get; set; }
+        // S2696/S3963: Thread-safe lazy initialization of design mode detection
+        private static readonly Lazy<bool> LazyIsInDesignMode = new(() =>
+            DesignerProperties.GetIsInDesignMode(new DependencyObject()));
+
+        private static bool IsInDesignMode => LazyIsInDesignMode.Value;
 
         /// <summary>
-        /// Constructeur par défaut
+        /// Module name for the resource (e.g., "Shared", "Profiles")
         /// </summary>
-        public LocalizedExtension()
-        {
-        }
+        public string? Module { get; set; }
+
+        /// <summary>
+        /// Resource key within the module (e.g., "App_Title")
+        /// </summary>
+        public string? Key { get; set; }
 
         /// <summary>
         /// Constructeur avec clé complète (Module.Key)
         /// Usage: {res:Localized Shared.App_Title}
         /// </summary>
+        /// <param name="fullKey">Full resource key in format "Module.Key" (e.g., "Shared.App_Title")</param>
         public LocalizedExtension(string fullKey)
         {
-            if (string.IsNullOrEmpty(fullKey)) return;
-
-            var parts = fullKey.Split('.');
-            if (parts.Length >= 2)
+            if (string.IsNullOrWhiteSpace(fullKey))
             {
-                Module = parts[0];
-                Key = string.Join(".", parts, 1, parts.Length - 1);
+                return;
+            }
+
+            // S3776: Use IndexOf for better performance instead of Split + Join
+            var dotIndex = fullKey.IndexOf('.', StringComparison.Ordinal);
+            if (dotIndex > 0 && dotIndex < fullKey.Length - 1)
+            {
+                Module = fullKey[..dotIndex];
+                Key = fullKey[(dotIndex + 1)..];
             }
             else
             {
+                // No module prefix, treat entire string as key
                 Key = fullKey;
             }
         }
 
+        /// <summary>
+        /// Constructeur par défaut requis pour XAML
+        /// </summary>
+        public LocalizedExtension() { }
+
+        /// <summary>
+        /// Provides the localized value or binding for the XAML element
+        /// </summary>
+        /// <param name="serviceProvider">XAML service provider</param>
+        /// <returns>Binding to localized resource or placeholder string</returns>
+        [SuppressMessage("Microsoft.Design", "CA1303:Do not pass literals as localized parameters",
+            Justification = "Placeholder strings for missing/invalid keys are intentionally not localized")]
         public override object ProvideValue(IServiceProvider serviceProvider)
         {
-            if (string.IsNullOrEmpty(Key))
+            // CA1062: Validate public method parameters
+            ArgumentNullException.ThrowIfNull(serviceProvider);
+
+            if (string.IsNullOrWhiteSpace(Key))
             {
+                // Return placeholder for missing key
                 return "[Missing Key]";
             }
 
-            // Construire la clé complète
-            var fullKey = string.IsNullOrEmpty(Module) 
-                ? Key 
+            // Build full resource key
+            var fullKey = string.IsNullOrWhiteSpace(Module)
+                ? Key
                 : $"{Module}.{Key}";
 
-            // Créer un binding vers LocalizationManager
-            var binding = new Binding($"[{fullKey}]")
-            {
-                Source = LocalizationManager.Instance,
-                Mode = BindingMode.OneWay
-            };
-
-            // Si on est en mode design, retourner la clé directement
-            if (DesignerProperties.GetIsInDesignMode(new DependencyObject()))
+            // In design mode, return the key as placeholder
+            if (IsInDesignMode)
             {
                 return $"[{fullKey}]";
             }
 
-            // Retourner le binding
-            var target = serviceProvider.GetService(typeof(IProvideValueTarget)) as IProvideValueTarget;
-            if (target?.TargetObject is DependencyObject targetObject &&
-                target.TargetProperty is DependencyProperty targetProperty)
+            // Create binding to LocalizationManager indexer
+            var binding = new Binding($"[{fullKey}]")
+            {
+                Source = LocalizationManager.Instance,
+                Mode = BindingMode.OneWay,
+                FallbackValue = $"[{fullKey}]" // Fallback if key not found
+            };
+
+            // Return the binding or its value depending on the context
+            // XAML elements need the full binding, other contexts may need the resolved value
+            if (serviceProvider.GetService(typeof(IProvideValueTarget)) is IProvideValueTarget target &&
+                target.TargetObject is DependencyObject &&
+                target.TargetProperty is DependencyProperty)
             {
                 return binding.ProvideValue(serviceProvider);
             }

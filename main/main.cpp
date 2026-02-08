@@ -34,20 +34,50 @@ using namespace MigrationTool;
 /// </summary>
 int wmain(int argc, wchar_t* argv[]) {
     OpenWizzApp app;
+    int exitCode = 1;
     
     try {
         if (!app.Initialize()) {
+            std::wcerr << L"\n[FATAL] Application initialization failed" << std::endl;
+            std::wcerr << L"Please ensure:" << std::endl;
+            std::wcerr << L"  - You are running as Administrator" << std::endl;
+            std::wcerr << L"  - All dependencies are installed" << std::endl;
+            std::wcerr << L"  - System has sufficient permissions" << std::endl;
             return 1;
         }
 
-        int result = app.Run(argc, argv);
+        exitCode = app.Run(argc, argv);
+        
         app.Shutdown();
-        return result;
+        
+        if (exitCode != 0) {
+            std::wcerr << L"\nApplication exited with code: " << exitCode << std::endl;
+        }
+        
+        return exitCode;
+        
+    } catch (const std::bad_alloc& e) {
+        std::wcerr << L"\n[FATAL] Memory allocation failed: " << e.what() << std::endl;
+        std::wcerr << L"System may be low on memory" << std::endl;
+        return 2;
+        
+    } catch (const std::filesystem::filesystem_error& e) {
+        std::wcerr << L"\n[FATAL] Filesystem error: " << e.what() << std::endl;
+        std::wcerr << L"Path: " << e.path1() << std::endl;
+        return 3;
+        
+    } catch (const std::runtime_error& e) {
+        std::wcerr << L"\n[FATAL] Runtime error: " << e.what() << std::endl;
+        return 4;
+        
     } catch (const std::exception& e) {
-        std::wcerr << L"Unexpected error: " << e.what() << std::endl;
-        return 1;
+        std::wcerr << L"\n[FATAL] Unexpected exception: " << e.what() << std::endl;
+        std::wcerr << L"Please report this issue with the log file" << std::endl;
+        return 5;
+        
     } catch (...) {
-        std::wcerr << L"Unknown error occurred" << std::endl;
-        return 1;
+        std::wcerr << L"\n[FATAL] Unknown critical error occurred" << std::endl;
+        std::wcerr << L"Application cannot continue" << std::endl;
+        return 99;
     }
 }

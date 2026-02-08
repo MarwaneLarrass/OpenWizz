@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // SettingsViewModel.cs - ViewModel implementation
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
@@ -19,6 +19,7 @@
 // ============================================================================
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 using System;
 using System.Collections.ObjectModel;
@@ -36,7 +37,7 @@ namespace OpenWizz.UI.ViewModels
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "OpenWizz", "settings.json");
 
-        private readonly ILocalizationService _loc = LocalizationService.Instance;
+        private readonly LocalizationManager _loc = LocalizationManager.Instance;
         private readonly IThemeService _theme = ThemeService.Instance;
 
         // Language & Theme Settings - manually implemented to avoid source generator conflicts
@@ -50,7 +51,7 @@ namespace OpenWizz.UI.ViewModels
             {
                 if (SetProperty(ref _selectedLanguageValue, value) && !string.IsNullOrEmpty(value))
                 {
-                    _loc.SetLanguage(value);
+                    _loc.SetCulture(value);
                 }
             }
         }
@@ -174,13 +175,13 @@ namespace OpenWizz.UI.ViewModels
                 Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "",
                 "openwizz.log");
             
-            // Initialize available languages from LocalizationService
-            foreach (var lang in _loc.AvailableLanguages)
-            {
-                AvailableLanguages.Add(new LanguageOption(lang.Code, lang.NativeName, lang.EnglishName));
-            }
+            // Initialize available languages manually (RESX supports: en, de, es, fr)
+            AvailableLanguages.Add(new LanguageOption("en", "English", "English"));
+            AvailableLanguages.Add(new LanguageOption("de", "Deutsch", "German"));
+            AvailableLanguages.Add(new LanguageOption("es", "Español", "Spanish"));
+            AvailableLanguages.Add(new LanguageOption("fr", "Français", "French"));
             
-            _selectedLanguageValue = _loc.CurrentLanguage;
+            _selectedLanguageValue = _loc.CurrentCulture.TwoLetterISOLanguageName;
             _selectedThemeValue = _theme.CurrentTheme.ToString();
             
             LoadSettings();

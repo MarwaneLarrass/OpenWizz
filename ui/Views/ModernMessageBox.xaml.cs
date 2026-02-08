@@ -19,6 +19,8 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
+using OpenWizz.UI.Resources;
+
 namespace OpenWizz.UI.Views
 {
     /// <summary>
@@ -126,27 +128,27 @@ namespace OpenWizz.UI.Views
             ModernMessageBoxButtons buttons,
             Window? owner)
         {
-            var loc = LocalizationService.Instance;
+            var loc = LocalizationManager.Instance;
             
             string? btn1Text = null, btn2Text = null, btn3Text = null;
             
             switch (buttons)
             {
                 case ModernMessageBoxButtons.OK:
-                    btn1Text = loc.GetString("Common.OK");
+                    btn1Text = loc["Shared.Common_OK"];
                     break;
                 case ModernMessageBoxButtons.OKCancel:
-                    btn1Text = loc.GetString("Common.OK");
-                    btn2Text = loc.GetString("Common.Cancel");
+                    btn1Text = loc["Shared.Common_OK"];
+                    btn2Text = loc["Shared.Common_Cancel"];
                     break;
                 case ModernMessageBoxButtons.YesNo:
-                    btn1Text = loc.GetString("Common.Yes");
-                    btn2Text = loc.GetString("Common.No");
+                    btn1Text = loc["Shared.Common_Yes"];
+                    btn2Text = loc["Shared.Common_No"];
                     break;
                 case ModernMessageBoxButtons.YesNoCancel:
-                    btn1Text = loc.GetString("Common.Yes");
-                    btn2Text = loc.GetString("Common.No");
-                    btn3Text = loc.GetString("Common.Cancel");
+                    btn1Text = loc["Shared.Common_Yes"];
+                    btn2Text = loc["Shared.Common_No"];
+                    btn3Text = loc["Shared.Common_Cancel"];
                     break;
             }
 
