@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="App_Name" xml:space="preserve">
     <value>OpenWizz</value>
   </data>
@@ -194,10 +202,10 @@
     <value>Configuración</value>
   </data>
   <data name="Message_AddedToQueue" xml:space="preserve">
-    <value>&apos;{0}&apos; agregado a la cola de exportación</value>
+    <value>'{0}' agregado a la cola de exportación</value>
   </data>
   <data name="Message_AlreadyInQueue" xml:space="preserve">
-    <value>&apos;{0}&apos; ya está en la cola</value>
+    <value>'{0}' ya está en la cola</value>
   </data>
   <data name="Message_ArchiveNotFound" xml:space="preserve">
     <value>Archivo de respaldo no encontrado.</value>
@@ -225,7 +233,7 @@
     <value>Importación fallida: {0}</value>
   </data>
   <data name="Message_ImportSuccess" xml:space="preserve">
-    <value>Perfil importado exitosamente a &apos;{0}&apos;</value>
+    <value>Perfil importado exitosamente a '{0}'</value>
   </data>
   <data name="Message_Information" xml:space="preserve">
     <value>Información</value>
@@ -651,5 +659,7 @@ You may need to manually configure:
   <data name="Queue_Cleared" xml:space="preserve">
     <value>Cola borrada</value>
   </data>
-
+  <data name="Status_Preparing" xml:space="preserve">
+    <value>Preparación...</value>
+  </data>
 </root>

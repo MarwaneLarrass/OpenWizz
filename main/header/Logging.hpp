@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // Logging.hpp - OpenWizz component
 // OpenWizz Profile Migration Tool
 //
@@ -24,6 +24,8 @@
 #include <vector>
 #include <chrono>
 #include <cstdint>
+#include <initializer_list>
+#include <utility>
 
 namespace MigrationTool {
 
@@ -36,12 +38,19 @@ namespace MigrationTool {
         Success = 5
     };
 
+    // =========================================================================
+    // Structured Key-Value Context
+    // =========================================================================
+
+    using LogField = std::pair<std::wstring, std::wstring>;
+
     struct LogEvent {
         LogLevel level;
         std::wstring message;
         std::wstring module;
         std::wstring operation;
         int64_t timestamp; // Unix timestamp ms
+        std::vector<LogField> fields;  // structured key-value context
     };
 
     struct LogMetricsSnapshot {
@@ -95,6 +104,16 @@ namespace MigrationTool {
             const std::wstring& message,
             const std::wstring& module = L"",
             const std::wstring& operation = L"");
+
+        /// <summary>
+        /// Write with structured key-value context fields
+        /// </summary>
+        void Write(
+            LogLevel level,
+            const std::wstring& message,
+            const std::wstring& module,
+            const std::wstring& operation,
+            std::initializer_list<LogField> fields);
 
         // =====================================================================
         // Convenience Shortcuts

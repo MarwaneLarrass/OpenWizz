@@ -66,7 +66,9 @@ namespace {
     {
         // Try removing read-only first
         if (removeReadOnly) {
-            RemoveReadOnlyAttribute(path);
+            if (!RemoveReadOnlyAttribute(path)) {
+                // Continue even if we can't remove read-only; DeleteFileW may still succeed
+            }
         }
         
         // Try to delete

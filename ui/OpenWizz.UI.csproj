@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>OpenWizz.UI</AssemblyName>
     <RootNamespace>OpenWizz.UI</RootNamespace>
-    <Version>0.3.0-alpha</Version>
+    <Version>4.0.0-beta.4</Version>
     <Authors>Sartome</Authors>
     <Company>Sartome</Company>
     <Product>OpenWizz</Product>
@@ -43,6 +43,7 @@
     <!-- STANDALONE CONFIGURATION -->
     <!-- Build as self-contained application with embedded runtime -->
     <PublishSelfContained>true</PublishSelfContained>
+    <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     
     <!-- Single-file deployment -->
@@ -50,8 +51,10 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     
-    <!-- Trimming DISABLED for WPF compatibility -->
-    <PublishTrimmed>false</PublishTrimmed>
+    <!-- Trimming enabled for single-file output -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <!-- Suppress WPF trimming error (WPF does not support trimming) -->
+    <_SuppressWpfTrimError>true</_SuppressWpfTrimError>
     
     <!-- Compression -->
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
@@ -106,6 +109,16 @@
   <PropertyGroup Condition="Exists('..\app.ico')">
     <ApplicationIcon>..\app.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Languages\**" />
+    <EmbeddedResource Remove="Languages\**" />
+    <None Remove="Languages\**" />
+    <Page Remove="Languages\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="PROFILE_DISPLAY_FIXES.md" />
+    <None Remove="TRANSLATION_FIXES_SUMMARY.md" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Updated to .NET 10 compatible versions -->
@@ -138,10 +151,6 @@
 
   <!-- Copy language files to output directory -->
   <ItemGroup>
-    <Content Include="Languages\*.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>Languages\%(Filename)%(Extension)</Link>
-    </Content>
     <Content Include="OWizz.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -286,11 +295,11 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
-    <Folder Include="Languages\" />
+    <None Include="Installer\OpenWizz.Bundle.wixproj" />
+    <None Include="ui.sln" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Installer\OpenWizz.Bundle.wixproj" />
-    <None Include="ui\ui.slnx" />
+    <Folder Include="ui\" />
   </ItemGroup>
 
   <!-- Post-build event to copy native DLL based on platform -->

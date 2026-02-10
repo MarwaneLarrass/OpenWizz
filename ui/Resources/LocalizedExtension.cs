@@ -30,7 +30,7 @@ namespace OpenWizz.UI.Resources
     /// ou     {res:Localized Shared.App_Title}
     /// </summary>
     [MarkupExtensionReturnType(typeof(BindingExpression))]
-    public sealed class LocalizedExtension : MarkupExtension
+    public class LocalizedExtension : MarkupExtension
     {
         // S2696/S3963: Thread-safe lazy initialization of design mode detection
         private static readonly Lazy<bool> LazyIsInDesignMode = new(() =>
@@ -126,6 +126,23 @@ namespace OpenWizz.UI.Resources
             }
 
             return binding;
+        }
+    }
+
+    /// <summary>
+    /// Alias for LocalizedExtension to enable {res:Localized ...} syntax in XAML
+    /// XAML markup extension convention removes "Extension" suffix from class name
+    /// </summary>
+    public sealed class Localized : LocalizedExtension
+    {
+        /// <inheritdoc/>
+        public Localized()
+        {
+        }
+
+        /// <inheritdoc/>
+        public Localized(string fullKey) : base(fullKey)
+        {
         }
     }
 }

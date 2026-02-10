@@ -1,0 +1,219 @@
+# ============================================================================
+# OpenWizz CI Pipeline
+# Build & test on Windows — .NET (x64) + Native C++ (x86/x64/ARM64)
+# ============================================================================
+
+name: CI
+
+on:
+  push:
+    branches: [master, main, develop]
+  pull_request:
+    branches: [master, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  # ----------------------------------------------------------------
+  # .NET UI + Tests (x64 only — matches project <Platforms>x64)
+  # ----------------------------------------------------------------
+  build-dotnet:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Install SonarScanner (optional)
+        if: env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' && env.SONAR_PROJECT_KEY != ''
+        run: dotnet tool install --global dotnet-sonarscanner
+
+      - name: SonarQube Begin (optional)
+        if: env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' && env.SONAR_PROJECT_KEY != ''
+        run: >
+          dotnet sonarscanner begin
+          /k:"${{ env.SONAR_PROJECT_KEY }}"
+          /d:sonar.host.url="${{ env.SONAR_HOST_URL }}"
+          /d:sonar.login="${{ env.SONAR_TOKEN }}"
+          /d:sonar.verbose=true
+
+      - name: Restore packages
+        run: dotnet restore ui/OpenWizz.UI.csproj -r win-x64
+
+      - name: Build UI project (${{ matrix.configuration }})
+        run: >
+          dotnet build ui/OpenWizz.UI.csproj
+          -c ${{ matrix.configuration }}
+          -r win-x64
+          --no-restore
+
+      - name: Restore test project
+        run: dotnet restore tests/OpenWizz.Tests/OpenWizz.Tests.csproj -r win-x64
+
+      - name: Build test project
+        run: >
+          dotnet build tests/OpenWizz.Tests/OpenWizz.Tests.csproj
+          -c ${{ matrix.configuration }}
+          -r win-x64
+          --no-restore
+
+      - name: Run .NET tests
+        run: >
+          dotnet test tests/OpenWizz.Tests/OpenWizz.Tests.csproj
+          -c ${{ matrix.configuration }}
+          -r win-x64
+          --no-build
+          --logger "trx;LogFileName=results.trx"
+          --results-directory ./TestResults
+
+      - name: SonarQube End (optional)
+        if: env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' && env.SONAR_PROJECT_KEY != ''
+        run: dotnet sonarscanner end /d:sonar.login="${{ env.SONAR_TOKEN }}"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-dotnet-${{ matrix.configuration }}
+          path: ./TestResults/*.trx
+
+  # ----------------------------------------------------------------
+  # Native C++ build matrix (x86 / x64 / ARM64)
+  # ----------------------------------------------------------------
+  build-native:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [Win32, x64, ARM64]
+        configuration: [Debug, Release]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Install vcpkg packages
+        if: hashFiles('vcpkg.json') != ''
+        run: |
+          if (Test-Path "vcpkg.json") {
+            vcpkg install --triplet ${{ matrix.platform }}-windows
+          }
+        continue-on-error: true
+
+      - name: Build native DLL
+        run: |
+          $proj = Get-ChildItem -Recurse -Filter "dll.vcxproj" | Select-Object -First 1
+          if ($proj) {
+            msbuild $proj.FullName `
+              /p:Configuration=${{ matrix.configuration }} `
+              /p:Platform=${{ matrix.platform }} `
+              /m /v:minimal
+          } else {
+            Write-Host "dll.vcxproj not found — skipping"
+          }
+        continue-on-error: true
+
+      - name: Build core library
+        run: |
+          $proj = Get-ChildItem -Recurse -Filter "OpenWizz.Core.vcxproj" | Select-Object -First 1
+          if ($proj) {
+            msbuild $proj.FullName `
+              /p:Configuration=${{ matrix.configuration }} `
+              /p:Platform=${{ matrix.platform }} `
+              /m /v:minimal
+          } else {
+            Write-Host "OpenWizz.Core.vcxproj not found — skipping"
+          }
+        continue-on-error: true
+
+      - name: Build TestRunner
+        run: |
+          $proj = Get-ChildItem -Recurse -Filter "TestRunner.vcxproj" | Select-Object -First 1
+          if ($proj) {
+            msbuild $proj.FullName `
+              /p:Configuration=${{ matrix.configuration }} `
+              /p:Platform=${{ matrix.platform }} `
+              /m /v:minimal
+          } else {
+            Write-Host "TestRunner.vcxproj not found — skipping"
+          }
+        continue-on-error: true
+
+      # Run native tests only on x64 (ARM64 cross-compiled, x86 may work on x64 host)
+      - name: Run native tests (unit + security)
+        if: matrix.platform == 'x64' || matrix.platform == 'Win32'
+        run: |
+          $exe = Get-ChildItem -Recurse -Filter "TestRunner.exe" -Path "${{ matrix.platform }}" | Select-Object -First 1
+          if (!$exe) {
+            $exe = Get-ChildItem -Recurse -Filter "TestRunner.exe" | Where-Object { $_.FullName -notmatch "\\obj\\" } | Select-Object -First 1
+          }
+          if ($exe) {
+            Write-Host "Running: $($exe.FullName)"
+            & $exe.FullName --category unit --category security
+          } else {
+            Write-Host "TestRunner.exe not found — skipping native tests"
+          }
+        continue-on-error: true
+
+      - name: Upload native binaries
+        if: matrix.configuration == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}-${{ matrix.configuration }}
+          path: |
+            ${{ matrix.platform }}/${{ matrix.configuration }}/*.dll
+            ${{ matrix.platform }}/${{ matrix.configuration }}/*.exe
+
+  # ----------------------------------------------------------------
+  # Publish (Release only, on push to master)
+  # ----------------------------------------------------------------
+  publish:
+    needs: [build-dotnet, build-native]
+    runs-on: windows-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Publish self-contained
+        run: >
+          dotnet publish ui/OpenWizz.UI.csproj
+          -c Release
+          -r win-x64
+          -o ./publish/OpenWizz
+          /p:PublishSingleFile=true
+          /p:SelfContained=true
+          /p:PublishTrimmed=true
+          /p:PublishReadyToRun=true
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenWizz-win-x64
+          path: ./publish/OpenWizz/

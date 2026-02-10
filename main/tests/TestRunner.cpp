@@ -22,6 +22,8 @@
 #include <iomanip>
 #include <io.h>
 #include <fcntl.h>
+#include <algorithm>
+#include <format>
 
 using namespace MigrationTool;
 using namespace MigrationTool::Tests;
@@ -74,6 +76,7 @@ void PrintHelp() {
     std::wcout << L"  --e2e                   Include end-to-end tests (creates test users)\n";
     std::wcout << L"  --perf                  Include performance tests\n";
     std::wcout << L"  --stress                Include stress tests\n";
+    std::wcout << L"  --all, -a               Run ALL tests (e2e + perf + stress)\n";
     std::wcout << L"\nExamples:\n";
     std::wcout << L"  TestRunner.exe                                  # Run all standard tests\n";
     std::wcout << L"  TestRunner.exe --e2e                            # Run standard + E2E tests\n";
@@ -105,7 +108,7 @@ void PrintTestList(const std::vector<TestCase>& tests) {
             std::wcout << L"\n  [" << category << L"]\n";
         }
 
-        std::wcout << L"    • " << test.name;
+        std::wcout << L"    â€¢ " << test.name;
         
         // Print tags
         if (!test.tags.empty()) {
@@ -226,6 +229,83 @@ void PrintSummary(const TestSuiteSummary& summary) {
     // Duration
     std::wcout << L"  Duration:     " << summary.totalDuration.count() << L" ms\n\n";
 
+    // =========================================================================
+    // Per-test timing breakdown (sorted by duration, slowest first)
+    // =========================================================================
+    std::wcout << L"  Per-Test Timing (slowest first):\n";
+    std::wcout << L"  ?????????????????????????????????????????????????????????????????????????????\n";
+
+    // Build sorted list of non-skipped results
+    std::vector<const TestResult*> timedResults;
+    for (const auto& r : summary.results) {
+        if (r.status != TestStatus::Skipped && r.status != TestStatus::NotRun) {
+            timedResults.push_back(&r);
+        }
+    }
+    std::sort(timedResults.begin(), timedResults.end(),
+              [](const TestResult* a, const TestResult* b) {
+                  return a->duration.count() > b->duration.count();
+              });
+
+    constexpr int64_t SLOW_THRESHOLD_MS = 500;
+
+    for (const auto* r : timedResults) {
+        // Status icon
+        std::wcout << L"    ";
+        switch (r->status) {
+            case TestStatus::Passed:  PrintColored(L"? ", FOREGROUND_GREEN | FOREGROUND_INTENSITY); break;
+            case TestStatus::Failed:  PrintColored(L"? ", FOREGROUND_RED | FOREGROUND_INTENSITY); break;
+            case TestStatus::Warning: PrintColored(L"? ", FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY); break;
+            default: std::wcout << L"  "; break;
+        }
+
+        // Name (padded)
+        std::wstring name = r->testName;
+        if (name.length() > 40) name = name.substr(0, 37) + L"...";
+        std::wcout << name;
+        for (size_t pad = name.length(); pad < 42; pad++) std::wcout << L" ";
+
+        // Duration with color for slow tests
+        if (r->duration.count() >= SLOW_THRESHOLD_MS) {
+            PrintColored(std::to_wstring(r->duration.count()) + L" ms",
+                         FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY);
+            std::wcout << L"  [SLOW]";
+        } else {
+            std::wcout << r->duration.count() << L" ms";
+        }
+
+        // Throughput if available
+        if (r->throughputMBps > 0.01) {
+            std::wcout << L"  (" << static_cast<int>(r->throughputMBps) << L" MB/s)";
+        }
+
+        std::wcout << L"\n";
+    }
+
+    std::wcout << L"\n";
+
+    // =========================================================================
+    // Performance insights
+    // =========================================================================
+    int slowCount = 0;
+    int64_t totalTestTime = 0;
+    for (const auto* r : timedResults) {
+        totalTestTime += r->duration.count();
+        if (r->duration.count() >= SLOW_THRESHOLD_MS) slowCount++;
+    }
+
+    if (slowCount > 0 || totalTestTime > 5000) {
+        PrintColored(L"  Performance Insights:\n",
+                     FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY);
+        if (slowCount > 0) {
+            std::wcout << L"    ? " << slowCount << L" test(s) exceeded " 
+                       << SLOW_THRESHOLD_MS << L" ms threshold\n";
+        }
+        std::wcout << L"    ? Total test execution time: " << totalTestTime << L" ms\n";
+        std::wcout << L"    ? Overhead (setup/teardown): " 
+                   << (summary.totalDuration.count() - totalTestTime) << L" ms\n\n";
+    }
+
     // Critical failures
     if (!summary.criticalFailures.empty()) {
         PrintColored(L"  ?????????????????????????????????????????????????????????????????????????\n",
@@ -258,7 +338,25 @@ void PrintSummary(const TestSuiteSummary& summary) {
         }
     }
 
-    std::wcout << L"???????????????????????????????????????????????????????????????????????????????\n";
+    // Skipped tests summary
+    int skippedCount = 0;
+    for (const auto& result : summary.results) {
+        if (result.status == TestStatus::Skipped) skippedCount++;
+    }
+    if (skippedCount > 0) {
+        std::wcout << L"\n  Skipped Tests (" << skippedCount << L"):\n";
+        for (const auto& result : summary.results) {
+            if (result.status == TestStatus::Skipped) {
+                std::wcout << L"    ? " << result.testName;
+                if (!result.errorMessage.empty()) {
+                    std::wcout << L" - " << result.errorMessage;
+                }
+                std::wcout << L"\n";
+            }
+        }
+    }
+
+    std::wcout << L"\n???????????????????????????????????????????????????????????????????????????????\n";
 
     // Final verdict
     std::wcout << L"\n  ";
@@ -284,6 +382,7 @@ struct CommandLineArgs {
     bool includePerf = false;
     bool includeStress = false;
     bool includeE2E = false;
+    bool includeAll = false;
     bool htmlReport = false;
     std::wstring category;
     std::wstring singleTest;
@@ -316,6 +415,12 @@ CommandLineArgs ParseCommandLine(int argc, wchar_t* argv[]) {
             args.includeStress = true;
         }
         else if (arg == L"--e2e") {
+            args.includeE2E = true;
+        }
+        else if (arg == L"--all" || arg == L"-a") {
+            args.includeAll = true;
+            args.includePerf = true;
+            args.includeStress = true;
             args.includeE2E = true;
         }
         else if (arg == L"--html") {
@@ -396,7 +501,19 @@ int wmain(int argc, wchar_t* argv[]) {
     std::wstring logPath = L"C:\\Windows\\Temp\\OpenWizz_TestRunner.log";
     OwLog::Initialize(logPath, false, false, true);
 
-    std::wcout << L"Running tests...\n\n";
+    // Log configuration
+    OwLog::Info(L"========== TEST RUNNER CONFIGURATION ==========", L"TestRunner");
+    OwLog::Info(L"Unit tests: enabled", L"TestRunner");
+    OwLog::Info(L"Integration tests: enabled", L"TestRunner");
+    OwLog::Info(L"Security tests: enabled", L"TestRunner");
+    OwLog::Info(std::wstring(L"E2E tests: ") + (config.runEndToEndTests ? L"enabled" : L"disabled"), L"TestRunner");
+    OwLog::Info(std::wstring(L"Performance tests: ") + (config.runPerformanceTests ? L"enabled" : L"disabled"), L"TestRunner");
+    OwLog::Info(std::wstring(L"Stress tests: ") + (config.runStressTests ? L"enabled" : L"disabled"), L"TestRunner");
+    OwLog::Info(std::wstring(L"Verbose: ") + (config.verboseOutput ? L"yes" : L"no"), L"TestRunner");
+    OwLog::Info(std::wstring(L"Cleanup: ") + (config.cleanupAfterTests ? L"yes" : L"no"), L"TestRunner");
+
+    std::wcout << L"Running tests...\n";
+    std::wcout << L"  Log file: " << logPath << L"\n\n";
 
     // Run tests based on arguments
     TestSuiteSummary summary;
@@ -436,6 +553,42 @@ int wmain(int argc, wchar_t* argv[]) {
 
     // Print summary
     PrintSummary(summary);
+
+    // Log detailed results to file
+    OwLog::Info(L"========== DETAILED TEST RESULTS ==========", L"TestRunner");
+    for (const auto& r : summary.results) {
+        std::wstring statusStr;
+        switch (r.status) {
+            case TestStatus::Passed:  statusStr = L"PASSED"; break;
+            case TestStatus::Failed:  statusStr = L"FAILED"; break;
+            case TestStatus::Skipped: statusStr = L"SKIPPED"; break;
+            case TestStatus::Warning: statusStr = L"WARNING"; break;
+            default: statusStr = L"UNKNOWN"; break;
+        }
+        
+        std::wstring logLine = std::format(L"[{}] {} - {}ms", statusStr, r.testName, r.duration.count());
+        if (r.throughputMBps > 0.01) {
+            logLine += std::format(L" ({} MB/s)", static_cast<int>(r.throughputMBps));
+        }
+        if (!r.output.empty()) {
+            logLine += L" | " + r.output;
+        }
+        if (!r.errorMessage.empty()) {
+            logLine += L" | ERROR: " + r.errorMessage;
+        }
+        
+        if (r.status == TestStatus::Failed) {
+            OwLog::Error(logLine, L"TestRunner");
+        } else if (r.status == TestStatus::Warning) {
+            OwLog::Warn(logLine, L"TestRunner");
+        } else {
+            OwLog::Info(logLine, L"TestRunner");
+        }
+    }
+
+    OwLog::Info(std::format(L"========== FINAL: {} total, {} passed, {} failed, {} skipped, {}% pass rate, {}ms ==========",
+        summary.totalTests, summary.passedTests, summary.failedTests, summary.skippedTests,
+        static_cast<int>(summary.passRate), summary.totalDuration.count()), L"TestRunner");
 
     // Save report if requested
     if (!args.outputPath.empty()) {

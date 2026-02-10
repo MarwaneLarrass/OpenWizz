@@ -14,11 +14,62 @@
 
 namespace MigrationTool {
 
-    // Forward declarations
-    class VssHelper;
-    struct UserManifest;  // Forward declaration for helper methods
-    struct ExportOptions;
-    struct ImportOptions;
+// Forward declarations
+class VssHelper;
+struct UserManifest;  // Forward declaration for helper methods
+struct ExportOptions;
+struct ImportOptions;
+
+// =========================================================================
+// Profile Info (enumeration result)
+// =========================================================================
+
+struct ProfileInfo {
+    std::wstring username;
+    std::wstring sid;
+    std::wstring profilePath;         // e.g. C:\Users\Bob
+    bool isLocal = true;              // local vs domain account
+    bool isBuiltIn = false;           // SYSTEM, LocalService, NetworkService
+    bool isActive = false;            // currently logged-on
+    uint64_t profileSizeBytes = 0;    // 0 = not yet calculated
+    std::wstring lastUseTime;         // ISO 8601 or empty
+};
+
+// =========================================================================
+// Profile Exclusion Filter
+// =========================================================================
+
+class ProfileExclusionFilter {
+public:
+    void AddExcludedPath(const std::wstring& glob);
+    void AddExcludedExtension(const std::wstring& ext);
+    void SetMaxFileSize(uint64_t bytes);
+    void SetExcludeJunctions(bool exclude);
+    void SetExcludeTempFiles(bool exclude);
+    void SetExcludeBrowserCache(bool exclude);
+
+    /// <summary>
+    /// Returns true if the given path should be excluded from export.
+    /// </summary>
+    bool ShouldExclude(const std::wstring& relativePath,
+                       uint64_t fileSize,
+                       DWORD attributes) const;
+
+    /// <summary>
+    /// Builds a filter from ExportOptions flags.
+    /// </summary>
+    static ProfileExclusionFilter FromExportOptions(const struct ExportOptions& opts);
+
+private:
+    std::vector<std::wstring> m_excludedPaths;
+    std::vector<std::wstring> m_excludedExtensions;
+    uint64_t m_maxFileSize = 0;  // 0 = no limit
+    bool m_excludeJunctions = true;
+    bool m_excludeTempFiles = true;
+    bool m_excludeBrowserCache = true;
+
+    static bool MatchGlob(const std::wstring& pattern, const std::wstring& path);
+};
 
     // =========================================================================
     // Security Options (detailed settings)
@@ -233,6 +284,16 @@ namespace MigrationTool {
     public:
         ProfileManager();
         ~ProfileManager() = default;
+
+        // =================================================================
+        // Profile Enumeration
+        // =================================================================
+
+        /// <summary>
+        /// Enumerates all user profiles registered on this machine.
+        /// Reads HKLM\...\ProfileList and cross-references C:\Users.
+        /// </summary>
+        OwResultT<std::vector<ProfileInfo>> EnumerateProfiles() const;
 
         /// <summary>
         /// Exports a user profile to an archive

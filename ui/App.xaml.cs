@@ -32,13 +32,13 @@ using OpenWizz.UI.Services;
 using OpenWizz.UI.ViewModels;
 using OpenWizz.UI.Views;
 
-namespace OpenWizz.UI
+namespace OpenWizz.UI;
+
+/// <summary>
+/// Application entry point with proper initialization sequence.
+/// </summary>
+public partial class App : System.Windows.Application
 {
-    /// <summary>
-    /// Application entry point with proper initialization sequence.
-    /// </summary>
-    public partial class App : System.Windows.Application
-    {
         private IServiceProvider? _serviceProvider;
         private SplashScreenWindow? _splashScreen;
 
@@ -365,6 +365,16 @@ namespace OpenWizz.UI
                     sp.GetRequiredService<ICoreApiService>(),
                     sp.GetRequiredService<QueueManager>()));
             services.AddTransient<SettingsViewModel>();
+            services.AddTransient<ProfilesViewModel>(sp =>
+                new ProfilesViewModel(
+                    sp.GetRequiredService<ICoreApiService>(),
+                    sp.GetRequiredService<QueueManager>()));
+            services.AddTransient<AdvancedViewModel>(sp =>
+                new AdvancedViewModel(
+                    sp.GetRequiredService<ICoreApiService>()));
+            services.AddSingleton<QueueViewModel>(sp =>
+                new QueueViewModel(
+                    sp.GetRequiredService<QueueManager>()));
 
             // Register Views
             services.AddSingleton<MainWindow>();
@@ -401,10 +411,7 @@ namespace OpenWizz.UI
                 
                 var diagnosticService = new StartupDiagnosticService();
                 var report = await diagnosticService.RunDiagnosticsAsync(status =>
-                {
-                    Debug($"Diagnostic: {status}");
-                    // UpdateProgress expects int, so we'll skip updating progress bar during diagnostic details
-                });
+                    Debug($"Diagnostic: {status}"));
 
                 Debug(report.GetSummary());
 
@@ -413,16 +420,20 @@ namespace OpenWizz.UI
                 {
                     Debug($"[{issue.Severity}] {issue.Category}: {issue.Title}");
                     if (!string.IsNullOrEmpty(issue.Description))
+                    {
                         Debug($"  {issue.Description}");
+                    }
                     if (!string.IsNullOrEmpty(issue.SuggestedFix))
+                    {
                         Debug($"  Fix: {issue.SuggestedFix}");
+                    }
                 }
 
                 // Show critical/error issues to the user
                 if (report.HasCriticalIssues || report.HasErrors)
                 {
                     var criticalIssues = report.Issues
-                        .Where(i => i.Severity == DiagnosticSeverity.Critical || i.Severity == DiagnosticSeverity.Error)
+                        .Where(i => i.Severity is DiagnosticSeverity.Critical or DiagnosticSeverity.Error)
                         .ToList();
 
                     var errorMessage = new StringBuilder();
@@ -434,7 +445,9 @@ namespace OpenWizz.UI
                         errorMessage.AppendLine($"❌ {issue.Title}");
                         errorMessage.AppendLine($"   {issue.Description}");
                         if (!string.IsNullOrEmpty(issue.SuggestedFix))
+                        {
                             errorMessage.AppendLine($"   💡 {issue.SuggestedFix}");
+                        }
                         errorMessage.AppendLine();
                     }
 
@@ -631,7 +644,10 @@ namespace OpenWizz.UI
 
         private async void ShowOptionalDependencyNotification(List<DependencyInfo> missingDeps)
         {
-            if (missingDeps.Count == 0) return;
+            if (missingDeps.Count == 0)
+            {
+                return;
+            }
 
             // Build list of missing features
             var featuresList = string.Join("\n", missingDeps.Select(d => $"• {d.FeatureAffected} ({d.Name})"));
@@ -647,19 +663,19 @@ namespace OpenWizz.UI
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
             
-            if (result == MessageBoxResult.Yes)
-            {
-                bool anyInstalled = false;
-                
-                // Try to install each missing dependency
-                foreach (var dep in missingDeps)
+                if (result == MessageBoxResult.Yes)
                 {
-                    bool installed = await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep, MainWindow);
-                    if (installed)
+                    bool anyInstalled = false;
+
+                    // Try to install each missing dependency
+                    foreach (var dep in missingDeps)
                     {
-                        anyInstalled = true;
+                        bool installed = await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep, MainWindow);
+                        if (installed)
+                        {
+                            anyInstalled = true;
+                        }
                     }
-                }
                 
                 if (anyInstalled)
                 {
@@ -694,9 +710,6 @@ namespace OpenWizz.UI
         }
 
         [System.Diagnostics.Conditional("DEBUG")]
-        private static void Debug(string message)
-        {
+        private static void Debug(string message) =>
             System.Diagnostics.Debug.WriteLine($"[App] {message}");
-        }
-    }
 }

@@ -23,6 +23,8 @@
 #pragma warning(pop)
 
 #include <bcrypt.h>
+#include <wincrypt.h>
+#include <ncrypt.h>
 #include <fstream>
 #include <sstream>
 #include <algorithm>
@@ -39,6 +41,8 @@
 #endif
 
 #pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "crypt32.lib")
+#pragma comment(lib, "ncrypt.lib")
 
 namespace MigrationTool {
 namespace Crypto {
@@ -1023,6 +1027,285 @@ namespace Crypto {
 
         outputSize = inputSize - AES_TAG_SIZE;
         return result;
+    }
+
+    // =========================================================================
+    // CertificateCryptoProvider Implementation
+    // =========================================================================
+
+    CertificateCryptoProvider::CertificateCryptoProvider() {}
+    CertificateCryptoProvider::~CertificateCryptoProvider() {}
+
+    bool CertificateCryptoProvider::WrapKeyWithCertificate(
+        const uint8_t* keyToWrap, size_t keySize,
+        const CertificateInfo& cert,
+        std::vector<uint8_t>& wrappedBlob) {
+
+        // Open certificate store
+        DWORD storeFlags = cert.useMachineStore
+            ? CERT_SYSTEM_STORE_LOCAL_MACHINE
+            : CERT_SYSTEM_STORE_CURRENT_USER;
+
+        HCERTSTORE hStore = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, 0,
+            storeFlags | CERT_STORE_OPEN_EXISTING_FLAG | CERT_STORE_READONLY_FLAG,
+            cert.storeName.c_str());
+        if (!hStore) {
+            LogCrypto(L"Cannot open certificate store: " + cert.storeName, L"Error");
+            return false;
+        }
+
+        // Find certificate by thumbprint
+        PCCERT_CONTEXT pCert = nullptr;
+        if (!cert.thumbprint.empty()) {
+            // Convert hex thumbprint to bytes
+            std::vector<BYTE> thumbBytes;
+            thumbBytes.reserve(cert.thumbprint.size() / 2);
+            for (size_t i = 0; i + 1 < cert.thumbprint.size(); i += 2) {
+                auto byteStr = cert.thumbprint.substr(i, 2);
+                thumbBytes.push_back(static_cast<BYTE>(
+                    std::stoul(std::wstring(byteStr), nullptr, 16)));
+            }
+
+            CRYPT_HASH_BLOB hashBlob;
+            hashBlob.cbData = static_cast<DWORD>(thumbBytes.size());
+            hashBlob.pbData = thumbBytes.data();
+
+            pCert = CertFindCertificateInStore(hStore, X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
+                0, CERT_FIND_HASH, &hashBlob, nullptr);
+        } else if (!cert.subjectName.empty()) {
+            pCert = CertFindCertificateInStore(hStore, X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
+                0, CERT_FIND_SUBJECT_STR_W, cert.subjectName.c_str(), nullptr);
+        }
+
+        if (!pCert) {
+            CertCloseStore(hStore, 0);
+            LogCrypto(L"Certificate not found", L"Error");
+            return false;
+        }
+
+        // Get the public key handle via CNG
+        BCRYPT_KEY_HANDLE hPubKey = nullptr;
+        BOOL freeKey = FALSE;
+        if (!CryptAcquireCertificatePrivateKey(pCert,
+            CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_SILENT_FLAG,
+            nullptr, reinterpret_cast<HCRYPTPROV_OR_NCRYPT_KEY_HANDLE*>(&hPubKey),
+            nullptr, &freeKey)) {
+            // Fallback: use public key info directly
+            // For wrapping we only need the public key from the cert
+            DWORD encSize = 0;
+            if (!CryptEncryptMessage(nullptr, 0, 0, nullptr, 0, nullptr, &encSize)) {
+                // Use raw RSA OAEP via BCrypt on the public key
+            }
+        }
+
+        // RSA-OAEP encrypt the key using CNG
+        BCRYPT_ALG_HANDLE hAlg = nullptr;
+        NTSTATUS status = BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_RSA_ALGORITHM, nullptr, 0);
+        if (!BCRYPT_SUCCESS(status)) {
+            CertFreeCertificateContext(pCert);
+            CertCloseStore(hStore, 0);
+            LogCrypto(L"Cannot open RSA provider", L"Error");
+            return false;
+        }
+
+        // Import the public key from the certificate
+        BCRYPT_KEY_HANDLE hKey = nullptr;
+        CERT_PUBLIC_KEY_INFO* pubKeyInfo = &pCert->pCertInfo->SubjectPublicKeyInfo;
+        
+        // Decode the public key blob
+        DWORD blobSize = 0;
+        CryptDecodeObjectEx(X509_ASN_ENCODING, CNG_RSA_PUBLIC_KEY_BLOB,
+            pubKeyInfo->PublicKey.pbData, pubKeyInfo->PublicKey.cbData,
+            0, nullptr, nullptr, &blobSize);
+
+        std::vector<BYTE> keyBlob(blobSize);
+        if (!CryptDecodeObjectEx(X509_ASN_ENCODING, CNG_RSA_PUBLIC_KEY_BLOB,
+            pubKeyInfo->PublicKey.pbData, pubKeyInfo->PublicKey.cbData,
+            0, nullptr, keyBlob.data(), &blobSize)) {
+            BCryptCloseAlgorithmProvider(hAlg, 0);
+            CertFreeCertificateContext(pCert);
+            CertCloseStore(hStore, 0);
+            LogCrypto(L"Cannot decode public key from certificate", L"Error");
+            return false;
+        }
+
+        status = BCryptImportKeyPair(hAlg, nullptr, BCRYPT_RSAPUBLIC_BLOB,
+            &hKey, keyBlob.data(), blobSize, 0);
+        if (!BCRYPT_SUCCESS(status)) {
+            BCryptCloseAlgorithmProvider(hAlg, 0);
+            CertFreeCertificateContext(pCert);
+            CertCloseStore(hStore, 0);
+            LogCrypto(L"Cannot import RSA public key", L"Error");
+            return false;
+        }
+
+        // Encrypt with OAEP-SHA256
+        BCRYPT_OAEP_PADDING_INFO paddingInfo;
+        paddingInfo.pszAlgId = BCRYPT_SHA256_ALGORITHM;
+        paddingInfo.pbLabel = nullptr;
+        paddingInfo.cbLabel = 0;
+
+        DWORD outputSize = 0;
+        status = BCryptEncrypt(hKey, const_cast<PUCHAR>(keyToWrap),
+            static_cast<ULONG>(keySize), &paddingInfo,
+            nullptr, 0, nullptr, 0, &outputSize, BCRYPT_PAD_OAEP);
+
+        if (BCRYPT_SUCCESS(status) && outputSize > 0) {
+            wrappedBlob.resize(outputSize);
+            status = BCryptEncrypt(hKey, const_cast<PUCHAR>(keyToWrap),
+                static_cast<ULONG>(keySize), &paddingInfo,
+                nullptr, 0, wrappedBlob.data(), outputSize,
+                &outputSize, BCRYPT_PAD_OAEP);
+        }
+
+        BCryptDestroyKey(hKey);
+        BCryptCloseAlgorithmProvider(hAlg, 0);
+        CertFreeCertificateContext(pCert);
+        CertCloseStore(hStore, 0);
+
+        if (!BCRYPT_SUCCESS(status)) {
+            LogCrypto(L"RSA-OAEP encryption failed: " + std::to_wstring(status), L"Error");
+            return false;
+        }
+
+        LogCrypto(L"Key wrapped with certificate successfully", L"Info");
+        return true;
+    }
+
+    bool CertificateCryptoProvider::UnwrapKeyWithCertificate(
+        const uint8_t* wrappedBlob, size_t blobSize,
+        const CertificateInfo& cert,
+        uint8_t* outKey, size_t keySize) {
+
+        DWORD storeFlags = cert.useMachineStore
+            ? CERT_SYSTEM_STORE_LOCAL_MACHINE
+            : CERT_SYSTEM_STORE_CURRENT_USER;
+
+        HCERTSTORE hStore = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, 0,
+            storeFlags | CERT_STORE_OPEN_EXISTING_FLAG, cert.storeName.c_str());
+        if (!hStore) {
+            LogCrypto(L"Cannot open certificate store for unwrap", L"Error");
+            return false;
+        }
+
+        PCCERT_CONTEXT pCert = nullptr;
+        if (!cert.thumbprint.empty()) {
+            std::vector<BYTE> thumbBytes;
+            thumbBytes.reserve(cert.thumbprint.size() / 2);
+            for (size_t i = 0; i + 1 < cert.thumbprint.size(); i += 2) {
+                auto byteStr = cert.thumbprint.substr(i, 2);
+                thumbBytes.push_back(static_cast<BYTE>(
+                    std::stoul(std::wstring(byteStr), nullptr, 16)));
+            }
+            CRYPT_HASH_BLOB hashBlob;
+            hashBlob.cbData = static_cast<DWORD>(thumbBytes.size());
+            hashBlob.pbData = thumbBytes.data();
+            pCert = CertFindCertificateInStore(hStore, X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
+                0, CERT_FIND_HASH, &hashBlob, nullptr);
+        } else if (!cert.subjectName.empty()) {
+            pCert = CertFindCertificateInStore(hStore, X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
+                0, CERT_FIND_SUBJECT_STR_W, cert.subjectName.c_str(), nullptr);
+        }
+
+        if (!pCert) {
+            CertCloseStore(hStore, 0);
+            LogCrypto(L"Certificate not found for unwrap", L"Error");
+            return false;
+        }
+
+        // Acquire the private key via NCrypt
+        NCRYPT_KEY_HANDLE hNcryptKey = 0;
+        DWORD keySpec = 0;
+        BOOL freeKey = FALSE;
+        if (!CryptAcquireCertificatePrivateKey(pCert,
+            CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_SILENT_FLAG,
+            nullptr, &hNcryptKey, &keySpec, &freeKey)) {
+            CertFreeCertificateContext(pCert);
+            CertCloseStore(hStore, 0);
+            LogCrypto(L"Cannot acquire private key from certificate", L"Error");
+            return false;
+        }
+
+        // Decrypt with OAEP-SHA256 via NCrypt
+        BCRYPT_OAEP_PADDING_INFO paddingInfo;
+        paddingInfo.pszAlgId = BCRYPT_SHA256_ALGORITHM;
+        paddingInfo.pbLabel = nullptr;
+        paddingInfo.cbLabel = 0;
+
+        DWORD outputSize = 0;
+        SECURITY_STATUS sec = NCryptDecrypt(hNcryptKey,
+            const_cast<PBYTE>(wrappedBlob), static_cast<DWORD>(blobSize),
+            &paddingInfo, outKey, static_cast<DWORD>(keySize),
+            &outputSize, NCRYPT_PAD_OAEP_FLAG);
+
+        if (freeKey) {
+            NCryptFreeObject(hNcryptKey);
+        }
+        CertFreeCertificateContext(pCert);
+        CertCloseStore(hStore, 0);
+
+        if (FAILED(sec) || outputSize != keySize) {
+            LogCrypto(L"RSA-OAEP decryption failed: " + std::to_wstring(sec), L"Error");
+            return false;
+        }
+
+        LogCrypto(L"Key unwrapped with certificate successfully", L"Info");
+        return true;
+    }
+
+    std::vector<CertificateInfo> CertificateCryptoProvider::ListAvailableCertificates(
+        const std::wstring& storeName, bool machineStore) {
+
+        std::vector<CertificateInfo> results;
+
+        DWORD storeFlags = machineStore
+            ? CERT_SYSTEM_STORE_LOCAL_MACHINE
+            : CERT_SYSTEM_STORE_CURRENT_USER;
+
+        HCERTSTORE hStore = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, 0,
+            storeFlags | CERT_STORE_OPEN_EXISTING_FLAG | CERT_STORE_READONLY_FLAG,
+            storeName.c_str());
+        if (!hStore) return results;
+
+        PCCERT_CONTEXT pCert = nullptr;
+        while ((pCert = CertEnumCertificatesInStore(hStore, pCert)) != nullptr) {
+            // Check if cert has RSA key usage for key encipherment
+            BYTE keyUsage = 0;
+            if (CertGetIntendedKeyUsage(X509_ASN_ENCODING, pCert->pCertInfo,
+                &keyUsage, sizeof(keyUsage))) {
+                if (!(keyUsage & CERT_KEY_ENCIPHERMENT_KEY_USAGE)) {
+                    continue;
+                }
+            }
+
+            CertificateInfo info;
+            info.storeName = storeName;
+            info.useMachineStore = machineStore;
+
+            // Subject name
+            wchar_t subjectBuf[256] = {};
+            CertGetNameStringW(pCert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0,
+                nullptr, subjectBuf, 256);
+            info.subjectName = subjectBuf;
+
+            // Thumbprint
+            BYTE thumbHash[20] = {};
+            DWORD thumbSize = sizeof(thumbHash);
+            if (CertGetCertificateContextProperty(pCert, CERT_HASH_PROP_ID,
+                thumbHash, &thumbSize)) {
+                std::wstringstream ss;
+                ss << std::hex << std::setfill(L'0');
+                for (DWORD i = 0; i < thumbSize; i++) {
+                    ss << std::setw(2) << static_cast<int>(thumbHash[i]);
+                }
+                info.thumbprint = ss.str();
+            }
+
+            results.push_back(std::move(info));
+        }
+
+        CertCloseStore(hStore, 0);
+        return results;
     }
 
 } // namespace Crypto

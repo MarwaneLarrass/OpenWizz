@@ -351,5 +351,53 @@ namespace Crypto {
         SecureBytes m_key;
     };
 
+    // =========================================================================
+    // Certificate-Based Encryption
+    // =========================================================================
+
+    struct CertificateInfo {
+        std::wstring subjectName;      // e.g. L"CN=OpenWizz Backup"
+        std::wstring thumbprint;       // SHA-1 hex thumbprint
+        std::wstring storeName;        // e.g. L"MY" (personal store)
+        bool useMachineStore = false;  // CERT_SYSTEM_STORE_LOCAL_MACHINE vs CURRENT_USER
+    };
+
+    /// <summary>
+    /// Encrypts the ephemeral key using an RSA certificate from the Windows
+    /// certificate store so the archive can be decrypted without a password.
+    /// </summary>
+    class CertificateCryptoProvider {
+    public:
+        CertificateCryptoProvider();
+        ~CertificateCryptoProvider();
+
+        CertificateCryptoProvider(const CertificateCryptoProvider&) = delete;
+        CertificateCryptoProvider& operator=(const CertificateCryptoProvider&) = delete;
+
+        /// <summary>
+        /// Wrap (encrypt) the given key using the public key from a certificate.
+        /// Returns the wrapped blob that can be stored alongside the archive.
+        /// </summary>
+        bool WrapKeyWithCertificate(
+            const uint8_t* keyToWrap, size_t keySize,
+            const CertificateInfo& cert,
+            std::vector<uint8_t>& wrappedBlob);
+
+        /// <summary>
+        /// Unwrap (decrypt) the key using the private key from a certificate.
+        /// </summary>
+        bool UnwrapKeyWithCertificate(
+            const uint8_t* wrappedBlob, size_t blobSize,
+            const CertificateInfo& cert,
+            uint8_t* outKey, size_t keySize);
+
+        /// <summary>
+        /// Lists certificates suitable for key wrapping from a given store.
+        /// </summary>
+        static std::vector<CertificateInfo> ListAvailableCertificates(
+            const std::wstring& storeName = L"MY",
+            bool machineStore = false);
+    };
+
 } // namespace Crypto
 } // namespace MigrationTool

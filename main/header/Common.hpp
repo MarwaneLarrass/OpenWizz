@@ -19,7 +19,9 @@
 // Disable problematic Windows macros that conflict with STL
 #define _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
 #define _SILENCE_ALL_CXX17_DEPRECATION_WARNINGS
+#ifndef _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
 #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
+#endif
 
 // =========================================================================
 // Step 2: Architecture detection macros

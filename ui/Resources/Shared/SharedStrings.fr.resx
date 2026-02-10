@@ -756,4 +756,7 @@ Vous devrez peut-être configurer manuellement :
   <data name="Queue_Cleared" xml:space="preserve">
     <value>File effacée</value>
   </data>
+  <data name="Status_Preparing" xml:space="preserve">
+    <value>Préparation...</value>
+  </data>
 </root>

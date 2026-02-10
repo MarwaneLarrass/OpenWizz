@@ -6,6 +6,10 @@
 *.sln.docstates
 *.userprefs
 
+# VS Code
+.vscode/
+!.vscode/settings.json
+
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/
@@ -140,6 +144,15 @@ DocProject/Help/html
 
 # Click-Once directory
 publish/
+
+# WiX / HeatWave artifacts
+*.wixobj
+*.wixpdb
+*.wixlib
+*.wixproj
+*.wxs
+*.msi
+*.cab
 
 # Publish Web Output
 *.[Pp]ublish.xml
@@ -344,3 +357,23 @@ BenchmarkDotNet.Artifacts/
 *.bak
 *.swp
 *~
+
+# Ensure project & solution files are tracked (prevent accidental ignores)
+# Some broader rules may match project files in the future; explicitly allow these
+!/*.sln
+!**/*.sln
+!**/*.csproj
+!**/*.wixproj
+!**/*.xaml
+!**/*.cs
+!**/*.vcxproj
+!**/*.vcxproj.filters
+!**/*.props
+!**/*.targets
+
+# Keep .gitignore itself tracked
+!/.gitignore
+
+# Notes:
+# - User-specific/IDE files are still ignored (eg. *.user, .vs/, .vscode/)
+# - Build outputs (bin/ obj/) are ignored.

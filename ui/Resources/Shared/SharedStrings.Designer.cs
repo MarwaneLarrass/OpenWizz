@@ -313,6 +313,15 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Removed.
+        /// </summary>
+        public static string Common_Removed {
+            get {
+                return ResourceManager.GetString("Common_Removed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Resume.
         /// </summary>
         public static string Common_Resume {
@@ -412,11 +421,254 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Archive Size.
+        /// </summary>
+        public static string Dialog_ArchivePreview_ArchiveSize {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_ArchiveSize", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Compression.
+        /// </summary>
+        public static string Dialog_ArchivePreview_Compression {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_Compression", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Files.
+        /// </summary>
+        public static string Dialog_ArchivePreview_Files {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_Files", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Folders.
+        /// </summary>
+        public static string Dialog_ArchivePreview_Folders {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_Folders", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Profile:.
+        /// </summary>
+        public static string Dialog_ArchivePreview_Profile {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_Profile", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Archive Preview.
+        /// </summary>
+        public static string Dialog_ArchivePreview_Title {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Uncompressed.
+        /// </summary>
+        public static string Dialog_ArchivePreview_Uncompressed {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_Uncompressed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Apply to all conflicts:.
+        /// </summary>
+        public static string Dialog_ConflictResolution_ApplyToAll {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_ApplyToAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Existing.
+        /// </summary>
+        public static string Dialog_ConflictResolution_Existing {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Existing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à File Conflicts Detected.
+        /// </summary>
+        public static string Dialog_ConflictResolution_Header {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Header", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Keep Both.
+        /// </summary>
+        public static string Dialog_ConflictResolution_KeepBoth {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_KeepBoth", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Keep Both (All).
+        /// </summary>
+        public static string Dialog_ConflictResolution_KeepBothAll {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_KeepBothAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Keep Larger.
+        /// </summary>
+        public static string Dialog_ConflictResolution_KeepLarger {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_KeepLarger", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Keep Newer.
+        /// </summary>
+        public static string Dialog_ConflictResolution_KeepNewer {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_KeepNewer", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Keep Newer (All).
+        /// </summary>
+        public static string Dialog_ConflictResolution_KeepNewerAll {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_KeepNewerAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Modified:.
+        /// </summary>
+        public static string Dialog_ConflictResolution_Modified {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Modified", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Overwrite.
+        /// </summary>
+        public static string Dialog_ConflictResolution_Overwrite {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Overwrite", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Overwrite All.
+        /// </summary>
+        public static string Dialog_ConflictResolution_OverwriteAll {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_OverwriteAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Size:.
+        /// </summary>
+        public static string Dialog_ConflictResolution_Size {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Size", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Skip.
+        /// </summary>
+        public static string Dialog_ConflictResolution_Skip {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Skip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Skip All.
+        /// </summary>
+        public static string Dialog_ConflictResolution_SkipAll {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_SkipAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Source (Import).
+        /// </summary>
+        public static string Dialog_ConflictResolution_SourceImport {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_SourceImport", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Some files already exist at the destination. Choose how to handle each conflict..
+        /// </summary>
+        public static string Dialog_ConflictResolution_Summary {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Summary", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Resolve Import Conflicts.
+        /// </summary>
+        public static string Dialog_ConflictResolution_Title {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Undecided.
+        /// </summary>
+        public static string Dialog_ConflictResolution_Undecided {
+            get {
+                return ResourceManager.GetString("Dialog_ConflictResolution_Undecided", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Folder Selection.
         /// </summary>
         public static string Dialog_FolderSelection {
             get {
                 return ResourceManager.GetString("Dialog_FolderSelection", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Message content goes here.
+        /// </summary>
+        public static string Dialog_MessageBox_DefaultMessage {
+            get {
+                return ResourceManager.GetString("Dialog_MessageBox_DefaultMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Message.
+        /// </summary>
+        public static string Dialog_MessageBox_DefaultTitle {
+            get {
+                return ResourceManager.GetString("Dialog_MessageBox_DefaultTitle", resourceCulture);
             }
         }
         
@@ -457,6 +709,60 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à This archive is encrypted. Please enter the password used during export..
+        /// </summary>
+        public static string Dialog_PasswordRequired_Message {
+            get {
+                return ResourceManager.GetString("Dialog_PasswordRequired_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Enter Archive Password.
+        /// </summary>
+        public static string Dialog_PasswordRequired_Subtitle {
+            get {
+                return ResourceManager.GetString("Dialog_PasswordRequired_Subtitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Password Required.
+        /// </summary>
+        public static string Dialog_PasswordRequired_Title {
+            get {
+                return ResourceManager.GetString("Dialog_PasswordRequired_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Downloading Dependency....
+        /// </summary>
+        public static string Dialog_Progress_Downloading {
+            get {
+                return ResourceManager.GetString("Dialog_Progress_Downloading", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Installing Dependency.
+        /// </summary>
+        public static string Dialog_Progress_InstallingDependency {
+            get {
+                return ResourceManager.GetString("Dialog_Progress_InstallingDependency", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Preparing download....
+        /// </summary>
+        public static string Dialog_Progress_PreparingDownload {
+            get {
+                return ResourceManager.GetString("Dialog_Progress_PreparingDownload", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Select profile archive.
         /// </summary>
         public static string Dialog_SelectArchive {
@@ -471,6 +777,15 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Dialog_SelectDestination {
             get {
                 return ResourceManager.GetString("Dialog_SelectDestination", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Show/Hide Password.
+        /// </summary>
+        public static string Dialog_ShowHidePassword {
+            get {
+                return ResourceManager.GetString("Dialog_ShowHidePassword", resourceCulture);
             }
         }
         
@@ -1165,6 +1480,15 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Queue cleared.
+        /// </summary>
+        public static string Queue_Cleared {
+            get {
+                return ResourceManager.GetString("Queue_Cleared", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Almost ready!.
         /// </summary>
         public static string Splash_AlmostReady {
@@ -1192,6 +1516,15 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à (c) 2024-2026 OpenWizz Contributors.
+        /// </summary>
+        public static string Splash_Copyright {
+            get {
+                return ResourceManager.GetString("Splash_Copyright", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Detecting system language.
         /// </summary>
         public static string Splash_DetectingLanguage {
@@ -1215,6 +1548,15 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Splash_Finalizing {
             get {
                 return ResourceManager.GetString("Splash_Finalizing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Initializing....
+        /// </summary>
+        public static string Splash_Initializing {
+            get {
+                return ResourceManager.GetString("Splash_Initializing", resourceCulture);
             }
         }
         
@@ -1255,6 +1597,15 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please wait....
+        /// </summary>
+        public static string Splash_PleaseWait {
+            get {
+                return ResourceManager.GetString("Splash_PleaseWait", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Preparing main window.
         /// </summary>
         public static string Splash_PreparingWindow {
@@ -1287,6 +1638,15 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Splash_StartupFailed {
             get {
                 return ResourceManager.GetString("Splash_StartupFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Profile Migration Tool BETA 1.
+        /// </summary>
+        public static string Splash_Subtitle {
+            get {
+                return ResourceManager.GetString("Splash_Subtitle", resourceCulture);
             }
         }
         
@@ -1377,6 +1737,15 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Status_Importing {
             get {
                 return ResourceManager.GetString("Status_Importing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Preparing....
+        /// </summary>
+        public static string Status_Preparing {
+            get {
+                return ResourceManager.GetString("Status_Preparing", resourceCulture);
             }
         }
         

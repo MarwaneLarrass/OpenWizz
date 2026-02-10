@@ -2,8 +2,7 @@
 # Removes build artifacts, caches, and temporary files
 
 $ErrorActionPreference = "SilentlyContinue"
-$root = $PSScriptRoot
-if (-not $root) { $root = "." }
+$root = Resolve-Path (Join-Path $PSScriptRoot "..")
 
 Write-Host "=== OpenWizz Cleanup Script ===" -ForegroundColor Cyan
 Write-Host "Root: $root" -ForegroundColor Gray

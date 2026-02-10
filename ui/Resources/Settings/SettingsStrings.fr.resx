@@ -382,7 +382,7 @@
     <value>Visiter le Site</value>
   </data>
   <data name="Settings_WiFiIncludedNote" xml:space="preserve">
-    <value>Les profiles wifi sont automatiquement inclus lors de vos transferts</value>
+    <value>Les profiles wifi sont automatiquement inclus lors de vos transferts.</value>
   </data>
   <data name="Settings_DependencyRequired" xml:space="preserve">
     <value>(Dependency Required)</value>

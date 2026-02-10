@@ -6,6 +6,8 @@
 #pragma once
 
 #include <string>
+#include <optional>
+#include <type_traits>
 #include <windows.h>
 
 namespace MigrationTool {
@@ -79,6 +81,73 @@ namespace MigrationTool {
             result.error = err;
             return result;
         }
+    };
+
+    // =========================================================================
+    // Typed Result Structure - OwResult<T>
+    // Carries a value on success, or an error on failure.
+    // =========================================================================
+
+    template <typename T>
+    class OwResultT {
+    public:
+        OwResultT() = default;
+
+        explicit operator bool() const noexcept { return m_success; }
+
+        bool IsSuccess() const noexcept { return m_success; }
+        const OwError& Error() const noexcept { return m_error; }
+
+        /// Access the held value (undefined behavior if !IsSuccess())
+        T& Value() & { return *m_value; }
+        const T& Value() const& { return *m_value; }
+        T&& Value() && { return std::move(*m_value); }
+
+        /// Try to move the value out; returns std::nullopt on error
+        std::optional<T> TakeValue() {
+            if (m_success && m_value.has_value())
+                return std::move(m_value);
+            return std::nullopt;
+        }
+
+        /// Convert to the non-typed OwResult (drops the value)
+        OwResult ToBase() const {
+            OwResult r;
+            r.success = m_success;
+            r.error = m_error;
+            return r;
+        }
+
+        // -- factories -------------------------------------------------------
+
+        static OwResultT Ok(T value) {
+            OwResultT r;
+            r.m_success = true;
+            r.m_error.code = OwErrorCode::OK;
+            r.m_value = std::move(value);
+            return r;
+        }
+
+        static OwResultT Fail(const OwError& err) {
+            OwResultT r;
+            r.m_success = false;
+            r.m_error = err;
+            return r;
+        }
+
+        static OwResultT Fail(OwErrorCode code, const std::wstring& msg,
+                              const std::wstring& mod = L"") {
+            OwError e;
+            e.code = code;
+            e.message = msg;
+            e.module = mod;
+            return Fail(e);
+        }
+
+    private:
+        bool m_success = false;
+        OwError m_error;
+        std::optional<T> m_value;
     };
 
     // =========================================================================

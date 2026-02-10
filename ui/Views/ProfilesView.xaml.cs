@@ -76,6 +76,7 @@ namespace OpenWizz.UI.Views
         {
             _coreApi = coreApi;
             _queueManager = queueManager;
+            DataContext = new ProfilesViewModel(coreApi, queueManager);
         }
 
         private async void ProfilesView_Loaded(object sender, RoutedEventArgs e)
@@ -91,6 +92,7 @@ namespace OpenWizz.UI.Views
                     System.Diagnostics.Debug.WriteLine("[ProfilesView] Creating CoreApiService...");
                     _coreApi = new CoreApiService();
                     _queueManager = new QueueManager(_coreApi);
+                    DataContext = new ProfilesViewModel(_coreApi, _queueManager);
                     
                     // Initialize CoreApi
                     await Task.Run(() => _coreApi.Initialize());
@@ -212,21 +214,15 @@ namespace OpenWizz.UI.Views
 
         private void UpdateStats()
         {
-            if (TotalProfilesText != null)
-                TotalProfilesText.Text = _allProfiles.Count.ToString();
+            if (DataContext is not ProfilesViewModel vm) return;
 
-            if (ActiveProfilesText != null)
-                ActiveProfilesText.Text = _allProfiles.Count(p => p.IsLoaded).ToString();
+            vm.TotalProfiles = _allProfiles.Count;
+            vm.ActiveProfiles = _allProfiles.Count(p => p.IsLoaded);
+            vm.DomainProfiles = _allProfiles.Count(p => p.IsDomain);
 
-            if (DomainProfilesText != null)
-                DomainProfilesText.Text = _allProfiles.Count(p => p.IsDomain).ToString();
-
-            if (TotalSizeText != null)
-            {
-                var totalSize = _allProfiles.Sum(p => p.ProfileSize);
-                var sizeGb = totalSize / (1024.0 * 1024.0 * 1024.0);
-                TotalSizeText.Text = sizeGb >= 1 ? $"{sizeGb:F1} GB" : $"{totalSize / (1024.0 * 1024.0):F0} MB";
-            }
+            var totalSize = _allProfiles.Sum(p => p.ProfileSize);
+            var sizeGb = totalSize / (1024.0 * 1024.0 * 1024.0);
+            vm.TotalSize = sizeGb >= 1 ? $"{sizeGb:F1} GB" : $"{totalSize / (1024.0 * 1024.0):F0} MB";
         }
 
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -241,23 +237,9 @@ namespace OpenWizz.UI.Views
 
         private void ProfilesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            var selected = ProfilesDataGrid?.SelectedItems.Cast<UserProfile>().ToList() ?? [];
-            var count = selected.Count;
-
-            if (DeleteProfileButton != null)
-                DeleteProfileButton.IsEnabled = count > 0;
-
-            if (AddToExportQueueButton != null)
-                AddToExportQueueButton.IsEnabled = count > 0 && selected.All(p => p.CanExport);
-
-            if (SelectedProfileText != null)
+            if (DataContext is ProfilesViewModel vm && ProfilesDataGrid is not null)
             {
-                SelectedProfileText.Text = count switch
-                {
-                    0 => L("Profiles_NoSelection"),
-                    1 => L("Profiles_OneSelected", selected[0].Username),
-                    _ => L("Profiles_MultipleSelected", count)
-                };
+                vm.UpdateSelection(ProfilesDataGrid.SelectedItems);
             }
         }
 

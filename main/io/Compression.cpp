@@ -106,7 +106,15 @@ namespace MigrationTool {
                 logger->Warn(L"WARNING: Input size is 0 bytes - source paths may be empty or inaccessible", L"CreateArchive");
             }
 
-            // 4. Destination directory preparation
+            // 4. Mode Dry-Run (check before command building)
+            if (options.dryRun) {
+                LogInfoInternal(std::format(L"[DRY-RUN] Input size: {} bytes", result.inputBytes));
+                result.success = true;
+                result.message = L"Dry run completed successfully";
+                return result;
+            }
+
+            // 5. Destination directory preparation
             std::filesystem::path destPath(archivePath);
             if (destPath.has_parent_path()) {
                 try {
@@ -120,7 +128,7 @@ namespace MigrationTool {
                 }
             }
 
-            // 5. Create temporary file list
+            // 6. Create temporary file list
             std::wstring listFilePath;
             try {
                 listFilePath = CreateFileList(validPaths, options.verbose);
@@ -132,7 +140,7 @@ namespace MigrationTool {
             }
             TemporaryFile tempFile(listFilePath);
 
-            // 6. Command construction
+            // 7. Command construction
             CommandBuildResult cmdResult = BuildCreateArchiveCommand(
                 archivePath, listFilePath, validPaths, options, logger);
             
@@ -146,15 +154,6 @@ namespace MigrationTool {
 
             if (cmdResult.command.length() > MAX_COMMAND_LINE_LENGTH) {
                 LogWarningInternal(std::format(L"Command line length: {} characters", cmdResult.command.length()));
-            }
-
-            // 7. Mode Dry-Run
-            if (options.dryRun) {
-                LogInfoInternal(std::format(L"[DRY-RUN] Would execute: {}", cmdResult.command));
-                LogInfoInternal(std::format(L"[DRY-RUN] Input size: {} bytes", result.inputBytes));
-                result.success = true;
-                result.message = L"Dry run completed successfully";
-                return result;
             }
 
             // 8. Execute compression

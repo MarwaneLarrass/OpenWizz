@@ -321,6 +321,212 @@ namespace MigrationTool {
 
     ProfileManager::ProfileManager() : m_progressCallback(nullptr) {}
 
+    // ========================================================================
+    // Profile Enumeration
+    // ========================================================================
+
+    OwResultT<std::vector<ProfileInfo>> ProfileManager::EnumerateProfiles() const {
+        std::vector<ProfileInfo> profiles;
+
+        ScopedRegistryKey hKey;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+            L"Software\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
+            0, KEY_READ, hKey.GetAddress()) != ERROR_SUCCESS) {
+            return OwResultT<std::vector<ProfileInfo>>::Fail(
+                OwErrorCode::REGISTRY_LOAD_FAILED,
+                L"Cannot open ProfileList registry key",
+                L"ProfileManager");
+        }
+
+        // Well-known built-in SID prefixes
+        static constexpr std::wstring_view kBuiltInPrefixes[] = {
+            L"S-1-5-18",  // SYSTEM
+            L"S-1-5-19",  // LocalService
+            L"S-1-5-20",  // NetworkService
+        };
+
+        DWORD index = 0;
+        std::array<wchar_t, 256> subkeyName{};
+        DWORD subkeyNameLen;
+
+        while (true) {
+            subkeyNameLen = static_cast<DWORD>(subkeyName.size());
+            if (RegEnumKeyExW(hKey.Get(), index++, subkeyName.data(),
+                &subkeyNameLen, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) {
+                break;
+            }
+
+            std::wstring sidStr(subkeyName.data(), subkeyNameLen);
+
+            ScopedRegistryKey hSubKey;
+            if (RegOpenKeyExW(hKey.Get(), subkeyName.data(), 0, KEY_READ,
+                hSubKey.GetAddress()) != ERROR_SUCCESS) {
+                continue;
+            }
+
+            std::array<wchar_t, MAX_PATH> profilePath{};
+            auto pathLen = static_cast<DWORD>(profilePath.size() * sizeof(wchar_t));
+            DWORD pathType = 0;
+
+            if (RegQueryValueExW(hSubKey.Get(), L"ProfileImagePath", nullptr, &pathType,
+                reinterpret_cast<LPBYTE>(profilePath.data()), &pathLen) != ERROR_SUCCESS) {
+                continue;
+            }
+
+            std::wstring pathStr;
+            if (pathType == REG_EXPAND_SZ) {
+                std::array<wchar_t, MAX_PATH> expanded{};
+                DWORD res = ExpandEnvironmentStringsW(profilePath.data(), expanded.data(), MAX_PATH);
+                pathStr = (res > 0 && res <= MAX_PATH) ? expanded.data() : profilePath.data();
+            } else if (pathType == REG_SZ) {
+                pathStr = profilePath.data();
+            } else {
+                continue;
+            }
+
+            ProfileInfo info;
+            info.sid = sidStr;
+            info.profilePath = pathStr;
+
+            // Extract username from path
+            size_t lastSlash = pathStr.find_last_of(L"\\/");
+            info.username = (lastSlash != std::wstring::npos && lastSlash + 1 < pathStr.length())
+                ? pathStr.substr(lastSlash + 1)
+                : sidStr;
+
+            // Check built-in
+            for (auto prefix : kBuiltInPrefixes) {
+                if (sidStr.starts_with(prefix)) {
+                    info.isBuiltIn = true;
+                    break;
+                }
+            }
+
+            // Local vs domain: real user SIDs are S-1-5-21-...
+            info.isLocal = !sidStr.starts_with(L"S-1-5-21-") || info.isBuiltIn;
+
+            // Query last-use time from registry (Ref count or just last write)
+            FILETIME ftLastWrite{};
+            if (RegQueryInfoKeyW(hSubKey.Get(), nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                nullptr, &ftLastWrite) == ERROR_SUCCESS) {
+                SYSTEMTIME st;
+                FileTimeToSystemTime(&ftLastWrite, &st);
+                wchar_t buf[32];
+                swprintf_s(buf, L"%04d-%02d-%02dT%02d:%02d:%02d",
+                    st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+                info.lastUseTime = buf;
+            }
+
+            profiles.push_back(std::move(info));
+        }
+
+        OwLog::Write(LogLevel::Info, L"Enumerated profiles", L"ProfileManager",
+            L"EnumerateProfiles",
+            { {L"count", std::to_wstring(profiles.size())} });
+
+        return OwResultT<std::vector<ProfileInfo>>::Ok(std::move(profiles));
+    }
+
+    // ========================================================================
+    // Profile Exclusion Filter
+    // ========================================================================
+
+    void ProfileExclusionFilter::AddExcludedPath(const std::wstring& glob) {
+        m_excludedPaths.push_back(glob);
+    }
+
+    void ProfileExclusionFilter::AddExcludedExtension(const std::wstring& ext) {
+        std::wstring normalized = ext;
+        if (!normalized.empty() && normalized[0] != L'.') normalized = L"." + normalized;
+        m_excludedExtensions.push_back(normalized);
+    }
+
+    void ProfileExclusionFilter::SetMaxFileSize(uint64_t bytes)      { m_maxFileSize = bytes; }
+    void ProfileExclusionFilter::SetExcludeJunctions(bool v)         { m_excludeJunctions = v; }
+    void ProfileExclusionFilter::SetExcludeTempFiles(bool v)         { m_excludeTempFiles = v; }
+    void ProfileExclusionFilter::SetExcludeBrowserCache(bool v)      { m_excludeBrowserCache = v; }
+
+    bool ProfileExclusionFilter::MatchGlob(const std::wstring& pattern, const std::wstring& path) {
+        // Simple case-insensitive substring match for now (glob patterns are path fragments)
+        std::wstring lowerPat = pattern, lowerPath = path;
+        for (auto& c : lowerPat)  c = static_cast<wchar_t>(towlower(c));
+        for (auto& c : lowerPath) c = static_cast<wchar_t>(towlower(c));
+        return lowerPath.find(lowerPat) != std::wstring::npos;
+    }
+
+    bool ProfileExclusionFilter::ShouldExclude(
+        const std::wstring& relativePath,
+        uint64_t fileSize,
+        DWORD attributes) const {
+
+        // Junction/reparse points
+        if (m_excludeJunctions && (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+            return true;
+        }
+
+        // Max file size
+        if (m_maxFileSize > 0 && fileSize > m_maxFileSize) {
+            return true;
+        }
+
+        // Extension check
+        if (!m_excludedExtensions.empty()) {
+            size_t dot = relativePath.rfind(L'.');
+            if (dot != std::wstring::npos) {
+                std::wstring ext = relativePath.substr(dot);
+                for (auto& c : ext) c = static_cast<wchar_t>(towlower(c));
+                for (const auto& excl : m_excludedExtensions) {
+                    std::wstring le = excl;
+                    for (auto& c : le) c = static_cast<wchar_t>(towlower(c));
+                    if (ext == le) return true;
+                }
+            }
+        }
+
+        // Temp files
+        if (m_excludeTempFiles) {
+            if (MatchGlob(L"\\Temp\\", relativePath) ||
+                MatchGlob(L"\\tmp\\", relativePath)) {
+                return true;
+            }
+        }
+
+        // Browser cache (careful not to be too broad)
+        if (m_excludeBrowserCache) {
+            static const std::wstring_view browserCachePaths[] = {
+                L"\\Google\\Chrome\\User Data\\Default\\Cache\\",
+                L"\\Google\\Chrome\\User Data\\Default\\Code Cache\\",
+                L"\\Microsoft\\Edge\\User Data\\Default\\Cache\\",
+                L"\\Microsoft\\Edge\\User Data\\Default\\Code Cache\\",
+                L"\\Mozilla\\Firefox\\Profiles\\",
+            };
+            for (auto pattern : browserCachePaths) {
+                if (MatchGlob(std::wstring(pattern), relativePath)) {
+                    return true;
+                }
+            }
+        }
+
+        // Glob patterns
+        for (const auto& pat : m_excludedPaths) {
+            if (MatchGlob(pat, relativePath)) return true;
+        }
+
+        return false;
+    }
+
+    ProfileExclusionFilter ProfileExclusionFilter::FromExportOptions(const ExportOptions& opts) {
+        ProfileExclusionFilter f;
+        f.SetExcludeJunctions(!opts.copyJunctions);
+        f.SetExcludeTempFiles(opts.security.excludeTempFiles && !opts.fullCopy);
+        f.SetExcludeBrowserCache(opts.security.excludeBrowserCache && !opts.fullCopy);
+        f.SetMaxFileSize(opts.maxFileSizeBytes);
+        for (const auto& p : opts.excludedPaths) f.AddExcludedPath(p);
+        for (const auto& e : opts.excludedExtensions) f.AddExcludedExtension(e);
+        return f;
+    }
+
     void ProfileManager::SetProgressCallback(const ProgressCallback& callback) {
         m_progressCallback = callback;
     }

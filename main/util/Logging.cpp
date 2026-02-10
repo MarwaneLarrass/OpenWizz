@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // Logging.cpp - OpenWizz component
 // OpenWizz Profile Migration Tool
 //
@@ -174,7 +174,11 @@ namespace MigrationTool {
                 SetConsoleColor(evt.level);
                 std::wcout << L"[" << timeStr << L"] [" << levelStr << L"] ";
                 if (!evt.module.empty()) std::wcout << L"[" << evt.module << L"] ";
-                std::wcout << evt.message << std::endl;
+                std::wcout << evt.message;
+                for (const auto& [k, v] : evt.fields) {
+                    std::wcout << L" " << k << L"=" << v;
+                }
+                std::wcout << std::endl;
                 ResetConsoleColor();
             }
 
@@ -186,11 +190,20 @@ namespace MigrationTool {
                     line << L"{\"ts\":" << evt.timestamp
                          << L",\"lvl\":\"" << levelStr << L"\""
                          << L",\"mod\":\"" << EscapeJson(evt.module) << L"\""
-                         << L",\"msg\":\"" << EscapeJson(evt.message) << L"\"}\n";
+                         << L",\"op\":\"" << EscapeJson(evt.operation) << L"\""
+                         << L",\"msg\":\"" << EscapeJson(evt.message) << L"\"";
+                    for (const auto& [k, v] : evt.fields) {
+                        line << L",\"" << EscapeJson(k) << L"\":\"" << EscapeJson(v) << L"\"";
+                    }
+                    line << L"}\n";
                 } else {
                     line << L"[" << timeStr << L"] [" << levelStr << L"] ";
                     if (!evt.module.empty()) line << L"[" << evt.module << L"] ";
-                    line << evt.message << L"\n";
+                    line << evt.message;
+                    for (const auto& [k, v] : evt.fields) {
+                        line << L" " << k << L"=" << v;
+                    }
+                    line << L"\n";
                 }
                 
                 g_logFile << WideToUtf8(line.str());
@@ -307,7 +320,39 @@ namespace MigrationTool {
                 g_metrics.errorLogs.fetch_add(1, std::memory_order_relaxed);
             }
 
-            LogEvent evt = { level, message, module, operation, GetTimestampMs() };
+            LogEvent evt = { level, message, module, operation, GetTimestampMs(), {} };
+
+            if (g_asyncMode.load(std::memory_order_relaxed)) {
+                const size_t MAX_QUEUE_SIZE = 1000;
+                
+                std::lock_guard<std::mutex> lock(g_queueMutex);
+                if (g_logQueue.size() < MAX_QUEUE_SIZE) {
+                    g_logQueue.push_back(std::move(evt));
+                    g_queueCV.notify_one();
+                } else {
+                    g_metrics.droppedLogs.fetch_add(1, std::memory_order_relaxed);
+                }
+            } else {
+                std::lock_guard<std::mutex> lock(g_logMutex);
+                WriteEventInternal(evt, GetTimeStr());
+            }
+        }
+
+        void Write(LogLevel level, const std::wstring& message,
+                  const std::wstring& module, const std::wstring& operation,
+                  std::initializer_list<LogField> fields) {
+            if (level < g_minLogLevel.load(std::memory_order_relaxed)) {
+                return;
+            }
+
+            g_metrics.totalLogs.fetch_add(1, std::memory_order_relaxed);
+
+            if (level == LogLevel::Error || level == LogLevel::Fatal) {
+                g_metrics.errorLogs.fetch_add(1, std::memory_order_relaxed);
+            }
+
+            LogEvent evt = { level, message, module, operation, GetTimestampMs(),
+                             std::vector<LogField>(fields) };
 
             if (g_asyncMode.load(std::memory_order_relaxed)) {
                 const size_t MAX_QUEUE_SIZE = 1000;

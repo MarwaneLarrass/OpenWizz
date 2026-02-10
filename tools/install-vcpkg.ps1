@@ -7,7 +7,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$SolutionRoot = $PSScriptRoot
+$SolutionRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 $VcpkgRoot = Join-Path $SolutionRoot "vcpkg"
 
 Write-Host "======================================" -ForegroundColor Cyan

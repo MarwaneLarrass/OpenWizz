@@ -46,11 +46,8 @@ bool OpenWizzApp::Initialize() {
         
         std::wstring logPath = logsDir + L"\\openwizz.log";
         
-        if (!OwLog::Initialize(logPath, false, false, true)) {
-            Console::PrintWarning(L"Logging system initialization failed");
-        } else {
-            OwLog::Info(L"OpenWizz " + std::wstring(APP_VERSION) + L" started", L"Core");
-        }
+        OwLog::Initialize(logPath, false, false, true);
+        OwLog::Info(L"OpenWizz " + std::wstring(APP_VERSION) + L" started", L"Core");
         
     } catch (const std::exception& e) {
         Console::PrintWarning(L"Logging system unavailable: " + 

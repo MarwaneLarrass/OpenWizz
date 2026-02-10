@@ -455,7 +455,7 @@ namespace Diagnostics {
     // Helper Methods
     // ========================================================================
     bool EarlyDiagnostics::IsWindows10OrGreater() {
-        return IsWindows10OrGreater();
+        return ::IsWindows10OrGreater();
     }
 
     bool EarlyDiagnostics::CheckDllDependency(const wchar_t* dllName, std::wstring& errorMessage) {

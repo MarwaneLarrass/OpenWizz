@@ -31,6 +31,7 @@
     <VcpkgEnableManifest>true</VcpkgEnableManifest>
     <VcpkgTriplet>x64-windows-static</VcpkgTriplet>
     <VcpkgManifestRoot>$(SolutionDir)</VcpkgManifestRoot>
+    <VcpkgManifestInstall>false</VcpkgManifestInstall>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <!-- Win32 Configurations -->
@@ -110,14 +111,16 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
-      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>`n      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>vssapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>OpenWizz.Core.lib;vssapi.lib;netapi32.lib;psapi.lib;wininet.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)Win32\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <LargeAddressAware>true</LargeAddressAware>
-      <IgnoreSpecificDefaultLibraries>libcmt.lib;libcmtd.lib</IgnoreSpecificDefaultLibraries>
     </Link>
   </ItemDefinitionGroup>
   <!-- Compiler Settings - Release|Win32 -->
@@ -131,16 +134,18 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
-      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>`n      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>vssapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>OpenWizz.Core.lib;vssapi.lib;netapi32.lib;psapi.lib;wininet.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)Win32\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <LargeAddressAware>true</LargeAddressAware>
-      <IgnoreSpecificDefaultLibraries>libcmt.lib;libcmtd.lib</IgnoreSpecificDefaultLibraries>
     </Link>
   </ItemDefinitionGroup>
   <!-- Compiler Settings - Debug|x64 -->
@@ -152,13 +157,15 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
-      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>`n      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>vssapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>OpenWizz.Core.lib;vssapi.lib;netapi32.lib;psapi.lib;wininet.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)x64\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <IgnoreSpecificDefaultLibraries>libcmt.lib;libcmtd.lib</IgnoreSpecificDefaultLibraries>
     </Link>
   </ItemDefinitionGroup>
   <!-- Compiler Settings - Release|x64 -->
@@ -172,55 +179,30 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
-      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>`n      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>vssapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>OpenWizz.Core.lib;vssapi.lib;netapi32.lib;psapi.lib;wininet.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)x64\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <IgnoreSpecificDefaultLibraries>libcmt.lib;libcmtd.lib</IgnoreSpecificDefaultLibraries>
     </Link>
   </ItemDefinitionGroup>
+  <!-- CLI-specific source files only (shared code comes from OpenWizz.Core.lib) -->
   <ItemGroup>
     <ClCompile Include="main.cpp" />
-    <ClCompile Include="core\CoreApi.cpp" />
-    <ClCompile Include="core\ProfileManager.cpp" />
-    <ClCompile Include="core\SessionEnumerator.cpp" />
     <ClCompile Include="core\Types.cpp" />
-    <ClCompile Include="core\OperationCallback.cpp" />
-    <ClCompile Include="core\UserAccountCore.cpp" />
-    <ClCompile Include="core\UserAccountGroups.cpp" />
-    <ClCompile Include="core\UserAccountLogonRights.cpp" />
-    <ClCompile Include="core\UserAccountPermissions.cpp" />
-    <ClCompile Include="core\UserAccountProfileSetup.cpp" />
-    <ClCompile Include="core\UserAccountSecurity.cpp" />
-    <ClCompile Include="system\FileSystemCopier.cpp" />
-    <ClCompile Include="system\Privileges.cpp" />
-    <ClCompile Include="system\RegistryEngine.cpp" />
-    <ClCompile Include="system\RegistryRemapping.cpp" />
-    <ClCompile Include="system\SecurityValidator.cpp" />
-    <ClCompile Include="system\ShellFolderRedirection.cpp" />
-    <ClCompile Include="system\SidTranslation.cpp" />
-    <ClCompile Include="system\VssManager.cpp" />
-    <ClCompile Include="system\WifiExporter.cpp" />
-    <ClCompile Include="io\Compression.cpp" />
-    <ClCompile Include="io\Config.cpp" />
-    <ClCompile Include="io\DependencyManager.cpp" />
-    <ClCompile Include="io\Paths.cpp" />
-    <ClCompile Include="util\ErrorHandling.cpp" />
-    <ClCompile Include="util\ForensicMode.cpp" />
-    <ClCompile Include="util\Logging.cpp" />
-    <ClCompile Include="util\PerformanceMonitor.cpp" />
-    <ClCompile Include="util\RegistryExporter.cpp" />
-    <ClCompile Include="util\SettingsManager.cpp" />
-    <ClCompile Include="util\SmartFilter.cpp" />
-    <ClCompile Include="util\StringUtils.cpp" />
-    <ClCompile Include="util\SystemEssentials.cpp" />
-    <ClCompile Include="util\ValidationUtils.cpp" />
-    <ClCompile Include="interop\CoreApiInterop.cpp" />
-    <ClCompile Include="ui\UIHelper.cpp" />
+    <ClCompile Include="core\AdvancedFeatures.cpp" />
+    <ClCompile Include="core\CommandLineHandler.cpp" />
+    <ClCompile Include="core\InteractiveMode.cpp" />
+    <ClCompile Include="core\OpenWizzApp.cpp" />
+    <ClCompile Include="io\AsyncCopyEngine.cpp" />
+    <ClCompile Include="util\EarlyDiagnostics.cpp" />
+    <ClCompile Include="ui\ImportPresets.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="header\Common.hpp" />
@@ -259,6 +241,12 @@
     <ClInclude Include="header\VssHelper.hpp" />
     <ClInclude Include="header\WifiExporter.hpp" />
     <ClInclude Include="header\WifiExportResult.hpp" />
+  </ItemGroup>
+  <!-- Project Reference to Core Library -->
+  <ItemGroup>
+    <ProjectReference Include="..\lib\OpenWizz.Core.vcxproj">
+      <Project>{a1b2c3d4-e5f6-7890-abcd-ef1234567890}</Project>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
