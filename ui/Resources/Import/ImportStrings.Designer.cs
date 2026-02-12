@@ -61,11 +61,29 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to create new user account..
+        /// </summary>
+        public static string Import_AccountCreateFailed {
+            get {
+                return ResourceManager.GetString("Import_AccountCreateFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Account Name.
         /// </summary>
         public static string Import_AccountName {
             get {
                 return ResourceManager.GetString("Import_AccountName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Account Password (optional).
+        /// </summary>
+        public static string Import_AccountPasswordOptional {
+            get {
+                return ResourceManager.GetString("Import_AccountPasswordOptional", resourceCulture);
             }
         }
         
@@ -88,11 +106,29 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Additional Options.
+        /// </summary>
+        public static string Import_AdditionalOptionsTitle {
+            get {
+                return ResourceManager.GetString("Import_AdditionalOptionsTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Add to Queue.
         /// </summary>
         public static string Import_AddToQueue {
             get {
                 return ResourceManager.GetString("Import_AddToQueue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Add to Queue.
+        /// </summary>
+        public static string Import_AddToQueueButton {
+            get {
+                return ResourceManager.GetString("Import_AddToQueueButton", resourceCulture);
             }
         }
         
@@ -111,6 +147,42 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_AppData {
             get {
                 return ResourceManager.GetString("Import_AppData", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à AppData (Local).
+        /// </summary>
+        public static string Import_AppDataLocal {
+            get {
+                return ResourceManager.GetString("Import_AppDataLocal", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à AppData (LocalLow).
+        /// </summary>
+        public static string Import_AppDataLocalLow {
+            get {
+                return ResourceManager.GetString("Import_AppDataLocalLow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à AppData (Roaming).
+        /// </summary>
+        public static string Import_AppDataRoaming {
+            get {
+                return ResourceManager.GetString("Import_AppDataRoaming", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Application Data.
+        /// </summary>
+        public static string Import_AppDataTitle {
+            get {
+                return ResourceManager.GetString("Import_AppDataTitle", resourceCulture);
             }
         }
         
@@ -142,6 +214,24 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à The selected archive file does not exist..
+        /// </summary>
+        public static string Import_ArchiveNotExist {
+            get {
+                return ResourceManager.GetString("Import_ArchiveNotExist", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Archive file not found..
+        /// </summary>
+        public static string Import_ArchiveNotFound {
+            get {
+                return ResourceManager.GetString("Import_ArchiveNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Archive Preview.
         /// </summary>
         public static string Import_ArchivePreview {
@@ -165,6 +255,18 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_AutoRepairApps {
             get {
                 return ResourceManager.GetString("Import_AutoRepairApps", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Batch import finished.
+        ///
+        ///Successful: {0}
+        ///Failed: {1}.
+        /// </summary>
+        public static string Import_BatchComplete {
+            get {
+                return ResourceManager.GetString("Import_BatchComplete", resourceCulture);
             }
         }
         
@@ -196,6 +298,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Add multiple archives for batch import.
+        /// </summary>
+        public static string Import_BatchModeTooltip {
+            get {
+                return ResourceManager.GetString("Import_BatchModeTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Batch Import Queue.
         /// </summary>
         public static string Import_BatchQueue {
@@ -214,6 +325,51 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Import cancelled.
+        /// </summary>
+        public static string Import_Cancelled {
+            get {
+                return ResourceManager.GetString("Import_Cancelled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Check Conflicts.
+        /// </summary>
+        public static string Import_CheckConflicts {
+            get {
+                return ResourceManager.GetString("Import_CheckConflicts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Check for potential conflicts with existing data.
+        /// </summary>
+        public static string Import_CheckConflictsTooltip {
+            get {
+                return ResourceManager.GetString("Import_CheckConflictsTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Checking for file conflicts....
+        /// </summary>
+        public static string Import_CheckingConflicts {
+            get {
+                return ResourceManager.GetString("Import_CheckingConflicts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Checking archive integrity....
+        /// </summary>
+        public static string Import_CheckingIntegrity {
+            get {
+                return ResourceManager.GetString("Import_CheckingIntegrity", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Clear All.
         /// </summary>
         public static string Import_ClearAll {
@@ -223,11 +379,50 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to check conflicts:
+        ///{0}.
+        /// </summary>
+        public static string Import_ConflictCheckFailed {
+            get {
+                return ResourceManager.GetString("Import_ConflictCheckFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Conflict Detection.
         /// </summary>
         public static string Import_ConflictDetection {
             get {
                 return ResourceManager.GetString("Import_ConflictDetection", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to scan for conflicts..
+        /// </summary>
+        public static string Import_ConflictScanFailed {
+            get {
+                return ResourceManager.GetString("Import_ConflictScanFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Conflict resolutions saved ({0} actions).
+        ///
+        ///These will be applied during import..
+        /// </summary>
+        public static string Import_ConflictsSavedMessage {
+            get {
+                return ResourceManager.GetString("Import_ConflictsSavedMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Resolutions Saved.
+        /// </summary>
+        public static string Import_ConflictsSavedTitle {
+            get {
+                return ResourceManager.GetString("Import_ConflictsSavedTitle", resourceCulture);
             }
         }
         
@@ -259,6 +454,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Desktop.
+        /// </summary>
+        public static string Import_Desktop {
+            get {
+                return ResourceManager.GetString("Import_Desktop", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Disk Space Available.
         /// </summary>
         public static string Import_DiskSpace {
@@ -268,11 +472,83 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Documents.
+        /// </summary>
+        public static string Import_Documents {
+            get {
+                return ResourceManager.GetString("Import_Documents", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Domain Name (optional).
+        /// </summary>
+        public static string Import_DomainNameOptional {
+            get {
+                return ResourceManager.GetString("Import_DomainNameOptional", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Local account (no domain).
+        /// </summary>
+        public static string Import_DomainNamePlaceholder {
+            get {
+                return ResourceManager.GetString("Import_DomainNamePlaceholder", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Downloads.
+        /// </summary>
+        public static string Import_Downloads {
+            get {
+                return ResourceManager.GetString("Import_Downloads", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please enter a name for the new account..
+        /// </summary>
+        public static string Import_EnterNewAccountName {
+            get {
+                return ResourceManager.GetString("Import_EnterNewAccountName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Enter Password.
         /// </summary>
         public static string Import_EnterPassword {
             get {
                 return ResourceManager.GetString("Import_EnterPassword", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Enter Password.
+        /// </summary>
+        public static string Import_EnterPasswordButton {
+            get {
+                return ResourceManager.GetString("Import_EnterPasswordButton", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Import failed: {0}.
+        /// </summary>
+        public static string Import_FailedPrefix {
+            get {
+                return ResourceManager.GetString("Import_FailedPrefix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Favorites.
+        /// </summary>
+        public static string Import_Favorites {
+            get {
+                return ResourceManager.GetString("Import_Favorites", resourceCulture);
             }
         }
         
@@ -385,6 +661,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Music.
+        /// </summary>
+        public static string Import_Music {
+            get {
+                return ResourceManager.GetString("Import_Music", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Account will be created with these settings:.
         /// </summary>
         public static string Import_NewAccountSettings {
@@ -399,6 +684,36 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_NoConflicts {
             get {
                 return ResourceManager.GetString("Import_NoConflicts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à No conflicts detected!
+        ///
+        ///All files can be imported without issues..
+        /// </summary>
+        public static string Import_NoConflictsMessage {
+            get {
+                return ResourceManager.GetString("Import_NoConflictsMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à No Conflicts.
+        /// </summary>
+        public static string Import_NoConflictsTitle {
+            get {
+                return ResourceManager.GetString("Import_NoConflictsTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Target profile does not exist yet.
+        ///No conflicts will occur..
+        /// </summary>
+        public static string Import_NoTargetProfile {
+            get {
+                return ResourceManager.GetString("Import_NoTargetProfile", resourceCulture);
             }
         }
         
@@ -430,6 +745,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Leave empty for passwordless account. Not the archive decryption password..
+        /// </summary>
+        public static string Import_PasswordHint {
+            get {
+                return ResourceManager.GetString("Import_PasswordHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Password not required.
         /// </summary>
         public static string Import_PasswordNotRequired {
@@ -457,11 +781,47 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Pictures.
+        /// </summary>
+        public static string Import_Pictures {
+            get {
+                return ResourceManager.GetString("Import_Pictures", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Pre-Import Validation.
         /// </summary>
         public static string Import_PreImportValidation {
             get {
                 return ResourceManager.GetString("Import_PreImportValidation", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Complete.
+        /// </summary>
+        public static string Import_PresetComplete {
+            get {
+                return ResourceManager.GetString("Import_PresetComplete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Essential.
+        /// </summary>
+        public static string Import_PresetEssential {
+            get {
+                return ResourceManager.GetString("Import_PresetEssential", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Quick.
+        /// </summary>
+        public static string Import_PresetQuick {
+            get {
+                return ResourceManager.GetString("Import_PresetQuick", resourceCulture);
             }
         }
         
@@ -502,11 +862,48 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to preview archive:
+        ///{0}.
+        /// </summary>
+        public static string Import_PreviewFailed {
+            get {
+                return ResourceManager.GetString("Import_PreviewFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Preview archive contents.
         /// </summary>
         public static string Import_PreviewTooltip {
             get {
                 return ResourceManager.GetString("Import_PreviewTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to create user account. Cannot add to queue..
+        /// </summary>
+        public static string Import_QueueAddFailed {
+            get {
+                return ResourceManager.GetString("Import_QueueAddFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Queue manager not available.
+        /// </summary>
+        public static string Import_QueueNotAvailable {
+            get {
+                return ResourceManager.GetString("Import_QueueNotAvailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Quick Presets.
+        /// </summary>
+        public static string Import_QuickPresetsTitle {
+            get {
+                return ResourceManager.GetString("Import_QuickPresetsTitle", resourceCulture);
             }
         }
         
@@ -529,6 +926,24 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Registry Settings.
+        /// </summary>
+        public static string Import_RegistrySettings {
+            get {
+                return ResourceManager.GetString("Import_RegistrySettings", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Scanning for Conflicts.
+        /// </summary>
+        public static string Import_ScanningConflicts {
+            get {
+                return ResourceManager.GetString("Import_ScanningConflicts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à 1. Select Archive.
         /// </summary>
         public static string Import_SelectArchive {
@@ -547,11 +962,47 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please select a valid archive file first..
+        /// </summary>
+        public static string Import_SelectArchiveFirst {
+            get {
+                return ResourceManager.GetString("Import_SelectArchiveFirst", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Select an archive and target account to begin import.
         /// </summary>
         public static string Import_SelectArchiveHint {
             get {
                 return ResourceManager.GetString("Import_SelectArchiveHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please select an archive file or add files for batch import..
+        /// </summary>
+        public static string Import_SelectArchiveOrBatch {
+            get {
+                return ResourceManager.GetString("Import_SelectArchiveOrBatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please select an archive file to import..
+        /// </summary>
+        public static string Import_SelectArchiveToImport {
+            get {
+                return ResourceManager.GetString("Import_SelectArchiveToImport", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please select an existing user account..
+        /// </summary>
+        public static string Import_SelectExistingUser {
+            get {
+                return ResourceManager.GetString("Import_SelectExistingUser", resourceCulture);
             }
         }
         
@@ -565,6 +1016,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please select or create a target user account first..
+        /// </summary>
+        public static string Import_SelectUserFirst {
+            get {
+                return ResourceManager.GetString("Import_SelectUserFirst", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Source Account.
         /// </summary>
         public static string Import_SourceAccount {
@@ -574,11 +1034,29 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please specify a target username..
+        /// </summary>
+        public static string Import_SpecifyTarget {
+            get {
+                return ResourceManager.GetString("Import_SpecifyTarget", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Import profiles from backup archives to create or restore Windows accounts.
         /// </summary>
         public static string Import_Subtitle {
             get {
                 return ResourceManager.GetString("Import_Subtitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Profile imported successfully to user &apos;{0}&apos;..
+        /// </summary>
+        public static string Import_SuccessMessage {
+            get {
+                return ResourceManager.GetString("Import_SuccessMessage", resourceCulture);
             }
         }
         
@@ -597,6 +1075,15 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_SupportedFormats {
             get {
                 return ResourceManager.GetString("Import_SupportedFormats", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à System Settings.
+        /// </summary>
+        public static string Import_SystemSettingsTitle {
+            get {
+                return ResourceManager.GetString("Import_SystemSettingsTitle", resourceCulture);
             }
         }
         
@@ -673,6 +1160,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à User Folders.
+        /// </summary>
+        public static string Import_UserFoldersTitle {
+            get {
+                return ResourceManager.GetString("Import_UserFoldersTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Valid.
         /// </summary>
         public static string Import_Valid {
@@ -696,6 +1192,107 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_ValidateTooltip {
             get {
                 return ResourceManager.GetString("Import_ValidateTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verify.
+        /// </summary>
+        public static string Import_Verify {
+            get {
+                return ResourceManager.GetString("Import_Verify", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verification Complete.
+        /// </summary>
+        public static string Import_Verify_CompleteTitle {
+            get {
+                return ResourceManager.GetString("Import_Verify_CompleteTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à {0} file conflict(s) detected.
+        ///Files: {1}, Directories: {2}.
+        /// </summary>
+        public static string Import_Verify_ConflictsDetected {
+            get {
+                return ResourceManager.GetString("Import_Verify_ConflictsDetected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verification Failed.
+        /// </summary>
+        public static string Import_Verify_FailedTitle {
+            get {
+                return ResourceManager.GetString("Import_Verify_FailedTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à No file conflicts detected..
+        /// </summary>
+        public static string Import_Verify_NoConflicts {
+            get {
+                return ResourceManager.GetString("Import_Verify_NoConflicts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to verify archive:
+        ///{0}.
+        /// </summary>
+        public static string Import_VerifyFailed {
+            get {
+                return ResourceManager.GetString("Import_VerifyFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verifying Archive.
+        /// </summary>
+        public static string Import_VerifyingArchive {
+            get {
+                return ResourceManager.GetString("Import_VerifyingArchive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verify archive integrity.
+        /// </summary>
+        public static string Import_VerifyTooltip {
+            get {
+                return ResourceManager.GetString("Import_VerifyTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Videos.
+        /// </summary>
+        public static string Import_Videos {
+            get {
+                return ResourceManager.GetString("Import_Videos", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à WiFi Networks.
+        /// </summary>
+        public static string Import_WiFiNetworks {
+            get {
+                return ResourceManager.GetString("Import_WiFiNetworks", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Wrong password or archive requires a password. Please try again..
+        /// </summary>
+        public static string Import_WrongPassword {
+            get {
+                return ResourceManager.GetString("Import_WrongPassword", resourceCulture);
             }
         }
     }

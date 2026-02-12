@@ -249,21 +249,72 @@ namespace OpenWizz.UI.Views
             if (selected.Count == 0) return;
 
             var message = selected.Count == 1
-                ? L("Profiles_DeleteConfirmSingle", selected[0].Username)
-                : L("Profiles_DeleteConfirmMultiple", selected.Count);
+                ? L("Profiles.Profiles_DeleteConfirmSingle", selected[0].Username)
+                : L("Profiles.Profiles_DeleteConfirmMultiple", selected.Count);
 
-            if (MessageBox.Show(message, L("Profiles_DeleteTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (ThemedMessageBoxWindow.Show(message, L("Profiles.Profiles_DeleteTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
 
-            foreach (var profile in selected)
+            var progressDialog = new ProgressDialog
             {
-                if (_coreApi == null) continue;
-                var result = _coreApi.DeleteProfile(profile.Username);
-                if (!result.Success)
+                Owner = Window.GetWindow(this),
+                Title = L("Profiles.Profiles_Deleting"),
+                Subtitle = selected.Count == 1 ? selected[0].Username : $"{selected.Count} profiles",
+                Message = L("Shared.Common_PleaseWait"),
+                IsIndeterminate = false
+            };
+
+            progressDialog.Show();
+
+            int successCount = 0;
+            int failCount = 0;
+            var errors = new List<string>();
+
+            await Task.Run(() =>
+            {
+                int current = 0;
+                foreach (var profile in selected)
                 {
-                    MessageBox.Show(L("Profiles_DeleteFailed", profile.Username, result.ErrorMessage), 
-                        L("Common_Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    if (_coreApi == null) continue;
+
+                    Dispatcher.Invoke(() =>
+                    {
+                        progressDialog.Message = L("Profiles.Profiles_DeletingProfile", profile.Username);
+                        progressDialog.UpdateProgress(current * 100 / selected.Count);
+                    });
+
+                    var result = _coreApi.DeleteProfile(profile.Username);
+                    if (result.Success)
+                    {
+                        successCount++;
+                    }
+                    else
+                    {
+                        failCount++;
+                        errors.Add(L("Profiles.Profiles_DeleteFailed", profile.Username, result.ErrorMessage));
+                    }
+                    current++;
                 }
+            });
+
+            progressDialog.UpdateProgress(100);
+            progressDialog.Close();
+
+            if (failCount > 0)
+            {
+                ThemedMessageBoxWindow.Show(
+                    string.Join("\n", errors),
+                    L("Profiles.Profiles_Common_Error"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            else
+            {
+                ThemedMessageBoxWindow.Show(
+                    L("Profiles.Profiles_DeleteComplete", successCount),
+                    L("Profiles.Profiles_DeleteTitle"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
             }
 
             await RefreshProfilesAsync();

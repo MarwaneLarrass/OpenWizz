@@ -129,27 +129,19 @@ namespace OpenWizz.UI.Views
             Window? owner = null)
         {
             var dialog = new ThemedMessageBoxWindow(message, title, buttons, icon);
-            
-            // Always set Topmost to ensure dialog appears above the application
-            dialog.Topmost = true;
-            
-            // Always reset position - don't remember last position
-            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
-            
+
             if (owner != null)
             {
                 dialog.Owner = owner;
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
-            else if (Application.Current?.MainWindow != null)
+            else if (Application.Current?.MainWindow is { IsLoaded: true } mainWindow)
             {
-                // Use MainWindow as owner for proper dialog behavior
-                dialog.Owner = Application.Current.MainWindow;
+                dialog.Owner = mainWindow;
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
             else if (Application.Current?.Windows != null)
             {
-                // Try to find active window as fallback
                 foreach (Window window in Application.Current.Windows)
                 {
                     if (window.IsActive)
@@ -159,21 +151,19 @@ namespace OpenWizz.UI.Views
                         break;
                     }
                 }
-                
-                // If no owner found, center on screen
+
                 if (dialog.Owner == null)
                 {
                     dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                    dialog.Topmost = true;
                 }
             }
             else
             {
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                dialog.Topmost = true;
             }
-            
-            // After Topmost shows the dialog, disable it so it doesn't stay on top forever
-            dialog.Activated += (s, e) => { dialog.Topmost = false; };
-            
+
             dialog.ShowDialog();
             return dialog.Result;
         }

@@ -240,4 +240,238 @@
   <data name="Import_VerifyTooltip" xml:space="preserve">
     <value>Vérifier l'intégrité de l'archive</value>
   </data>
+  <data name="Import_Verify_CompleteTitle" xml:space="preserve">
+    <value>Vérification terminée</value>
+  </data>
+  <data name="Import_Verify_FailedTitle" xml:space="preserve">
+    <value>Échec de la vérification</value>
+  </data>
+  <data name="Import_Verify_ConflictsDetected" xml:space="preserve">
+    <value>{0} conflit(s) de fichiers détecté(s).
+Fichiers : {1}, Dossiers : {2}</value>
+  </data>
+  <data name="Import_Verify_NoConflicts" xml:space="preserve">
+    <value>Aucun conflit de fichiers détecté.</value>
+  </data>
+  <data name="Import_SelectArchiveFirst" xml:space="preserve">
+    <value>Veuillez d'abord sélectionner un fichier archive valide.</value>
+  </data>
+  <data name="Import_SelectUserFirst" xml:space="preserve">
+    <value>Veuillez d'abord sélectionner ou créer un compte utilisateur cible.</value>
+  </data>
+  <data name="Import_NoConflictsTitle" xml:space="preserve">
+    <value>Aucun conflit</value>
+  </data>
+  <data name="Import_NoConflictsMessage" xml:space="preserve">
+    <value>Aucun conflit détecté !
+
+Tous les fichiers peuvent être importés sans problème.</value>
+  </data>
+  <data name="Import_ConflictsSavedTitle" xml:space="preserve">
+    <value>Résolutions enregistrées</value>
+  </data>
+  <data name="Import_ConflictsSavedMessage" xml:space="preserve">
+    <value>Résolutions de conflits enregistrées ({0} actions).
+
+Elles seront appliquées lors de l'importation.</value>
+  </data>
+  <data name="Import_VerifyingArchive" xml:space="preserve">
+    <value>Vérification de l'archive</value>
+  </data>
+  <data name="Import_CheckingIntegrity" xml:space="preserve">
+    <value>Vérification de l'intégrité de l'archive...</value>
+  </data>
+  <data name="Import_CheckingConflicts" xml:space="preserve">
+    <value>Recherche de conflits de fichiers...</value>
+  </data>
+  <data name="Import_ScanningConflicts" xml:space="preserve">
+    <value>Analyse des conflits</value>
+  </data>
+  <data name="Import_NoTargetProfile" xml:space="preserve">
+    <value>Le profil cible n'existe pas encore.
+Aucun conflit ne se produira.</value>
+  </data>
+  <data name="Import_ConflictScanFailed" xml:space="preserve">
+    <value>Échec de l'analyse des conflits.</value>
+  </data>
+  <data name="Import_SelectArchiveToImport" xml:space="preserve">
+    <value>Veuillez sélectionner un fichier archive à importer.</value>
+  </data>
+  <data name="Import_SelectArchiveOrBatch" xml:space="preserve">
+    <value>Veuillez sélectionner un fichier archive ou ajouter des fichiers pour l'importation par lots.</value>
+  </data>
+  <data name="Import_SpecifyTarget" xml:space="preserve">
+    <value>Veuillez spécifier un nom d'utilisateur cible.</value>
+  </data>
+  <data name="Import_SelectExistingUser" xml:space="preserve">
+    <value>Veuillez sélectionner un compte utilisateur existant.</value>
+  </data>
+  <data name="Import_EnterNewAccountName" xml:space="preserve">
+    <value>Veuillez entrer un nom pour le nouveau compte.</value>
+  </data>
+  <data name="Import_ArchiveNotFound" xml:space="preserve">
+    <value>Fichier archive introuvable.</value>
+  </data>
+  <data name="Import_AccountCreateFailed" xml:space="preserve">
+    <value>Échec de la création du nouveau compte utilisateur.</value>
+  </data>
+  <data name="Import_QueueNotAvailable" xml:space="preserve">
+    <value>Gestionnaire de file d'attente non disponible</value>
+  </data>
+  <data name="Import_FailedPrefix" xml:space="preserve">
+    <value>Échec de l'importation : {0}</value>
+  </data>
+  <data name="Import_SuccessMessage" xml:space="preserve">
+    <value>Profil importé avec succès vers l'utilisateur '{0}'.</value>
+  </data>
+  <data name="Import_Cancelled" xml:space="preserve">
+    <value>Importation annulée</value>
+  </data>
+  <data name="Import_WrongPassword" xml:space="preserve">
+    <value>Mot de passe incorrect ou l'archive nécessite un mot de passe. Veuillez réessayer.</value>
+  </data>
+  <data name="Import_QueueAddFailed" xml:space="preserve">
+    <value>Échec de la création du compte utilisateur. Impossible d'ajouter à la file d'attente.</value>
+  </data>
+  <data name="Import_BatchComplete" xml:space="preserve">
+    <value>Importation par lots terminée.
+
+Réussies : {0}
+Échouées : {1}</value>
+  </data>
+  <data name="Import_ArchiveNotExist" xml:space="preserve">
+    <value>Le fichier archive sélectionné n'existe pas.</value>
+  </data>
+  <data name="Import_PreviewFailed" xml:space="preserve">
+    <value>Échec de l'aperçu de l'archive :
+{0}</value>
+  </data>
+  <data name="Import_VerifyFailed" xml:space="preserve">
+    <value>Échec de la vérification de l'archive :
+{0}</value>
+  </data>
+  <data name="Import_ConflictCheckFailed" xml:space="preserve">
+    <value>Échec de la vérification des conflits :
+{0}</value>
+  </data>
+  <data name="Import_Format" xml:space="preserve">
+    <value>Format</value>
+  </data>
+  <data name="Import_EnterPasswordButton" xml:space="preserve">
+    <value>Entrer le mot de passe</value>
+  </data>
+  <data name="Import_DomainNameOptional" xml:space="preserve">
+    <value>Nom de domaine (facultatif)</value>
+  </data>
+  <data name="Import_AccountName" xml:space="preserve">
+    <value>Nom du compte</value>
+  </data>
+  <data name="Import_AccountPasswordOptional" xml:space="preserve">
+    <value>Mot de passe du compte (facultatif)</value>
+  </data>
+  <data name="Import_PasswordHint" xml:space="preserve">
+    <value>Laissez vide pour un compte sans mot de passe. Ce n'est pas le mot de passe de déchiffrement de l'archive.</value>
+  </data>
+  <data name="Import_UserFoldersTitle" xml:space="preserve">
+    <value>Dossiers utilisateur</value>
+  </data>
+  <data name="Import_Documents" xml:space="preserve">
+    <value>Documents</value>
+  </data>
+  <data name="Import_Desktop" xml:space="preserve">
+    <value>Bureau</value>
+  </data>
+  <data name="Import_Downloads" xml:space="preserve">
+    <value>Téléchargements</value>
+  </data>
+  <data name="Import_Pictures" xml:space="preserve">
+    <value>Images</value>
+  </data>
+  <data name="Import_Videos" xml:space="preserve">
+    <value>Vidéos</value>
+  </data>
+  <data name="Import_Music" xml:space="preserve">
+    <value>Musique</value>
+  </data>
+  <data name="Import_Favorites" xml:space="preserve">
+    <value>Favoris</value>
+  </data>
+  <data name="Import_AppDataTitle" xml:space="preserve">
+    <value>Données d'application</value>
+  </data>
+  <data name="Import_AppDataRoaming" xml:space="preserve">
+    <value>AppData (Roaming)</value>
+  </data>
+  <data name="Import_AppDataLocal" xml:space="preserve">
+    <value>AppData (Local)</value>
+  </data>
+  <data name="Import_AppDataLocalLow" xml:space="preserve">
+    <value>AppData (LocalLow)</value>
+  </data>
+  <data name="Import_SystemSettingsTitle" xml:space="preserve">
+    <value>Paramètres système</value>
+  </data>
+  <data name="Import_RegistrySettings" xml:space="preserve">
+    <value>Paramètres du registre</value>
+  </data>
+  <data name="Import_WiFiNetworks" xml:space="preserve">
+    <value>Réseaux WiFi</value>
+  </data>
+  <data name="Import_AdditionalOptionsTitle" xml:space="preserve">
+    <value>Options supplémentaires</value>
+  </data>
+  <data name="Import_CreateBackup" xml:space="preserve">
+    <value>Créer une sauvegarde avant l'importation</value>
+  </data>
+  <data name="Import_AutoRepairApps" xml:space="preserve">
+    <value>Réparer automatiquement les applications Windows</value>
+  </data>
+  <data name="Import_QuickPresetsTitle" xml:space="preserve">
+    <value>Préréglages rapides</value>
+  </data>
+  <data name="Import_PresetEssential" xml:space="preserve">
+    <value>Essentiel</value>
+  </data>
+  <data name="Import_PresetQuick" xml:space="preserve">
+    <value>Rapide</value>
+  </data>
+  <data name="Import_PresetComplete" xml:space="preserve">
+    <value>Complet</value>
+  </data>
+  <data name="Import_DomainNamePlaceholder" xml:space="preserve">
+    <value>Compte local (pas de domaine)</value>
+  </data>
+  <data name="Import_Importing" xml:space="preserve">
+    <value>Importation...</value>
+  </data>
+  <data name="Import_AddToQueueButton" xml:space="preserve">
+    <value>Ajouter à la file</value>
+  </data>
+  <data name="Import_PasswordProtectedTooltip" xml:space="preserve">
+    <value>Cette archive est protégée par mot de passe</value>
+  </data>
+  <data name="Import_DomainNameTooltip" xml:space="preserve">
+    <value>Laissez vide pour un compte local, ou spécifiez le nom de domaine pour les comptes de domaine (rempli automatiquement depuis l'archive si détecté)</value>
+  </data>
+  <data name="Import_AccountNameTooltip" xml:space="preserve">
+    <value>Nom d'utilisateur pour le nouveau compte local (rempli automatiquement depuis le nom du compte source)</value>
+  </data>
+  <data name="Import_AccountPasswordTooltip" xml:space="preserve">
+    <value>Mot de passe pour la connexion Windows. Laissez vide pour un compte sans mot de passe (si la stratégie le permet).</value>
+  </data>
+  <data name="Import_MakeAdminTooltip" xml:space="preserve">
+    <value>Accorder des privilèges d'administrateur au nouveau compte</value>
+  </data>
+  <data name="Import_RefreshUsersTooltip" xml:space="preserve">
+    <value>Actualiser la liste des utilisateurs</value>
+  </data>
+  <data name="Import_EssentialPresetTooltip" xml:space="preserve">
+    <value>Documents, Bureau, AppData uniquement</value>
+  </data>
+  <data name="Import_QuickPresetTooltip" xml:space="preserve">
+    <value>Dossiers essentiels sans médias</value>
+  </data>
+  <data name="Import_CompletePresetTooltip" xml:space="preserve">
+    <value>Tout inclus, y compris le registre</value>
+  </data>
 </root>

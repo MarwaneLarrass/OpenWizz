@@ -181,23 +181,23 @@ namespace OpenWizz.UI.Views
             {
                 var estimatedTotal = elapsed.TotalSeconds / (progress / 100.0);
                 var remaining = estimatedTotal - elapsed.TotalSeconds;
-                timeInfo = $"{L("Status_Elapsed")}: {FormatTimeRemaining(elapsed.TotalSeconds)} - {L("Status_Remaining")}: ~{FormatTimeRemaining(remaining)}";
+                timeInfo = $"{L("Shared.Status_Elapsed")}: {FormatTimeRemaining(elapsed.TotalSeconds)} - {L("Shared.Status_Remaining")}: ~{FormatTimeRemaining(remaining)}";
             }
             else
             {
-                timeInfo = $"{L("Status_Elapsed")}: {FormatTimeRemaining(elapsed.TotalSeconds)}";
+                timeInfo = $"{L("Shared.Status_Elapsed")}: {FormatTimeRemaining(elapsed.TotalSeconds)}";
             }
 
-            if (!StatusText.Text.Contains(L("Operation_Failed")) && !StatusText.Text.Contains(L("Operation_Completed")))
+            if (!StatusText.Text.Contains(L("Shared.Operation_Failed")) && !StatusText.Text.Contains(L("Shared.Operation_Completed")))
             {
                 var currentOp = _queueManager.Queue.FirstOrDefault(op => op.Status == OperationStatus.InProgress);
                 if (currentOp != null)
                 {
-                    StatusText.Text = $"{L("Queue_Processing")}: {currentOp.Description} - {timeInfo}";
+                    StatusText.Text = $"{L("Queue.Queue_Processing")}: {currentOp.Description} - {timeInfo}";
                 }
                 else
                 {
-                    StatusText.Text = $"{L("Queue_Processing")}... - {timeInfo}";
+                    StatusText.Text = $"{L("Queue.Queue_Processing")}... - {timeInfo}";
                 }
             }
             
@@ -214,7 +214,7 @@ namespace OpenWizz.UI.Views
         {
             Dispatcher.BeginInvoke(() =>
             {
-                StatusText.Text = $"{L("Operation_Completed")}: {e.Description}";
+                StatusText.Text = $"{L("Shared.Operation_Completed")}: {e.Description}";
             });
         }
 
@@ -222,7 +222,7 @@ namespace OpenWizz.UI.Views
         {
             Dispatcher.BeginInvoke(() =>
             {
-                StatusText.Text = $"{L("Operation_Failed")}: {e.Description}";
+                StatusText.Text = $"{L("Shared.Operation_Failed")}: {e.Description}";
                 
                 // If this was the last operation, stop the timer immediately
                 if (_queueManager != null && !_queueManager.Queue.Any(op => op.Status == OperationStatus.InProgress || op.Status == OperationStatus.Pending))
@@ -239,13 +239,15 @@ namespace OpenWizz.UI.Views
                 if (_queueManager == null) return;
 
                 var elapsed = DateTime.UtcNow - _operationStartTime;
-                StatusText.Text = L("Queue_Completed", FormatTimeRemaining(elapsed.TotalSeconds));
-                
+                StatusText.Text = L("Queue.Queue_Completed", FormatTimeRemaining(elapsed.TotalSeconds));
+
+                var ownerWindow = Window.GetWindow(this);
                 ThemedMessageBoxWindow.Show(
-                    L("Message_QueueComplete", _queueManager.CompletedOperations, _queueManager.FailedOperations, FormatTimeRemaining(elapsed.TotalSeconds)),
-                    L("Queue_Title"),
+                    L("Shared.Message_QueueComplete", _queueManager.CompletedOperations, _queueManager.FailedOperations, FormatTimeRemaining(elapsed.TotalSeconds)),
+                    L("Queue.Queue_Title"),
                     MessageBoxButton.OK,
-                    _queueManager.FailedOperations > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                    _queueManager.FailedOperations > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information,
+                    ownerWindow);
             });
         }
 
@@ -262,8 +264,8 @@ namespace OpenWizz.UI.Views
 
             // Update summary
             QueueSummaryText.Text = totalCount == 0 
-                ? L("Queue_Empty")
-                : L("Queue_Summary", totalCount, pendingCount);
+                ? L("Queue.Queue_Empty")
+                : L("Queue.Queue_Summary", totalCount, pendingCount);
 
             // Update buttons
             StartQueueButton.IsEnabled = _queueManager.CanStartQueue;
@@ -284,15 +286,15 @@ namespace OpenWizz.UI.Views
                 CancelQueueButton.Visibility = Visibility.Visible;
                 ProgressPanel.Visibility = Visibility.Visible;
                 DetailedProgressGrid.Visibility = Visibility.Visible;
-                StatusText.Text = L("Queue_Processing") + "...";
+                StatusText.Text = L("Queue.Queue_Processing") + "...";
                 OverallProgressBar.Value = 0;
                 ProgressPercentText.Text = "0%";
-                
+
                 // Reset detailed progress display
                 CurrentFileText.Text = "-";
-                DataProgressText.Text = L("Status_Calculating");
+                DataProgressText.Text = L("Shared.Status_Calculating");
                 SpeedEtaText.Text = "-";
-                ProgressStageText.Text = L("Status_Preparing");
+                ProgressStageText.Text = L("Shared.Status_Preparing");
             }
             else
             {
@@ -300,7 +302,7 @@ namespace OpenWizz.UI.Views
                 CancelQueueButton.Visibility = Visibility.Collapsed;
                 ProgressPanel.Visibility = Visibility.Collapsed;
                 DetailedProgressGrid.Visibility = Visibility.Collapsed;
-                StatusText.Text = L("Status_Ready");
+                StatusText.Text = L("Shared.Status_Ready");
             }
         }
 
@@ -346,7 +348,7 @@ namespace OpenWizz.UI.Views
                     
                     var dialog = new Microsoft.Win32.SaveFileDialog
                     {
-                        Title = L("Queue_SetDestination") + $" '{exportOp.Username}'",
+                        Title = L("Queue.Queue_SetDestination") + $" '{exportOp.Username}'",
                         FileName = defaultFileName,
                         Filter = ArchiveSettings.FileFilter,
                         AddExtension = true,
@@ -380,16 +382,17 @@ namespace OpenWizz.UI.Views
                 
                 if (!started)
                 {
-                    StatusText.Text = L("Queue_MissingDestination");
+                    StatusText.Text = L("Queue.Queue_MissingDestination");
                 }
             }
             catch (Exception ex)
             {
                 ThemedMessageBoxWindow.Show(
-                    $"{L("Common_Error")}: {ex.Message}",
-                    L("Common_Error"),
+                    $"{L("Shared.Common_Error")}: {ex.Message}",
+                    L("Shared.Common_Error"),
                     MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                    MessageBoxImage.Error,
+                    Window.GetWindow(this));
             }
         }
 
@@ -398,15 +401,16 @@ namespace OpenWizz.UI.Views
             if (_queueManager == null) return;
 
             var result = ThemedMessageBoxWindow.Show(
-                L("Queue_StopConfirm"),
-                L("Message_Confirm"),
+                L("Queue.Queue_StopConfirm"),
+                L("Shared.Message_Confirm"),
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+                MessageBoxImage.Question,
+                Window.GetWindow(this));
 
             if (result == MessageBoxResult.Yes)
             {
                 _queueManager.CancelQueue();
-                StatusText.Text = L("Queue_Cancelled");
+                StatusText.Text = L("Queue.Queue_Cancelled");
             }
         }
 
@@ -417,15 +421,16 @@ namespace OpenWizz.UI.Views
             var pendingCount = _queueManager.Queue.Count(op => op.Status == OperationStatus.Pending);
             
             var result = ThemedMessageBoxWindow.Show(
-                L("Message_ClearPending", pendingCount),
-                L("Message_Confirm"),
+                L("Shared.Message_ClearPending", pendingCount),
+                L("Shared.Message_Confirm"),
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+                MessageBoxImage.Question,
+                Window.GetWindow(this));
 
             if (result == MessageBoxResult.Yes)
             {
                 _queueManager.ClearPending();
-                StatusText.Text = L("Queue_Cleared");
+                StatusText.Text = L("Shared.Queue_Cleared");
             }
         }
 
@@ -434,7 +439,7 @@ namespace OpenWizz.UI.Views
             if (_queueManager == null) return;
 
             _queueManager.ClearCompleted();
-            StatusText.Text = L("Queue_Cleared");
+            StatusText.Text = L("Shared.Queue_Cleared");
         }
 
         private void RemoveButton_Click(object sender, RoutedEventArgs e)
@@ -446,11 +451,11 @@ namespace OpenWizz.UI.Views
                 try
                 {
                     _queueManager.RemoveOperation(operation);
-                    StatusText.Text = $"{L("Common_Removed")}: {operation.Description}";
+                    StatusText.Text = $"{L("Shared.Common_Removed")}: {operation.Description}";
                 }
                 catch (InvalidOperationException ex)
                 {
-                    ThemedMessageBoxWindow.Show(ex.Message, L("Message_Warning"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ThemedMessageBoxWindow.Show(ex.Message, L("Shared.Message_Warning"), MessageBoxButton.OK, MessageBoxImage.Warning, Window.GetWindow(this));
                 }
             }
         }

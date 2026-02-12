@@ -211,6 +211,6 @@ public partial class ImportViewModel
 
         Progress = 100;
         StatusText = $"Batch import completed: {completed} succeeded, {failed} failed.";
-        _dialogService.ShowInfo($"Batch import finished.\n\nSuccessful: {completed}\nFailed: {failed}");
+        _dialogService.ShowInfo(string.Format(_loc["Import.Import_BatchComplete"], completed, failed));
     }
 }

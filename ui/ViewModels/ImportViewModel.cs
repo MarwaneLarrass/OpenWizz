@@ -35,6 +35,7 @@ using CommunityToolkit.Mvvm.Input;
 using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Interop;
 using OpenWizz.UI.Models;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI.ViewModels;
@@ -48,6 +49,7 @@ public partial class ImportViewModel : ObservableObject
     private readonly ICoreApiService _coreApi;
     private readonly DialogService _dialogService;
     private readonly QueueManager? _queueManager;
+    private readonly LocalizationManager _loc = LocalizationManager.Instance;
 
     #region Observable Properties - Core
 
@@ -160,7 +162,7 @@ public partial class ImportViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(ArchivePath))
         {
-            _dialogService.ShowWarning("Please select an archive file to import.");
+            _dialogService.ShowWarning(_loc["Import.Import_SelectArchiveToImport"]);
             return;
         }
 
@@ -173,7 +175,7 @@ public partial class ImportViewModel : ObservableObject
         string? password = PromptForPassword(ArchivePath);
         if (password == null)
         {
-            StatusText = "Import cancelled";
+            StatusText = _loc["Import.Import_Cancelled"];
             return;
         }
 
@@ -187,8 +189,8 @@ public partial class ImportViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = $"Error: {ex.Message}";
-            _dialogService.ShowError($"Import failed: {ex.Message}");
+            StatusText = $"{_loc["Shared.Common_Error"]}: {ex.Message}";
+            _dialogService.ShowError(string.Format(_loc["Import.Import_FailedPrefix"], ex.Message));
         }
         finally
         {
@@ -203,7 +205,7 @@ public partial class ImportViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(ArchivePath) && BatchArchiveFiles.Count == 0)
         {
-            _dialogService.ShowWarning("Please select an archive file or add files for batch import.");
+            _dialogService.ShowWarning(_loc["Import.Import_SelectArchiveOrBatch"]);
             return;
         }
 
@@ -221,13 +223,13 @@ public partial class ImportViewModel : ObservableObject
         string? password = PromptForPassword(ArchivePath);
         if (password == null)
         {
-            StatusText = "Import cancelled";
+            StatusText = _loc["Import.Import_Cancelled"];
             return;
         }
 
         if (_queueManager == null)
         {
-            StatusText = "Queue manager not available - using direct import";
+            StatusText = _loc["Import.Import_QueueNotAvailable"];
             await ImportAsync();
             return;
         }
@@ -249,8 +251,8 @@ public partial class ImportViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = $"Error: {ex.Message}";
-            _dialogService.ShowError($"Import failed: {ex.Message}");
+            StatusText = $"{_loc["Shared.Common_Error"]}: {ex.Message}";
+            _dialogService.ShowError(string.Format(_loc["Import.Import_FailedPrefix"], ex.Message));
         }
         finally
         {
@@ -265,7 +267,7 @@ public partial class ImportViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(ArchivePath))
         {
-            _dialogService.ShowWarning("Please select an archive file.");
+            _dialogService.ShowWarning(_loc["Import.Import_SelectArchiveToImport"]);
             return;
         }
 
@@ -273,7 +275,7 @@ public partial class ImportViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(targetUserName))
         {
-            _dialogService.ShowWarning("Please specify a target username.");
+            _dialogService.ShowWarning(_loc["Import.Import_SpecifyTarget"]);
             return;
         }
 
@@ -289,7 +291,7 @@ public partial class ImportViewModel : ObservableObject
 
         if (_queueManager == null)
         {
-            StatusText = "Queue manager not available";
+            StatusText = _loc["Import.Import_QueueNotAvailable"];
             return;
         }
 
@@ -322,7 +324,7 @@ public partial class ImportViewModel : ObservableObject
     {
         if (!ArchiveValidationHelper.ArchiveExists(ArchivePath))
         {
-            _dialogService.ShowError("Archive file not found.");
+            _dialogService.ShowError(_loc["Import.Import_ArchiveNotFound"]);
             return;
         }
 
@@ -331,7 +333,7 @@ public partial class ImportViewModel : ObservableObject
         var progressReporter = new Progress<int>(value =>
         {
             Progress = value;
-            StatusText = $"Importing... {value}%";
+            StatusText = $"{_loc["Shared.Status_Importing"]}... {value}%";
         });
 
         var result = await Task.Run(() =>
@@ -343,6 +345,7 @@ public partial class ImportViewModel : ObservableObject
             StatusText = $"Import completed successfully to '{targetUsername}'!";
             ShowImportCompletionMessage(targetUsername);
             CleanupDesktopLogFiles(targetUsername);
+            CleanupPostImportArtifacts(targetUsername);
         }
         else
         {
@@ -354,7 +357,7 @@ public partial class ImportViewModel : ObservableObject
     {
         if (!ArchiveValidationHelper.ArchiveExists(ArchivePath))
         {
-            _dialogService.ShowError("Archive file not found.");
+            _dialogService.ShowError(_loc["Import.Import_ArchiveNotFound"]);
             return;
         }
 
@@ -367,7 +370,7 @@ public partial class ImportViewModel : ObservableObject
 
             if (!accountCreated)
             {
-                _dialogService.ShowError("Failed to create new user account.");
+                _dialogService.ShowError(_loc["Import.Import_AccountCreateFailed"]);
                 return;
             }
 
@@ -399,7 +402,9 @@ public partial class ImportViewModel : ObservableObject
         {
             Progress = 100;
             StatusText = "Import completed successfully!";
-            _dialogService.ShowInfo($"Profile imported successfully to user '{targetUserName}'.");
+            CleanupDesktopLogFiles(targetUserName);
+            CleanupPostImportArtifacts(targetUserName);
+            _dialogService.ShowInfo(string.Format(_loc["Import.Import_SuccessMessage"], targetUserName));
 
             if (SetAsDefaultProfile)
             {
@@ -422,15 +427,15 @@ public partial class ImportViewModel : ObservableObject
         {
             if (string.IsNullOrWhiteSpace(SelectedExistingUser))
             {
-                _dialogService.ShowWarning("Please select an existing user account.");
-                return string.Empty;
-            }
-            return SelectedExistingUser;
-        }
+                    _dialogService.ShowWarning(_loc["Import.Import_SelectExistingUser"]);
+                        return string.Empty;
+                    }
+                    return SelectedExistingUser;
+                }
 
-        if (string.IsNullOrWhiteSpace(NewAccountName))
-        {
-            _dialogService.ShowWarning("Please enter a name for the new account.");
+                if (string.IsNullOrWhiteSpace(NewAccountName))
+                {
+                    _dialogService.ShowWarning(_loc["Import.Import_EnterNewAccountName"]);
             return string.Empty;
         }
 
@@ -477,21 +482,20 @@ public partial class ImportViewModel : ObservableObject
         }
 
         var result = _dialogService.ShowConfirmation(
-            $"User account '{targetUserName}' does not exist.\n\n" +
-            $"Would you like to create it now?\n\n" +
-            $"The account will be created as a {(MakeAdministrator ? "Administrator" : "Standard User")}.");
+            string.Format(
+                _loc["Shared.Dialog_AccountNotExist_Message"],
+                targetUserName,
+                MakeAdministrator ? _loc["Shared.Dialog_AccountNotExist_Admin"] : _loc["Shared.Dialog_AccountNotExist_Standard"]));
 
         if (!result)
         {
             var availableUsers = GetLocalUserAccounts();
             var userList = availableUsers.Count > 0
                 ? string.Join(", ", availableUsers.Take(5)) + (availableUsers.Count > 5 ? "..." : "")
-                : "No users found";
+                : _loc["Shared.Dialog_NoUsersFound"];
 
             _dialogService.ShowError(
-                $"Cannot add to queue.\n\n" +
-                $"Available users: {userList}\n\n" +
-                $"Please select an existing user account or allow account creation.");
+                string.Format(_loc["Shared.Dialog_CannotAddToQueue"], userList));
             return false;
         }
 
@@ -500,7 +504,7 @@ public partial class ImportViewModel : ObservableObject
 
         if (!accountCreated)
         {
-            _dialogService.ShowError("Failed to create user account. Cannot add to queue.");
+            _dialogService.ShowError(_loc["Import.Import_QueueAddFailed"]);
             return false;
         }
 
@@ -541,13 +545,13 @@ public partial class ImportViewModel : ObservableObject
         if (errorCode == (int)ErrorCode.ARCHIVE_PASSWORD_REQUIRED ||
             (errorMessage?.Contains("password", StringComparison.OrdinalIgnoreCase) == true))
         {
-            StatusText = "Wrong password. Please try again.";
-            _dialogService.ShowError("Wrong password or archive requires a password. Please try again.");
+            StatusText = _loc["Import.Import_WrongPassword"];
+            _dialogService.ShowError(_loc["Import.Import_WrongPassword"]);
         }
         else
         {
-            StatusText = $"Import failed: {errorMessage}";
-            _dialogService.ShowError($"Import failed: {errorMessage}");
+            StatusText = string.Format(_loc["Import.Import_FailedPrefix"], errorMessage);
+            _dialogService.ShowError(string.Format(_loc["Import.Import_FailedPrefix"], errorMessage));
         }
     }
 

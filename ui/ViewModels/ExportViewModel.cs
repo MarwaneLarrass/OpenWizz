@@ -26,6 +26,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenWizz.UI.Helpers;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI.ViewModels
@@ -100,13 +101,13 @@ namespace OpenWizz.UI.ViewModels
         {
             if (SelectedProfiles == null || SelectedProfiles.Count == 0)
             {
-                StatusText = "Please select at least one profile to export";
+                StatusText = LocalizationManager.Instance["Export.Export_SelectProfile"];
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(DestinationPath))
             {
-                StatusText = "Please select a destination folder";
+                StatusText = LocalizationManager.Instance["Export.Export_SelectDestination"];
                 return;
             }
 
@@ -247,13 +248,13 @@ namespace OpenWizz.UI.ViewModels
         {
             if (SelectedProfiles == null || SelectedProfiles.Count == 0)
             {
-                StatusText = "Please select at least one profile to export";
+                StatusText = LocalizationManager.Instance["Export.Export_SelectProfile"];
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(DestinationPath))
             {
-                StatusText = "Please select a destination folder";
+                StatusText = LocalizationManager.Instance["Export.Export_SelectDestination"];
                 return;
             }
 
@@ -380,13 +381,13 @@ namespace OpenWizz.UI.ViewModels
         {
             if (SelectedProfiles == null || SelectedProfiles.Count == 0)
             {
-                StatusText = "Please select at least one profile to export";
+                StatusText = LocalizationManager.Instance["Export.Export_SelectProfile"];
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(DestinationPath))
             {
-                StatusText = "Please select a destination folder";
+                StatusText = LocalizationManager.Instance["Export.Export_SelectDestination"];
                 return;
             }
 
@@ -493,14 +494,14 @@ namespace OpenWizz.UI.ViewModels
                 {
                     StatusText = $"{originalStatus} - Verification failed: {result.ErrorMessage}";
                     
-                    // Show warning to user
+                    var loc = LocalizationManager.Instance;
                     Application.Current.Dispatcher.Invoke(() =>
                     {
                         ModernMessageBox.Show(
-                            $"Archive verification failed for:\n{Path.GetFileName(archivePath)}\n\n" +
-                            $"Error: {result.ErrorMessage}\n\n" +
-                            $"The archive may be corrupted or incomplete.",
-                            "Verification Warning",
+                            string.Format(loc["Export.Export_VerificationFailed"],
+                                Path.GetFileName(archivePath),
+                                result.ErrorMessage),
+                            loc["Export.Export_VerificationWarningTitle"],
                             ModernMessageBoxType.Warning,
                             ModernMessageBoxButtons.OK,
                             Application.Current.MainWindow);

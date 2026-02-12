@@ -28,6 +28,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI.ViewModels
 {
@@ -236,11 +237,11 @@ namespace OpenWizz.UI.ViewModels
                 File.WriteAllText(SettingsPath, json);
 
                 SettingsSaved?.Invoke();
-                MessageBox.Show(_loc["Message.Success"], _loc["Settings.Title"], MessageBoxButton.OK, MessageBoxImage.Information);
+                ThemedMessageBoxWindow.Show(_loc["Message.Success"], _loc["Settings.Title"], MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"{_loc["Message.Error"]}: {ex.Message}", _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error);
+                ThemedMessageBoxWindow.Show($"{_loc["Message.Error"]}: {ex.Message}", _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -302,7 +303,7 @@ namespace OpenWizz.UI.ViewModels
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"{_loc["Message.Error"]}: {ex.Message}", _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error);
+                ThemedMessageBoxWindow.Show($"{_loc["Message.Error"]}: {ex.Message}", _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

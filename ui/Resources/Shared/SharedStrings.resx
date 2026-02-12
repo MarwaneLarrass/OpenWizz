@@ -1,5 +1,110 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
   </resheader>
@@ -16,7 +121,7 @@
     <value>OpenWizz</value>
   </data>
   <data name="App_Subtitle" xml:space="preserve">
-    <value>Profile Migration Tool - Alpha 0.3</value>
+    <value>Profile Migration Tool - BETA 3</value>
   </data>
   <data name="App_Title" xml:space="preserve">
     <value>OpenWizz</value>
@@ -144,7 +249,6 @@
   <data name="Dialog_PasswordInput_Title" xml:space="preserve">
     <value>Password Required</value>
   </data>
-
   <data name="Dialog_SelectArchive" xml:space="preserve">
     <value>Select profile archive</value>
   </data>
@@ -654,5 +758,109 @@ You may need to manually configure:
   </data>
   <data name="Queue_Cleared" xml:space="preserve">
     <value>Queue cleared</value>
+  </data>
+  <data name="Dialog_CancelOperation_Title" xml:space="preserve">
+    <value>Cancel Operation</value>
+  </data>
+  <data name="Dialog_CancelOperation_Message" xml:space="preserve">
+    <value>An operation is in progress. Are you sure you want to cancel?</value>
+  </data>
+  <data name="Message_TempPassword_Title" xml:space="preserve">
+    <value>Temporary Password Set</value>
+  </data>
+  <data name="Message_TempPassword_Body" xml:space="preserve">
+    <value>Import completed but a temporary password was set!
+
+Username: {0}
+Password: {1}
+
+IMPORTANT: The user must change this password at first login.
+
+This happened because Windows password policy requires a password but none was provided during import.</value>
+  </data>
+  <data name="Message_SecurityWarning_Title" xml:space="preserve">
+    <value>Security Verification Warning</value>
+  </data>
+  <data name="Message_SecurityWarning_Body" xml:space="preserve">
+    <value>SECURITY WARNING: SYSTEM access verification failed for user '{0}'.
+
+This may cause 'Access Denied' or 'Group Policy Client' errors during login.
+
+You may need to manually fix permissions on:
+{1}
+
+See the logs for detailed error information.</value>
+  </data>
+  <data name="Common_PleaseWait" xml:space="preserve">
+    <value>Please wait...</value>
+  </data>
+  <data name="Common_Information" xml:space="preserve">
+    <value>Information</value>
+  </data>
+  <data name="Common_Warning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="Common_Error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Common_Confirm" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="Dialog_ProfileExists_Title" xml:space="preserve">
+    <value>Profile Already Exists</value>
+  </data>
+  <data name="Dialog_ProfileExists_Message" xml:space="preserve">
+    <value>A profile for user '{0}' already exists.
+
+Existing Profile:
+  • Path: {1}
+  • Size: {2}
+  • Last Modified: {3}
+  • Currently Loaded: {4}
+
+Import Source: {5}
+
+How would you like to proceed?
+
+• Yes = Overwrite (replace existing files)
+• No = Skip (keep existing files)
+• Cancel = Abort import</value>
+  </data>
+  <data name="Dialog_ProfileExists_Loaded" xml:space="preserve">
+    <value>Yes (logged in)</value>
+  </data>
+  <data name="Dialog_ProfileExists_NotLoaded" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="Dialog_ProfileInUse_Title" xml:space="preserve">
+    <value>Profile In Use</value>
+  </data>
+  <data name="Dialog_ProfileInUse_Message" xml:space="preserve">
+    <value>Warning: The profile for '{0}' is currently in use.
+
+For best results, please log out the user before importing.</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Message" xml:space="preserve">
+    <value>User account '{0}' does not exist.
+
+Would you like to create it now?
+
+The account will be created as a {1}.</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Admin" xml:space="preserve">
+    <value>Administrator</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Standard" xml:space="preserve">
+    <value>Standard User</value>
+  </data>
+  <data name="Dialog_CannotAddToQueue" xml:space="preserve">
+    <value>Cannot add to queue.
+
+Available users: {0}
+
+Please select an existing user account or allow account creation.</value>
+  </data>
+  <data name="Dialog_NoUsersFound" xml:space="preserve">
+    <value>No users found</value>
   </data>
 </root>

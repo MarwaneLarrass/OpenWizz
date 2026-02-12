@@ -72,7 +72,7 @@ public static class NotificationService
                     else
                     {
                         // Fallback if no main window
-                        _ = MessageBox.Show(
+                        Views.ThemedMessageBoxWindow.Show(
                             message,
                             title,
                             MessageBoxButton.OK,

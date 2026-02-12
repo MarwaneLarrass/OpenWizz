@@ -31,12 +31,20 @@
   <PropertyGroup>
     <!-- Enable unsafe code for source-generated P/Invoke -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    
+
+    <!-- Build Performance: Enable parallel restore and build -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
+
+    <!-- Build Performance: Reduce MSBuild overhead -->
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <GenerateSerializationAssemblies>Off</GenerateSerializationAssemblies>
+
     <!-- Enable tiered compilation for faster startup -->
     <TieredCompilation>true</TieredCompilation>
     <TieredCompilationQuickJit>true</TieredCompilationQuickJit>
     <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
-    
+
     <!-- Enable dynamic PGO for runtime optimization -->
     <TieredPGO>true</TieredPGO>
     
@@ -55,6 +63,10 @@
     <PublishTrimmed>true</PublishTrimmed>
     <!-- Suppress WPF trimming error (WPF does not support trimming) -->
     <_SuppressWpfTrimError>true</_SuppressWpfTrimError>
+
+    <!-- Re-enable built-in COM interop support (disabled by default when trimming) -->
+    <!-- Required for System.Windows.ThemeManager which uses COM to access WinRT UISettings -->
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     
     <!-- Compression -->
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
@@ -103,6 +115,16 @@
     <DebugSymbols>false</DebugSymbols>
     <DebugType>none</DebugType>
     <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <!-- Debug-specific optimizations for faster builds -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <!-- Faster PDB generation -->
+    <DebugType>portable</DebugType>
+    <!-- Skip expensive optimizations during debug builds -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
 
   <!-- Application icon - only include if file exists -->
@@ -311,9 +333,13 @@
       <NativeArch Condition="'$(NativeArch)'==''">x64</NativeArch>
       
       <!-- Native C++ DLL build output paths -->
+      <!-- The dll project outputs to ui\bin\Debug\net10.0-windows...\win-x64\ -->
+      <DllProjectOutput>$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\win-$(NativeArch)\OpenWizz.dll</DllProjectOutput>
+
+      <!-- Legacy paths for fallback -->
       <Win32Output>$(SolutionDir)Win32\$(Configuration)\OpenWizz.dll</Win32Output>
       <X64Output>$(SolutionDir)x64\$(Configuration)\OpenWizz.dll</X64Output>
-      
+
       <!-- .NET application output path (with RuntimeIdentifier) -->
       <NativeDllDest>$(OutDir)OpenWizz.dll</NativeDllDest>
     </PropertyGroup>
@@ -323,11 +349,17 @@
       <MessageImportance Condition="'$(BuildVerbosity)' != 'detailed' AND '$(BuildVerbosity)' != 'diagnostic'">low</MessageImportance>
     </PropertyGroup>
     
-    <!-- Copy from x64 folder for 64-bit builds -->
-    <Copy SourceFiles="$(X64Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x64' AND Exists('$(X64Output)')">
+    <!-- Copy from DLL project output (primary location) -->
+    <Copy SourceFiles="$(DllProjectOutput)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="Exists('$(DllProjectOutput)')">
+      <Output TaskParameter="CopiedFiles" ItemName="CopiedDll" />
+    </Copy>
+    <Message Text="[CopyNativeDLL] Copied from dll project output" Importance="$(MessageImportance)" Condition="'@(CopiedDll)' != ''" />
+
+    <!-- Copy from x64 folder for 64-bit builds (fallback) -->
+    <Copy SourceFiles="$(X64Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x64' AND !Exists('$(DllProjectOutput)') AND Exists('$(X64Output)')">
       <Output TaskParameter="CopiedFiles" ItemName="CopiedDllX64" />
     </Copy>
-    <Message Text="Copied native OpenWizz.dll from x64 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllX64)' != ''" />
+    <Message Text="[CopyNativeDLL] Copied from x64 folder (fallback)" Importance="$(MessageImportance)" Condition="'@(CopiedDllX64)' != ''" />
     
     <!-- Copy from Win32 folder for 32-bit builds -->
     <Copy SourceFiles="$(Win32Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x86' AND Exists('$(Win32Output)')">

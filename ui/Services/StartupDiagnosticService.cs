@@ -311,11 +311,15 @@ namespace OpenWizz.UI.Services
                 string[] criticalFunctions = new[]
                 {
                     "InitializeCrashHandler",
-                    "ProfileManagement_ValidateProfile",
-                    "ProfileManagement_MigrateProfile",
-                    "GetLastErrorDetails",
-                    "RunEarlyDiagnostics",              // New early diagnostics function
-                    "FreeDiagnosticReport"               // New early diagnostics function
+                    "ProfileMgmt_IsAvailable",
+                    "ProfileMgmt_EnumerateProfiles"
+                };
+
+                // Early diagnostics functions are supplementary — report as warnings if missing
+                string[] optionalFunctions = new[]
+                {
+                    "RunEarlyDiagnostics",
+                    "FreeDiagnosticReport"
                 };
 
                 bool allExportsFound = true;
@@ -332,6 +336,22 @@ namespace OpenWizz.UI.Services
                             Title = $"Missing exported function: {funcName}",
                             Description = $"The DLL is missing the required function '{funcName}'. The DLL may be outdated or corrupted.",
                             SuggestedFix = "Reinstall the application to get the correct version of the DLL."
+                        });
+                    }
+                }
+
+                foreach (var funcName in optionalFunctions)
+                {
+                    var funcPtr = GetProcAddress(hModule, funcName);
+                    if (funcPtr == IntPtr.Zero)
+                    {
+                        _issues.Add(new DiagnosticIssue
+                        {
+                            Severity = DiagnosticSeverity.Warning,
+                            Category = "Native DLL",
+                            Title = $"Optional function not found: {funcName}",
+                            Description = $"The DLL does not export optional function '{funcName}'. Some supplementary features may be unavailable.",
+                            SuggestedFix = "Rebuild the native DLL to include early diagnostics support."
                         });
                     }
                 }

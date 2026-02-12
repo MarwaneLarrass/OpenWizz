@@ -19,6 +19,7 @@ using System;
 using System.ComponentModel;
 using System.Threading;
 using System.Windows;
+using OpenWizz.UI.Resources;
 
 namespace OpenWizz.UI.Views;
 
@@ -27,6 +28,7 @@ namespace OpenWizz.UI.Views;
 /// </summary>
 public partial class ProgressDialog : Window
 {
+    private readonly LocalizationManager _loc = LocalizationManager.Instance;
     private CancellationTokenSource? _cancellationTokenSource;
     private bool _isComplete;
     
@@ -90,7 +92,7 @@ public partial class ProgressDialog : Window
                 {
                     IndeterminateProgressBar.Visibility = Visibility.Visible;
                     DeterminateProgressBar.Visibility = Visibility.Collapsed;
-                    ProgressText.Text = "Please wait...";
+                    ProgressText.Text = _loc["Shared.Common_PleaseWait"];
                 }
                 else
                 {
@@ -219,7 +221,7 @@ public partial class ProgressDialog : Window
             if (!_isComplete)
             {
                 _cancellationTokenSource?.Cancel();
-                MessageText.Text = "Canceling...";
+                MessageText.Text = _loc["Shared.Status_Cancelling"];
                 CancelButton.IsEnabled = false;
             }
         }
@@ -235,9 +237,9 @@ public partial class ProgressDialog : Window
             // If not complete and not canceled, ask for confirmation
             if (!_isComplete && _cancellationTokenSource?.IsCancellationRequested == false)
             {
-                var result = MessageBox.Show(
-                    "An operation is in progress. Are you sure you want to cancel?",
-                    "Cancel Operation",
+                var result = ThemedMessageBoxWindow.Show(
+                    _loc["Shared.Dialog_CancelOperation_Message"],
+                    _loc["Shared.Dialog_CancelOperation_Title"],
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning);
 

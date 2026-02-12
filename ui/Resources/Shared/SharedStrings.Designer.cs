@@ -70,7 +70,7 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
-        ///   Recherche une chaîne localisée semblable à Profile Migration Tool - Alpha 0.3.
+        ///   Recherche une chaîne localisée semblable à Profile Migration Tool - BETA 3.
         /// </summary>
         public static string App_Subtitle {
             get {

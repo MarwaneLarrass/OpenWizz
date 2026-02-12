@@ -146,17 +146,69 @@ public partial class App : System.Windows.Application
             base.OnStartup(e);
 
             Debug("OnStartup - initializing crash handler");
-            
+
             // Initialize crash handler (without watchdog by default)
-            CrashHandler.Initialize(enableWatchdog: false);
-            
-            // Check for other instances and kill them if needed (for development convenience)
-            if (CrashHandler.IsOtherInstanceRunning())
+            // Wrap in try-catch to handle missing DLL gracefully
+            try
             {
-                Debug("Another instance detected - killing it");
-                int killed = CrashHandler.KillOtherInstances();
-                Debug($"Killed {killed} other instance(s)");
-                System.Threading.Thread.Sleep(500); // Wait for handles to be released
+                bool crashHandlerOk = CrashHandler.Initialize(enableWatchdog: false);
+                if (!crashHandlerOk)
+                {
+                    Debug("WARNING: Crash handler could not be initialized (native DLL may be missing)");
+                }
+            }
+            catch (DllNotFoundException dllEx)
+            {
+                Debug($"ERROR: Native DLL not found: {dllEx.Message}");
+                Debug("Application will continue but crash handling will be disabled");
+                Debug($"DLL search path: {AppContext.BaseDirectory}");
+
+                // Show error dialog
+                MessageBox.Show(
+                    $"Native library OpenWizz.dll could not be loaded.\n\n" +
+                    $"Error: {dllEx.Message}\n\n" +
+                    $"Application directory: {AppContext.BaseDirectory}\n\n" +
+                    $"The application will continue but some features may not work.\n\n" +
+                    $"To fix this issue:\n" +
+                    $"1. Rebuild the solution\n" +
+                    $"2. Ensure the 'dll' C++ project builds successfully\n" +
+                    $"3. Check build output for any copy errors",
+                    "Native DLL Loading Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            catch (BadImageFormatException badImageEx)
+            {
+                Debug($"ERROR: DLL architecture mismatch: {badImageEx.Message}");
+                MessageBox.Show(
+                    $"OpenWizz.dll has wrong architecture (32/64-bit mismatch).\n\n" +
+                    $"Error: {badImageEx.Message}\n\n" +
+                    $"Rebuild the solution for x64 platform.",
+                    "DLL Architecture Mismatch",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Debug($"ERROR initializing crash handler: {ex.Message}");
+            }
+
+            // Check for other instances and kill them if needed (for development convenience)
+            try
+            {
+                if (CrashHandler.IsOtherInstanceRunning())
+                {
+                    Debug("Another instance detected - killing it");
+                    int killed = CrashHandler.KillOtherInstances();
+                    Debug($"Killed {killed} other instance(s)");
+                    System.Threading.Thread.Sleep(500); // Wait for handles to be released
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug($"WARNING: Could not check for other instances: {ex.Message}");
             }
 
             Debug("OnStartup - showing splash screen");

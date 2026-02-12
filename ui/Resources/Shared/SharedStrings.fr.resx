@@ -121,13 +121,13 @@
     <value>OpenWizz</value>
   </data>
   <data name="App_Subtitle" xml:space="preserve">
-    <value>Profile Migration Tool - Alpha 0.3</value>
+    <value>Outil de migration de profiles- BETA 3</value>
   </data>
   <data name="App_Title" xml:space="preserve">
     <value>OpenWizz</value>
   </data>
   <data name="App_TitleFull" xml:space="preserve">
-    <value>OpenWizz - Profile Migration Tool</value>
+    <value>OpenWizz - Outil de migration de profiles</value>
   </data>
   <data name="App_Version" xml:space="preserve">
     <value>Version {0}</value>
@@ -600,6 +600,9 @@ Vous devrez peut-être configurer manuellement :
   <data name="Status_Scanning" xml:space="preserve">
     <value>Analyse des profils...</value>
   </data>
+  <data name="Status_Preparing" xml:space="preserve">
+    <value>Préparation...</value>
+  </data>
   <data name="Status_Unknown" xml:space="preserve">
     <value>Inconnu</value>
   </data>
@@ -628,25 +631,25 @@ Vous devrez peut-être configurer manuellement :
     <value>Hier</value>
   </data>
   <data name="Validation_ArchiveNotFound" xml:space="preserve">
-    <value>Archive file not found.</value>
+    <value>fichier archive non trouvé.</value>
   </data>
   <data name="Validation_ArchiveReadable" xml:space="preserve">
-    <value>Archive readable</value>
+    <value>Archive lisible</value>
   </data>
   <data name="Validation_Checking" xml:space="preserve">
-    <value>Checking...</value>
+    <value>Vérification...</value>
   </data>
   <data name="Validation_DiskSpace" xml:space="preserve">
     <value>Espace disque</value>
   </data>
   <data name="Validation_InvalidUsername" xml:space="preserve">
-    <value>Invalid username.</value>
+    <value>Non d'utilisateur invalide.</value>
   </data>
   <data name="Validation_PleaseSelectArchive" xml:space="preserve">
-    <value>Please select an archive file.</value>
+    <value>S'il vous plaît choisissez un fichier archive.</value>
   </data>
   <data name="Validation_PleaseSelectTargetUser" xml:space="preserve">
-    <value>Please select a target user.</value>
+    <value>S'il vous plaît sélectionner un utilisateur pointé.</value>
   </data>
   <data name="Validation_ProfileData" xml:space="preserve">
     <value>Données de profil</value>
@@ -756,7 +759,108 @@ Vous devrez peut-être configurer manuellement :
   <data name="Queue_Cleared" xml:space="preserve">
     <value>File effacée</value>
   </data>
-  <data name="Status_Preparing" xml:space="preserve">
-    <value>Préparation...</value>
+  <data name="Dialog_CancelOperation_Title" xml:space="preserve">
+    <value>Annuler l'opération</value>
+  </data>
+  <data name="Dialog_CancelOperation_Message" xml:space="preserve">
+    <value>Une opération est en cours. Êtes-vous sûr de vouloir annuler ?</value>
+  </data>
+  <data name="Message_TempPassword_Title" xml:space="preserve">
+    <value>Mot de passe temporaire défini</value>
+  </data>
+  <data name="Message_TempPassword_Body" xml:space="preserve">
+    <value>L'importation est terminée mais un mot de passe temporaire a été défini !
+
+Nom d'utilisateur : {0}
+Mot de passe : {1}
+
+IMPORTANT : L'utilisateur doit changer ce mot de passe lors de la première connexion.
+
+Cela s'est produit car la stratégie de mot de passe Windows exige un mot de passe mais aucun n'a été fourni lors de l'importation.</value>
+  </data>
+  <data name="Message_SecurityWarning_Title" xml:space="preserve">
+    <value>Avertissement de vérification de sécurité</value>
+  </data>
+  <data name="Message_SecurityWarning_Body" xml:space="preserve">
+    <value>AVERTISSEMENT DE SÉCURITÉ : La vérification d'accès SYSTEM a échoué pour l'utilisateur '{0}'.
+
+Cela peut provoquer des erreurs « Accès refusé » ou « Client de stratégie de groupe » lors de la connexion.
+
+Vous devrez peut-être corriger manuellement les autorisations sur :
+{1}
+
+Consultez les journaux pour plus d'informations.</value>
+  </data>
+  <data name="Common_PleaseWait" xml:space="preserve">
+    <value>Veuillez patienter...</value>
+  </data>
+  <data name="Common_Information" xml:space="preserve">
+    <value>Information</value>
+  </data>
+  <data name="Common_Warning" xml:space="preserve">
+    <value>Avertissement</value>
+  </data>
+  <data name="Common_Error" xml:space="preserve">
+    <value>Erreur</value>
+  </data>
+  <data name="Common_Confirm" xml:space="preserve">
+    <value>Confirmer</value>
+  </data>
+  <data name="Dialog_ProfileExists_Title" xml:space="preserve">
+    <value>Le profil existe déjà</value>
+  </data>
+  <data name="Dialog_ProfileExists_Message" xml:space="preserve">
+    <value>Un profil pour l'utilisateur '{0}' existe déjà.
+
+Profil existant :
+  • Chemin : {1}
+  • Taille : {2}
+  • Dernière modification : {3}
+  • Actuellement chargé : {4}
+
+Source d'importation : {5}
+
+Comment souhaitez-vous procéder ?
+
+• Oui = Écraser (remplacer les fichiers existants)
+• Non = Ignorer (conserver les fichiers existants)
+• Annuler = Abandonner l'importation</value>
+  </data>
+  <data name="Dialog_ProfileExists_Loaded" xml:space="preserve">
+    <value>Oui (connecté)</value>
+  </data>
+  <data name="Dialog_ProfileExists_NotLoaded" xml:space="preserve">
+    <value>Non</value>
+  </data>
+  <data name="Dialog_ProfileInUse_Title" xml:space="preserve">
+    <value>Profil en cours d'utilisation</value>
+  </data>
+  <data name="Dialog_ProfileInUse_Message" xml:space="preserve">
+    <value>Attention : Le profil de '{0}' est actuellement utilisé.
+
+Pour de meilleurs résultats, veuillez déconnecter l'utilisateur avant l'importation.</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Message" xml:space="preserve">
+    <value>Le compte utilisateur '{0}' n'existe pas.
+
+Souhaitez-vous le créer maintenant ?
+
+Le compte sera créé en tant que {1}.</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Admin" xml:space="preserve">
+    <value>Administrateur</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Standard" xml:space="preserve">
+    <value>Utilisateur standard</value>
+  </data>
+  <data name="Dialog_CannotAddToQueue" xml:space="preserve">
+    <value>Impossible d'ajouter à la file d'attente.
+
+Utilisateurs disponibles : {0}
+
+Veuillez sélectionner un compte utilisateur existant ou autoriser la création de compte.</value>
+  </data>
+  <data name="Dialog_NoUsersFound" xml:space="preserve">
+    <value>Aucun utilisateur trouvé</value>
   </data>
 </root>

@@ -645,8 +645,6 @@ public partial class MainWindow
                 PreviewArchiveButton.IsEnabled = hasValidArchive;
             if (VerifyArchiveButton != null)
                 VerifyArchiveButton.IsEnabled = hasValidArchive;
-            if (CheckConflictsButton != null)
-                CheckConflictsButton.IsEnabled = hasValidArchive && hasValidUser;
         }
 
         #endregion
@@ -658,7 +656,7 @@ public partial class MainWindow
             var archivePath = ImportArchiveBox?.Text?.Trim();
             if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
             {
-                ShowWarning("Please select a valid archive file first.");
+                ShowWarning(L("Import.Import_SelectArchiveFirst"));
                 return;
             }
 
@@ -668,7 +666,7 @@ public partial class MainWindow
             }
             catch (Exception ex)
             {
-                ShowError($"Failed to preview archive:\n{ex.Message}");
+                ShowError(string.Format(L("Import.Import_PreviewFailed"), ex.Message));
             }
         }
 
@@ -677,40 +675,86 @@ public partial class MainWindow
             var archivePath = ImportArchiveBox?.Text?.Trim();
             if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
             {
-                ShowWarning("Please select a valid archive file first.");
+                ShowWarning(L("Import.Import_SelectArchiveFirst"));
                 return;
             }
 
             try
             {
                 var service = new AdvancedArchiveService();
-                
+
                 var progressDialog = new ProgressDialog
                 {
                     Owner = this,
-                    Title = "Verifying Archive",
+                    Title = L("Import.Import_VerifyingArchive"),
                     Subtitle = Path.GetFileName(archivePath),
-                    Message = "Checking archive integrity...",
+                    Message = L("Import.Import_CheckingIntegrity"),
                     IsIndeterminate = true
                 };
-                
+
                 progressDialog.Show();
 
                 var result = await service.VerifyArchiveAsync(archivePath, VerificationLevel.Standard);
+
+                // Also run conflict check if a target user is specified
+                string targetUsername = "";
+                if (CreateNewAccountRadio?.IsChecked == true)
+                {
+                    targetUsername = NewAccountNameBox?.Text?.Trim() ?? "";
+                }
+                else if (UseExistingAccountRadio?.IsChecked == true && ImportTargetCombo?.SelectedItem is ComboBoxItem item)
+                {
+                    targetUsername = item.Tag?.ToString() ?? "";
+                }
+
+                ConflictSummary? conflicts = null;
+                if (!string.IsNullOrWhiteSpace(targetUsername))
+                {
+                    progressDialog.Message = L("Import.Import_CheckingConflicts");
+
+                    string targetProfilePath = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        "..", 
+                        targetUsername);
+
+                    if (Directory.Exists(targetProfilePath))
+                    {
+                        try
+                        {
+                            conflicts = await service.ScanForConflictsAsync(archivePath, targetProfilePath, 1000);
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"Conflict scan failed (non-fatal): {ex.Message}");
+                        }
+                    }
+                }
 
                 progressDialog.Close();
 
                 if (result.Success)
                 {
-                    ModernMessageBox.Show(
-                        $"✅ Archive verified successfully!\n\n" +
+                    string message = $"✅ Archive verified successfully!\n\n" +
                         $"Files verified: {result.VerifiedOK:N0}\n" +
                         $"Archive size: {FormatFileSize((long)result.ArchiveSize)}\n" +
                         (result.UncompressedSize > 0 ? 
                             $"Uncompressed: {FormatFileSize((long)result.UncompressedSize)}\n" +
                             $"Compression: {result.CompressionRatio:P1}\n" : "") +
-                        $"Time: {result.VerificationTimeMs:N0}ms",
-                        "Verification Complete",
+                        $"Time: {result.VerificationTimeMs:N0}ms";
+
+                    if (conflicts != null && conflicts.TotalConflicts > 0)
+                    {
+                        message += $"\n\n⚠️ " + string.Format(L("Import.Import_Verify_ConflictsDetected"),
+                            conflicts.TotalConflicts, conflicts.FileConflicts, conflicts.DirectoryConflicts);
+                    }
+                    else if (conflicts != null)
+                    {
+                        message += "\n\n✅ " + L("Import.Import_Verify_NoConflicts");
+                    }
+
+                    ModernMessageBox.Show(
+                        message,
+                        L("Import.Import_Verify_CompleteTitle"),
                         ModernMessageBoxType.Success,
                         ModernMessageBoxButtons.OK,
                         this);
@@ -723,13 +767,13 @@ public partial class MainWindow
                     if (result.SizeMismatch > 0) message += $"Size errors: {result.SizeMismatch}\n";
                     if (!string.IsNullOrEmpty(result.ErrorMessage)) message += $"\n{result.ErrorMessage}";
 
-                    ModernMessageBox.Show(message, "Verification Failed",
+                    ModernMessageBox.Show(message, L("Import.Import_Verify_FailedTitle"),
                         ModernMessageBoxType.Error, ModernMessageBoxButtons.OK, this);
                 }
             }
             catch (Exception ex)
             {
-                ShowError($"Verification error:\n{ex.Message}");
+                ShowError(string.Format(L("Import.Import_VerifyFailed"), ex.Message));
             }
         }
 

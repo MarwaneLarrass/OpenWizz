@@ -188,11 +188,111 @@ public class EndToEndMigrationTests : IDisposable
     }
 
     // ------------------------------------------------------------------
+    // Delete profile benchmark (cleans up test users and measures perf)
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void DeleteTestProfiles_CleansUpAndBenchmarks()
+    {
+        var profiles = _coreApi.GetProfiles();
+        var testProfiles = profiles
+            .Where(p => p.Username.StartsWith("OWTestUser_", StringComparison.OrdinalIgnoreCase) ||
+                        p.Username.StartsWith("OpenWizz_E2E_", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        _output.WriteLine($"Found {testProfiles.Count} test profile(s) to delete");
+
+        if (testProfiles.Count == 0)
+        {
+            _output.WriteLine("SKIP: No test profiles to clean up");
+            return;
+        }
+
+        int successCount = 0;
+        int failCount = 0;
+        var totalSw = System.Diagnostics.Stopwatch.StartNew();
+
+        foreach (var profile in testProfiles)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var result = _coreApi.DeleteProfile(profile.Username);
+            sw.Stop();
+
+            _output.WriteLine($"  Delete {profile.Username}: {(result.Success ? "OK" : "FAILED")} ({sw.ElapsedMilliseconds}ms)");
+            if (!result.Success)
+            {
+                _output.WriteLine($"    Error: {result.ErrorMessage}");
+                failCount++;
+            }
+            else
+            {
+                successCount++;
+            }
+        }
+
+        totalSw.Stop();
+
+        _output.WriteLine($"--- Delete Benchmark ---");
+        _output.WriteLine($"Total profiles: {testProfiles.Count}");
+        _output.WriteLine($"Succeeded: {successCount}");
+        _output.WriteLine($"Failed: {failCount}");
+        _output.WriteLine($"Total time: {totalSw.ElapsedMilliseconds}ms");
+        if (successCount > 0)
+        {
+            _output.WriteLine($"Avg per profile: {totalSw.ElapsedMilliseconds / successCount}ms");
+        }
+
+        // Verify profiles are actually gone
+        var remainingProfiles = _coreApi.GetProfiles();
+        var remainingTest = remainingProfiles
+            .Where(p => p.Username.StartsWith("OWTestUser_", StringComparison.OrdinalIgnoreCase) ||
+                        p.Username.StartsWith("OpenWizz_E2E_", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        _output.WriteLine($"Remaining test profiles after cleanup: {remainingTest.Count}");
+        remainingTest.Should().BeEmpty(
+            because: "all test profiles should be deleted after cleanup");
+    }
+
+    // ------------------------------------------------------------------
     // Cleanup
     // ------------------------------------------------------------------
 
     public void Dispose()
     {
+        // Clean up test profiles created during import tests
+        try
+        {
+            var profiles = _coreApi.GetProfiles();
+            var testProfiles = profiles
+                .Where(p => p.Username.StartsWith("OWTestUser_", StringComparison.OrdinalIgnoreCase) ||
+                            p.Username.StartsWith("OpenWizz_E2E_", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            foreach (var profile in testProfiles)
+            {
+                _output.WriteLine($"Deleting test profile: {profile.Username}");
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var result = _coreApi.DeleteProfile(profile.Username);
+                sw.Stop();
+                _output.WriteLine($"  Delete {(result.Success ? "OK" : "FAILED")}: {profile.Username} ({sw.ElapsedMilliseconds}ms)");
+                if (!result.Success)
+                {
+                    _output.WriteLine($"  Error: {result.ErrorMessage}");
+                }
+            }
+
+            if (testProfiles.Count > 0)
+            {
+                _output.WriteLine($"Cleaned up {testProfiles.Count} test profile(s)");
+            }
+        }
+        catch (Exception ex)
+        {
+            _output.WriteLine($"Profile cleanup warning: {ex.Message}");
+        }
+
+        // Clean up temp directory
         try
         {
             if (Directory.Exists(_testDir))

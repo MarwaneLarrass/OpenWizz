@@ -258,4 +258,19 @@
   <data name="Profiles_DeleteFailed" xml:space="preserve">
     <value>Échec de la suppression de {0} : {1}</value>
   </data>
+  <data name="Profiles_Deleting" xml:space="preserve">
+    <value>Suppression des profils...</value>
+  </data>
+  <data name="Profiles_DeletingProfile" xml:space="preserve">
+    <value>Suppression de {0}...</value>
+  </data>
+  <data name="Profiles_DeleteComplete" xml:space="preserve">
+    <value>{0} profil(s) supprimé(s) avec succès</value>
+  </data>
+  <data name="Profiles_DeletePartial" xml:space="preserve">
+    <value>{0} supprimé(s), {1} échoué(s)</value>
+  </data>
+  <data name="Profiles_Common_Error" xml:space="preserve">
+    <value>Erreur</value>
+  </data>
 </root>

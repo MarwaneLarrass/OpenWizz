@@ -17,7 +17,7 @@ namespace OpenWizz.UI.Interop
     /// </summary>
     public static partial class NativeAdvancedFeatures
     {
-        private const string DllName = "OpenWizz.Core.dll";
+        private const string DllName = "OpenWizz.dll";
 
         #region Progress Tracking
 

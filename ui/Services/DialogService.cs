@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // DialogService.cs - Service implementation
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
@@ -18,6 +18,7 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 using System.Windows;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Views;
 using OpenWizz.UI.Services;
 
@@ -50,10 +51,10 @@ namespace OpenWizz.UI.Services
 
     public interface IDialogService
     {
-        void ShowInfo(string message, string title = "Information");
-        void ShowWarning(string message, string title = "Warning");
-        void ShowError(string message, string title = "Error");
-        bool ShowConfirmation(string message, string title = "Confirm");
+        void ShowInfo(string message, string title = "");
+        void ShowWarning(string message, string title = "");
+        void ShowError(string message, string title = "");
+        bool ShowConfirmation(string message, string title = "");
         
         /// <summary>
         /// Show merge detection dialog when importing to existing profile
@@ -63,52 +64,57 @@ namespace OpenWizz.UI.Services
 
     public class DialogService : IDialogService
     {
-        public void ShowInfo(string message, string title = "Information")
+        private readonly LocalizationManager _loc = LocalizationManager.Instance;
+
+        public void ShowInfo(string message, string title = "")
         {
-            ThemedMessageBoxWindow.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Information"] : title;
+            ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
-        public void ShowWarning(string message, string title = "Warning")
+        public void ShowWarning(string message, string title = "")
         {
-            ThemedMessageBoxWindow.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Warning"] : title;
+            ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        public void ShowError(string message, string title = "Error")
+        public void ShowError(string message, string title = "")
         {
-            ThemedMessageBoxWindow.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+            var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Error"] : title;
+            ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
-        public bool ShowConfirmation(string message, string title = "Confirm")
+        public bool ShowConfirmation(string message, string title = "")
         {
-            var result = ThemedMessageBoxWindow.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Confirm"] : title;
+            var result = ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.YesNo, MessageBoxImage.Question);
             return result == MessageBoxResult.Yes;
         }
 
         public MergeDetectionResult ShowMergeDetectionDialog(ProfileConflictInfo conflictInfo, string archiveName)
         {
-            // Build the dialog message
-            string message = $"A profile for user '{conflictInfo.Username}' already exists.\n\n" +
-                            $"Existing Profile:\n" +
-                            $"  � Path: {conflictInfo.ExistingProfilePath}\n" +
-                            $"  � Size: {conflictInfo.FormattedSize}\n" +
-                            $"  � Last Modified: {conflictInfo.LastModifiedText}\n" +
-                            $"  � Currently Loaded: {(conflictInfo.IsProfileLoaded ? "Yes (logged in)" : "No")}\n\n" +
-                            $"Import Source: {archiveName}\n\n" +
-                            "How would you like to proceed?\n\n" +
-                            "� Yes = Overwrite (replace existing files)\n" +
-                            "� No = Skip (keep existing files)\n" +
-                            "� Cancel = Abort import";
+            string loadedText = conflictInfo.IsProfileLoaded 
+                ? _loc["Shared.Dialog_ProfileExists_Loaded"] 
+                : _loc["Shared.Dialog_ProfileExists_NotLoaded"];
+
+            string message = string.Format(
+                _loc["Shared.Dialog_ProfileExists_Message"],
+                conflictInfo.Username,
+                conflictInfo.ExistingProfilePath,
+                conflictInfo.FormattedSize,
+                conflictInfo.LastModifiedText,
+                loadedText,
+                archiveName);
 
             // Show warning if profile is currently loaded
             if (conflictInfo.IsProfileLoaded)
             {
                 ShowWarning(
-                    $"Warning: The profile for '{conflictInfo.Username}' is currently in use.\n\n" +
-                    "For best results, please log out the user before importing.",
-                    "Profile In Use");
+                    string.Format(_loc["Shared.Dialog_ProfileInUse_Message"], conflictInfo.Username),
+                    _loc["Shared.Dialog_ProfileInUse_Title"]);
             }
 
-            var result = ThemedMessageBoxWindow.Show(message, "Profile Already Exists", 
+            var result = ThemedMessageBoxWindow.Show(message, _loc["Shared.Dialog_ProfileExists_Title"], 
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
 
             return new MergeDetectionResult

@@ -20,6 +20,7 @@
 // ============================================================================
 
 using System.Runtime.InteropServices;
+using OpenWizz.UI.Resources;
 
 namespace OpenWizz.UI.Services;
 
@@ -936,12 +937,13 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 OperationCompleted?.Invoke(this, operation);
                 
                 // Show notification for completed operation
+                var loc = LocalizationManager.Instance;
                 string notificationTitle = operation is ExportOperation 
-                    ? "Export Complete" 
-                    : "Import Complete";
+                    ? loc["Queue.Queue_ExportComplete"] 
+                    : loc["Queue.Queue_ImportComplete"];
                 string notificationMessage = operation is ExportOperation exportOp
-                    ? $"Profile '{exportOp.Username}' has been exported successfully."
-                    : $"Profile has been imported to '{((ImportOperation)operation).TargetUsername}' successfully.";
+                    ? string.Format(loc["Queue.Queue_ExportSuccess"], exportOp.Username)
+                    : string.Format(loc["Queue.Queue_ImportSuccess"], ((ImportOperation)operation).TargetUsername);
                 
                 NotificationService.ShowNotification(notificationTitle, notificationMessage, playSound: true);
                 
@@ -949,20 +951,20 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 if (operation is ImportOperation importOp)
                 {
                     VerifyImportSecurity(importOp);
+                    CleanupPostImportFiles(importOp.TargetUsername);
                 }
                 
                 // CRITICAL: Show warning if temporary password was set (fallback scenario)
                 if (operation is ImportOperation importOpTemp && result.TemporaryPasswordSet)
                 {
-                    string message = $"Import completed but a temporary password was set!\n\n" +
-                                    $"Username: {importOpTemp.TargetUsername}\n" +
-                                    $"Password: {result.TemporaryPassword}\n\n" +
-                                    $"IMPORTANT: The user must change this password at first login.\n\n" +
-                                    $"This happened because Windows password policy requires a password but none was provided during import.";
-                    
-                    System.Windows.MessageBox.Show(
+                    string message = string.Format(
+                        loc["Shared.Message_TempPassword_Body"],
+                        importOpTemp.TargetUsername,
+                        result.TemporaryPassword);
+
+                    Views.ThemedMessageBoxWindow.Show(
                         message,
-                        "Temporary Password Set",
+                        loc["Shared.Message_TempPassword_Title"],
                         System.Windows.MessageBoxButton.OK,
                         System.Windows.MessageBoxImage.Warning);
                 }
@@ -976,12 +978,13 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 OperationFailed?.Invoke(this, operation);
                 
                 // Show notification for failed operation
+                var failLoc = LocalizationManager.Instance;
                 string notificationTitle = operation is ExportOperation 
-                    ? "Export Failed" 
-                    : "Import Failed";
+                    ? failLoc["Queue.Queue_ExportFailed"] 
+                    : failLoc["Queue.Queue_ImportFailed"];
                 string notificationMessage = operation is ExportOperation exportOp
-                    ? $"Failed to export profile '{exportOp.Username}': {result.ErrorMessage}"
-                    : $"Failed to import profile: {result.ErrorMessage}";
+                    ? string.Format(failLoc["Queue.Queue_ExportFailedMessage"], exportOp.Username, result.ErrorMessage)
+                    : string.Format(failLoc["Queue.Queue_ImportFailedMessage"], result.ErrorMessage);
                 
                 NotificationService.ShowNotification(notificationTitle, notificationMessage, playSound: true);
                 NotificationService.PlayErrorSound();
@@ -1061,18 +1064,19 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             if (!verifyResult.Success && !verifyResult.VerificationPassed)
             {
                 string ntuserPath = System.IO.Path.Combine(profilePath, "NTUSER.DAT");
-                string warningMessage = $"SECURITY WARNING: SYSTEM access verification failed for user '{importOp.TargetUsername}'.\n\n" +
-                                       $"This may cause 'Access Denied' or 'Group Policy Client' errors during login.\n\n" +
-                                       $"You may need to manually fix permissions on:\n{ntuserPath}\n\n" +
-                                       $"See the logs for detailed error information.";
-                
+                var secLoc = LocalizationManager.Instance;
+                string warningMessage = string.Format(
+                    secLoc["Shared.Message_SecurityWarning_Body"],
+                    importOp.TargetUsername,
+                    ntuserPath);
+
                 Debug.WriteLine($"SECURITY VERIFICATION FAILED: {warningMessage}");
-                
+
                 Application.Current.Dispatcher.Invoke(() =>
                 {
-                    System.Windows.MessageBox.Show(
+                    Views.ThemedMessageBoxWindow.Show(
                         warningMessage,
-                        "Security Verification Warning",
+                        secLoc["Shared.Message_SecurityWarning_Title"],
                         System.Windows.MessageBoxButton.OK,
                         System.Windows.MessageBoxImage.Warning);
                 });
@@ -1093,6 +1097,95 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         {
             Debug.WriteLine($"Error during security verification: {ex.Message}");
             // Don't show popup for exceptions - just log them
+        }
+    }
+
+    /// <summary>
+    /// Cleans up migration report files and desktop.ini from the imported profile.
+    /// </summary>
+    private static void CleanupPostImportFiles(string targetUsername)
+    {
+        try
+        {
+            string usersFolder = System.IO.Path.GetDirectoryName(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
+                ?? @"C:\Users";
+            string profilePath = System.IO.Path.Combine(usersFolder, targetUsername);
+            profilePath = System.IO.Path.GetFullPath(profilePath);
+
+            if (!System.IO.Directory.Exists(profilePath))
+            {
+                return;
+            }
+
+            string[] unwantedPatterns =
+            [
+                "MigrationReport*.html",
+                "MigrationReport*.txt",
+                "MigrationReport*.log",
+                "migration_report*.*"
+            ];
+
+            int cleanedCount = 0;
+
+            // Clean profile root
+            foreach (var pattern in unwantedPatterns)
+            {
+                try
+                {
+                    var files = System.IO.Directory.GetFiles(profilePath, pattern, System.IO.SearchOption.TopDirectoryOnly);
+                    foreach (var file in files)
+                    {
+                        try
+                        {
+                            System.IO.File.SetAttributes(file, System.IO.FileAttributes.Normal);
+                            System.IO.File.Delete(file);
+                            cleanedCount++;
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"Failed to delete {file}: {ex.Message}");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Error enumerating {pattern}: {ex.Message}");
+                }
+            }
+
+            // Clean desktop.ini from Desktop folder if recently created
+            string desktopPath = System.IO.Path.Combine(profilePath, "Desktop");
+            if (System.IO.Directory.Exists(desktopPath))
+            {
+                string desktopIni = System.IO.Path.Combine(desktopPath, "desktop.ini");
+                if (System.IO.File.Exists(desktopIni))
+                {
+                    var fi = new System.IO.FileInfo(desktopIni);
+                    if (fi.LastWriteTime > DateTime.Now.AddHours(-1))
+                    {
+                        try
+                        {
+                            System.IO.File.SetAttributes(desktopIni, System.IO.FileAttributes.Normal);
+                            System.IO.File.Delete(desktopIni);
+                            cleanedCount++;
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"Failed to delete desktop.ini: {ex.Message}");
+                        }
+                    }
+                }
+            }
+
+            if (cleanedCount > 0)
+            {
+                Debug.WriteLine($"Post-import cleanup: removed {cleanedCount} artifact(s) from {targetUsername}'s profile");
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Error during post-import file cleanup: {ex.Message}");
         }
     }
 

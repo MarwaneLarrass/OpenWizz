@@ -21,12 +21,11 @@ namespace Diagnostics {
     // ========================================================================
     // Critical Dependencies
     // ========================================================================
+    // Only application-specific DLLs that must exist in the app directory.
+    // System DLLs (kernel32, advapi32, etc.) live in System32 and must NOT
+    // be listed here — CheckCriticalFiles looks in the app directory only.
     const wchar_t* EarlyDiagnostics::CRITICAL_DLLS[] = {
         L"OpenWizz.dll",
-        L"kernel32.dll",
-        L"advapi32.dll",
-        L"shell32.dll",
-        L"user32.dll",
         nullptr
     };
 

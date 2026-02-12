@@ -105,31 +105,25 @@ namespace OpenWizz.UI.Views
         public static (string Password, bool Cancelled) Show(Window owner, string archiveName)
         {
             var dialog = new PasswordInputDialog(archiveName);
-            
-            // Always set Topmost to ensure dialog appears above the application
-            dialog.Topmost = true;
-            
-            // Set owner and position
+
             if (owner != null)
             {
                 dialog.Owner = owner;
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
-            else if (Application.Current?.MainWindow != null)
+            else if (Application.Current?.MainWindow is { IsLoaded: true } mainWindow)
             {
-                dialog.Owner = Application.Current.MainWindow;
+                dialog.Owner = mainWindow;
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
             else
             {
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                dialog.Topmost = true;
             }
-            
-            // After Topmost shows the dialog, disable it so it doesn't stay on top forever
-            dialog.Activated += (s, e) => { dialog.Topmost = false; };
-            
+
             dialog.ShowDialog();
-            
+
             return (dialog.Password, dialog.IsCancelled);
         }
     }

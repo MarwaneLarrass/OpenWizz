@@ -39,30 +39,30 @@ public partial class ImportViewModel
     {
         if (string.IsNullOrWhiteSpace(ArchivePath))
         {
-            _dialogService.ShowWarning("Please select an archive file first.");
+            _dialogService.ShowWarning(_loc["Import.Import_SelectArchiveFirst"]);
             return;
         }
 
         if (!File.Exists(ArchivePath))
         {
-            _dialogService.ShowWarning("The selected archive file does not exist.");
+            _dialogService.ShowWarning(_loc["Import.Import_ArchiveNotExist"]);
             return;
         }
 
         try
         {
-            StatusText = "Loading archive preview...";
-            
+            StatusText = _loc["Shared.Status_Preparing"];
+
             await ArchivePreviewDialog.ShowPreviewAsync(
                 Application.Current.MainWindow, 
                 ArchivePath);
-                
-            StatusText = "Preview closed";
+
+            StatusText = _loc["Shared.Status_Ready"];
         }
         catch (Exception ex)
         {
-            StatusText = $"Preview failed: {ex.Message}";
-            _dialogService.ShowError($"Failed to preview archive:\n{ex.Message}");
+            StatusText = $"{_loc["Shared.Common_Error"]}: {ex.Message}";
+            _dialogService.ShowError(string.Format(_loc["Import.Import_PreviewFailed"], ex.Message));
         }
     }
 
@@ -82,19 +82,19 @@ public partial class ImportViewModel
     {
         if (string.IsNullOrWhiteSpace(ArchivePath))
         {
-            _dialogService.ShowWarning("Please select an archive file first.");
+            _dialogService.ShowWarning(_loc["Import.Import_SelectArchiveFirst"]);
             return;
         }
 
         if (!File.Exists(ArchivePath))
         {
-            _dialogService.ShowWarning("The selected archive file does not exist.");
+            _dialogService.ShowWarning(_loc["Import.Import_ArchiveNotExist"]);
             return;
         }
 
         try
         {
-            StatusText = "Verifying archive integrity...";
+            StatusText = _loc["Import.Import_CheckingIntegrity"];
             IsImporting = true; // Reuse to disable UI
 
             var result = await _advancedService.VerifyArchiveAsync(
@@ -103,7 +103,7 @@ public partial class ImportViewModel
 
             if (result.Success)
             {
-                string message = $"✅ Archive verified successfully!\n\n" +
+                string message = $"✅ {_loc["Import.Import_Verify_CompleteTitle"]}\n\n" +
                                $"Files verified: {result.VerifiedOK:N0}\n" +
                                $"Archive size: {FormatSize(result.ArchiveSize)}\n";
 
@@ -117,7 +117,7 @@ public partial class ImportViewModel
 
                 ModernMessageBox.Show(
                     message,
-                    "Verification Complete",
+                    _loc["Import.Import_Verify_CompleteTitle"],
                     ModernMessageBoxType.Success,
                     ModernMessageBoxButtons.OK,
                     Application.Current.MainWindow);
@@ -142,7 +142,7 @@ public partial class ImportViewModel
 
                 ModernMessageBox.Show(
                     message,
-                    "Verification Failed",
+                    _loc["Import.Import_Verify_FailedTitle"],
                     ModernMessageBoxType.Error,
                     ModernMessageBoxButtons.OK,
                     Application.Current.MainWindow);
@@ -153,7 +153,7 @@ public partial class ImportViewModel
         catch (Exception ex)
         {
             StatusText = $"Verification error: {ex.Message}";
-            _dialogService.ShowError($"Failed to verify archive:\n{ex.Message}");
+            _dialogService.ShowError(string.Format(_loc["Import.Import_VerifyFailed"], ex.Message));
         }
         finally
         {
@@ -177,21 +177,21 @@ public partial class ImportViewModel
     {
         if (string.IsNullOrWhiteSpace(ArchivePath))
         {
-            _dialogService.ShowWarning("Please select an archive file first.");
+            _dialogService.ShowWarning(_loc["Import.Import_SelectArchiveFirst"]);
             return;
         }
 
         string targetUsername = UseExistingUser ? SelectedExistingUser : NewAccountName;
-        
+
         if (string.IsNullOrWhiteSpace(targetUsername))
         {
-            _dialogService.ShowWarning("Please select or create a target user account first.");
+            _dialogService.ShowWarning(_loc["Import.Import_SelectUserFirst"]);
             return;
         }
 
         try
         {
-            StatusText = "Scanning for conflicts...";
+            StatusText = _loc["Import.Import_ScanningConflicts"];
             IsImporting = true;
 
             // Get target profile path
@@ -202,10 +202,8 @@ public partial class ImportViewModel
 
             if (!Directory.Exists(targetProfilePath))
             {
-                _dialogService.ShowInfo(
-                    "Target profile does not exist yet.\n" +
-                    "No conflicts will occur during import.");
-                StatusText = "No conflicts - new profile";
+                _dialogService.ShowInfo(_loc["Import.Import_NoTargetProfile"]);
+                StatusText = _loc["Shared.Status_Ready"];
                 return;
             }
 
@@ -217,17 +215,16 @@ public partial class ImportViewModel
 
             if (conflicts == null)
             {
-                StatusText = "Conflict scan failed";
-                _dialogService.ShowError("Failed to scan for conflicts.");
+                StatusText = _loc["Import.Import_ConflictScanFailed"];
+                _dialogService.ShowError(_loc["Import.Import_ConflictScanFailed"]);
                 return;
             }
 
             if (conflicts.TotalConflicts == 0)
             {
                 ModernMessageBox.Show(
-                    "No conflicts detected!\n\n" +
-                    "All files can be imported without overwriting existing data.",
-                    "No Conflicts",
+                    _loc["Import.Import_NoConflictsMessage"],
+                    _loc["Import.Import_NoConflictsTitle"],
                     ModernMessageBoxType.Success,
                     ModernMessageBoxButtons.OK,
                     Application.Current.MainWindow);
@@ -251,9 +248,8 @@ public partial class ImportViewModel
                 // TODO: Implement conflict resolution storage/application
                 
                 ModernMessageBox.Show(
-                    $"Conflict resolutions saved.\n\n" +
-                    $"These will be applied during the next import.",
-                    "Resolutions Saved",
+                    string.Format(_loc["Import.Import_ConflictsSavedMessage"], resolutions.Count),
+                    _loc["Import.Import_ConflictsSavedTitle"],
                     ModernMessageBoxType.Information,
                     ModernMessageBoxButtons.OK,
                     Application.Current.MainWindow);
@@ -266,7 +262,7 @@ public partial class ImportViewModel
         catch (Exception ex)
         {
             StatusText = $"Conflict scan error: {ex.Message}";
-            _dialogService.ShowError($"Failed to check conflicts:\n{ex.Message}");
+            _dialogService.ShowError(string.Format(_loc["Import.Import_ConflictCheckFailed"], ex.Message));
         }
         finally
         {

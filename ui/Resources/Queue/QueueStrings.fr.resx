@@ -93,4 +93,28 @@
   <data name="Queue_RemoveTooltip" xml:space="preserve">
     <value>Retirer de la file</value>
   </data>
+  <data name="Queue_ExportComplete" xml:space="preserve">
+    <value>Exportation terminée</value>
+  </data>
+  <data name="Queue_ImportComplete" xml:space="preserve">
+    <value>Importation terminée</value>
+  </data>
+  <data name="Queue_ExportFailed" xml:space="preserve">
+    <value>Échec de l'exportation</value>
+  </data>
+  <data name="Queue_ImportFailed" xml:space="preserve">
+    <value>Échec de l'importation</value>
+  </data>
+  <data name="Queue_ExportSuccess" xml:space="preserve">
+    <value>Le profil '{0}' a été exporté avec succès.</value>
+  </data>
+  <data name="Queue_ImportSuccess" xml:space="preserve">
+    <value>Le profil a été importé vers '{0}' avec succès.</value>
+  </data>
+  <data name="Queue_ExportFailedMessage" xml:space="preserve">
+    <value>Échec de l'exportation du profil '{0}' : {1}</value>
+  </data>
+  <data name="Queue_ImportFailedMessage" xml:space="preserve">
+    <value>Échec de l'importation du profil : {0}</value>
+  </data>
 </root>

@@ -430,22 +430,11 @@ WindowStartupLocation="CenterScreen"
                                             <Button x:Name="VerifyArchiveButton"
                                                     Style="{DynamicResource SecondaryButton}"
                                                     Click="VerifyArchive_Click"
-                                                    Margin="0,0,8,0"
                                                     ToolTip="{res:Localized Import.Import_VerifyTooltip}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
                                                                VerticalAlignment="Center" Margin="0,0,6,0"/>
                                                     <TextBlock Text="{res:Localized Import.Import_Verify}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Button>
-                                            <Button x:Name="CheckConflictsButton"
-                                                    Style="{DynamicResource SecondaryButton}"
-                                                    Click="CheckConflicts_Click"
-                                                    ToolTip="{res:Localized Import.Import_CheckConflictsTooltip}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
-                                                               VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{res:Localized Import.Import_CheckConflicts}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
@@ -554,7 +543,7 @@ WindowStartupLocation="CenterScreen"
                                                 </StackPanel>
 
                                                 <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="Format" FontSize="11" 
+                                                    <TextBlock Text="{res:Localized Import.Import_Format}" FontSize="11" 
                                                                Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                     <TextBlock x:Name="ArchiveFormatText" Text="-" FontSize="16" 
                                                                FontWeight="Bold" Foreground="{DynamicResource PrimaryBrush}"/>
@@ -567,12 +556,12 @@ WindowStartupLocation="CenterScreen"
                                                             Style="{DynamicResource SecondaryButton}"
                                                             Padding="12,8"
                                                             Click="EnterArchivePassword_Click"
-                                                            ToolTip="This archive is password protected">
+                                                            ToolTip="{res:Localized Import.Import_PasswordProtectedTooltip}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
                                                                        VerticalAlignment="Center" Margin="0,0,6,0"
                                                                        Foreground="{DynamicResource WarningBrush}"/>
-                                                            <TextBlock Text="Enter Password" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{res:Localized Import.Import_EnterPasswordButton}" VerticalAlignment="Center"/>
                                                         </StackPanel>
                                                     </Button>
                                                 </StackPanel>
@@ -690,11 +679,11 @@ WindowStartupLocation="CenterScreen"
                                                 Padding="12">
                                             <StackPanel>
                                                 <!-- Domain Name Field (auto-filled from archive) -->
-                                                <TextBlock Text="Domain Name (optional)" FontSize="12" 
+                                                <TextBlock Text="{res:Localized Import.Import_DomainNameOptional}" FontSize="12" 
                                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                                 <TextBox x:Name="DomainNameBox"
                                                          Margin="0,0,0,12"
-                                                         ToolTip="Leave empty for local account, or specify domain name for domain accounts (auto-filled from archive if detected)">
+                                                         ToolTip="{res:Localized Import.Import_DomainNameTooltip}">
                                                     <TextBox.Style>
                                                         <Style TargetType="TextBox" BasedOn="{StaticResource ModernTextBox}">
                                                             <Style.Triggers>
@@ -707,7 +696,7 @@ WindowStartupLocation="CenterScreen"
                                                                                         <TextBlock Text="&#xE8AD;" FontFamily="Segoe MDL2 Assets" 
                                                                                                    Foreground="#94A3B8" FontSize="12" 
                                                                                                    VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                                                        <TextBlock Text="Local account (no domain)" 
+                                                                                        <TextBlock Text="{res:Localized Import.Import_DomainNamePlaceholder}" 
                                                                                                    Foreground="#94A3B8"/>
                                                                                     </StackPanel>
                                                                                 </VisualBrush.Visual>
@@ -721,15 +710,15 @@ WindowStartupLocation="CenterScreen"
                                                 </TextBox>
 
                                                 <!-- Account Name Field (auto-filled from archive) -->
-                                                <TextBlock Text="Account Name" FontSize="12" 
+                                                <TextBlock Text="{res:Localized Import.Import_AccountName}" FontSize="12" 
                                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                                 <TextBox x:Name="NewAccountNameBox" Style="{DynamicResource ModernTextBox}"
                                                          Margin="0,0,0,12"
                                                          TextChanged="NewAccountNameBox_TextChanged"
-                                                         ToolTip="Username for the new local account (auto-filled from source account name)"/>
+                                                         ToolTip="{res:Localized Import.Import_AccountNameTooltip}"/>
                                                 
                                                 <!-- Account Password Field (OPTIONAL - for Windows login) -->
-                                                <TextBlock Text="Account Password (optional)" FontSize="12" 
+                                                <TextBlock Text="{res:Localized Import.Import_AccountPasswordOptional}" FontSize="12" 
                                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                                 <PasswordBox x:Name="NewAccountPasswordBox" 
                                                              Height="40"
@@ -739,13 +728,13 @@ WindowStartupLocation="CenterScreen"
                                                              Background="{DynamicResource SurfaceBrush}"
                                                              Foreground="{DynamicResource TextPrimaryBrush}"
                                                              BorderBrush="{DynamicResource BorderBrush}"
-                                                             ToolTip="Password for Windows login. Leave empty for passwordless account (if policy allows)."/>
+                                                             ToolTip="{res:Localized Import.Import_AccountPasswordTooltip}"/>
                                                 <TextBlock FontSize="10" 
                                                            Foreground="{DynamicResource TextSecondaryBrush}" 
                                                            TextWrapping="Wrap"
                                                            Margin="0,0,0,12">
                                                     <Run Text="&#xE946;" FontFamily="Segoe MDL2 Assets"/>
-                                                    <Run Text=" Leave empty for passwordless account. Not the archive decryption password."/>
+                                                    <Run Text="{res:Localized Import.Import_PasswordHint}"/>
                                                 </TextBlock>
                                                 
                                                 <TextBlock Text="{res:Localized Import.Import_NewAccountSettings}" FontSize="11" 
@@ -754,7 +743,7 @@ WindowStartupLocation="CenterScreen"
                                                 <CheckBox x:Name="MakeAdministratorCheck" 
                                                           Content="{res:Localized Import.Import_MakeAdministrator}"
                                                           Margin="0,0,0,8"
-                                                          ToolTip="Grant administrator privileges to the new account"/>
+                                                          ToolTip="{res:Localized Import.Import_MakeAdminTooltip}"/>
                                                 <!-- MergeProfileCheck removed - merge detection is handled via dialog when profile exists -->
                                             </StackPanel>
                                         </Border>
@@ -778,7 +767,7 @@ WindowStartupLocation="CenterScreen"
                                                     <Button x:Name="RefreshUsersButton" Grid.Column="1"
                                                             Style="{DynamicResource SecondaryButton}"
                                                             Click="RefreshUsersButton_Click"
-                                                            ToolTip="Refresh user list">
+                                                            ToolTip="{res:Localized Import.Import_RefreshUsersTooltip}">
                                                         <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12"/>
                                                     </Button>
                                                 </Grid>
@@ -829,78 +818,78 @@ WindowStartupLocation="CenterScreen"
 
                                             <!-- Left Column - User Folders -->
                                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                                <TextBlock Text="User Folders" FontSize="13" FontWeight="SemiBold"
+                                                <TextBlock Text="{res:Localized Import.Import_UserFoldersTitle}" FontSize="13" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
 
                                                 <CheckBox x:Name="ImportDocumentsCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Documents" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_Documents}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportDesktopCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Desktop" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_Desktop}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportDownloadsCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Downloads" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_Downloads}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportPicturesCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Pictures" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_Pictures}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportVideosCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Videos" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_Videos}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportMusicCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Music" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_Music}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportFavoritesCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Favorites" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_Favorites}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
 
-                                                <TextBlock Text="Application Data" FontSize="13" FontWeight="SemiBold"
+                                                <TextBlock Text="{res:Localized Import.Import_AppDataTitle}" FontSize="13" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,12"/>
 
                                                 <CheckBox x:Name="ImportAppDataRoamingCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="AppData (Roaming)" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_AppDataRoaming}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportAppDataLocalCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="AppData (Local)" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_AppDataLocal}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportAppDataLocalLowCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="AppData (LocalLow)" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_AppDataLocalLow}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                             </StackPanel>
 
                                             <!-- Right Column - System Settings & Quick Presets -->
                                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                                <TextBlock Text="System Settings" FontSize="13" FontWeight="SemiBold"
+                                                <TextBlock Text="{res:Localized Import.Import_SystemSettingsTitle}" FontSize="13" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
 
                                                 <CheckBox x:Name="ImportRegistryCheck" IsChecked="False" Margin="0,0,0,8">
@@ -912,23 +901,23 @@ WindowStartupLocation="CenterScreen"
                                                     </CheckBox.ToolTip>
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Registry Settings" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_RegistrySettings}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="ImportWiFiCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE701;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="WiFi Networks" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_WiFiNetworks}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
 
-                                                <TextBlock Text="Additional Options" FontSize="13" FontWeight="SemiBold"
+                                                <TextBlock Text="{res:Localized Import.Import_AdditionalOptionsTitle}" FontSize="13" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,12"/>
 
                                                 <CheckBox x:Name="CreateBackupCheck" IsChecked="True" Margin="0,0,0,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Create Backup Before Import" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_CreateBackup}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <CheckBox x:Name="RepairAppXCheck" IsChecked="True" Margin="0,0,0,8">
@@ -939,7 +928,7 @@ WindowStartupLocation="CenterScreen"
                                                     </CheckBox.ToolTip>
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Auto-Repair Windows Apps" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{res:Localized Import.Import_AutoRepairApps}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 
@@ -956,37 +945,37 @@ WindowStartupLocation="CenterScreen"
                                                 </CheckBox>
 
                                                 <!-- Quick Presets -->
-                                                <TextBlock Text="Quick Presets" FontSize="13" FontWeight="SemiBold"
+                                                <TextBlock Text="{res:Localized Import.Import_QuickPresetsTitle}" FontSize="13" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,8"/>
                                                 <StackPanel Orientation="Horizontal">
                                                     <Button Style="{DynamicResource SecondaryButton}"
                                                             Padding="8,4"
                                                             Margin="0,0,4,0"
                                                             Click="ApplyEssentialPreset_Click"
-                                                            ToolTip="Documents, Desktop, AppData only">
+                                                            ToolTip="{res:Localized Import.Import_EssentialPresetTooltip}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="Essential" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{res:Localized Import.Import_PresetEssential}" VerticalAlignment="Center"/>
                                                         </StackPanel>
                                                     </Button>
                                                     <Button Style="{DynamicResource SecondaryButton}"
                                                             Padding="8,4"
                                                             Margin="4,0,4,0"
                                                             Click="ApplyQuickPreset_Click"
-                                                            ToolTip="Essential folders without media">
+                                                            ToolTip="{res:Localized Import.Import_QuickPresetTooltip}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="Quick" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{res:Localized Import.Import_PresetQuick}" VerticalAlignment="Center"/>
                                                         </StackPanel>
                                                     </Button>
                                                     <Button Style="{DynamicResource SecondaryButton}"
                                                             Padding="8,4"
                                                             Margin="4,0,0,0"
                                                             Click="ApplyCompletePreset_Click"
-                                                            ToolTip="Everything including registry">
+                                                            ToolTip="{res:Localized Import.Import_CompletePresetTooltip}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="Complete" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{res:Localized Import.Import_PresetComplete}" VerticalAlignment="Center"/>
                                                         </StackPanel>
                                                     </Button>
                                                 </StackPanel>
@@ -1001,7 +990,7 @@ WindowStartupLocation="CenterScreen"
                                         CornerRadius="8" Padding="16" Margin="0,0,0,16">
                                     <StackPanel>
                                         <Grid Margin="0,0,0,8">
-                                            <TextBlock Text="Importing..." FontWeight="Medium"
+                                            <TextBlock Text="{res:Localized Import.Import_Importing}" FontWeight="Medium"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             <TextBlock x:Name="ImportProgressText" Text="0%" 
                                                        HorizontalAlignment="Right"
@@ -1041,7 +1030,7 @@ WindowStartupLocation="CenterScreen"
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
                                                VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBlock Text="Add to Queue" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{res:Localized Import.Import_AddToQueueButton}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             </StackPanel>

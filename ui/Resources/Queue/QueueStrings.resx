@@ -85,4 +85,28 @@
   <data name="Queue_RemoveTooltip" xml:space="preserve">
     <value>Remove from queue</value>
   </data>
+  <data name="Queue_ExportComplete" xml:space="preserve">
+    <value>Export Complete</value>
+  </data>
+  <data name="Queue_ImportComplete" xml:space="preserve">
+    <value>Import Complete</value>
+  </data>
+  <data name="Queue_ExportFailed" xml:space="preserve">
+    <value>Export Failed</value>
+  </data>
+  <data name="Queue_ImportFailed" xml:space="preserve">
+    <value>Import Failed</value>
+  </data>
+  <data name="Queue_ExportSuccess" xml:space="preserve">
+    <value>Profile '{0}' has been exported successfully.</value>
+  </data>
+  <data name="Queue_ImportSuccess" xml:space="preserve">
+    <value>Profile has been imported to '{0}' successfully.</value>
+  </data>
+  <data name="Queue_ExportFailedMessage" xml:space="preserve">
+    <value>Failed to export profile '{0}': {1}</value>
+  </data>
+  <data name="Queue_ImportFailedMessage" xml:space="preserve">
+    <value>Failed to import profile: {0}</value>
+  </data>
 </root>

@@ -1,5 +1,110 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
   </resheader>
@@ -16,7 +121,7 @@
     <value>OpenWizz</value>
   </data>
   <data name="App_Subtitle" xml:space="preserve">
-    <value>Herramienta de Migración de Perfiles - Alpha 0.3</value>
+    <value>Herramienta de Migración de Perfiles - BETA 3</value>
   </data>
   <data name="App_Title" xml:space="preserve">
     <value>OpenWizz</value>
@@ -201,6 +306,14 @@
   <data name="Menu_Settings" xml:space="preserve">
     <value>Configuración</value>
   </data>
+  <data name="Message_AccountDisabledFixed" xml:space="preserve">
+    <value>Account &amp;apos;{0}&amp;apos; was disabled and has been automatically enabled.</value>
+    <comment>TODO: Translate to Spanish</comment>
+  </data>
+  <data name="Message_AccountLockedFixed" xml:space="preserve">
+    <value>Account &amp;apos;{0}&amp;apos; was locked and has been automatically unlocked.</value>
+    <comment>TODO: Translate to Spanish</comment>
+  </data>
   <data name="Message_AddedToQueue" xml:space="preserve">
     <value>'{0}' agregado a la cola de exportación</value>
   </data>
@@ -229,6 +342,27 @@
     <value>Perfil exportado exitosamente a:
 {0}</value>
   </data>
+  <data name="Message_GoToQueueNow" xml:space="preserve">
+    <value>¿Desea ir a la pestaña de Cola ahora?</value>
+  </data>
+  <data name="Message_GroupPolicyBlocked" xml:space="preserve">
+    <value>Iniciar sesión en la cuenta &amp;apos;{0}&amp;apos; puede fallar debido a restricciones de política de grupo.
+
+OpenWizz intentó configurar automáticamente los derechos de inicio de sesión, pero algunas restricciones pueden persistir.
+
+Acciones recomendadas:
+1. Compruebe que la cuenta no está desactivada
+2. Conceder manualmente &amp;apos;Iniciar sesión en local&amp;apos; derecho
+3. Compruebe las políticas del grupo local (gpedit.msc)
+4. Reinicie el ordenador después de la importación
+
+ ¿Le gustaría ver instrucciones detalladas de solución de problemas?</value>
+    <comment>TODO: Translate to Spanish</comment>
+  </data>
+  <data name="Message_GroupPolicyWarning" xml:space="preserve">
+    <value>WARNING: Group Policy Issue</value>
+    <comment>TODO: Translate to Spanish</comment>
+  </data>
   <data name="Message_ImportFailed" xml:space="preserve">
     <value>Importación fallida: {0}</value>
   </data>
@@ -251,14 +385,39 @@ Algunos elementos se han actualizado automáticamente. Para que todos los cambio
   <data name="Message_LanguageChangeFailed" xml:space="preserve">
     <value>Error al cambiar idioma: {0}</value>
   </data>
+  <data name="Message_LogonRightsConfigured" xml:space="preserve">
+    <value>Logon rights successfully configured for &amp;apos;{0}&amp;apos;.
+
+If you still experience login issues, restart your computer.</value>
+    <comment>TODO: Translate to Spanish</comment>
+  </data>
+  <data name="Message_LogonRightsFailed" xml:space="preserve">
+    <value>Failed to configure logon rights for &amp;apos;{0}&amp;apos;.
+
+You may need to manually configure:
+1. Open &amp;apos;secpol.msc&amp;apos; (Local Security Policy)
+2. Go to: Local Policies &amp;gt; User Rights Assignment
+3. Double-click &amp;apos;Allow log on locally&amp;apos;
+4. Add user &amp;apos;{0}&amp;apos;
+5. Click OK and restart</value>
+    <comment>TODO: Translate to Spanish</comment>
+  </data>
   <data name="Message_NoProfiles" xml:space="preserve">
     <value>No se encontraron perfiles</value>
   </data>
   <data name="Message_PasswordIncorrect" xml:space="preserve">
     <value>Contraseña incorrecta.</value>
   </data>
+  <data name="Message_ProfileAddedToQueue" xml:space="preserve">
+    <value>Profile &amp;apos;{0}&amp;apos; has been added to the export queue.</value>
+    <comment>TODO: Translate to Spanish</comment>
+  </data>
   <data name="Message_ProfileNotInStartMenu" xml:space="preserve">
     <value>Perfil importado, pero puede que no aparezca en el menú Inicio hasta el próximo inicio de sesión.</value>
+  </data>
+  <data name="Message_ProfilesAddedToQueue" xml:space="preserve">
+    <value>{0} profiles have been added to the export queue:</value>
+    <comment>TODO: Translate to Spanish</comment>
   </data>
   <data name="Message_QueueComplete" xml:space="preserve">
     <value>¡Procesamiento de cola completado!</value>
@@ -392,6 +551,24 @@ Algunos elementos se han actualizado automáticamente. Para que todos los cambio
   <data name="Splash_StartupFailed" xml:space="preserve">
     <value>Inicio fallido</value>
   </data>
+  <data name="Splash_Subtitle" xml:space="preserve">
+    <value>Herramienta de Migración de Perfiles BETA 1</value>
+  </data>
+  <data name="Splash_Initializing" xml:space="preserve">
+    <value>Inicializando...</value>
+  </data>
+  <data name="Splash_PleaseWait" xml:space="preserve">
+    <value>Por favor espere...</value>
+  </data>
+  <data name="Splash_Copyright" xml:space="preserve">
+    <value>(c) 2024-2026 Colaboradores de OpenWizz</value>
+  </data>
+  <data name="Dialog_MessageBox_DefaultTitle" xml:space="preserve">
+    <value>Mensaje</value>
+  </data>
+  <data name="Dialog_MessageBox_DefaultMessage" xml:space="preserve">
+    <value>El contenido del mensaje va aquí</value>
+  </data>
   <data name="Status_AddedToQueue" xml:space="preserve">
     <value>Añadido a la cola</value>
   </data>
@@ -430,6 +607,9 @@ Algunos elementos se han actualizado automáticamente. Para que todos los cambio
   </data>
   <data name="Status_Scanning" xml:space="preserve">
     <value>Analizando perfiles...</value>
+  </data>
+  <data name="Status_Preparing" xml:space="preserve">
+    <value>Preparación...</value>
   </data>
   <data name="Status_Unknown" xml:space="preserve">
     <value>Desconocido</value>
@@ -484,60 +664,6 @@ Algunos elementos se han actualizado automáticamente. Para que todos los cambio
   </data>
   <data name="Validation_TargetUser" xml:space="preserve">
     <value>Usuario destino</value>
-  </data>
-  <data name="Message_AccountDisabledFixed" xml:space="preserve">
-    <value>Account &amp;apos;{0}&amp;apos; was disabled and has been automatically enabled.</value>
-    <comment>TODO: Translate to Spanish</comment>
-  </data>
-  <data name="Message_AccountLockedFixed" xml:space="preserve">
-    <value>Account &amp;apos;{0}&amp;apos; was locked and has been automatically unlocked.</value>
-    <comment>TODO: Translate to Spanish</comment>
-  </data>
-  <data name="Message_GoToQueueNow" xml:space="preserve">
-    <value>¿Desea ir a la pestaña de Cola ahora?</value>
-  </data>
-  <data name="Message_GroupPolicyBlocked" xml:space="preserve">
-    <value>Login to account &amp;apos;{0}&amp;apos; may fail due to group policy restrictions.
-
-OpenWizz attempted to automatically configure logon rights, but some restrictions may persist.
-
-Recommended actions:
-1. Verify the account is not disabled
-2. Manually grant &amp;apos;Log on locally&amp;apos; right
-3. Check local group policies (gpedit.msc)
-4. Restart the computer after import
-
-Would you like to see detailed troubleshooting instructions?</value>
-    <comment>TODO: Translate to Spanish</comment>
-  </data>
-  <data name="Message_GroupPolicyWarning" xml:space="preserve">
-    <value>WARNING: Group Policy Issue</value>
-    <comment>TODO: Translate to Spanish</comment>
-  </data>
-  <data name="Message_LogonRightsConfigured" xml:space="preserve">
-    <value>Logon rights successfully configured for &amp;apos;{0}&amp;apos;.
-
-If you still experience login issues, restart your computer.</value>
-    <comment>TODO: Translate to Spanish</comment>
-  </data>
-  <data name="Message_LogonRightsFailed" xml:space="preserve">
-    <value>Failed to configure logon rights for &amp;apos;{0}&amp;apos;.
-
-You may need to manually configure:
-1. Open &amp;apos;secpol.msc&amp;apos; (Local Security Policy)
-2. Go to: Local Policies &amp;gt; User Rights Assignment
-3. Double-click &amp;apos;Allow log on locally&amp;apos;
-4. Add user &amp;apos;{0}&amp;apos;
-5. Click OK and restart</value>
-    <comment>TODO: Translate to Spanish</comment>
-  </data>
-  <data name="Message_ProfileAddedToQueue" xml:space="preserve">
-    <value>Profile &amp;apos;{0}&amp;apos; has been added to the export queue.</value>
-    <comment>TODO: Translate to Spanish</comment>
-  </data>
-  <data name="Message_ProfilesAddedToQueue" xml:space="preserve">
-    <value>{0} profiles have been added to the export queue:</value>
-    <comment>TODO: Translate to Spanish</comment>
   </data>
   <data name="Dialog_PasswordRequired_Title" xml:space="preserve">
     <value>Contraseña requerida</value>
@@ -635,31 +761,31 @@ You may need to manually configure:
   <data name="Dialog_Progress_PreparingDownload" xml:space="preserve">
     <value>Preparando descarga...</value>
   </data>
-  <data name="Splash_Subtitle" xml:space="preserve">
-    <value>Herramienta de Migración de Perfiles BETA 1</value>
-  </data>
-  <data name="Splash_Initializing" xml:space="preserve">
-    <value>Inicializando...</value>
-  </data>
-  <data name="Splash_PleaseWait" xml:space="preserve">
-    <value>Por favor espere...</value>
-  </data>
-  <data name="Splash_Copyright" xml:space="preserve">
-    <value>(c) 2024-2026 Colaboradores de OpenWizz</value>
-  </data>
-  <data name="Dialog_MessageBox_DefaultTitle" xml:space="preserve">
-    <value>Mensaje</value>
-  </data>
-  <data name="Dialog_MessageBox_DefaultMessage" xml:space="preserve">
-    <value>El contenido del mensaje va aquí</value>
-  </data>
   <data name="Common_Removed" xml:space="preserve">
     <value>Eliminado</value>
   </data>
   <data name="Queue_Cleared" xml:space="preserve">
     <value>Cola borrada</value>
   </data>
-  <data name="Status_Preparing" xml:space="preserve">
-    <value>Preparación...</value>
+  <data name="Dialog_CancelOperation_Title" xml:space="preserve">
+    <value>Cancelar operación</value>
+  </data>
+  <data name="Dialog_CancelOperation_Message" xml:space="preserve">
+    <value>Hay una operación en curso. ¿Está seguro de que desea cancelar?</value>
+  </data>
+  <data name="Common_PleaseWait" xml:space="preserve">
+    <value>Por favor espere...</value>
+  </data>
+  <data name="Common_Information" xml:space="preserve">
+    <value>Información</value>
+  </data>
+  <data name="Common_Warning" xml:space="preserve">
+    <value>Advertencia</value>
+  </data>
+  <data name="Common_Error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Common_Confirm" xml:space="preserve">
+    <value>Confirmar</value>
   </data>
 </root>

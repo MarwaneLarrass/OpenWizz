@@ -20,6 +20,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI;
 
@@ -72,11 +73,12 @@ public partial class MainWindow
     {
         if (_batchFiles.Count > 0)
         {
-            var result = MessageBox.Show(
+            var result = ThemedMessageBoxWindow.Show(
                 L("Message.ClearPending", _batchFiles.Count),
                 L("Message.Confirm"),
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+                MessageBoxImage.Question,
+                this);
 
             if (result == MessageBoxResult.Yes)
             {

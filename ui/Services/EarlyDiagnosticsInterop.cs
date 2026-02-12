@@ -150,9 +150,9 @@ namespace OpenWizz.UI.Services
             }
             catch (EntryPointNotFoundException ex)
             {
-                return CreateErrorReport(
-                    "Incompatible OpenWizz.dll",
-                    $"The native library is missing required functions: {ex.Message}. The DLL may be outdated.",
+                return CreateWarningReport(
+                    "Early diagnostics not available",
+                    $"The native library does not include early diagnostic functions: {ex.Message}. The DLL may be outdated.",
                     ex);
             }
             catch (Exception ex)
@@ -188,6 +188,24 @@ namespace OpenWizz.UI.Services
             report.Issues.Add(new DiagnosticIssue
             {
                 Severity = DiagnosticSeverity.Critical,
+                Category = "Early Diagnostics",
+                Title = title,
+                Description = description,
+                Exception = exception,
+                DetectedAt = DateTime.Now
+            });
+            return report;
+        }
+
+        /// <summary>
+        /// Create a warning report for non-critical diagnostics failures
+        /// </summary>
+        private static DiagnosticReport CreateWarningReport(string title, string description, Exception? exception = null)
+        {
+            var report = new DiagnosticReport();
+            report.Issues.Add(new DiagnosticIssue
+            {
+                Severity = DiagnosticSeverity.Warning,
                 Category = "Early Diagnostics",
                 Title = title,
                 Description = description,
