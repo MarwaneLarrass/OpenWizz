@@ -85,4 +85,28 @@
   <data name="Queue_RemoveTooltip" xml:space="preserve">
     <value>Quitar de la cola</value>
   </data>
+  <data name="Queue_ExportFailed" xml:space="preserve">
+    <value>Exportación fallida</value>
+  </data>
+  <data name="Queue_ImportSuccess" xml:space="preserve">
+    <value>El perfil se ha importado a '{0}' exitosamente.</value>
+  </data>
+  <data name="Queue_ImportFailedMessage" xml:space="preserve">
+    <value>Importación fallida: {0}</value>
+  </data>
+  <data name="Queue_ImportComplete" xml:space="preserve">
+    <value>Importación completada</value>
+  </data>
+  <data name="Queue_ImportFailed" xml:space="preserve">
+    <value>Importación fallida</value>
+  </data>
+  <data name="Queue_ExportSuccess" xml:space="preserve">
+    <value>El perfil '{0}' se ha exportado exitosamente.</value>
+  </data>
+  <data name="Queue_ExportComplete" xml:space="preserve">
+    <value>Exportación completada</value>
+  </data>
+  <data name="Queue_ExportFailedMessage" xml:space="preserve">
+    <value>Error al exportar perfil '{0}': {1}</value>
+  </data>
 </root>

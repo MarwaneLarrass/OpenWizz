@@ -67,7 +67,7 @@ public class DetailedProgress : INotifyPropertyChanged
         {
             get
             {
-                if (TotalBytes <= 0) return "Calculating...";
+                if (TotalBytes <= 0) return string.Empty;
                 return $"{FormatSize(BytesProcessed)} / {FormatSize(TotalBytes)}";
             }
         }
@@ -85,8 +85,8 @@ public class DetailedProgress : INotifyPropertyChanged
         }
         
         public string FilesProgressText => TotalFiles > 0 
-            ? $"{FilesProcessed:N0} / {TotalFiles:N0} files" 
-            : "Processing...";
+            ? $"{FilesProcessed:N0} / {TotalFiles:N0}"
+            : string.Empty;
         
         public double SpeedMBps
         {
@@ -107,9 +107,9 @@ public class DetailedProgress : INotifyPropertyChanged
             get
             {
                 if (EstimatedSecondsRemaining < 0) return string.Empty;
-                if (EstimatedSecondsRemaining < 60) return $"{EstimatedSecondsRemaining}s remaining";
-                if (EstimatedSecondsRemaining < 3600) return $"{EstimatedSecondsRemaining / 60}m remaining";
-                return $"{EstimatedSecondsRemaining / 3600}h {(EstimatedSecondsRemaining % 3600) / 60}m remaining";
+                if (EstimatedSecondsRemaining < 60) return $"{EstimatedSecondsRemaining}s";
+                if (EstimatedSecondsRemaining < 3600) return $"{EstimatedSecondsRemaining / 60}m {EstimatedSecondsRemaining % 60}s";
+                return $"{EstimatedSecondsRemaining / 3600}h {(EstimatedSecondsRemaining % 3600) / 60}m";
             }
         }
         

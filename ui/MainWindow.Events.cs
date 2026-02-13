@@ -121,15 +121,15 @@ public partial class MainWindow
             
             if (_selectedProfiles.Count > 1)
             {
-                SelectedProfileText.Text = L("Profiles.SelectedCount", _selectedProfiles.Count);
+                SelectedProfileText.Text = L("Profiles.Profiles_SelectedCount", _selectedProfiles.Count);
             }
             else if (_selectedProfile is not null)
             {
-                SelectedProfileText.Text = L("Profiles.Selected", _selectedProfile.Username, _selectedProfile.FormattedSize);
+                SelectedProfileText.Text = L("Profiles.Profiles_Selected", _selectedProfile.Username, _selectedProfile.FormattedSize);
             }
             else
             {
-                SelectedProfileText.Text = L("Profiles.NoSelection");
+                SelectedProfileText.Text = L("Profiles.Profiles_NoSelection");
             }
         }
 
@@ -168,7 +168,7 @@ public partial class MainWindow
                 // Show appropriate message
                 if (alreadyInQueueCount > 0 && addedCount == 0)
                 {
-                    ShowWarning(L("Message.AlreadyInQueue", _selectedProfiles[0].Username));
+                    ShowWarning(L("Shared.Message_AlreadyInQueue", _selectedProfiles[0].Username));
                 }
                 else if (addedCount > 0)
                 {
@@ -179,7 +179,7 @@ public partial class MainWindow
                     if (addedCount == 1)
                     {
                         profileList = _selectedProfiles[0].Username;
-                        message = L("Message.ProfileAddedToQueue", profileList);
+                        message = L("Shared.Message_ProfileAddedToQueue", profileList);
                     }
                     else
                     {
@@ -195,13 +195,13 @@ public partial class MainWindow
                             profileList += $"\n  ... and {addedCount - 10} more";
                         }
                         
-                        message = L("Message.ProfilesAddedToQueue", addedCount) + "\n\n" + profileList;
+                        message = L("Shared.Message_ProfilesAddedToQueue", addedCount) + "\n\n" + profileList;
                     }
                     
                     // Show confirmation dialog with option to go to Queue
                     var result = ThemedMessageBoxWindow.Show(
-                        message + "\n\n" + L("Message.GoToQueueNow"),
-                        L("Message.AddedToQueue"),
+                        message + "\n\n" + L("Shared.Message_GoToQueueNow"),
+                            L("Shared.Message_AddedToQueue"),
                         MessageBoxButton.YesNo,
                         MessageBoxImage.Information,
                         this);
@@ -213,7 +213,7 @@ public partial class MainWindow
                     }
                     else
                     {
-                        SetStatus(L("Message.AddedToQueue", $"{addedCount} profile{(addedCount > 1 ? "s" : "")}"), false);
+                        SetStatus(L("Shared.Message_AddedToQueue", $"{addedCount} profile{(addedCount > 1 ? "s" : "")}"), false);
                     }
                 }
             }
@@ -247,34 +247,34 @@ public partial class MainWindow
             
             // First confirmation - warning about what will be deleted
             var firstConfirmResult = ThemedMessageBoxWindow.Show(
-                L("Profiles.DeleteConfirm1", username, _selectedProfile.FormattedSize),
-                L("Profiles.DeleteProfile"),
+                L("Profiles.Profiles_DeleteConfirm1", username, _selectedProfile.FormattedSize),
+                L("Profiles.Profiles_DeleteProfile"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
                 this);
             
             if (firstConfirmResult != MessageBoxResult.Yes)
             {
-                SetStatus(L("Status.OperationCancelled"), false);
+                SetStatus(L("Shared.Operation_Cancelled"), false);
                 return;
             }
-            
-            // Second confirmation - require typing username
+
+            // Second confirmation
             var secondConfirmResult = ThemedMessageBoxWindow.Show(
-                L("Profiles.DeleteConfirm2", username),
-                L("Profiles.DeleteProfileFinal"),
+                L("Profiles.Profiles_DeleteConfirm2", username),
+                L("Profiles.Profiles_DeleteProfileFinal"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Stop,
                 this);
             
             if (secondConfirmResult != MessageBoxResult.Yes)
             {
-                SetStatus(L("Status.OperationCancelled"), false);
+                SetStatus(L("Shared.Operation_Cancelled"), false);
                 return;
             }
-            
+
             await DeleteSingleProfileAsync(username);
-    }
+        }
 
     #endregion
 }

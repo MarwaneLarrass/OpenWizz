@@ -744,6 +744,60 @@ You may need to manually configure:
   <data name="Dialog_ArchivePreview_Folders" xml:space="preserve">
     <value>Folders</value>
   </data>
+  <data name="Dialog_ArchivePreview_FolderTree" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColSize" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColModified" xml:space="preserve">
+    <value>Modified</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Encrypted" xml:space="preserve">
+    <value>🔒 Encrypted</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyButton" xml:space="preserve">
+    <value>Verify Integrity</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Verifying" xml:space="preserve">
+    <value>Verifying...</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifySuccess" xml:space="preserve">
+    <value>✅ Archive verified successfully!
+
+Files verified: {0}
+Time: {1}ms</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyFailed" xml:space="preserve">
+    <value>❌ Verification failed!
+
+Missing: {0}
+Corrupted: {1}
+Error: {2}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyResult" xml:space="preserve">
+    <value>Verification Result</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyError" xml:space="preserve">
+    <value>Verification failed:
+{0}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_LoadFailed" xml:space="preserve">
+    <value>Failed to load archive contents:
+{0}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoEntries" xml:space="preserve">
+    <value>Content preview unavailable</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoEntriesHint" xml:space="preserve">
+    <value>This archive uses a compressed format that does not support browsing without full extraction. Use "Verify Integrity" to validate the archive.</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoFolderData" xml:space="preserve">
+    <value>Folder structure not available for this archive format</value>
+  </data>
   <data name="Dialog_Progress_InstallingDependency" xml:space="preserve">
     <value>Installing Dependency</value>
   </data>
@@ -793,18 +847,6 @@ See the logs for detailed error information.</value>
   </data>
   <data name="Common_PleaseWait" xml:space="preserve">
     <value>Please wait...</value>
-  </data>
-  <data name="Common_Information" xml:space="preserve">
-    <value>Information</value>
-  </data>
-  <data name="Common_Warning" xml:space="preserve">
-    <value>Warning</value>
-  </data>
-  <data name="Common_Error" xml:space="preserve">
-    <value>Error</value>
-  </data>
-  <data name="Common_Confirm" xml:space="preserve">
-    <value>Confirm</value>
   </data>
   <data name="Dialog_ProfileExists_Title" xml:space="preserve">
     <value>Profile Already Exists</value>

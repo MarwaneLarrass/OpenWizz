@@ -85,4 +85,28 @@
   <data name="Queue_RemoveTooltip" xml:space="preserve">
     <value>Aus Warteschlange entfernen</value>
   </data>
+  <data name="Queue_ExportFailed" xml:space="preserve">
+    <value>Export fehlgeschlagen</value>
+  </data>
+  <data name="Queue_ImportSuccess" xml:space="preserve">
+    <value>Profil wurde erfolgreich nach '{0}' importiert.</value>
+  </data>
+  <data name="Queue_ImportFailedMessage" xml:space="preserve">
+    <value>Import fehlgeschlagen: {0}</value>
+  </data>
+  <data name="Queue_ImportComplete" xml:space="preserve">
+    <value>Import abgeschlossen</value>
+  </data>
+  <data name="Queue_ImportFailed" xml:space="preserve">
+    <value>Import fehlgeschlagen</value>
+  </data>
+  <data name="Queue_ExportSuccess" xml:space="preserve">
+    <value>Profil '{0}' wurde erfolgreich exportiert.</value>
+  </data>
+  <data name="Queue_ExportComplete" xml:space="preserve">
+    <value>Export abgeschlossen</value>
+  </data>
+  <data name="Queue_ExportFailedMessage" xml:space="preserve">
+    <value>Export von Profil '{0}' fehlgeschlagen: {1}</value>
+  </data>
 </root>

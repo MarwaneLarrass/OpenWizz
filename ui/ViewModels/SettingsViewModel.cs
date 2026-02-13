@@ -237,11 +237,11 @@ namespace OpenWizz.UI.ViewModels
                 File.WriteAllText(SettingsPath, json);
 
                 SettingsSaved?.Invoke();
-                ThemedMessageBoxWindow.Show(_loc["Message.Success"], _loc["Settings.Title"], MessageBoxButton.OK, MessageBoxImage.Information);
+                ThemedMessageBoxWindow.Show(_loc["Shared.Message_Success"], _loc["Settings.Settings_Title"], MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                ThemedMessageBoxWindow.Show($"{_loc["Message.Error"]}: {ex.Message}", _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error);
+                ThemedMessageBoxWindow.Show($"{_loc["Shared.Message_Error"]}: {ex.Message}", _loc["Shared.Message_Error"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -303,7 +303,7 @@ namespace OpenWizz.UI.ViewModels
             }
             catch (Exception ex)
             {
-                ThemedMessageBoxWindow.Show($"{_loc["Message.Error"]}: {ex.Message}", _loc["Message.Error"], MessageBoxButton.OK, MessageBoxImage.Error);
+                ThemedMessageBoxWindow.Show($"{_loc["Shared.Message_Error"]}: {ex.Message}", _loc["Shared.Message_Error"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

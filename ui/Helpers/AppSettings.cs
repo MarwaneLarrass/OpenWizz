@@ -55,7 +55,12 @@ namespace OpenWizz.UI.Helpers
         /// Whether to create an archive file (.wizz) during export
         /// </summary>
         public bool CreateArchive { get; set; } = true;
-        
+
+        /// <summary>
+        /// Whether to enable UI animations (fade-in, transitions, etc.)
+        /// </summary>
+        public bool EnableAnimations { get; set; } = true;
+
         /// <summary>
         /// Last window width
         /// </summary>

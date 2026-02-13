@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#include <windows.h>
 
 namespace MigrationTool {
 
@@ -52,17 +53,56 @@ namespace MigrationTool {
         bool enableEncryption = false;      // Enable AES-256-GCM encryption
         std::wstring password;              // User password for encryption
         bool generateRecoveryKey = false;   // Generate recovery key
-        
+
         // Integrity
         bool enableIntegrity = true;        // Generate integrity manifest
         bool verifyAfterWrite = true;       // Verify archive after creation
         bool useMerkleTree = true;          // Use Merkle tree for large files
-        
+
         // Privacy/Sanitization
         bool enableSanitization = false;    // Apply sanitization filter
         bool excludeTempFiles = true;       // Exclude temp/cache
         bool excludeBrowserCache = true;    // Exclude browser cache
         bool excludeSensitiveData = false;  // Exclude cookies/passwords
+
+        ~SecurityOptions() {
+            if (!password.empty()) {
+                SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
+                password.clear();
+            }
+        }
+        SecurityOptions() = default;
+        SecurityOptions(const SecurityOptions&) = default;
+        SecurityOptions& operator=(const SecurityOptions&) = default;
+        SecurityOptions(SecurityOptions&& other) noexcept
+            : enableEncryption(other.enableEncryption),
+              password(std::move(other.password)),
+              generateRecoveryKey(other.generateRecoveryKey),
+              enableIntegrity(other.enableIntegrity),
+              verifyAfterWrite(other.verifyAfterWrite),
+              useMerkleTree(other.useMerkleTree),
+              enableSanitization(other.enableSanitization),
+              excludeTempFiles(other.excludeTempFiles),
+              excludeBrowserCache(other.excludeBrowserCache),
+              excludeSensitiveData(other.excludeSensitiveData) {}
+        SecurityOptions& operator=(SecurityOptions&& other) noexcept {
+            if (this != &other) {
+                if (!password.empty()) {
+                    SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
+                }
+                enableEncryption = other.enableEncryption;
+                password = std::move(other.password);
+                generateRecoveryKey = other.generateRecoveryKey;
+                enableIntegrity = other.enableIntegrity;
+                verifyAfterWrite = other.verifyAfterWrite;
+                useMerkleTree = other.useMerkleTree;
+                enableSanitization = other.enableSanitization;
+                excludeTempFiles = other.excludeTempFiles;
+                excludeBrowserCache = other.excludeBrowserCache;
+                excludeSensitiveData = other.excludeSensitiveData;
+            }
+            return *this;
+        }
     };
 
     /// <summary>
@@ -75,7 +115,7 @@ namespace MigrationTool {
         bool verbose;                // Verbose mode
         bool dryRun;                 // Simulation mode
         std::wstring password;       // Password for archive encryption (empty = no password)
-        
+
         // NEW: Security options
         SecurityOptions security;
 
@@ -87,6 +127,35 @@ namespace MigrationTool {
               verbose(false),
               dryRun(false),
               password(L"") {
+        }
+
+        ~CompressionOptions() {
+            if (!password.empty()) {
+                SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
+                password.clear();
+            }
+        }
+        CompressionOptions(const CompressionOptions&) = default;
+        CompressionOptions& operator=(const CompressionOptions&) = default;
+        CompressionOptions(CompressionOptions&& other) noexcept
+            : format(other.format), level(other.level),
+              solidArchive(other.solidArchive), verbose(other.verbose),
+              dryRun(other.dryRun), password(std::move(other.password)),
+              security(std::move(other.security)) {}
+        CompressionOptions& operator=(CompressionOptions&& other) noexcept {
+            if (this != &other) {
+                if (!password.empty()) {
+                    SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
+                }
+                format = other.format;
+                level = other.level;
+                solidArchive = other.solidArchive;
+                verbose = other.verbose;
+                dryRun = other.dryRun;
+                password = std::move(other.password);
+                security = std::move(other.security);
+            }
+            return *this;
         }
     };
 

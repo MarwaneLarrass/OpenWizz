@@ -342,6 +342,12 @@
   <data name="Settings_ShowSystemProfilesTooltip" xml:space="preserve">
     <value>Display system and service account profiles in the list</value>
   </data>
+  <data name="Settings_EnableAnimations" xml:space="preserve">
+    <value>Enable UI animations</value>
+  </data>
+  <data name="Settings_EnableAnimationsTooltip" xml:space="preserve">
+    <value>Enable visual animations and transitions (disable for better performance on slower systems)</value>
+  </data>
   <data name="Settings_Theme" xml:space="preserve">
     <value>Theme</value>
   </data>
@@ -386,5 +392,8 @@
   </data>
   <data name="Settings_DependencyRequired" xml:space="preserve">
     <value>(Dependency Required)</value>
+  </data>
+  <data name="Settings_EncryptionNote" xml:space="preserve">
+    <value>Password protection can be configured per export operation in the Export tab or Queue.</value>
   </data>
 </root>

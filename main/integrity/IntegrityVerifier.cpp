@@ -352,14 +352,84 @@ namespace Integrity {
             out.totalFiles = std::stoull(findValue(L"totalFiles"));
             out.totalSize = std::stoull(findValue(L"totalSize"));
             out.totalCompressedSize = std::stoull(findValue(L"totalCompressedSize"));
-            
+
             std::wstring hashStr = findValue(L"manifestHash");
             HexStringToHash(hashStr, out.manifestHash);
-            
-            // Parse files array (simplified - would need proper parser for production)
-            // For now, just validate the format
+
             if (out.magic != IntegrityManifest::MAGIC) return false;
-            
+
+            // Parse files array
+            size_t filesStart = json.find(L"\"files\"");
+            if (filesStart != std::wstring::npos) {
+                filesStart = json.find(L'[', filesStart);
+                if (filesStart != std::wstring::npos) {
+                    // Find each file object within the array
+                    size_t searchPos = filesStart;
+                    while (true) {
+                        size_t objStart = json.find(L'{', searchPos);
+                        if (objStart == std::wstring::npos) break;
+
+                        // Find matching closing brace (handle nested braces)
+                        int braceCount = 1;
+                        size_t objEnd = objStart + 1;
+                        while (objEnd < json.size() && braceCount > 0) {
+                            if (json[objEnd] == L'{') braceCount++;
+                            else if (json[objEnd] == L'}') braceCount--;
+                            objEnd++;
+                        }
+                        if (braceCount != 0) break;
+
+                        std::wstring objStr = json.substr(objStart, objEnd - objStart);
+
+                        // Parse individual entry from the object substring
+                        auto findEntryValue = [&objStr](const std::wstring& key) -> std::wstring {
+                            size_t pos = objStr.find(L"\"" + key + L"\"");
+                            if (pos == std::wstring::npos) return L"";
+                            pos = objStr.find(L':', pos);
+                            if (pos == std::wstring::npos) return L"";
+                            pos++;
+                            while (pos < objStr.size() && (objStr[pos] == L' ' || objStr[pos] == L'\t')) pos++;
+                            if (objStr[pos] == L'"') {
+                                pos++;
+                                size_t end = objStr.find(L'"', pos);
+                                if (end == std::wstring::npos) return L"";
+                                return objStr.substr(pos, end - pos);
+                            } else {
+                                size_t end = objStr.find_first_of(L",\n}", pos);
+                                if (end == std::wstring::npos) return L"";
+                                std::wstring val = objStr.substr(pos, end - pos);
+                                // Trim whitespace
+                                while (!val.empty() && (val.back() == L' ' || val.back() == L'\t')) val.pop_back();
+                                return val;
+                            }
+                        };
+
+                        ManifestEntry entry;
+                        entry.relativePath = findEntryValue(L"path");
+                        if (!entry.relativePath.empty()) {
+                            std::wstring sizeStr = findEntryValue(L"size");
+                            entry.fileSize = sizeStr.empty() ? 0 : std::stoull(sizeStr);
+                            HexStringToHash(findEntryValue(L"hash"), entry.fileHash);
+                            std::wstring compStr = findEntryValue(L"compressedSize");
+                            entry.compressedSize = compStr.empty() ? 0 : std::stoull(compStr);
+                            entry.lastModified = findEntryValue(L"lastModified");
+                            std::wstring attrStr = findEntryValue(L"attributes");
+                            entry.attributes = attrStr.empty() ? 0 : static_cast<uint32_t>(std::stoul(attrStr));
+                            entry.hasMerkleTree = findEntryValue(L"hasMerkleTree") == L"true";
+                            if (entry.hasMerkleTree) {
+                                HexStringToHash(findEntryValue(L"merkleRoot"), entry.merkleRoot);
+                            }
+                            out.entries.push_back(std::move(entry));
+                        }
+
+                        searchPos = objEnd;
+                        // Check if we've passed the end of the array
+                        size_t arrayEnd = json.find(L']', filesStart);
+                        if (arrayEnd != std::wstring::npos && searchPos >= arrayEnd) break;
+                    }
+                }
+            }
+
             return true;
         } catch (...) {
             return false;
@@ -921,7 +991,34 @@ namespace Integrity {
             return false;
         }
 
-        return m_levels[0][static_cast<size_t>(blockIndex)] == blockHash;
+        // Recompute from the leaf up through the tree to verify against root
+        Hash256 currentHash = blockHash;
+        size_t idx = static_cast<size_t>(blockIndex);
+
+        for (size_t level = 0; level < m_levels.size() - 1; level++) {
+            const auto& currentLevel = m_levels[level];
+            size_t siblingIdx = (idx % 2 == 0) ? idx + 1 : idx - 1;
+
+            std::vector<uint8_t> data(SHA256_HASH_SIZE * 2);
+            if (idx % 2 == 0) {
+                std::memcpy(data.data(), currentHash.data(), SHA256_HASH_SIZE);
+                if (siblingIdx < currentLevel.size()) {
+                    std::memcpy(data.data() + SHA256_HASH_SIZE, currentLevel[siblingIdx].data(), SHA256_HASH_SIZE);
+                } else {
+                    std::memcpy(data.data() + SHA256_HASH_SIZE, currentHash.data(), SHA256_HASH_SIZE);
+                }
+            } else {
+                std::memcpy(data.data(), currentLevel[siblingIdx].data(), SHA256_HASH_SIZE);
+                std::memcpy(data.data() + SHA256_HASH_SIZE, currentHash.data(), SHA256_HASH_SIZE);
+            }
+
+            if (!CalculateSha256(data.data(), data.size(), currentHash)) {
+                return false;
+            }
+            idx /= 2;
+        }
+
+        return currentHash == m_root;
     }
 
     std::vector<Hash256> MerkleTree::GetProofPath(uint64_t blockIndex) const {

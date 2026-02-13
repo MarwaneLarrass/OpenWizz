@@ -246,6 +246,29 @@
   <data name="Import_Verify_FailedTitle" xml:space="preserve">
     <value>Échec de la vérification</value>
   </data>
+  <data name="Import_Verify_SuccessMessage" xml:space="preserve">
+    <value>✅ Archive vérifiée avec succès !
+
+Fichiers vérifiés : {0}
+Taille de l'archive : {1}
+Durée : {2}ms</value>
+  </data>
+  <data name="Import_Verify_SuccessUncompressed" xml:space="preserve">
+    <value>Non compressé : {0}
+Compression : {1}</value>
+  </data>
+  <data name="Import_Verify_FailedMessage" xml:space="preserve">
+    <value>❌ Échec de la vérification de l'archive !</value>
+  </data>
+  <data name="Import_Verify_Missing" xml:space="preserve">
+    <value>Manquants : {0}</value>
+  </data>
+  <data name="Import_Verify_Corrupted" xml:space="preserve">
+    <value>Corrompus : {0}</value>
+  </data>
+  <data name="Import_Verify_SizeErrors" xml:space="preserve">
+    <value>Erreurs de taille : {0}</value>
+  </data>
   <data name="Import_Verify_ConflictsDetected" xml:space="preserve">
     <value>{0} conflit(s) de fichiers détecté(s).
 Fichiers : {1}, Dossiers : {2}</value>
@@ -354,17 +377,15 @@ Réussies : {0}
     <value>Échec de la vérification des conflits :
 {0}</value>
   </data>
-  <data name="Import_Format" xml:space="preserve">
-    <value>Format</value>
+  <data name="Import_ConflictScanError" xml:space="preserve">
+    <value>Erreur lors de la recherche de conflits :
+{0}</value>
   </data>
   <data name="Import_EnterPasswordButton" xml:space="preserve">
     <value>Entrer le mot de passe</value>
   </data>
   <data name="Import_DomainNameOptional" xml:space="preserve">
     <value>Nom de domaine (facultatif)</value>
-  </data>
-  <data name="Import_AccountName" xml:space="preserve">
-    <value>Nom du compte</value>
   </data>
   <data name="Import_AccountPasswordOptional" xml:space="preserve">
     <value>Mot de passe du compte (facultatif)</value>
@@ -420,12 +441,6 @@ Réussies : {0}
   <data name="Import_AdditionalOptionsTitle" xml:space="preserve">
     <value>Options supplémentaires</value>
   </data>
-  <data name="Import_CreateBackup" xml:space="preserve">
-    <value>Créer une sauvegarde avant l'importation</value>
-  </data>
-  <data name="Import_AutoRepairApps" xml:space="preserve">
-    <value>Réparer automatiquement les applications Windows</value>
-  </data>
   <data name="Import_QuickPresetsTitle" xml:space="preserve">
     <value>Préréglages rapides</value>
   </data>
@@ -440,9 +455,6 @@ Réussies : {0}
   </data>
   <data name="Import_DomainNamePlaceholder" xml:space="preserve">
     <value>Compte local (pas de domaine)</value>
-  </data>
-  <data name="Import_Importing" xml:space="preserve">
-    <value>Importation...</value>
   </data>
   <data name="Import_AddToQueueButton" xml:space="preserve">
     <value>Ajouter à la file</value>

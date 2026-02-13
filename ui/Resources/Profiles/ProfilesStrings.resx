@@ -195,6 +195,25 @@
   <data name="Profiles_Selected" xml:space="preserve">
     <value>Selected: {0} ({1})</value>
   </data>
+  <data name="Profiles_SelectedCount" xml:space="preserve">
+    <value>{0} profiles selected</value>
+  </data>
+  <data name="Profiles_DeleteConfirm1" xml:space="preserve">
+    <value>Are you sure you want to delete the profile for '{0}'?
+
+This will permanently delete all profile data ({1}).
+This action cannot be undone.</value>
+  </data>
+  <data name="Profiles_DeleteConfirm2" xml:space="preserve">
+    <value>⚠️ FINAL WARNING
+
+You are about to permanently delete all data for user '{0}'.
+
+Are you absolutely sure?</value>
+  </data>
+  <data name="Profiles_DeleteProfileFinal" xml:space="preserve">
+    <value>Confirm Deletion</value>
+  </data>
   <data name="Profiles_Title" xml:space="preserve">
     <value>User Profiles</value>
   </data>
@@ -272,5 +291,8 @@
   </data>
   <data name="Profiles_Common_Error" xml:space="preserve">
     <value>Error</value>
+  </data>
+  <data name="Profiles_DeleteSuccess" xml:space="preserve">
+    <value>Profile '{0}' deleted successfully</value>
   </data>
 </root>

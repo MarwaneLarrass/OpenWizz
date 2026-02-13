@@ -35,27 +35,27 @@ public partial class MainWindow
 
         private void ShowInfo(string message)
         {
-            ThemedMessageBoxWindow.Show(message, L("Message.Info"), MessageBoxButton.OK, MessageBoxImage.Information, this);
+            ThemedMessageBoxWindow.Show(message, L("Shared.Message_Information"), MessageBoxButton.OK, MessageBoxImage.Information, this);
         }
 
         private void ShowError(string message)
         {
-            ThemedMessageBoxWindow.Show(message, L("Message.Error"), MessageBoxButton.OK, MessageBoxImage.Error, this);
+            ThemedMessageBoxWindow.Show(message, L("Shared.Message_Error"), MessageBoxButton.OK, MessageBoxImage.Error, this);
         }
 
         private void ShowWarning(string message)
         {
-            ThemedMessageBoxWindow.Show(message, L("Message.Warning"), MessageBoxButton.OK, MessageBoxImage.Warning, this);
+            ThemedMessageBoxWindow.Show(message, L("Shared.Message_Warning"), MessageBoxButton.OK, MessageBoxImage.Warning, this);
         }
 
         private void ShowSuccess(string message)
         {
-            ThemedMessageBoxWindow.Show(message, L("Message.Success"), MessageBoxButton.OK, MessageBoxImage.Information, this);
+            ThemedMessageBoxWindow.Show(message, L("Shared.Message_Success"), MessageBoxButton.OK, MessageBoxImage.Information, this);
         }
-        
+
         private bool ShowConfirmation(string message)
         {
-            var result = ThemedMessageBoxWindow.Show(message, L("Message.Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Question, this);
+            var result = ThemedMessageBoxWindow.Show(message, L("Shared.Message_Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Question, this);
             return result == MessageBoxResult.Yes;
         }
 

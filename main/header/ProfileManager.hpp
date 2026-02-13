@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <windows.h>
 #include "ErrorHandling.hpp"
 #include "CoreApi.hpp"
 
@@ -80,21 +81,21 @@ private:
         bool enableEncryption = false;
         bool generateRecoveryKey = false;
         std::wstring recoveryKeyPath;     // Where to save recovery key info
-        
+
         // Integrity
         bool enableIntegrityManifest = true;
         bool verifyAfterWrite = true;
         bool useMerkleTree = true;
-        
+
         // ACL/Permissions
         bool preserveSddl = true;          // Export SDDL during backup
         bool restoreSddl = true;           // Restore SDDL during import
         bool translateSids = true;         // Translate SIDs during import
-        
+
         // VSS
         bool requireVss = true;            // Require VSS for export
         bool atomicRestore = true;         // Use atomic restoration
-        
+
         // Privacy/Sanitization
         bool enableSanitization = false;
         bool excludeTempFiles = true;
@@ -102,6 +103,17 @@ private:
         bool excludeCookies = false;       // Security risk if moved
         bool excludePasswords = false;     // Security risk if moved
         bool secureDeleteAfterTransfer = false;
+
+        ~MigrationSecurityOptions() {
+            if (!recoveryKeyPath.empty()) {
+                SecureZeroMemory(recoveryKeyPath.data(), recoveryKeyPath.size() * sizeof(wchar_t));
+            }
+        }
+        MigrationSecurityOptions() = default;
+        MigrationSecurityOptions(const MigrationSecurityOptions&) = default;
+        MigrationSecurityOptions& operator=(const MigrationSecurityOptions&) = default;
+        MigrationSecurityOptions(MigrationSecurityOptions&&) = default;
+        MigrationSecurityOptions& operator=(MigrationSecurityOptions&&) = default;
     };
 
     // =========================================================================
@@ -116,13 +128,13 @@ private:
         bool includePictures = true;
         bool includeVideos = true;
         bool includeMusic = true;
-        
+
         // AppData
         bool includeAppData = true;  // Legacy
         bool includeAppDataRoaming = true;
         bool includeAppDataLocal = true;
         bool includeAppDataLocalLow = true;
-        
+
         // Special folders
         bool includeContacts = true;
         bool includeSavedGames = true;
@@ -132,32 +144,44 @@ private:
         bool includeSource = true;
         bool includeHiddenFolders = true;
         bool includeVendorFolders = true;
-        
+
         // Registry
         bool includeRegistry = true;
-        
+
         // Archive - ALWAYS outputs .wizz.zst (Zstandard compressed TAR)
         bool compressOutput = true;  // true = compress, false = store mode (no compression)
         bool useZstdCompression = true;  // DEPRECATED: Always true now, kept for compatibility
         std::wstring password = L"";
-        
+
         // Advanced features (v2.3.0)
         bool useSmartFilter = false;
         bool includeSystemEssentials = false;
         bool includeProductKeys = true;
         bool includeDrivers = false;
-        
+
         // Full copy mode (v3.1) - Disables all exclusions for 1:1 copy
         bool fullCopy = false;  // true = no exclusions (temp, cache, junctions copied)
         bool copyJunctions = false;  // true = copy junction point targets
-        
+
         // Smart filter settings
         std::vector<std::wstring> excludedPaths;
         std::vector<std::wstring> excludedExtensions;
         uint64_t maxFileSizeBytes = 0;  // 0 = no limit
-        
+
         // NEW: Security options (v3.0)
         MigrationSecurityOptions security;
+
+        ~ExportOptions() {
+            if (!password.empty()) {
+                SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
+                password.clear();
+            }
+        }
+        ExportOptions() = default;
+        ExportOptions(const ExportOptions&) = default;
+        ExportOptions& operator=(const ExportOptions&) = default;
+        ExportOptions(ExportOptions&&) = default;
+        ExportOptions& operator=(ExportOptions&&) = default;
     };
 
     struct ImportOptions {
@@ -169,18 +193,38 @@ private:
         bool overwriteExisting = false;
         std::wstring password = L"";           // Archive decryption password
         std::wstring accountPassword = L"";     // Windows account password to set
-        
+
         // Advanced features (v2.3.0)
         bool repairAppX = true;  // Auto-repair Windows Store apps
-        
+
         // Full import mode (v3.1) - Disables all exclusions for 1:1 copy
         bool fullImport = false;  // true = no exclusions, exact replica
         bool copyJunctions = false;  // true = copy junction point targets
-        
+
         // NEW: Security options (v3.0)
         MigrationSecurityOptions security;
         std::wstring recoveryKey;         // Use recovery key instead of password
         bool useRecoveryKey = false;
+
+        ~ImportOptions() {
+            if (!password.empty()) {
+                SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
+                password.clear();
+            }
+            if (!accountPassword.empty()) {
+                SecureZeroMemory(accountPassword.data(), accountPassword.size() * sizeof(wchar_t));
+                accountPassword.clear();
+            }
+            if (!recoveryKey.empty()) {
+                SecureZeroMemory(recoveryKey.data(), recoveryKey.size() * sizeof(wchar_t));
+                recoveryKey.clear();
+            }
+        }
+        ImportOptions() = default;
+        ImportOptions(const ImportOptions&) = default;
+        ImportOptions& operator=(const ImportOptions&) = default;
+        ImportOptions(ImportOptions&&) = default;
+        ImportOptions& operator=(ImportOptions&&) = default;
     };
 
     // =========================================================================

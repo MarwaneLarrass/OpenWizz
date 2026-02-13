@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -114,5 +114,25 @@
   </data>
   <data name="Export_WiFiHint" xml:space="preserve">
     <value>Gespeicherte WLAN-Netzwerkprofile exportieren</value>
+  </data>
+  <data name="Export_SelectProfile" xml:space="preserve">
+    <value>Bitte wählen Sie mindestens ein Profil zum Exportieren aus</value>
+  </data>
+  <data name="Export_SelectDestination" xml:space="preserve">
+    <value>Bitte wählen Sie einen Zielordner aus</value>
+  </data>
+  <data name="Export_Cancelled" xml:space="preserve">
+    <value>Export abgebrochen</value>
+  </data>
+  <data name="Export_VerificationWarningTitle" xml:space="preserve">
+    <value>Verifizierungswarnung</value>
+  </data>
+  <data name="Export_VerificationFailed" xml:space="preserve">
+    <value>Archivverifizierung fehlgeschlagen für:
+{0}
+
+Fehler: {1}
+
+Das Archiv ist möglicherweise beschädigt oder unvollständig.</value>
   </data>
 </root>

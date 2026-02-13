@@ -246,11 +246,11 @@ namespace OpenWizz.UI
             // Update selected profile text
             if (_selectedProfile is not null && SelectedProfileText is not null)
             {
-                SelectedProfileText.Text = L("Profiles.Selected", _selectedProfile.Username, _selectedProfile.FormattedSize);
+                SelectedProfileText.Text = L("Profiles.Profiles_Selected", _selectedProfile.Username, _selectedProfile.FormattedSize);
             }
             else if (SelectedProfileText is not null)
             {
-                SelectedProfileText.Text = L("Profiles.NoSelection");
+                SelectedProfileText.Text = L("Profiles.Profiles_NoSelection");
             }
         }
 

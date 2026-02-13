@@ -161,6 +161,9 @@ namespace MigrationTool {
             hr = m_pBackupComponents->StartSnapshotSet(&m_snapshotSetId);
             CheckHRESULT(hr, "StartSnapshotSet failed");
 
+            // From this point, snapshot set exists and must be cleaned up on failure
+            bool snapshotSetStarted = true;
+
             hr = m_pBackupComponents->AddToSnapshotSet(
                 const_cast<LPWSTR>(volumeRoot.c_str()),
                 GUID_NULL,
@@ -196,7 +199,21 @@ namespace MigrationTool {
             OwLog::Success(L"VSS snapshot created: " + m_snapshotDeviceObject, L"VSS");
         }
         catch (...) {
+            // Clean up any partially created snapshot set
             if (m_pBackupComponents) {
+                try {
+                    LONG lSnapshotsDeleted = 0;
+                    VSS_ID nonDeletedSnapshotID = GUID_NULL;
+                    m_pBackupComponents->DeleteSnapshots(
+                        m_snapshotSetId,
+                        VSS_OBJECT_SNAPSHOT_SET,
+                        TRUE,
+                        &lSnapshotsDeleted,
+                        &nonDeletedSnapshotID
+                    );
+                } catch (...) {
+                    // Suppress nested exceptions during cleanup
+                }
                 m_pBackupComponents.Reset();
             }
             m_snapshotCreated = false;

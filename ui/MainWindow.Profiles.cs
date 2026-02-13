@@ -351,15 +351,15 @@ public partial class MainWindow
         {
             try
             {
-                SetStatus(L("Profiles.Deleting", username), true);
+                SetStatus(L("Profiles.Profiles_DeletingProfile", username), true);
                 
                 // Delete the profile using CoreApi
                 var result = await Task.Run(() => _coreApi?.DeleteProfile(username));
                 
                 if (result?.Success == true)
                 {
-                    ShowSuccess(L("Profiles.DeleteSuccess", username));
-                    SetStatus(L("Profiles.DeleteSuccess", username), false);
+                    ShowSuccess(L("Profiles.Profiles_DeleteSuccess", username));
+                    SetStatus(L("Profiles.Profiles_DeleteSuccess", username), false);
                     
                     // Refresh the profile list
                     await RefreshProfilesAsync();

@@ -15,6 +15,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 
 namespace OpenWizz.UI.Views
@@ -89,6 +90,7 @@ namespace OpenWizz.UI.Views
     public partial class ArchivePreviewDialog : Window
     {
         private readonly AdvancedArchiveService _archiveService = new();
+        private readonly LocalizationManager _loc = LocalizationManager.Instance;
         private string _archivePath = string.Empty;
         private List<ArchivePreviewEntry> _allEntries = new();
         private FolderNodeViewModel _rootFolder = new();
@@ -105,21 +107,39 @@ namespace OpenWizz.UI.Views
         {
             _archivePath = archivePath;
             ArchiveNameText.Text = System.IO.Path.GetFileName(archivePath);
+            LoadingIndicator.Visibility = Visibility.Visible;
 
-            // Get quick summary first
-            var summary = _archiveService.GetArchiveSummary(archivePath);
-            if (summary != null)
+            try
             {
-                UpdateSummaryDisplay(summary);
-            }
+                // Run summary retrieval with timeout to avoid hanging on native calls
+                using var summaryCts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(10));
+                try
+                {
+                    var summary = await Task.Run(
+                        () => _archiveService.GetArchiveSummary(archivePath),
+                        summaryCts.Token);
+                    if (summary != null)
+                    {
+                        UpdateSummaryDisplay(summary);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    System.Diagnostics.Debug.WriteLine("[ArchivePreviewDialog] Summary retrieval timed out");
+                }
 
-            // Load full preview
-            await LoadEntriesAsync();
+                // Load full preview entries
+                await LoadEntriesAsync();
+            }
+            finally
+            {
+                LoadingIndicator.Visibility = Visibility.Collapsed;
+            }
         }
 
         private void UpdateSummaryDisplay(ArchivePreviewSummary summary)
         {
-            ProfileNameText.Text = $"Profile: {summary.ProfileName}";
+            ProfileNameText.Text = $"{_loc["Shared.Dialog_ArchivePreview_Profile"]} {summary.ProfileName}";
             ArchiveSizeText.Text = FormatSize(summary.ArchiveSize);
             UncompressedSizeText.Text = FormatSize(summary.UncompressedSize);
             
@@ -146,21 +166,48 @@ namespace OpenWizz.UI.Views
         {
             try
             {
-                _allEntries = await _archiveService.GetArchiveEntriesAsync(_archivePath);
-                BuildFolderTree();
-                
-                // Show root folder contents initially
-                ShowFolderContents(_rootFolder);
+                using var entriesCts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
+                _allEntries = await Task.Run(
+                    () => _archiveService.GetArchiveEntriesAsync(_archivePath),
+                    entriesCts.Token);
+
+                if (_allEntries.Count > 0)
+                {
+                    BuildFolderTree();
+                    ShowFolderContents(_rootFolder);
+                    FileListEmptyState.Visibility = Visibility.Collapsed;
+                    FolderTreeEmptyState.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    ShowEmptyState();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                System.Diagnostics.Debug.WriteLine("[ArchivePreviewDialog] Entries retrieval timed out");
+                ShowEmptyState();
             }
             catch (Exception ex)
             {
                 ModernMessageBox.Show(
-                    $"Failed to load archive contents:\n{ex.Message}",
-                    "Error",
+                    string.Format(_loc["Shared.Dialog_ArchivePreview_LoadFailed"], ex.Message),
+                    _loc["Shared.Common_Error"],
                     ModernMessageBoxType.Error,
                     ModernMessageBoxButtons.OK,
                     this);
+
+                ShowEmptyState();
             }
+        }
+
+        private void ShowEmptyState()
+        {
+            FileListEmptyState.Visibility = Visibility.Visible;
+            FolderTreeEmptyState.Visibility = Visibility.Visible;
+            FolderTree.Visibility = Visibility.Collapsed;
+            FileList.Visibility = Visibility.Collapsed;
+            SearchBox.IsEnabled = false;
         }
 
         private void BuildFolderTree()
@@ -308,24 +355,21 @@ namespace OpenWizz.UI.Views
         private async void VerifyButton_Click(object sender, RoutedEventArgs e)
         {
             VerifyButton.IsEnabled = false;
-            VerifyButton.Content = "Verifying...";
+            VerifyButton.Content = _loc["Shared.Dialog_ArchivePreview_Verifying"];
 
             try
             {
                 var result = await _archiveService.VerifyArchiveAsync(_archivePath, VerificationLevel.Full);
 
                 string message = result.Success
-                    ? $"✅ Archive verified successfully!\n\n" +
-                      $"Files verified: {result.VerifiedOK}\n" +
-                      $"Time: {result.VerificationTimeMs}ms"
-                    : $"❌ Verification failed!\n\n" +
-                      $"Missing: {result.Missing}\n" +
-                      $"Corrupted: {result.Corrupted}\n" +
-                      $"Error: {result.ErrorMessage}";
+                    ? string.Format(_loc["Shared.Dialog_ArchivePreview_VerifySuccess"],
+                        result.VerifiedOK, result.VerificationTimeMs)
+                    : string.Format(_loc["Shared.Dialog_ArchivePreview_VerifyFailed"],
+                        result.Missing, result.Corrupted, result.ErrorMessage);
 
                 ModernMessageBox.Show(
                     message,
-                    "Verification Result",
+                    _loc["Shared.Dialog_ArchivePreview_VerifyResult"],
                     result.Success ? ModernMessageBoxType.Success : ModernMessageBoxType.Error,
                     ModernMessageBoxButtons.OK,
                     this);
@@ -333,8 +377,8 @@ namespace OpenWizz.UI.Views
             catch (Exception ex)
             {
                 ModernMessageBox.Show(
-                    $"Verification failed:\n{ex.Message}",
-                    "Error",
+                    string.Format(_loc["Shared.Dialog_ArchivePreview_VerifyError"], ex.Message),
+                    _loc["Shared.Common_Error"],
                     ModernMessageBoxType.Error,
                     ModernMessageBoxButtons.OK,
                     this);
@@ -342,7 +386,7 @@ namespace OpenWizz.UI.Views
             finally
             {
                 VerifyButton.IsEnabled = true;
-                VerifyButton.Content = "Verify Integrity";
+                VerifyButton.Content = _loc["Shared.Dialog_ArchivePreview_VerifyButton"];
             }
         }
 
@@ -376,8 +420,11 @@ namespace OpenWizz.UI.Views
                 Owner = owner
             };
 
+            // Show the dialog immediately so the user sees it loading
+            dialog.Show();
+
+            // Load archive data in background
             await dialog.LoadArchiveAsync(archivePath);
-            dialog.ShowDialog();
         }
     }
 }

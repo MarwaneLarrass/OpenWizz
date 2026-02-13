@@ -387,4 +387,7 @@
   <data name="Settings_DependencyRequired" xml:space="preserve">
     <value>(Abhängigkeit Erforderlich)</value>
   </data>
+  <data name="Settings_EncryptionNote" xml:space="preserve">
+    <value>Der Passwortschutz kann für jeden Exportvorgang auf der Registerkarte Export oder Warteschlange konfiguriert werden.</value>
+  </data>
 </root>

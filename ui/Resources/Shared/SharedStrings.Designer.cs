@@ -286,6 +286,15 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please wait....
+        /// </summary>
+        public static string Common_PleaseWait {
+            get {
+                return ResourceManager.GetString("Common_PleaseWait", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Ready.
         /// </summary>
         public static string Common_Ready {
@@ -421,6 +430,37 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Administrator.
+        /// </summary>
+        public static string Dialog_AccountNotExist_Admin {
+            get {
+                return ResourceManager.GetString("Dialog_AccountNotExist_Admin", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à User account &apos;{0}&apos; does not exist.
+        ///
+        ///Would you like to create it now?
+        ///
+        ///The account will be created as a {1}..
+        /// </summary>
+        public static string Dialog_AccountNotExist_Message {
+            get {
+                return ResourceManager.GetString("Dialog_AccountNotExist_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Standard User.
+        /// </summary>
+        public static string Dialog_AccountNotExist_Standard {
+            get {
+                return ResourceManager.GetString("Dialog_AccountNotExist_Standard", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Archive Size.
         /// </summary>
         public static string Dialog_ArchivePreview_ArchiveSize {
@@ -480,6 +520,37 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Dialog_ArchivePreview_Uncompressed {
             get {
                 return ResourceManager.GetString("Dialog_ArchivePreview_Uncompressed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à An operation is in progress. Are you sure you want to cancel?.
+        /// </summary>
+        public static string Dialog_CancelOperation_Message {
+            get {
+                return ResourceManager.GetString("Dialog_CancelOperation_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Cancel Operation.
+        /// </summary>
+        public static string Dialog_CancelOperation_Title {
+            get {
+                return ResourceManager.GetString("Dialog_CancelOperation_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Cannot add to queue.
+        ///
+        ///Available users: {0}
+        ///
+        ///Please select an existing user account or allow account creation..
+        /// </summary>
+        public static string Dialog_CannotAddToQueue {
+            get {
+                return ResourceManager.GetString("Dialog_CannotAddToQueue", resourceCulture);
             }
         }
         
@@ -673,6 +744,15 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à No users found.
+        /// </summary>
+        public static string Dialog_NoUsersFound {
+            get {
+                return ResourceManager.GetString("Dialog_NoUsersFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Enter password to open the archive:.
         /// </summary>
         public static string Dialog_PasswordInput_Message {
@@ -732,6 +812,76 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Dialog_PasswordRequired_Title {
             get {
                 return ResourceManager.GetString("Dialog_PasswordRequired_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Yes (logged in).
+        /// </summary>
+        public static string Dialog_ProfileExists_Loaded {
+            get {
+                return ResourceManager.GetString("Dialog_ProfileExists_Loaded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à A profile for user &apos;{0}&apos; already exists.
+        ///
+        ///Existing Profile:
+        ///  • Path: {1}
+        ///  • Size: {2}
+        ///  • Last Modified: {3}
+        ///  • Currently Loaded: {4}
+        ///
+        ///Import Source: {5}
+        ///
+        ///How would you like to proceed?
+        ///
+        ///• Yes = Overwrite (replace existing files)
+        ///• No = Skip (keep existing files)
+        ///• Cancel = Abort import.
+        /// </summary>
+        public static string Dialog_ProfileExists_Message {
+            get {
+                return ResourceManager.GetString("Dialog_ProfileExists_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à No.
+        /// </summary>
+        public static string Dialog_ProfileExists_NotLoaded {
+            get {
+                return ResourceManager.GetString("Dialog_ProfileExists_NotLoaded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Profile Already Exists.
+        /// </summary>
+        public static string Dialog_ProfileExists_Title {
+            get {
+                return ResourceManager.GetString("Dialog_ProfileExists_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Warning: The profile for &apos;{0}&apos; is currently in use.
+        ///
+        ///For best results, please log out the user before importing..
+        /// </summary>
+        public static string Dialog_ProfileInUse_Message {
+            get {
+                return ResourceManager.GetString("Dialog_ProfileInUse_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Profile In Use.
+        /// </summary>
+        public static string Dialog_ProfileInUse_Title {
+            get {
+                return ResourceManager.GetString("Dialog_ProfileInUse_Title", resourceCulture);
             }
         }
         
@@ -1228,6 +1378,31 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à SECURITY WARNING: SYSTEM access verification failed for user &apos;{0}&apos;.
+        ///
+        ///This may cause &apos;Access Denied&apos; or &apos;Group Policy Client&apos; errors during login.
+        ///
+        ///You may need to manually fix permissions on:
+        ///{1}
+        ///
+        ///See the logs for detailed error information..
+        /// </summary>
+        public static string Message_SecurityWarning_Body {
+            get {
+                return ResourceManager.GetString("Message_SecurityWarning_Body", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Security Verification Warning.
+        /// </summary>
+        public static string Message_SecurityWarning_Title {
+            get {
+                return ResourceManager.GetString("Message_SecurityWarning_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Please select an archive file.
         /// </summary>
         public static string Message_SelectArchive {
@@ -1269,6 +1444,31 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Message_Success {
             get {
                 return ResourceManager.GetString("Message_Success", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Import completed but a temporary password was set!
+        ///
+        ///Username: {0}
+        ///Password: {1}
+        ///
+        ///IMPORTANT: The user must change this password at first login.
+        ///
+        ///This happened because Windows password policy requires a password but none was provided during import..
+        /// </summary>
+        public static string Message_TempPassword_Body {
+            get {
+                return ResourceManager.GetString("Message_TempPassword_Body", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Temporary Password Set.
+        /// </summary>
+        public static string Message_TempPassword_Title {
+            get {
+                return ResourceManager.GetString("Message_TempPassword_Title", resourceCulture);
             }
         }
         

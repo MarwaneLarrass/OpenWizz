@@ -79,11 +79,29 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Username for the new local account (auto-filled from source account name).
+        /// </summary>
+        public static string Import_AccountNameTooltip {
+            get {
+                return ResourceManager.GetString("Import_AccountNameTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Account Password (optional).
         /// </summary>
         public static string Import_AccountPasswordOptional {
             get {
                 return ResourceManager.GetString("Import_AccountPasswordOptional", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Password for Windows login. Leave empty for passwordless account (if policy allows)..
+        /// </summary>
+        public static string Import_AccountPasswordTooltip {
+            get {
+                return ResourceManager.GetString("Import_AccountPasswordTooltip", resourceCulture);
             }
         }
         
@@ -379,6 +397,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Everything including registry.
+        /// </summary>
+        public static string Import_CompletePresetTooltip {
+            get {
+                return ResourceManager.GetString("Import_CompletePresetTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Failed to check conflicts:
         ///{0}.
         /// </summary>
@@ -499,6 +526,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Leave empty for local account, or specify domain name for domain accounts (auto-filled from archive if detected).
+        /// </summary>
+        public static string Import_DomainNameTooltip {
+            get {
+                return ResourceManager.GetString("Import_DomainNameTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Downloads.
         /// </summary>
         public static string Import_Downloads {
@@ -531,6 +567,15 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_EnterPasswordButton {
             get {
                 return ResourceManager.GetString("Import_EnterPasswordButton", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Documents, Desktop, AppData only.
+        /// </summary>
+        public static string Import_EssentialPresetTooltip {
+            get {
+                return ResourceManager.GetString("Import_EssentialPresetTooltip", resourceCulture);
             }
         }
         
@@ -652,6 +697,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Grant administrator privileges to the new account.
+        /// </summary>
+        public static string Import_MakeAdminTooltip {
+            get {
+                return ResourceManager.GetString("Import_MakeAdminTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Merge with existing profile (if account exists).
         /// </summary>
         public static string Import_MergeProfile {
@@ -768,6 +822,15 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_PasswordProtected {
             get {
                 return ResourceManager.GetString("Import_PasswordProtected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à This archive is password protected.
+        /// </summary>
+        public static string Import_PasswordProtectedTooltip {
+            get {
+                return ResourceManager.GetString("Import_PasswordProtectedTooltip", resourceCulture);
             }
         }
         
@@ -908,6 +971,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Essential folders without media.
+        /// </summary>
+        public static string Import_QuickPresetTooltip {
+            get {
+                return ResourceManager.GetString("Import_QuickPresetTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Ready.
         /// </summary>
         public static string Import_Ready {
@@ -922,6 +994,15 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_RefreshUsers {
             get {
                 return ResourceManager.GetString("Import_RefreshUsers", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Refresh user list.
+        /// </summary>
+        public static string Import_RefreshUsersTooltip {
+            get {
+                return ResourceManager.GetString("Import_RefreshUsersTooltip", resourceCulture);
             }
         }
         

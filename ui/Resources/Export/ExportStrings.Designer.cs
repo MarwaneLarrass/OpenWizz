@@ -97,6 +97,15 @@ namespace OpenWizz.UI.Resources.Export {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Export cancelled.
+        /// </summary>
+        public static string Export_Cancelled {
+            get {
+                return ResourceManager.GetString("Export_Cancelled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Compression.
         /// </summary>
         public static string Export_Compression {
@@ -349,6 +358,24 @@ namespace OpenWizz.UI.Resources.Export {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please select a destination folder.
+        /// </summary>
+        public static string Export_SelectDestination {
+            get {
+                return ResourceManager.GetString("Export_SelectDestination", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please select at least one profile to export.
+        /// </summary>
+        public static string Export_SelectProfile {
+            get {
+                return ResourceManager.GetString("Export_SelectProfile", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à System Settings.
         /// </summary>
         public static string Export_SystemSettings {
@@ -363,6 +390,29 @@ namespace OpenWizz.UI.Resources.Export {
         public static string Export_Title {
             get {
                 return ResourceManager.GetString("Export_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Archive verification failed for:
+        ///{0}
+        ///
+        ///Error: {1}
+        ///
+        ///The archive may be corrupted or incomplete..
+        /// </summary>
+        public static string Export_VerificationFailed {
+            get {
+                return ResourceManager.GetString("Export_VerificationFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verification Warning.
+        /// </summary>
+        public static string Export_VerificationWarningTitle {
+            get {
+                return ResourceManager.GetString("Export_VerificationWarningTitle", resourceCulture);
             }
         }
         

@@ -387,4 +387,7 @@
   <data name="Settings_DependencyRequired" xml:space="preserve">
     <value>(Dependency Required)</value>
   </data>
+  <data name="Settings_EncryptionNote" xml:space="preserve">
+    <value>La protection par mot de passe peut être configurée par opération d'exportation dans l'onglet Exportation ou File d'attente.</value>
+  </data>
 </root>

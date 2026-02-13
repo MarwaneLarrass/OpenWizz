@@ -752,6 +752,60 @@ You may need to manually configure:
   <data name="Dialog_ArchivePreview_Folders" xml:space="preserve">
     <value>Carpetas</value>
   </data>
+  <data name="Dialog_ArchivePreview_FolderTree" xml:space="preserve">
+    <value>Carpetas</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColName" xml:space="preserve">
+    <value>Nombre</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColSize" xml:space="preserve">
+    <value>Tamaño</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColModified" xml:space="preserve">
+    <value>Modificado</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Encrypted" xml:space="preserve">
+    <value>🔒 Cifrado</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyButton" xml:space="preserve">
+    <value>Verificar integridad</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Verifying" xml:space="preserve">
+    <value>Verificando...</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifySuccess" xml:space="preserve">
+    <value>✅ ¡Archivo verificado exitosamente!
+
+Archivos verificados: {0}
+Tiempo: {1}ms</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyFailed" xml:space="preserve">
+    <value>❌ ¡Verificación fallida!
+
+Faltantes: {0}
+Dañados: {1}
+Error: {2}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyResult" xml:space="preserve">
+    <value>Resultado de verificación</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyError" xml:space="preserve">
+    <value>Verificación fallida:
+{0}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_LoadFailed" xml:space="preserve">
+    <value>Error al cargar el contenido del archivo:
+{0}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoEntries" xml:space="preserve">
+    <value>Vista previa del contenido no disponible</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoEntriesHint" xml:space="preserve">
+    <value>Este archivo usa un formato comprimido que no permite navegar sin extracción completa. Use "Verificar integridad" para validar el archivo.</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoFolderData" xml:space="preserve">
+    <value>Estructura de carpetas no disponible para este formato de archivo</value>
+  </data>
   <data name="Dialog_Progress_InstallingDependency" xml:space="preserve">
     <value>Instalando dependencia</value>
   </data>
@@ -776,16 +830,87 @@ You may need to manually configure:
   <data name="Common_PleaseWait" xml:space="preserve">
     <value>Por favor espere...</value>
   </data>
-  <data name="Common_Information" xml:space="preserve">
-    <value>Información</value>
+  <data name="Message_SecurityWarning_Body" xml:space="preserve">
+    <value>ADVERTENCIA DE SEGURIDAD: La verificación de acceso SYSTEM falló para el usuario '{0}'.
+
+Esto puede causar errores de 'Acceso denegado' o 'Cliente de directiva de grupo' al iniciar sesión.
+
+Es posible que necesite corregir manualmente los permisos en:
+{1}
+
+Consulte los registros para obtener información detallada sobre los errores.</value>
   </data>
-  <data name="Common_Warning" xml:space="preserve">
-    <value>Advertencia</value>
+  <data name="Dialog_ProfileExists_Title" xml:space="preserve">
+    <value>El perfil ya existe</value>
   </data>
-  <data name="Common_Error" xml:space="preserve">
-    <value>Error</value>
+  <data name="Dialog_ProfileExists_Loaded" xml:space="preserve">
+    <value>Información del perfil cargada</value>
   </data>
-  <data name="Common_Confirm" xml:space="preserve">
-    <value>Confirmar</value>
+  <data name="Message_SecurityWarning_Title" xml:space="preserve">
+    <value>Advertencia de seguridad</value>
+  </data>
+  <data name="Dialog_ProfileExists_Message" xml:space="preserve">
+    <value>Ya existe un perfil para el usuario '{0}'.
+
+Perfil existente:
+  • Ruta: {1}
+  • Tamaño: {2}
+  • Última modificación: {3}
+  • Cargado actualmente: {4}
+
+Origen de importación: {5}
+
+¿Cómo desea proceder?
+
+• Sí = Sobrescribir (reemplazar archivos existentes)
+• No = Omitir (mantener archivos existentes)
+• Cancelar = Cancelar importación</value>
+  </data>
+  <data name="Message_TempPassword_Title" xml:space="preserve">
+    <value>Contraseña temporal</value>
+  </data>
+  <data name="Message_TempPassword_Body" xml:space="preserve">
+    <value>La importación se completó pero se estableció una contraseña temporal.
+
+Usuario: {0}
+Contraseña: {1}
+
+IMPORTANTE: El usuario debe cambiar esta contraseña en el primer inicio de sesión.
+
+Esto ocurrió porque la política de contraseñas de Windows requiere una contraseña pero no se proporcionó durante la importación.</value>
+  </data>
+  <data name="Dialog_NoUsersFound" xml:space="preserve">
+    <value>No se encontraron usuarios</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Standard" xml:space="preserve">
+    <value>Usuario estándar</value>
+  </data>
+  <data name="Dialog_ProfileExists_NotLoaded" xml:space="preserve">
+    <value>No se pudo cargar la información del perfil</value>
+  </data>
+  <data name="Dialog_ProfileInUse_Message" xml:space="preserve">
+    <value>Advertencia: El perfil de &apos;{0}&apos; está actualmente en uso.
+
+Para mejores resultados, cierre la sesión del usuario antes de importar.</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Admin" xml:space="preserve">
+    <value>Administrador</value>
+  </data>
+  <data name="Dialog_AccountNotExist_Message" xml:space="preserve">
+    <value>La cuenta de usuario &apos;{0}&apos; no existe.
+
+Â¿Desea crearla ahora?
+
+La cuenta se creará como {1}.</value>
+  </data>
+  <data name="Dialog_CannotAddToQueue" xml:space="preserve">
+    <value>No se puede agregar a la cola.
+
+Usuarios disponibles: {0}
+
+Seleccione una cuenta existente o permita la creación de cuentas.</value>
+  </data>
+  <data name="Dialog_ProfileInUse_Title" xml:space="preserve">
+    <value>Perfil en uso</value>
   </data>
 </root>

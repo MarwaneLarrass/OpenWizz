@@ -184,6 +184,15 @@ public partial class ProgressDialog : Window
         }
 
         /// <summary>
+        /// Marks the operation as complete without changing the UI.
+        /// Use before calling Close() to bypass the cancel confirmation dialog.
+        /// </summary>
+        public void SetComplete()
+        {
+            _isComplete = true;
+        }
+
+        /// <summary>
         /// Marks the operation as complete.
         /// Note: Uses synchronous Invoke to ensure dialog state is updated immediately.
         /// </summary>

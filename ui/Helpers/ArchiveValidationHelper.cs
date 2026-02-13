@@ -41,7 +41,7 @@ public static class ArchiveValidationHelper
     }
 
     /// <summary>
-    /// Determines if an archive requires a password based on its extension.
+    /// Determines if an archive requires a password based on its extension or recovery header.
     /// </summary>
     /// <param name="archivePath">Path to the archive</param>
     /// <returns>True if the archive format typically requires a password</returns>
@@ -50,6 +50,12 @@ public static class ArchiveValidationHelper
         if (string.IsNullOrWhiteSpace(archivePath))
         {
             return false;
+        }
+
+        // Check for .wzcr recovery key header (OpenWizz CryptoEngine format)
+        if (File.Exists(archivePath + ".wzcr"))
+        {
+            return true;
         }
 
         // 7z archives may be encrypted
@@ -70,10 +76,13 @@ public static class ArchiveValidationHelper
             return false;
         }
 
-        // Check for valid profile markers
+        // Check for valid profile markers (all known manifest formats)
         return folderPath.EndsWith(".wizz", StringComparison.OrdinalIgnoreCase) ||
+               File.Exists(Path.Combine(folderPath, "user_manifest.ini")) ||
+               File.Exists(Path.Combine(folderPath, "user_manifest.xml")) ||
                File.Exists(Path.Combine(folderPath, "profile.json")) ||
                File.Exists(Path.Combine(folderPath, "manifest.json")) ||
+               File.Exists(Path.Combine(folderPath, "metadata.xml")) ||
                File.Exists(Path.Combine(folderPath, "NTUSER.DAT"));
     }
 
@@ -103,6 +112,21 @@ public static class ArchiveValidationHelper
         {
             return 0;
         }
+    }
+
+    /// <summary>
+    /// Checks if an archive has a recovery key header.
+    /// </summary>
+    /// <param name="archivePath">Path to the archive</param>
+    /// <returns>True if a .wzcr recovery key header file exists for this archive</returns>
+    public static bool HasRecoveryKey(string? archivePath)
+    {
+        if (string.IsNullOrWhiteSpace(archivePath))
+        {
+            return false;
+        }
+
+        return File.Exists(archivePath + ".wzcr");
     }
 
     /// <summary>

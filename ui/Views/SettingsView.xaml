@@ -371,6 +371,13 @@ Background="{DynamicResource BackgroundBrush}">
                               Checked="ShowSystemProfilesCheck_Changed"
                               Unchecked="ShowSystemProfilesCheck_Changed"
                               ToolTip="{res:Localized Settings.Settings_ShowSystemProfilesTooltip}"/>
+
+                    <CheckBox x:Name="EnableAnimationsCheck" Content="{res:Localized Settings.Settings_EnableAnimations}" 
+                              Style="{StaticResource DarkCheckBox}"
+                              IsChecked="True"
+                              Checked="EnableAnimationsCheck_Changed"
+                              Unchecked="EnableAnimationsCheck_Changed"
+                              ToolTip="{res:Localized Settings.Settings_EnableAnimationsTooltip}"/>
                 </StackPanel>
             </Border>
 

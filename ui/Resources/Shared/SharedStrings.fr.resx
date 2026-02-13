@@ -744,6 +744,60 @@ Vous devrez peut-être configurer manuellement :
   <data name="Dialog_ArchivePreview_Folders" xml:space="preserve">
     <value>Dossiers</value>
   </data>
+  <data name="Dialog_ArchivePreview_FolderTree" xml:space="preserve">
+    <value>Dossiers</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColName" xml:space="preserve">
+    <value>Nom</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColSize" xml:space="preserve">
+    <value>Taille</value>
+  </data>
+  <data name="Dialog_ArchivePreview_ColModified" xml:space="preserve">
+    <value>Modifié</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Encrypted" xml:space="preserve">
+    <value>🔒 Chiffré</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyButton" xml:space="preserve">
+    <value>Vérifier l'intégrité</value>
+  </data>
+  <data name="Dialog_ArchivePreview_Verifying" xml:space="preserve">
+    <value>Vérification...</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifySuccess" xml:space="preserve">
+    <value>✅ Archive vérifiée avec succès !
+
+Fichiers vérifiés : {0}
+Durée : {1}ms</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyFailed" xml:space="preserve">
+    <value>❌ Échec de la vérification !
+
+Manquants : {0}
+Corrompus : {1}
+Erreur : {2}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyResult" xml:space="preserve">
+    <value>Résultat de la vérification</value>
+  </data>
+  <data name="Dialog_ArchivePreview_VerifyError" xml:space="preserve">
+    <value>Échec de la vérification :
+{0}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_LoadFailed" xml:space="preserve">
+    <value>Échec du chargement du contenu de l'archive :
+{0}</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoEntries" xml:space="preserve">
+    <value>Aperçu du contenu indisponible</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoEntriesHint" xml:space="preserve">
+    <value>Cette archive utilise un format compressé qui ne permet pas la navigation sans extraction complète. Utilisez « Vérifier l'intégrité » pour valider l'archive.</value>
+  </data>
+  <data name="Dialog_ArchivePreview_NoFolderData" xml:space="preserve">
+    <value>Structure des dossiers non disponible pour ce format d'archive</value>
+  </data>
   <data name="Dialog_Progress_InstallingDependency" xml:space="preserve">
     <value>Installation de la dépendance</value>
   </data>
@@ -793,18 +847,6 @@ Consultez les journaux pour plus d'informations.</value>
   </data>
   <data name="Common_PleaseWait" xml:space="preserve">
     <value>Veuillez patienter...</value>
-  </data>
-  <data name="Common_Information" xml:space="preserve">
-    <value>Information</value>
-  </data>
-  <data name="Common_Warning" xml:space="preserve">
-    <value>Avertissement</value>
-  </data>
-  <data name="Common_Error" xml:space="preserve">
-    <value>Erreur</value>
-  </data>
-  <data name="Common_Confirm" xml:space="preserve">
-    <value>Confirmer</value>
   </data>
   <data name="Dialog_ProfileExists_Title" xml:space="preserve">
     <value>Le profil existe déjà</value>

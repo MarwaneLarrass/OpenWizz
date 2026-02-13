@@ -139,7 +139,14 @@ namespace OpenWizz.UI.Views
                     ShowSystemProfilesCheck.IsChecked = settings.ShowSystemProfiles;
                     System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles: {settings.ShowSystemProfiles}");
                 }
-                
+
+                // Load EnableAnimations setting
+                if (EnableAnimationsCheck != null)
+                {
+                    EnableAnimationsCheck.IsChecked = settings.EnableAnimations;
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] EnableAnimations: {settings.EnableAnimations}");
+                }
+
                 // Load compression setting
                 if (CompressionCombo != null)
                 {
@@ -212,8 +219,8 @@ namespace OpenWizz.UI.Views
                 {
                     System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme change error: {ex.Message}");
                     ThemedMessageBoxWindow.Show(
-                        L("Message.ThemeChangeFailed", ex.Message), 
-                        L("Message.Error"), 
+                        L("Shared.Message_ThemeChangeFailed", ex.Message), 
+                        L("Shared.Message_Error"), 
                         MessageBoxButton.OK, 
                         MessageBoxImage.Warning,
                         Window.GetWindow(this));
@@ -270,8 +277,8 @@ namespace OpenWizz.UI.Views
                     
                     // Ask user if they want to restart for complete effect - use ThemedMessageBoxWindow
                     var result = ThemedMessageBoxWindow.Show(
-                        L("Message.LanguageChanged"),
-                        L("Message.RestartRequired"),
+                        L("Shared.Message_LanguageChanged"),
+                        L("Shared.Message_RestartRequired"),
                         MessageBoxButton.YesNo,
                         MessageBoxImage.Question,
                         Window.GetWindow(this));
@@ -285,8 +292,8 @@ namespace OpenWizz.UI.Views
                 {
                     System.Diagnostics.Debug.WriteLine($"[SettingsView] Language change error: {ex.Message}");
                     ThemedMessageBoxWindow.Show(
-                        L("Message.LanguageChangeFailed", ex.Message), 
-                        L("Message.Error"), 
+                        L("Shared.Message_LanguageChangeFailed", ex.Message), 
+                        L("Shared.Message_Error"), 
                         MessageBoxButton.OK, 
                         MessageBoxImage.Warning,
                         Window.GetWindow(this));
@@ -297,25 +304,47 @@ namespace OpenWizz.UI.Views
         private void ShowSystemProfilesCheck_Changed(object sender, RoutedEventArgs e)
         {
             if (_isInitializing || !IsLoaded) return;
-            
+
             try
             {
                 var showSystemProfiles = ShowSystemProfilesCheck?.IsChecked ?? false;
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles changed to: {showSystemProfiles}");
-                
+
                 // Save to settings
                 var settings = AppSettings.Load();
                 settings.ShowSystemProfiles = showSystemProfiles;
                 settings.Save();
-                
+
                 // Notify listeners (MainWindow) about the change
                 ShowSystemProfilesChanged?.Invoke(null, showSystemProfiles);
-                
+
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles saved and event raised");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles change error: {ex.Message}");
+            }
+        }
+
+        private void EnableAnimationsCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded) return;
+
+            try
+            {
+                var enableAnimations = EnableAnimationsCheck?.IsChecked ?? true;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] EnableAnimations changed to: {enableAnimations}");
+
+                // Save to settings
+                var settings = AppSettings.Load();
+                settings.EnableAnimations = enableAnimations;
+                settings.Save();
+
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] EnableAnimations saved");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] EnableAnimations change error: {ex.Message}");
             }
         }
 
@@ -409,8 +438,8 @@ namespace OpenWizz.UI.Views
                 settings.Save();
 
                 ThemedMessageBoxWindow.Show(
-                    L("Settings.SavedSuccessfully"), 
-                    L("Settings.Title"), 
+                    L("Settings.Settings_SavedSuccessfully"), 
+                    L("Settings.Settings_Title"), 
                     MessageBoxButton.OK, 
                     MessageBoxImage.Information,
                     Window.GetWindow(this));
@@ -418,8 +447,8 @@ namespace OpenWizz.UI.Views
             catch (Exception ex)
             {
                 ThemedMessageBoxWindow.Show(
-                    L("Settings.SaveFailed", ex.Message), 
-                    L("Message.Error"), 
+                    L("Settings.Settings_SaveFailed", ex.Message), 
+                    L("Shared.Message_Error"), 
                     MessageBoxButton.OK, 
                     MessageBoxImage.Error,
                     Window.GetWindow(this));
@@ -429,8 +458,8 @@ namespace OpenWizz.UI.Views
         private void ResetSettings_Click(object sender, RoutedEventArgs e)
         {
             var result = ThemedMessageBoxWindow.Show(
-                L("Settings.ResetConfirm"),
-                L("Settings.Reset"),
+                L("Settings.Settings_ResetConfirm"),
+                L("Settings.Settings_Reset"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
                 Window.GetWindow(this));
@@ -477,8 +506,8 @@ namespace OpenWizz.UI.Views
                     ShowSystemProfilesChanged?.Invoke(null, false);
                     
                     ThemedMessageBoxWindow.Show(
-                        L("Settings.ResetComplete"), 
-                        L("Settings.Title"), 
+                        L("Settings.Settings_ResetComplete"), 
+                        L("Settings.Settings_Title"), 
                         MessageBoxButton.OK, 
                         MessageBoxImage.Information,
                         Window.GetWindow(this));
@@ -487,8 +516,8 @@ namespace OpenWizz.UI.Views
                 {
                     _isInitializing = false;
                     ThemedMessageBoxWindow.Show(
-                        L("Settings.ResetFailed", ex.Message), 
-                        L("Message.Error"), 
+                        L("Settings.Settings_ResetFailed", ex.Message), 
+                        L("Shared.Message_Error"), 
                         MessageBoxButton.OK, 
                         MessageBoxImage.Error,
                         Window.GetWindow(this));
@@ -647,14 +676,14 @@ namespace OpenWizz.UI.Views
                 {
                     iconBlock.Text = "\uE73E"; // Checkmark
                     iconBlock.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 185, 129)); // Green
-                    statusTextBlock.Text = L("Settings.Available");
+                    statusTextBlock.Text = L("Settings.Settings_Available");
                     statusTextBlock.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 185, 129));
                 }
                 else
                 {
                     iconBlock.Text = "\uE783"; // Warning
                     iconBlock.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11)); // Orange
-                    statusTextBlock.Text = L("Settings.Missing");
+                    statusTextBlock.Text = L("Settings.Settings_Missing");
                     statusTextBlock.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11));
                 }
             });

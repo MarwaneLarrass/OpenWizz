@@ -256,7 +256,7 @@ namespace OpenWizz.UI.Views
                 {
                     ThemedMessageBoxWindow.Show(
                         L("Export.EnterPassword"),
-                        L("Message.Validation"),
+                        L("Shared.Message_Validation"),
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning,
                         this);
@@ -268,7 +268,7 @@ namespace OpenWizz.UI.Views
                 {
                     ThemedMessageBoxWindow.Show(
                         L("Export.PasswordTooShort"),
-                        L("Message.Validation"),
+                        L("Shared.Message_Validation"),
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning,
                         this);
@@ -279,8 +279,8 @@ namespace OpenWizz.UI.Views
                 if (password != confirmPassword)
                 {
                     ThemedMessageBoxWindow.Show(
-                        L("Settings.PasswordsNoMatch"),
-                        L("Message.Validation"),
+                        L("Settings.Settings_PasswordsNoMatch"),
+                        L("Shared.Message_Validation"),
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning,
                         this);

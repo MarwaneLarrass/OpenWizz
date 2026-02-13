@@ -142,6 +142,24 @@ namespace OpenWizz.UI.Resources.Queue {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Current File.
+        /// </summary>
+        public static string Queue_CurrentFile {
+            get {
+                return ResourceManager.GetString("Queue_CurrentFile", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Data Progress.
+        /// </summary>
+        public static string Queue_DataProgress {
+            get {
+                return ResourceManager.GetString("Queue_DataProgress", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à No operations in queue.
         /// </summary>
         public static string Queue_Empty {
@@ -160,11 +178,101 @@ namespace OpenWizz.UI.Resources.Queue {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Export Complete.
+        /// </summary>
+        public static string Queue_ExportComplete {
+            get {
+                return ResourceManager.GetString("Queue_ExportComplete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Export Failed.
+        /// </summary>
+        public static string Queue_ExportFailed {
+            get {
+                return ResourceManager.GetString("Queue_ExportFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to export profile &apos;{0}&apos;: {1}.
+        /// </summary>
+        public static string Queue_ExportFailedMessage {
+            get {
+                return ResourceManager.GetString("Queue_ExportFailedMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Profile &apos;{0}&apos; has been exported successfully..
+        /// </summary>
+        public static string Queue_ExportSuccess {
+            get {
+                return ResourceManager.GetString("Queue_ExportSuccess", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Import Complete.
+        /// </summary>
+        public static string Queue_ImportComplete {
+            get {
+                return ResourceManager.GetString("Queue_ImportComplete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Import Failed.
+        /// </summary>
+        public static string Queue_ImportFailed {
+            get {
+                return ResourceManager.GetString("Queue_ImportFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to import profile: {0}.
+        /// </summary>
+        public static string Queue_ImportFailedMessage {
+            get {
+                return ResourceManager.GetString("Queue_ImportFailedMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Profile has been imported to &apos;{0}&apos; successfully..
+        /// </summary>
+        public static string Queue_ImportSuccess {
+            get {
+                return ResourceManager.GetString("Queue_ImportSuccess", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Queue start cancelled - missing destinations.
         /// </summary>
         public static string Queue_MissingDestination {
             get {
                 return ResourceManager.GetString("Queue_MissingDestination", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Move down in queue.
+        /// </summary>
+        public static string Queue_MoveDownTooltip {
+            get {
+                return ResourceManager.GetString("Queue_MoveDownTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Move up in queue.
+        /// </summary>
+        public static string Queue_MoveUpTooltip {
+            get {
+                return ResourceManager.GetString("Queue_MoveUpTooltip", resourceCulture);
             }
         }
         
@@ -196,6 +304,15 @@ namespace OpenWizz.UI.Resources.Queue {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Remove from queue.
+        /// </summary>
+        public static string Queue_RemoveTooltip {
+            get {
+                return ResourceManager.GetString("Queue_RemoveTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Resume.
         /// </summary>
         public static string Queue_Resume {
@@ -210,6 +327,15 @@ namespace OpenWizz.UI.Resources.Queue {
         public static string Queue_SetDestination {
             get {
                 return ResourceManager.GetString("Queue_SetDestination", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Speed / ETA.
+        /// </summary>
+        public static string Queue_SpeedEta {
+            get {
+                return ResourceManager.GetString("Queue_SpeedEta", resourceCulture);
             }
         }
         

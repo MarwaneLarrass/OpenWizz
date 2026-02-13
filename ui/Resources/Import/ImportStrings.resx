@@ -238,6 +238,29 @@
   <data name="Import_Verify_FailedTitle" xml:space="preserve">
     <value>Verification Failed</value>
   </data>
+  <data name="Import_Verify_SuccessMessage" xml:space="preserve">
+    <value>✅ Archive verified successfully!
+
+Files verified: {0}
+Archive size: {1}
+Time: {2}ms</value>
+  </data>
+  <data name="Import_Verify_SuccessUncompressed" xml:space="preserve">
+    <value>Uncompressed: {0}
+Compression: {1}</value>
+  </data>
+  <data name="Import_Verify_FailedMessage" xml:space="preserve">
+    <value>❌ Archive verification failed!</value>
+  </data>
+  <data name="Import_Verify_Missing" xml:space="preserve">
+    <value>Missing: {0}</value>
+  </data>
+  <data name="Import_Verify_Corrupted" xml:space="preserve">
+    <value>Corrupted: {0}</value>
+  </data>
+  <data name="Import_Verify_SizeErrors" xml:space="preserve">
+    <value>Size errors: {0}</value>
+  </data>
   <data name="Import_Verify_ConflictsDetected" xml:space="preserve">
     <value>{0} file conflict(s) detected.
 Files: {1}, Directories: {2}</value>
@@ -346,17 +369,15 @@ Failed: {1}</value>
     <value>Failed to check conflicts:
 {0}</value>
   </data>
-  <data name="Import_Format" xml:space="preserve">
-    <value>Format</value>
+  <data name="Import_ConflictScanError" xml:space="preserve">
+    <value>Conflict scan error:
+{0}</value>
   </data>
   <data name="Import_EnterPasswordButton" xml:space="preserve">
     <value>Enter Password</value>
   </data>
   <data name="Import_DomainNameOptional" xml:space="preserve">
     <value>Domain Name (optional)</value>
-  </data>
-  <data name="Import_AccountName" xml:space="preserve">
-    <value>Account Name</value>
   </data>
   <data name="Import_AccountPasswordOptional" xml:space="preserve">
     <value>Account Password (optional)</value>
@@ -412,12 +433,6 @@ Failed: {1}</value>
   <data name="Import_AdditionalOptionsTitle" xml:space="preserve">
     <value>Additional Options</value>
   </data>
-  <data name="Import_CreateBackup" xml:space="preserve">
-    <value>Create Backup Before Import</value>
-  </data>
-  <data name="Import_AutoRepairApps" xml:space="preserve">
-    <value>Auto-Repair Windows Apps</value>
-  </data>
   <data name="Import_QuickPresetsTitle" xml:space="preserve">
     <value>Quick Presets</value>
   </data>
@@ -432,9 +447,6 @@ Failed: {1}</value>
   </data>
   <data name="Import_DomainNamePlaceholder" xml:space="preserve">
     <value>Local account (no domain)</value>
-  </data>
-  <data name="Import_Importing" xml:space="preserve">
-    <value>Importing...</value>
   </data>
   <data name="Import_AddToQueueButton" xml:space="preserve">
     <value>Add to Queue</value>

@@ -27,8 +27,8 @@ public static class StringConstants
         public const string WizzExtension = ".wizz";
         
         // Localization keys
-        public const string MessageError = "Message.Error";
-        public const string ProfilesDeleteFailed = "Profiles.DeleteFailed";
+        public const string MessageError = "Shared.Message_Error";
+        public const string ProfilesDeleteFailed = "Profiles.Profiles_DeleteFailed";
         
         // Dictionary/Metadata keys
         public const string Format = "Format";

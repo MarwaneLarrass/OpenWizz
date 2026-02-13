@@ -1643,6 +1643,17 @@ namespace MigrationTool {
         UserManifest& manifest)
     {
         try {
+            // Validate manifest file size to prevent DoS
+            constexpr uint64_t MAX_MANIFEST_SIZE = 50ULL * 1024 * 1024; // 50 MB
+            std::error_code ec;
+            auto fileSize = std::filesystem::file_size(filePath, ec);
+            if (!ec && fileSize > MAX_MANIFEST_SIZE) {
+                return { false, ErrorHandling::MakeError(
+                    OwErrorCode::INTERNAL_EXCEPTION,
+                    L"Manifest file is too large (" + std::to_wstring(fileSize / 1024 / 1024) + L" MB). Maximum: 50 MB",
+                    L"UserManifest") };
+            }
+
             // Read file using standard wifstream - matches how wofstream writes
             std::wifstream file(filePath);
             if (!file.is_open()) {
@@ -1678,6 +1689,12 @@ namespace MigrationTool {
             
             // Parse [Groups]
             int groupCount = _wtoi(ReadINIValue(content, L"Groups", L"Count", L"0").c_str());
+            if (groupCount < 0 || groupCount > 1000) {
+                return { false, ErrorHandling::MakeError(
+                    OwErrorCode::INTERNAL_EXCEPTION,
+                    L"Invalid group count in manifest: " + std::to_wstring(groupCount),
+                    L"UserManifest") };
+            }
             manifest.groups.clear();
             for (int i = 0; i < groupCount; i++) {
                 std::wstring group = ReadINIValue(content, L"Groups", L"Group" + std::to_wstring(i));
@@ -1906,8 +1923,19 @@ namespace MigrationTool {
     {
         // Simple XML parsing (for basic cases)
         // For production, consider using a proper XML library
-        
+
         try {
+            // Validate manifest file size to prevent DoS
+            constexpr uint64_t MAX_MANIFEST_SIZE = 50ULL * 1024 * 1024; // 50 MB
+            std::error_code ec;
+            auto fileSize = std::filesystem::file_size(filePath, ec);
+            if (!ec && fileSize > MAX_MANIFEST_SIZE) {
+                return { false, ErrorHandling::MakeError(
+                    OwErrorCode::INTERNAL_EXCEPTION,
+                    L"Manifest XML file is too large (" + std::to_wstring(fileSize / 1024 / 1024) + L" MB). Maximum: 50 MB",
+                    L"UserManifest") };
+            }
+
             std::wifstream file(filePath);
             if (!file.is_open()) {
                 return { false, ErrorHandling::MakeError(

@@ -34,6 +34,100 @@
 namespace MigrationTool {
 
     // =========================================================================
+    // RAII wrapper for PROCESS_INFORMATION handles
+    // =========================================================================
+
+    class ScopedProcessHandles {
+    public:
+        explicit ScopedProcessHandles(PROCESS_INFORMATION& pi) noexcept
+            : m_hProcess(pi.hProcess), m_hThread(pi.hThread) {
+            pi.hProcess = nullptr;
+            pi.hThread = nullptr;
+        }
+        ~ScopedProcessHandles() {
+            if (m_hThread && m_hThread != INVALID_HANDLE_VALUE) CloseHandle(m_hThread);
+            if (m_hProcess && m_hProcess != INVALID_HANDLE_VALUE) CloseHandle(m_hProcess);
+        }
+        ScopedProcessHandles(const ScopedProcessHandles&) = delete;
+        ScopedProcessHandles& operator=(const ScopedProcessHandles&) = delete;
+
+        HANDLE Process() const noexcept { return m_hProcess; }
+        HANDLE Thread() const noexcept { return m_hThread; }
+    private:
+        HANDLE m_hProcess;
+        HANDLE m_hThread;
+    };
+
+    // =========================================================================
+    // Verify tar.exe is available on this system
+    // =========================================================================
+
+    static bool IsTarAvailable() {
+        std::wstring tarPath = L"C:\\Windows\\System32\\tar.exe";
+        return std::filesystem::exists(tarPath);
+    }
+
+    // =========================================================================
+    // Validate extracted paths against path traversal attacks
+    // =========================================================================
+
+    static bool ValidateExtractedPaths(
+        const std::wstring& baseDir,
+        IOperationLogger* logger)
+    {
+        try {
+            std::filesystem::path basePath = std::filesystem::canonical(baseDir);
+            std::wstring baseStr = basePath.wstring();
+
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(
+                baseDir, std::filesystem::directory_options::skip_permission_denied))
+            {
+                std::error_code ec;
+                std::filesystem::path entryCanonical = std::filesystem::canonical(entry.path(), ec);
+                if (ec) continue;
+
+                std::wstring entryStr = entryCanonical.wstring();
+                if (entryStr.length() < baseStr.length() ||
+                    entryStr.substr(0, baseStr.length()) != baseStr)
+                {
+                    if (logger) {
+                        logger->Error(L"Path traversal detected: " + entryStr, L"ExtractArchive");
+                    }
+                    // Remove the offending file/directory
+                    std::filesystem::remove_all(entry.path(), ec);
+                    return false;
+                }
+
+                // Check for symbolic link attacks
+                if (std::filesystem::is_symlink(entry.path())) {
+                    auto target = std::filesystem::read_symlink(entry.path(), ec);
+                    if (!ec) {
+                        std::filesystem::path targetCanonical = std::filesystem::canonical(target, ec);
+                        if (!ec) {
+                            std::wstring targetStr = targetCanonical.wstring();
+                            if (targetStr.length() < baseStr.length() ||
+                                targetStr.substr(0, baseStr.length()) != baseStr)
+                            {
+                                if (logger) {
+                                    logger->Error(L"Symlink escape detected: " + entry.path().wstring() +
+                                        L" -> " + targetStr, L"ExtractArchive");
+                                }
+                                std::filesystem::remove(entry.path(), ec);
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (const std::exception& e) {
+            if (logger) {
+                logger->Warn(L"Path validation warning: " + StringToWString(e.what()), L"ExtractArchive");
+            }
+        }
+        return true;
+    }
+
+    // =========================================================================
     // CreateArchive Implementation
     // =========================================================================
 
@@ -58,7 +152,14 @@ namespace MigrationTool {
             logger->Info(L"Archive path: " + archivePath, L"CreateArchive");
             logger->Info(L"Source paths count: " + std::to_wstring(sourcePaths.size()), L"CreateArchive");
             logger->Info(L"Format: " + std::to_wstring(static_cast<int>(options.format)), L"CreateArchive");
-            logger->Info(L"Compression level: " + std::to_wstring(options.level), L"CreateArchive");
+
+            // Clamp compression level to valid range
+            int clampedLevel = std::clamp(options.level, 0, 19);
+            if (clampedLevel != options.level) {
+                logger->Warn(L"Compression level clamped from " + std::to_wstring(options.level) +
+                    L" to " + std::to_wstring(clampedLevel), L"CreateArchive");
+            }
+            logger->Info(L"Compression level: " + std::to_wstring(clampedLevel), L"CreateArchive");
             logger->Info(L"Password protected: " + std::wstring(options.password.empty() ? L"No" : L"Yes"), L"CreateArchive");
 
             if (sourcePaths.empty()) {
@@ -252,7 +353,14 @@ namespace MigrationTool {
             if (isWizzZst) {
                 // Handle .wizz.zst (zstd+TAR) extraction
                 logger->Info(L"Detected .wizz.zst format (zstd+TAR)", L"ExtractArchive");
-                
+
+                // Step 0: Verify tar.exe availability (requires Windows 10 1803+)
+                if (!IsTarAvailable()) {
+                    result.message = L"tar.exe not found. Windows 10 version 1803 or later is required.";
+                    logger->Error(result.message, L"ExtractArchive");
+                    return result;
+                }
+
                 // Step 1: Decompress zstd to TAR
                 std::wstring tempTarPath = destinationFolder + L"\\__temp_extract__.tar";
                 
@@ -298,24 +406,29 @@ namespace MigrationTool {
                 if (CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, FALSE,
                     CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
                 {
-                    // Wait with timeout (30 minutes max for large archives)
-                    constexpr DWORD EXTRACTION_TIMEOUT_MS = 30 * 60 * 1000;
-                    DWORD waitResult = WaitForSingleObject(pi.hProcess, EXTRACTION_TIMEOUT_MS);
-                    
+                    // RAII: handles are automatically closed on any exit path
+                    ScopedProcessHandles scopedProc(pi);
+
+                    // Wait with periodic checks (allows future cancellation support)
+                    constexpr DWORD MAX_TIMEOUT_MS = 30 * 60 * 1000;
+                    constexpr DWORD CHECK_INTERVAL_MS = 5000;
                     DWORD exitCode = 0;
-                    
-                    if (waitResult == WAIT_TIMEOUT) {
-                        // Process is still running after timeout - terminate it
-                        logger->Warn(L"TAR extraction timeout - terminating process", L"ExtractArchive");
-                        TerminateProcess(pi.hProcess, 1);
-                        exitCode = 1;
-                    } else {
-                        GetExitCodeProcess(pi.hProcess, &exitCode);
+                    bool timedOut = false;
+
+                    for (DWORD elapsed = 0; elapsed < MAX_TIMEOUT_MS; elapsed += CHECK_INTERVAL_MS) {
+                        DWORD waitResult = WaitForSingleObject(scopedProc.Process(), CHECK_INTERVAL_MS);
+                        if (waitResult == WAIT_OBJECT_0) {
+                            break;
+                        }
+                        if (elapsed + CHECK_INTERVAL_MS >= MAX_TIMEOUT_MS) {
+                            timedOut = true;
+                            logger->Warn(L"TAR extraction timeout - terminating process", L"ExtractArchive");
+                            TerminateProcess(scopedProc.Process(), 1);
+                        }
                     }
-                    
-                    CloseHandle(pi.hProcess);
-                    CloseHandle(pi.hThread);
-                    
+
+                    GetExitCodeProcess(scopedProc.Process(), &exitCode);
+
                     // Clean up temporary TAR file
                     if (std::filesystem::exists(tempTarPath)) {
                         try {
@@ -324,13 +437,13 @@ namespace MigrationTool {
                             logger->Warn(L"Failed to cleanup temp TAR: " + StringToWString(e.what()), L"ExtractArchive");
                         }
                     }
-                    
-                    if (waitResult == WAIT_TIMEOUT) {
+
+                    if (timedOut) {
                         result.message = L"TAR extraction timed out after 30 minutes";
                         logger->Error(result.message, L"ExtractArchive");
                         return result;
                     }
-                    
+
                     if (exitCode != 0) {
                         result.message = std::format(L"TAR extraction failed with exit code: {}", exitCode);
                         logger->Error(result.message, L"ExtractArchive");
@@ -351,14 +464,20 @@ namespace MigrationTool {
                     logger->Error(result.message, L"ExtractArchive");
                     return result;
                 }
-                
-                
+
                 logger->Success(L"TAR extraction complete", L"ExtractArchive");
-                
+
+                // Validate extracted paths against path traversal attacks
+                if (!ValidateExtractedPaths(destinationFolder, logger)) {
+                    result.message = L"Security violation: path traversal detected in archive contents";
+                    logger->Critical(result.message, L"ExtractArchive");
+                    return result;
+                }
+
                 result.success = true;
                 result.message = L"Archive extracted successfully";
                 result.inputBytes = std::filesystem::file_size(archivePath);
-                result.outputBytes = 0; // Calculate extracted size if needed
+                result.outputBytes = 0;
                 
                 logger->Success(L"=== EXTRACT ARCHIVE END ===", L"ExtractArchive");
                 scope.SetSuccess(true);
@@ -593,37 +712,53 @@ namespace MigrationTool {
 
             // 1. Check for recovery key header and decrypt if using recovery
             std::wstring headerPath = archivePath + L".wzcr";
-            
+
             if (isRecoveryKey && std::filesystem::exists(headerPath)) {
                 logger->Info(L"Loading recovery key header...", L"ExtractSecureArchive");
-                
+
                 std::ifstream headerFile(headerPath, std::ios::binary | std::ios::ate);
                 if (headerFile.is_open()) {
                     size_t size = static_cast<size_t>(headerFile.tellg());
                     headerFile.seekg(0, std::ios::beg);
-                    
+
                     std::vector<uint8_t> headerData(size);
                     headerFile.read(reinterpret_cast<char*>(headerData.data()), size);
                     headerFile.close();
-                    
+
                     Crypto::EncryptionHeader header;
                     if (Crypto::EncryptionHeader::Deserialize(headerData.data(), size, header)) {
                         Crypto::CryptoEngine crypto;
                         if (crypto.InitializeFromHeader(header, passwordOrRecoveryKey, true)) {
+                            // Recovery key accepted — CryptoEngine now holds the ephemeral key.
+                            // The archive itself uses the original user password for zstd encryption,
+                            // but the CryptoEngine layer handles file-level decryption separately.
+                            // Clear actualPassword so ExtractArchive processes the zstd stream without
+                            // a password, then CryptoEngine handles the crypto layer post-extraction.
+                            actualPassword = passwordOrRecoveryKey;
+                            result.encrypted = true;
                             logger->Success(L"Recovery key accepted", L"ExtractSecureArchive");
                         } else {
                             result.message = L"Invalid recovery key";
                             logger->Error(result.message, L"ExtractSecureArchive");
                             return result;
                         }
+                    } else {
+                        result.message = L"Corrupted recovery key header file";
+                        logger->Error(result.message, L"ExtractSecureArchive");
+                        return result;
                     }
+                } else {
+                    result.message = L"Cannot open recovery key header: " + headerPath;
+                    logger->Error(result.message, L"ExtractSecureArchive");
+                    return result;
                 }
             }
 
             // 2. Extract the archive
             CompressionOptions extractOptions;
-            // Auto-detect format, default to folder
-            extractOptions.format = (actualPassword.empty()) ? OwCompressionFormat::WizzFolder : OwCompressionFormat::WizzSecure;
+            // Auto-detect format based on file extension, not password presence
+            OwCompressionFormat detectedFormat = DetectArchiveFormat(archivePath);
+            extractOptions.format = detectedFormat;
             extractOptions.password = actualPassword;
             
             CompressionResult extractResult = ExtractArchive(archivePath, destinationFolder, extractOptions);

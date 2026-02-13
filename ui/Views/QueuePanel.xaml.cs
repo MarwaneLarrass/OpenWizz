@@ -99,7 +99,9 @@ namespace OpenWizz.UI.Views
                 switch (e.PropertyName)
                 {
                     case nameof(DetailedProgress.CurrentFileName):
-                        CurrentFileText.Text = string.IsNullOrEmpty(dp.CurrentFileName) ? "-" : dp.CurrentFileName;
+                        CurrentFileText.Text = string.IsNullOrEmpty(dp.CurrentFileName) 
+                            ? (string.IsNullOrEmpty(dp.CurrentStage) ? "-" : dp.CurrentStage)
+                            : dp.CurrentFileName;
                         break;
                         
                     case nameof(DetailedProgress.BytesProgressText):
@@ -116,6 +118,11 @@ namespace OpenWizz.UI.Views
                     case nameof(DetailedProgress.StageText):
                     case nameof(DetailedProgress.CurrentStage):
                         ProgressStageText.Text = dp.StageText;
+                        // Also update current file text with stage info when no file-level info is available
+                        if (string.IsNullOrEmpty(dp.CurrentFileName))
+                        {
+                            CurrentFileText.Text = string.IsNullOrEmpty(dp.CurrentStage) ? "-" : dp.CurrentStage;
+                        }
                         break;
                 }
             }, System.Windows.Threading.DispatcherPriority.DataBind);

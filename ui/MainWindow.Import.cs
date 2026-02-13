@@ -286,15 +286,15 @@ public partial class MainWindow
                     importOperation);
 
                 var archiveName = Path.GetFileName(archivePath);
-                var statusMessage = $"{L("Status.AddedToQueue")}: {archiveName} → {targetUsername}" + 
+                var statusMessage = $"{L("Shared.Status_AddedToQueue")}: {archiveName} → {targetUsername}" +
                     (fullImport ? " (1:1 Mode)" : "");
                 
                 UpdateImportStatus(statusMessage);
                 
                 // Show confirmation dialog with option to go to Queue (similar to export flow)
                 var result = ThemedMessageBoxWindow.Show(
-                    statusMessage + "\n\n" + L("Message.GoToQueueNow"),
-                    L("Message.AddedToQueue"),
+                    statusMessage + "\n\n" + L("Shared.Message_GoToQueueNow"),
+                    L("Shared.Message_AddedToQueue"),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Information,
                     this);
@@ -730,17 +730,22 @@ public partial class MainWindow
                     }
                 }
 
+                progressDialog.SetComplete();
                 progressDialog.Close();
 
                 if (result.Success)
                 {
-                    string message = $"✅ Archive verified successfully!\n\n" +
-                        $"Files verified: {result.VerifiedOK:N0}\n" +
-                        $"Archive size: {FormatFileSize((long)result.ArchiveSize)}\n" +
-                        (result.UncompressedSize > 0 ? 
-                            $"Uncompressed: {FormatFileSize((long)result.UncompressedSize)}\n" +
-                            $"Compression: {result.CompressionRatio:P1}\n" : "") +
-                        $"Time: {result.VerificationTimeMs:N0}ms";
+                    string message = string.Format(L("Import.Import_Verify_SuccessMessage"),
+                        result.VerifiedOK.ToString("N0"),
+                        FormatFileSize((long)result.ArchiveSize),
+                        result.VerificationTimeMs.ToString("N0"));
+
+                    if (result.UncompressedSize > 0)
+                    {
+                        message += "\n" + string.Format(L("Import.Import_Verify_SuccessUncompressed"),
+                            FormatFileSize((long)result.UncompressedSize),
+                            result.CompressionRatio.ToString("P1"));
+                    }
 
                     if (conflicts != null && conflicts.TotalConflicts > 0)
                     {
@@ -761,10 +766,10 @@ public partial class MainWindow
                 }
                 else
                 {
-                    string message = $"❌ Archive verification failed!\n\n";
-                    if (result.Missing > 0) message += $"Missing: {result.Missing}\n";
-                    if (result.Corrupted > 0) message += $"Corrupted: {result.Corrupted}\n";
-                    if (result.SizeMismatch > 0) message += $"Size errors: {result.SizeMismatch}\n";
+                    string message = L("Import.Import_Verify_FailedMessage") + "\n\n";
+                    if (result.Missing > 0) message += string.Format(L("Import.Import_Verify_Missing"), result.Missing) + "\n";
+                    if (result.Corrupted > 0) message += string.Format(L("Import.Import_Verify_Corrupted"), result.Corrupted) + "\n";
+                    if (result.SizeMismatch > 0) message += string.Format(L("Import.Import_Verify_SizeErrors"), result.SizeMismatch) + "\n";
                     if (!string.IsNullOrEmpty(result.ErrorMessage)) message += $"\n{result.ErrorMessage}";
 
                     ModernMessageBox.Show(message, L("Import.Import_Verify_FailedTitle"),
@@ -782,7 +787,7 @@ public partial class MainWindow
             var archivePath = ImportArchiveBox?.Text?.Trim();
             if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
             {
-                ShowWarning("Please select a valid archive file first.");
+                ShowWarning(L("Import.Import_SelectArchiveFirst"));
                 return;
             }
 
@@ -798,7 +803,7 @@ public partial class MainWindow
 
             if (string.IsNullOrWhiteSpace(targetUsername))
             {
-                ShowWarning("Please select or create a target user account first.");
+                ShowWarning(L("Import.Import_SelectUserFirst"));
                 return;
             }
 
@@ -807,16 +812,16 @@ public partial class MainWindow
                 var progressDialog = new ProgressDialog
                 {
                     Owner = this,
-                    Title = "Scanning for Conflicts",
+                    Title = L("Import.Import_ScanningConflicts"),
                     Subtitle = Path.GetFileName(archivePath),
-                    Message = "Checking for file conflicts...",
+                    Message = L("Import.Import_CheckingConflicts"),
                     IsIndeterminate = true
                 };
-                
+
                 progressDialog.Show();
 
                 var service = new AdvancedArchiveService();
-                
+
                 string targetProfilePath = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     "..", 
@@ -824,27 +829,28 @@ public partial class MainWindow
 
                 if (!Directory.Exists(targetProfilePath))
                 {
+                    progressDialog.SetComplete();
                     progressDialog.Close();
-                    ShowInfo("Target profile does not exist yet.\nNo conflicts will occur.");
+                    ShowInfo(L("Import.Import_NoTargetProfile"));
                     return;
                 }
 
                 var conflicts = await service.ScanForConflictsAsync(archivePath, targetProfilePath, 1000);
 
+                progressDialog.SetComplete();
                 progressDialog.Close();
 
                 if (conflicts == null)
                 {
-                    ShowError("Failed to scan for conflicts.");
+                    ShowError(L("Import.Import_ConflictScanFailed"));
                     return;
                 }
 
                 if (conflicts.TotalConflicts == 0)
                 {
                     ModernMessageBox.Show(
-                        "No conflicts detected!\n\n" +
-                        "All files can be imported without issues.",
-                        "No Conflicts",
+                        L("Import.Import_NoConflictsMessage"),
+                        L("Import.Import_NoConflictsTitle"),
                         ModernMessageBoxType.Success,
                         ModernMessageBoxButtons.OK,
                         this);
@@ -853,13 +859,12 @@ public partial class MainWindow
 
                 // Show conflict resolution dialog
                 var resolutions = ConflictResolutionDialog.ShowDialog(this, conflicts);
-                
+
                 if (resolutions != null)
                 {
                     ModernMessageBox.Show(
-                        $"Conflict resolutions saved ({resolutions.Count} actions).\n\n" +
-                        $"These will be applied during import.",
-                        "Resolutions Saved",
+                        string.Format(L("Import.Import_ConflictsSavedMessage"), resolutions.Count),
+                        L("Import.Import_ConflictsSavedTitle"),
                         ModernMessageBoxType.Information,
                         ModernMessageBoxButtons.OK,
                         this);
@@ -867,7 +872,7 @@ public partial class MainWindow
             }
             catch (Exception ex)
             {
-                ShowError($"Conflict scan error:\n{ex.Message}");
+                ShowError(string.Format(L("Import.Import_ConflictScanError"), ex.Message));
             }
         }
 
