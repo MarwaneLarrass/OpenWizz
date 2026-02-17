@@ -109,8 +109,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_CONSOLE;%(PreprocessorDefinitions);_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus /std:c++latest %(AdditionalOptions)</AdditionalOptions>
       <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
       <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -138,8 +138,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_CONSOLE;%(PreprocessorDefinitions);_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions) /Gw</AdditionalOptions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus /std:c++latest %(AdditionalOptions) /Gw</AdditionalOptions>
       <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
       <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -165,8 +165,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_CONSOLE;%(PreprocessorDefinitions);_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus /std:c++latest %(AdditionalOptions)</AdditionalOptions>
       <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
       <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -193,8 +193,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_CONSOLE;%(PreprocessorDefinitions);_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalOptions>/Zc:__cplusplus /std:c++20 %(AdditionalOptions) /Gw</AdditionalOptions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus /std:c++latest %(AdditionalOptions) /Gw</AdditionalOptions>
       <ForcedIncludeFiles>header/Common.hpp</ForcedIncludeFiles>
       <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)header;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -221,6 +221,7 @@
     <ClCompile Include="core\InteractiveMode.cpp" />
     <ClCompile Include="core\OpenWizzApp.cpp" />
     <ClCompile Include="io\AsyncCopyEngine.cpp" />
+    <ClCompile Include="system\TranswizMigration.cpp" />
     <ClCompile Include="util\EarlyDiagnostics.cpp" />
     <ClCompile Include="ui\ImportPresets.cpp" />
   </ItemGroup>
@@ -255,12 +256,13 @@
     <ClInclude Include="header\SmartFilter.hpp" />
     <ClInclude Include="header\StringUtils.hpp" />
     <ClInclude Include="header\SystemEssentials.hpp" />
+    <ClInclude Include="header\TranswizMigration.hpp" />
     <ClInclude Include="header\UIHelper.hpp" />
     <ClInclude Include="header\UserAccountManager.hpp" />
     <ClInclude Include="header\ValidationUtils.hpp" />
     <ClInclude Include="header\VssHelper.hpp" />
     <ClInclude Include="header\WifiExporter.hpp" />
-    <ClInclude Include="header\WifiExportResult.hpp" />
+    <ClInclude Include="header\NetworkDriveExporter.hpp" />
   </ItemGroup>
   <!-- Project Reference to Core Library -->
   <ItemGroup>
@@ -272,3 +274,5 @@
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>
+
+

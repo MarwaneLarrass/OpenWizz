@@ -355,8 +355,9 @@ namespace MigrationTool {
         std::error_code ec;
         if (!std::filesystem::create_directories(info.partialPath, ec)) {
             if (ec) {
+                auto ecMsg = ec.message();
                 info.lastError = L"Failed to create .partial directory: " + 
-                    std::wstring(ec.message().begin(), ec.message().end());
+                    std::wstring(ecMsg.begin(), ecMsg.end());
                 info.state = RestoreState::Failed;
                 return info;
             }

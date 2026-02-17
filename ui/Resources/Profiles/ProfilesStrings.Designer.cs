@@ -187,6 +187,31 @@ namespace OpenWizz.UI.Resources.Profiles {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Are you sure you want to delete the profile for &apos;{0}&apos;?
+        ///
+        ///This will permanently delete all profile data ({1}).
+        ///This action cannot be undone..
+        /// </summary>
+        public static string Profiles_DeleteConfirm1 {
+            get {
+                return ResourceManager.GetString("Profiles_DeleteConfirm1", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à ⚠️ FINAL WARNING
+        ///
+        ///You are about to permanently delete all data for user &apos;{0}&apos;.
+        ///
+        ///Are you absolutely sure?.
+        /// </summary>
+        public static string Profiles_DeleteConfirm2 {
+            get {
+                return ResourceManager.GetString("Profiles_DeleteConfirm2", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Delete {0} profiles? This cannot be undone..
         /// </summary>
         public static string Profiles_DeleteConfirmMultiple {
@@ -232,11 +257,29 @@ namespace OpenWizz.UI.Resources.Profiles {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Confirm Deletion.
+        /// </summary>
+        public static string Profiles_DeleteProfileFinal {
+            get {
+                return ResourceManager.GetString("Profiles_DeleteProfileFinal", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Delete selected profile(s).
         /// </summary>
         public static string Profiles_DeleteProfileTooltip {
             get {
                 return ResourceManager.GetString("Profiles_DeleteProfileTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Profile &apos;{0}&apos; deleted successfully.
+        /// </summary>
+        public static string Profiles_DeleteSuccess {
+            get {
+                return ResourceManager.GetString("Profiles_DeleteSuccess", resourceCulture);
             }
         }
         
@@ -381,6 +424,15 @@ namespace OpenWizz.UI.Resources.Profiles {
         public static string Profiles_Selected {
             get {
                 return ResourceManager.GetString("Profiles_Selected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à {0} profiles selected.
+        /// </summary>
+        public static string Profiles_SelectedCount {
+            get {
+                return ResourceManager.GetString("Profiles_SelectedCount", resourceCulture);
             }
         }
         

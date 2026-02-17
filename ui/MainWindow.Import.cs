@@ -48,7 +48,7 @@ public partial class MainWindow
             // Bind batch files collection
             if (BatchFilesItemsControl is not null)
             {
-                BatchFilesItemsControl.ItemsSource = _batchFiles;
+                BatchFilesItemsControl.ItemsSource = _batchEntries;
             }
             
             // Load available domains
@@ -302,7 +302,7 @@ public partial class MainWindow
                 // Only redirect if user chooses Yes
                 if (result == MessageBoxResult.Yes)
                 {
-                    MainTabControl.SelectedIndex = 2; // Queue tab (Profiles=0, Import=1, Queue=2, Advanced=3, Settings=4)
+                    MainTabControl.SelectedIndex = 2; // Queue tab (Profiles=0, Import=1, Queue=2, Settings=3)
                 }
                 else
                 {
@@ -469,7 +469,7 @@ public partial class MainWindow
                 }
                 else
                 {
-                    ShowWarning("Please drop a valid archive file (.zip, .wizz, or .7z)");
+                    ShowWarning(L("Import.Import_InvalidArchiveFormat"));
                 }
             }
         }
@@ -481,6 +481,33 @@ public partial class MainWindow
 
         private void NewAccountNameBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            UpdateImportButtonState();
+        }
+
+        private void DomainNameBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            // When a domain is specified, disable password and admin options
+            // Domain accounts are managed by the domain controller
+            bool isDomainAccount = !string.IsNullOrWhiteSpace(DomainNameBox?.Text);
+
+            if (NewAccountPasswordBox is not null)
+            {
+                NewAccountPasswordBox.IsEnabled = !isDomainAccount;
+                if (isDomainAccount)
+                {
+                    NewAccountPasswordBox.Clear();
+                }
+            }
+
+            if (MakeAdministratorCheck is not null)
+            {
+                MakeAdministratorCheck.IsEnabled = !isDomainAccount;
+                if (isDomainAccount)
+                {
+                    MakeAdministratorCheck.IsChecked = false;
+                }
+            }
+
             UpdateImportButtonState();
         }
 
@@ -498,7 +525,7 @@ public partial class MainWindow
             if (passwordDialog.ShowDialog() == true)
             {
                 _importArchivePassword = passwordDialog.Password;
-                ShowSuccess("Password set for archive");
+                ShowSuccess(L("Import.Import_PasswordSetForArchive"));
             }
         }
 
@@ -525,7 +552,7 @@ public partial class MainWindow
                 newAccountPanel?.SetValue(VisibilityProperty, Visibility.Visible);
                 ImportTargetCombo?.SetValue(IsEnabledProperty, false);
                 newAccountToggleIcon?.SetValue(TextBlock.TextProperty, "\uE894"); // Cancel icon
-                newAccountToggleText?.SetValue(TextBlock.TextProperty, "Cancel");
+                newAccountToggleText?.SetValue(TextBlock.TextProperty, L("Shared.Common_Cancel"));
             }
             else
             {
@@ -533,7 +560,7 @@ public partial class MainWindow
                 newAccountPanel?.SetValue(VisibilityProperty, Visibility.Collapsed);
                 ImportTargetCombo?.SetValue(IsEnabledProperty, true);
                 newAccountToggleIcon?.SetValue(TextBlock.TextProperty, "\uE710"); // Add icon
-                newAccountToggleText?.SetValue(TextBlock.TextProperty, "New Account");
+                newAccountToggleText?.SetValue(TextBlock.TextProperty, L("Import.Import_NewAccount"));
             }
         }
 

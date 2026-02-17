@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <ranges>
 #include <array>
+#include <cstring>
 #include <windows.h>
 #include <winioctl.h>
 
@@ -329,11 +330,21 @@ static uint64_t GetFileSize(HANDLE hFile) noexcept {
 static uint64_t SimpleHash64(const std::byte* data, const size_t length) noexcept {
     constexpr uint64_t prime = 0x9E3779B185EBCA87ULL;
     uint64_t hash = 0;
-    
-    for (size_t i = 0; i < length; i++) {
+
+    // Process 8 bytes at a time for better throughput
+    size_t i = 0;
+    const size_t aligned = length & ~size_t(7);
+    for (; i < aligned; i += 8) {
+        uint64_t block;
+        std::memcpy(&block, data + i, sizeof(block));
+        hash = (hash ^ block) * prime;
+    }
+
+    // Handle remaining bytes
+    for (; i < length; i++) {
         hash = (hash ^ static_cast<uint8_t>(data[i])) * prime;
     }
-    
+
     return hash;
 }
 
@@ -346,30 +357,33 @@ static uint64_t SimpleHash64(const std::byte* data, const size_t length) noexcep
     if (skipExclusions) {
         return false;
     }
-    
+
     // Check path patterns
     if (std::ranges::any_of(kExcludePatterns, [&path](const auto& pattern) {
         return path.find(pattern) != std::wstring::npos;
     })) {
         return true;
     }
-    
-    // C++20: Check file extensions using ends_with
+
+    // Check file extensions using ends_with (no allocation)
     for (const auto& ext : kExcludeExtensions) {
         if (path.ends_with(ext)) {
             return true;
         }
     }
-    
-    // C++20: Use std::filesystem::path for filename extraction (S6185)
-    const fs::path filePath(path);
-    const std::wstring fileName = filePath.filename().wstring();
+
+    // Extract filename without constructing fs::path (avoids heap allocation)
+    auto lastSep = path.find_last_of(L"\\/");
+    std::wstring_view fileName = (lastSep != std::wstring::npos) 
+        ? std::wstring_view(path).substr(lastSep + 1) 
+        : std::wstring_view(path);
     for (const auto& excludeName : kExcludeFileNames) {
-        if (_wcsicmp(fileName.c_str(), excludeName.c_str()) == 0) {
+        if (_wcsnicmp(fileName.data(), excludeName.c_str(), 
+                      (std::max)(fileName.size(), excludeName.size())) == 0) {
             return true;
         }
     }
-    
+
     return false;
 }
 

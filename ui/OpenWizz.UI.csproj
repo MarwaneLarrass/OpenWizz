@@ -40,6 +40,9 @@
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <GenerateSerializationAssemblies>Off</GenerateSerializationAssemblies>
 
+    <!-- Build Performance: Skip costly analyzers during design-time builds -->
+    <EnforceCodeStyleInBuild Condition="'$(DesignTimeBuild)' == 'true'">false</EnforceCodeStyleInBuild>
+
     <!-- Enable tiered compilation for faster startup -->
     <TieredCompilation>true</TieredCompilation>
     <TieredCompilationQuickJit>true</TieredCompilationQuickJit>
@@ -47,59 +50,26 @@
 
     <!-- Enable dynamic PGO for runtime optimization -->
     <TieredPGO>true</TieredPGO>
-    
-    <!-- STANDALONE CONFIGURATION -->
-    <!-- Build as self-contained application with embedded runtime -->
-    <PublishSelfContained>true</PublishSelfContained>
-    <SelfContained>true</SelfContained>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    
-    <!-- Single-file deployment -->
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
-    
-    <!-- Trimming enabled for single-file output -->
-    <PublishTrimmed>true</PublishTrimmed>
-    <!-- Suppress WPF trimming error (WPF does not support trimming) -->
-    <_SuppressWpfTrimError>true</_SuppressWpfTrimError>
 
     <!-- Re-enable built-in COM interop support (disabled by default when trimming) -->
     <!-- Required for System.Windows.ThemeManager which uses COM to access WinRT UISettings -->
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
-    
-    <!-- Compression -->
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    
-    <!-- ReadyToRun for faster startup -->
-    <PublishReadyToRun>true</PublishReadyToRun>
-    <PublishReadyToRunShowWarnings>true</PublishReadyToRunShowWarnings>
-    
+
     <!-- Enable source-generated marshalling for P/Invoke (faster than runtime) -->
     <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
-    
+
     <!-- Trimming and AOT compatibility -->
     <IsTrimmable>true</IsTrimmable>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <TrimmerRemoveSymbols>false</TrimmerRemoveSymbols>
-    
-    <!-- Single file publishing support -->
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    
+
     <!-- Deterministic builds for reproducibility -->
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
-    
-    <!-- Optimize code generation -->
-    <Optimize>true</Optimize>
-    <DebugType>embedded</DebugType>
-    
+
     <!-- Enable latest C# features -->
     <LangVersion>latest</LangVersion>
-    
-    <!-- Improve startup performance -->
-    <PublishReadyToRun>true</PublishReadyToRun>
-    
+
     <!-- JSON source generation for faster serialization -->
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <StartupObject>OpenWizz.UI.App</StartupObject>
@@ -108,6 +78,26 @@
     <GenerateDocumentationFile>False</GenerateDocumentationFile>
     <ErrorReport>none</ErrorReport>
     <ApplicationIcon>OWizz.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <!--
+    STANDALONE PUBLISH CONFIGURATION
+    These settings only apply when publishing (dotnet publish).
+    Keeping them out of the default PropertyGroup avoids slowing
+    down regular F5/Ctrl+Shift+B builds with RID-specific restore,
+    self-contained packaging, trimming, and R2R crossgen.
+  -->
+  <PropertyGroup Condition="'$(PublishProtocol)' != '' Or '$(IsPublishing)' == 'true' Or '$(PublishDir)' != ''">
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <PublishTrimmed>true</PublishTrimmed>
+    <_SuppressWpfTrimError>true</_SuppressWpfTrimError>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunShowWarnings>true</PublishReadyToRunShowWarnings>
   </PropertyGroup>
 
   <!-- Release-specific optimizations -->
@@ -119,12 +109,8 @@
 
   <!-- Debug-specific optimizations for faster builds -->
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-    <!-- Faster PDB generation -->
+    <Optimize>false</Optimize>
     <DebugType>portable</DebugType>
-    <!-- Skip expensive optimizations during debug builds -->
-    <PublishTrimmed>false</PublishTrimmed>
-    <PublishReadyToRun>false</PublishReadyToRun>
-    <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
 
   <!-- Application icon - only include if file exists -->
@@ -144,10 +130,10 @@
 
   <ItemGroup>
     <!-- Updated to .NET 10 compatible versions -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.3" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <!-- System.DirectoryServices.AccountManagement removed - using native C++ for performance -->
-    <PackageReference Include="System.Management" Version="10.0.2" />
+    <PackageReference Include="System.Management" Version="10.0.3" />
   </ItemGroup>
 
   <!-- Framework References for Windows Forms dialog support -->

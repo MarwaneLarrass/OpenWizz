@@ -238,6 +238,10 @@ FileCopyResult FileOperations::CopyDirectoryTree( // NOSONAR S6010 - std::wstrin
     
     try
     {
+        // Pre-compute source path length for fast relative path calculation
+        // Avoids expensive fs::relative() call per entry (which internally calls canonical())
+        const auto sourceLen = fs::path(sourcePath).native().length();
+
         for (const auto& entry : fs::recursive_directory_iterator(
             sourcePath, 
             fs::directory_options::skip_permission_denied))
@@ -247,10 +251,18 @@ FileCopyResult FileOperations::CopyDirectoryTree( // NOSONAR S6010 - std::wstrin
             {
                 return FileCopyResult::Failed(L"Operation cancelled");
             }
-            
+
             const auto& path = entry.path();
-            auto relativePath = fs::relative(path, sourcePath);
-            auto targetPath = fs::path(destPath) / relativePath;
+            // Fast relative path: strip sourceLen prefix instead of calling fs::relative()
+            auto pathStr = path.native();
+            std::wstring_view relativeView(pathStr);
+            if (relativeView.length() > sourceLen)
+            {
+                relativeView.remove_prefix(sourceLen);
+                if (!relativeView.empty() && (relativeView.front() == L'\\' || relativeView.front() == L'/'))
+                    relativeView.remove_prefix(1);
+            }
+            auto targetPath = fs::path(destPath) / relativeView;
             
             if (entry.is_directory())
             {

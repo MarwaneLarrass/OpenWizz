@@ -352,6 +352,92 @@ namespace Crypto {
     };
 
     // =========================================================================
+    // CryptoProvider - Streaming Encryption for Archive Transit Security
+    // =========================================================================
+
+    /// <summary>
+    /// High-level provider that integrates AES-256-GCM encryption with the
+    /// zstd streaming compression pipeline. Processes data in chunks so that
+    /// encryption happens "à la volée" (on-the-fly) during compression,
+    /// keeping memory usage constant regardless of archive size.
+    ///
+    /// Uses exclusively Windows CNG (Bcrypt.dll) — zero external dependencies.
+    /// Key derivation: BCryptDeriveKeyPBKDF2 with random salt stored in the
+    /// .wizz file header.
+    /// </summary>
+    class CryptoProvider {
+    public:
+        CryptoProvider();
+        ~CryptoProvider();
+
+        CryptoProvider(const CryptoProvider&) = delete;
+        CryptoProvider& operator=(const CryptoProvider&) = delete;
+
+        /// <summary>
+        /// Begin an encryption session for archive export.
+        /// Derives key via PBKDF2, generates ephemeral key + salt stored in header.
+        /// </summary>
+        /// <param name="password">User password</param>
+        /// <param name="generateRecovery">If true, a recovery key is returned</param>
+        /// <returns>Recovery key string (empty if not requested or on error)</returns>
+        std::wstring BeginEncrypt(const std::wstring& password, bool generateRecovery = false);
+
+        /// <summary>
+        /// Begin a decryption session for archive import.
+        /// Reads header from the given buffer and unwraps the ephemeral key.
+        /// </summary>
+        /// <param name="headerData">Serialized EncryptionHeader bytes</param>
+        /// <param name="headerSize">Size of headerData</param>
+        /// <param name="password">User password or recovery key</param>
+        /// <param name="isRecoveryKey">True when password is actually a recovery key</param>
+        /// <returns>true if password is correct</returns>
+        bool BeginDecrypt(const uint8_t* headerData, size_t headerSize,
+                          const std::wstring& password, bool isRecoveryKey = false);
+
+        /// <summary>
+        /// Encrypt the next chunk that comes out of the zstd compressor.
+        /// Thread-safe for a single producer.
+        /// </summary>
+        /// <param name="compressedChunk">Input (compressed) data</param>
+        /// <param name="chunkSize">Size of the input chunk</param>
+        /// <param name="output">Output buffer (must be at least chunkSize + AES_TAG_SIZE + AES_IV_SIZE)</param>
+        /// <param name="outputSize">Receives the actual output size written</param>
+        /// <returns>CryptoResult with success/error info</returns>
+        CryptoResult EncryptChunk(const uint8_t* compressedChunk, size_t chunkSize,
+                                  uint8_t* output, size_t& outputSize);
+
+        /// <summary>
+        /// Decrypt the next chunk read from an encrypted archive.
+        /// Output is fed into the zstd decompressor.
+        /// </summary>
+        /// <param name="encryptedChunk">Input (IV + ciphertext + tag)</param>
+        /// <param name="encryptedSize">Size of the input chunk</param>
+        /// <param name="output">Output buffer (must be at least encryptedSize)</param>
+        /// <param name="outputSize">Receives the actual plaintext size written</param>
+        /// <returns>CryptoResult — on auth failure errorMessage contains "Authentication failed"</returns>
+        CryptoResult DecryptChunk(const uint8_t* encryptedChunk, size_t encryptedSize,
+                                  uint8_t* output, size_t& outputSize);
+
+        /// <summary>
+        /// Get the serialized header to write at the beginning of the .wizz file.
+        /// Only valid after BeginEncrypt().
+        /// </summary>
+        std::vector<uint8_t> GetSerializedHeader() const;
+
+        /// <summary>
+        /// Check if the provider is ready for encrypt/decrypt operations.
+        /// </summary>
+        bool IsReady() const { return m_engine.IsInitialized(); }
+
+    private:
+        CryptoEngine m_engine;
+        uint64_t m_chunkCounter = 0;
+
+        /// Derives a per-chunk IV from the header keyWrapIv + chunk counter.
+        void DeriveChunkIv(std::array<uint8_t, AES_IV_SIZE>& iv) const;
+    };
+
+    // =========================================================================
     // Certificate-Based Encryption
     // =========================================================================
 

@@ -172,48 +172,33 @@ namespace OpenWizz.UI.Views
             var dialog = new ModernMessageBox();
             dialog.Configure(message, title, type, buttons, button1Text, button2Text, button3Text);
 
-            // Always set Topmost to ensure dialog appears above the application
-            dialog.Topmost = true;
-            
-            // Always reset position - don't remember last position
-            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            // Resolve the owner window: explicit > MainWindow > active window
+            var resolvedOwner = owner 
+                ?? (Application.Current?.MainWindow is { IsLoaded: true } mw ? mw : null);
 
-            // Set owner
-            if (owner != null)
+            if (resolvedOwner == null && Application.Current?.Windows != null)
             {
-                dialog.Owner = owner;
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-            else if (Application.Current?.MainWindow != null)
-            {
-                // Use MainWindow as owner for proper dialog behavior
-                dialog.Owner = Application.Current.MainWindow;
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-            else if (Application.Current?.Windows != null)
-            {
-                // Try to find the active window as fallback
                 foreach (Window window in Application.Current.Windows)
                 {
                     if (window.IsActive && window != dialog)
                     {
-                        dialog.Owner = window;
-                        dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                        resolvedOwner = window;
                         break;
                     }
                 }
-                
-                // If no owner found, center on screen
-                if (dialog.Owner == null)
-                {
-                    dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                }
+            }
+
+            if (resolvedOwner != null)
+            {
+                dialog.Owner = resolvedOwner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
             else
             {
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                dialog.Topmost = true;
             }
-            
+
             // After Topmost shows the dialog, disable it so it doesn't stay on top forever
             dialog.Activated += (s, e) => { dialog.Topmost = false; };
 

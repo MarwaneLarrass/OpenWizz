@@ -20,6 +20,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using OpenWizz.UI.Resources;
 
 namespace OpenWizz.UI;
 
@@ -259,13 +260,13 @@ public partial class MainWindow
         double estimatedSeconds = sizeMB / speedMBps;
         
         if (estimatedSeconds < 1)
-            return "< 1 second";
+            return LocalizationManager.Instance["Import.Import_EstimateLessThanSecond"];
         else if (estimatedSeconds < 60)
-            return $"~ {(int)estimatedSeconds} seconds";
+            return string.Format(LocalizationManager.Instance["Import.Import_EstimateSeconds"], (int)estimatedSeconds);
         else if (estimatedSeconds < 3600)
-            return $"~ {(int)(estimatedSeconds / 60)} minutes";
+            return string.Format(LocalizationManager.Instance["Import.Import_EstimateMinutes"], (int)(estimatedSeconds / 60));
         else
-            return $"~ {(int)(estimatedSeconds / 3600)} hours";
+            return string.Format(LocalizationManager.Instance["Import.Import_EstimateHours"], (int)(estimatedSeconds / 3600));
     }
 
     #endregion

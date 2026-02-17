@@ -217,17 +217,24 @@ namespace OpenWizz.UI.Models
         };
 
         /// <summary>
-        /// Human-readable status text
+        /// Human-readable status text (localized)
         /// </summary>
-        public string StatusText => Status switch
+        public string StatusText
         {
-            OperationStatus.Pending => "Pending",
-            OperationStatus.InProgress => "In Progress",
-            OperationStatus.Completed => "Completed",
-            OperationStatus.Failed => "Failed",
-            OperationStatus.Cancelled => "Cancelled",
-            _ => "Unknown"
-        };
+            get
+            {
+                var loc = OpenWizz.UI.Resources.LocalizationManager.Instance;
+                return Status switch
+                {
+                    OperationStatus.Pending => loc["Queue.Queue_StatusPending"],
+                    OperationStatus.InProgress => loc["Queue.Queue_StatusInProgress"],
+                    OperationStatus.Completed => loc["Queue.Queue_StatusCompleted"],
+                    OperationStatus.Failed => loc["Queue.Queue_StatusFailed"],
+                    OperationStatus.Cancelled => loc["Queue.Queue_StatusCancelled"],
+                    _ => loc["Queue.Queue_StatusUnknown"]
+                };
+            }
+        }
 
         /// <summary>
         /// Whether the operation can be cancelled
@@ -399,9 +406,10 @@ namespace OpenWizz.UI.Models
         {
             get
             {
+                var loc = OpenWizz.UI.Resources.LocalizationManager.Instance;
                 if (string.IsNullOrEmpty(DestinationPath))
-                    return $"Export '{Username}' (destination not set)";
-                
+                    return string.Format(loc["Queue.Queue_ExportDescNoDestination"], Username);
+
                 // Show the folder name for readability
                 var folderName = System.IO.Path.GetFileName(DestinationPath.TrimEnd('\\', '/'));
                 if (string.IsNullOrEmpty(folderName))
@@ -409,15 +417,15 @@ namespace OpenWizz.UI.Models
                     // It's a root path like "C:\" - show the drive
                     folderName = DestinationPath;
                 }
-                
-                return $"Export '{Username}' to {folderName}";
+
+                return string.Format(loc["Queue.Queue_ExportDesc"], Username, folderName);
             }
         }
 
         /// <summary>
         /// Full destination path for display in tooltips
         /// </summary>
-        public string DestinationDisplayPath => DestinationPath ?? "Not set";
+        public string DestinationDisplayPath => DestinationPath ?? OpenWizz.UI.Resources.LocalizationManager.Instance["Queue.Queue_DestinationNotSet"];
 
         /// <summary>
         /// Whether a destination path has been set
@@ -529,8 +537,14 @@ namespace OpenWizz.UI.Models
         public override OperationType Type => OperationType.Import;
 
         /// <inheritdoc/>
-        public override string Description => 
-            $"Import '{System.IO.Path.GetFileName(ArchivePath)}' to '{TargetUsername}'";
+        public override string Description
+        {
+            get
+            {
+                var loc = OpenWizz.UI.Resources.LocalizationManager.Instance;
+                return string.Format(loc["Queue.Queue_ImportDesc"], System.IO.Path.GetFileName(ArchivePath), TargetUsername);
+            }
+        }
 
         /// <summary>
         /// Detailed description of what will be restored (text-based, no emojis)

@@ -28,7 +28,8 @@ Title="OpenWizz"
         ResizeMode="NoResize"
         Background="Transparent"
         KeyDown="Window_KeyDown"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
         Loaded="Window_Loaded">
     
     <Window.Resources>

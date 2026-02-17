@@ -45,8 +45,8 @@ namespace Security {
             return result;
         }
 
-        // Check for dangerous patterns
-        const std::vector<std::wstring> dangerousPatterns = {
+        // Check for dangerous patterns (static to avoid per-call heap allocation)
+        static const std::vector<std::wstring> dangerousPatterns = {
             L"..",       // Parent directory traversal
             L"\\\\?\\",  // Extended path prefix (allow but validate)
             L"\\\\.\\",  // Device namespace
@@ -107,8 +107,9 @@ namespace Security {
             if (fs::exists(fsPath, ec)) {
                 canonical = fs::canonical(fsPath, ec);
                 if (ec) {
+                    auto ecMsg = ec.message();
                     result.errorMessage = L"Cannot resolve canonical path: " + 
-                        std::wstring(ec.message().begin(), ec.message().end());
+                        std::wstring(ecMsg.begin(), ecMsg.end());
                     return result;
                 }
             }
@@ -117,8 +118,9 @@ namespace Security {
                 if (!allowRelative) {
                     canonical = fs::absolute(fsPath, ec);
                     if (ec) {
+                        auto ecMsg = ec.message();
                         result.errorMessage = L"Cannot resolve absolute path: " +
-                            std::wstring(ec.message().begin(), ec.message().end());
+                            std::wstring(ecMsg.begin(), ecMsg.end());
                         return result;
                     }
                 }
@@ -174,8 +176,8 @@ namespace Security {
         std::wstring sanitized;
         sanitized.reserve(filename.length());
 
-        // Invalid characters for Windows filenames
-        const std::wstring invalidChars = L"<>:\"/\\|?*";
+        // Invalid characters for Windows filenames (static to avoid per-call allocation)
+        static const std::wstring invalidChars = L"<>:\"/\\|?*";
 
         for (wchar_t ch : filename) {
             // Check if control character (0-31)

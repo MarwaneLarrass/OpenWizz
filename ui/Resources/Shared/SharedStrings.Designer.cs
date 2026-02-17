@@ -106,6 +106,24 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Cancel.
+        /// </summary>
+        public static string Button_Cancel {
+            get {
+                return ResourceManager.GetString("Button_Cancel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Continue.
+        /// </summary>
+        public static string Button_Continue {
+            get {
+                return ResourceManager.GetString("Button_Continue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Add.
         /// </summary>
         public static string Common_Add {
@@ -470,11 +488,47 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Modified.
+        /// </summary>
+        public static string Dialog_ArchivePreview_ColModified {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_ColModified", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Name.
+        /// </summary>
+        public static string Dialog_ArchivePreview_ColName {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_ColName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Size.
+        /// </summary>
+        public static string Dialog_ArchivePreview_ColSize {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_ColSize", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Compression.
         /// </summary>
         public static string Dialog_ArchivePreview_Compression {
             get {
                 return ResourceManager.GetString("Dialog_ArchivePreview_Compression", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à 🔒 Encrypted.
+        /// </summary>
+        public static string Dialog_ArchivePreview_Encrypted {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_Encrypted", resourceCulture);
             }
         }
         
@@ -493,6 +547,52 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Dialog_ArchivePreview_Folders {
             get {
                 return ResourceManager.GetString("Dialog_ArchivePreview_Folders", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Folders.
+        /// </summary>
+        public static string Dialog_ArchivePreview_FolderTree {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_FolderTree", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to load archive contents:
+        ///{0}.
+        /// </summary>
+        public static string Dialog_ArchivePreview_LoadFailed {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_LoadFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Content preview unavailable.
+        /// </summary>
+        public static string Dialog_ArchivePreview_NoEntries {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_NoEntries", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à This archive uses a compressed format that does not support browsing without full extraction. Use &quot;Verify Integrity&quot; to validate the archive..
+        /// </summary>
+        public static string Dialog_ArchivePreview_NoEntriesHint {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_NoEntriesHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Folder structure not available for this archive format.
+        /// </summary>
+        public static string Dialog_ArchivePreview_NoFolderData {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_NoFolderData", resourceCulture);
             }
         }
         
@@ -520,6 +620,68 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Dialog_ArchivePreview_Uncompressed {
             get {
                 return ResourceManager.GetString("Dialog_ArchivePreview_Uncompressed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verify Integrity.
+        /// </summary>
+        public static string Dialog_ArchivePreview_VerifyButton {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_VerifyButton", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verification failed:
+        ///{0}.
+        /// </summary>
+        public static string Dialog_ArchivePreview_VerifyError {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_VerifyError", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à ❌ Verification failed!
+        ///
+        ///Missing: {0}
+        ///Corrupted: {1}
+        ///Error: {2}.
+        /// </summary>
+        public static string Dialog_ArchivePreview_VerifyFailed {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_VerifyFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verifying....
+        /// </summary>
+        public static string Dialog_ArchivePreview_Verifying {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_Verifying", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verification Result.
+        /// </summary>
+        public static string Dialog_ArchivePreview_VerifyResult {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_VerifyResult", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à ✅ Archive verified successfully!
+        ///
+        ///Files verified: {0}
+        ///Time: {1}ms.
+        /// </summary>
+        public static string Dialog_ArchivePreview_VerifySuccess {
+            get {
+                return ResourceManager.GetString("Dialog_ArchivePreview_VerifySuccess", resourceCulture);
             }
         }
         

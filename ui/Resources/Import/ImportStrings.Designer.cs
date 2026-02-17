@@ -425,6 +425,16 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Conflict scan error:
+        ///{0}.
+        /// </summary>
+        public static string Import_ConflictScanError {
+            get {
+                return ResourceManager.GetString("Import_ConflictScanError", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Failed to scan for conflicts..
         /// </summary>
         public static string Import_ConflictScanFailed {
@@ -1305,6 +1315,24 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Corrupted: {0}.
+        /// </summary>
+        public static string Import_Verify_Corrupted {
+            get {
+                return ResourceManager.GetString("Import_Verify_Corrupted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à ❌ Archive verification failed!.
+        /// </summary>
+        public static string Import_Verify_FailedMessage {
+            get {
+                return ResourceManager.GetString("Import_Verify_FailedMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Verification Failed.
         /// </summary>
         public static string Import_Verify_FailedTitle {
@@ -1314,11 +1342,52 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Missing: {0}.
+        /// </summary>
+        public static string Import_Verify_Missing {
+            get {
+                return ResourceManager.GetString("Import_Verify_Missing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à No file conflicts detected..
         /// </summary>
         public static string Import_Verify_NoConflicts {
             get {
                 return ResourceManager.GetString("Import_Verify_NoConflicts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Size errors: {0}.
+        /// </summary>
+        public static string Import_Verify_SizeErrors {
+            get {
+                return ResourceManager.GetString("Import_Verify_SizeErrors", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à ✅ Archive verified successfully!
+        ///
+        ///Files verified: {0}
+        ///Archive size: {1}
+        ///Time: {2}ms.
+        /// </summary>
+        public static string Import_Verify_SuccessMessage {
+            get {
+                return ResourceManager.GetString("Import_Verify_SuccessMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Uncompressed: {0}
+        ///Compression: {1}.
+        /// </summary>
+        public static string Import_Verify_SuccessUncompressed {
+            get {
+                return ResourceManager.GetString("Import_Verify_SuccessUncompressed", resourceCulture);
             }
         }
         

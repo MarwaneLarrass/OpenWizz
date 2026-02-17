@@ -150,6 +150,9 @@
     <ClCompile Include="..\main\system\WifiExporter.cpp">
       <Filter>Source Files\System</Filter>
     </ClCompile>
+    <ClCompile Include="..\main\system\NetworkDriveExporter.cpp">
+      <Filter>Source Files\System</Filter>
+    </ClCompile>
     <ClCompile Include="..\main\system\P2PTransfer.cpp">
       <Filter>Source Files\System</Filter>
     </ClCompile>
@@ -367,6 +370,9 @@
     <ClInclude Include="..\main\header\ShellFolderRedirection.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\main\header\TranswizMigration.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\main\header\SidTranslation.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -398,6 +404,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\WifiExporter.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\main\header\NetworkDriveExporter.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\main\header\WifiExportResult.hpp">

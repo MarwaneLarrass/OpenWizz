@@ -21,50 +21,6 @@ xmlns:res="clr-namespace:OpenWizz.UI.Resources"
 Background="{DynamicResource BackgroundBrush}">
     
     <UserControl.Resources>
-        <!-- Dark-theme compatible CheckBox style -->
-        <Style x:Key="DarkCheckBox" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Margin" Value="0,4"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal">
-                            <Border x:Name="CheckBorder" 
-                                    Width="18" Height="18" 
-                                    CornerRadius="4"
-                                    BorderThickness="2"
-                                    BorderBrush="{DynamicResource BorderBrush}"
-                                    Background="{DynamicResource SurfaceBrush}"
-                                    VerticalAlignment="Center"
-                                    Margin="0,0,8,0">
-                                <TextBlock x:Name="CheckMark" 
-                                           Text="&#xE73E;" 
-                                           FontFamily="Segoe MDL2 Assets"
-                                           FontSize="12"
-                                           Foreground="White"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
-                                           Visibility="Collapsed"/>
-                            </Border>
-                            <ContentPresenter VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="CheckBorder" Property="Background" Value="{DynamicResource PrimaryBrush}"/>
-                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- Dark-theme compatible ComboBox style -->
         <Style x:Key="DarkComboBox" TargetType="ComboBox">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
@@ -177,10 +133,86 @@ Background="{DynamicResource BackgroundBrush}">
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- Appearance Settings -->
+            <!-- Import Settings -->
             <Border Grid.Column="0" Grid.Row="0" 
+                    Background="{DynamicResource SurfaceBrush}" 
+                    CornerRadius="8" Padding="20" Margin="0,0,8,16">
+                <StackPanel>
+                    <TextBlock Text="{res:Localized Settings.Settings_ImportSettings}" FontSize="18" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,16"/>
+
+                    <CheckBox Content="{res:Localized Settings.Settings_RestoreDocuments}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Settings.Settings_RestoreDesktop}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Settings.Settings_RestoreDownloads}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Settings.Settings_RestoreAppData}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12"/>
+
+                    <CheckBox Content="{res:Localized Settings.Settings_RestoreRegistry}" IsChecked="False" Style="{StaticResource DarkCheckBox}"/>
+                    <Border Background="#3F1E1E" CornerRadius="4" Padding="8" Margin="20,4,0,8">
+                        <TextBlock Text="{res:Localized Settings.Settings_RegistryWarning}" 
+                                   FontSize="11" Foreground="#EF4444"/>
+                    </Border>
+
+                    <CheckBox Content="{res:Localized Import.Import_OverwriteExisting}" IsChecked="False" Style="{StaticResource DarkCheckBox}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Export Settings with WiFi Options -->
+            <Border Grid.Column="1" Grid.Row="0" 
+                    Background="{DynamicResource SurfaceBrush}" 
+                    CornerRadius="8" Padding="20" Margin="8,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="{res:Localized Settings.Settings_ExportSettings}" FontSize="18" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,16"/>
+
+                    <TextBlock Text="{res:Localized Settings.Settings_DefaultFolders}" FontWeight="Medium" 
+                               Margin="0,0,0,12" Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                    <CheckBox Content="{res:Localized Export.Export_Documents}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Export.Export_Desktop}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Export.Export_Downloads}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Export.Export_Pictures}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Export.Export_Videos}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Export.Export_Music}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12"/>
+                    
+                    <CheckBox Content="{res:Localized Export.Export_AppDataRoaming}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    <CheckBox Content="{res:Localized Settings.Settings_RegistryNtuser}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
+                    
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12"/>
+                    
+                    <!-- WiFi Export Options -->
+                    <TextBlock Text="WiFi Export Options" FontWeight="Medium" 
+                               Margin="0,0,0,8" Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                    <CheckBox x:Name="IncludeWifiProfilesCheck" Content="Include WiFi profiles" 
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="Export WiFi network profiles"
+                              Checked="IncludeWifiProfilesCheck_Changed"
+                              Unchecked="IncludeWifiProfilesCheck_Changed"/>
+
+                    <CheckBox x:Name="WifiIncludeClearPasswordsCheck" Content="Include WiFi passwords in clear text" 
+                              IsChecked="False" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="Export WiFi passwords in plain text (less secure)"
+                              Checked="WifiIncludeClearPasswordsCheck_Changed"
+                              Unchecked="WifiIncludeClearPasswordsCheck_Changed"
+                              Margin="20,8,0,0"
+                              IsEnabled="{Binding IsChecked, ElementName=IncludeWifiProfilesCheck}"/>
+                    
+                    <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="0,8,0,0">
+                        <TextBlock Text="{res:Localized Settings.Settings_WiFiIncludedNote}" 
+                                   FontSize="12" Foreground="#60A5FA" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Appearance Settings -->
+            <Border Grid.Column="0" Grid.Row="1" 
                     Background="{DynamicResource SurfaceBrush}" 
                     CornerRadius="8" Padding="20" Margin="0,0,8,16">
                 <StackPanel>
@@ -378,56 +410,6 @@ Background="{DynamicResource BackgroundBrush}">
                               Checked="EnableAnimationsCheck_Changed"
                               Unchecked="EnableAnimationsCheck_Changed"
                               ToolTip="{res:Localized Settings.Settings_EnableAnimationsTooltip}"/>
-                </StackPanel>
-            </Border>
-
-            <!-- Export Settings -->
-            <Border Grid.Column="1" Grid.Row="0" 
-                    Background="{DynamicResource SurfaceBrush}" 
-                    CornerRadius="8" Padding="20" Margin="8,0,0,16">
-                <StackPanel>
-                    <TextBlock Text="{res:Localized Settings.Settings_ExportSettings}" FontSize="18" FontWeight="Bold"
-                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,16"/>
-
-                    <TextBlock Text="{res:Localized Settings.Settings_DefaultFolders}" FontWeight="Medium" 
-                               Margin="0,0,0,12" Foreground="{DynamicResource TextPrimaryBrush}"/>
-
-                    <CheckBox Content="{res:Localized Export.Export_Documents}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Export.Export_Desktop}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Export.Export_Downloads}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Export.Export_Pictures}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Export.Export_Videos}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Export.Export_Music}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    
-                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12"/>
-                    
-                    <CheckBox Content="{res:Localized Export.Export_AppDataRoaming}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Settings.Settings_RegistryNtuser}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                </StackPanel>
-            </Border>
-
-            <!-- Import Settings -->
-            <Border Grid.Column="0" Grid.Row="1" 
-                    Background="{DynamicResource SurfaceBrush}" 
-                    CornerRadius="8" Padding="20" Margin="0,0,8,16">
-                <StackPanel>
-                    <TextBlock Text="{res:Localized Settings.Settings_ImportSettings}" FontSize="18" FontWeight="Bold"
-                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,16"/>
-
-                    <CheckBox Content="{res:Localized Settings.Settings_RestoreDocuments}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Settings.Settings_RestoreDesktop}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Settings.Settings_RestoreDownloads}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox Content="{res:Localized Settings.Settings_RestoreAppData}" IsChecked="True" Style="{StaticResource DarkCheckBox}"/>
-                    
-                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12"/>
-
-                    <CheckBox Content="{res:Localized Settings.Settings_RestoreRegistry}" IsChecked="False" Style="{StaticResource DarkCheckBox}"/>
-                    <Border Background="#3F1E1E" CornerRadius="4" Padding="8" Margin="20,4,0,8">
-                        <TextBlock Text="{res:Localized Settings.Settings_RegistryWarning}" 
-                                   FontSize="11" Foreground="#EF4444"/>
-                    </Border>
-
-                    <CheckBox Content="{res:Localized Import.Import_OverwriteExisting}" IsChecked="False" Style="{StaticResource DarkCheckBox}"/>
                 </StackPanel>
             </Border>
 
@@ -704,7 +686,7 @@ Background="{DynamicResource BackgroundBrush}">
                               Checked="CreateArchiveCheck_Changed"
                               Unchecked="CreateArchiveCheck_Changed"/>
 
-                    <!-- Password protection note - moved to per-operation -->
+                    <!-- Password protection note -->
                     <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="0,16,0,0">
                         <StackPanel>
                             <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
@@ -713,16 +695,146 @@ Background="{DynamicResource BackgroundBrush}">
                                        FontSize="12" Foreground="#60A5FA" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
+                </StackPanel>
+            </Border>
 
-                    <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="0,8,0,0">
-                        <TextBlock Text="{res:Localized Settings.Settings_WiFiIncludedNote}" 
-                                   FontSize="12" Foreground="#60A5FA" TextWrapping="Wrap"/>
+            <!-- Advanced Export Options -->
+            <Border Grid.Column="0" Grid.Row="2" 
+                    Background="{DynamicResource SurfaceBrush}" 
+                    CornerRadius="8" Padding="20" Margin="0,0,8,16">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                                   Foreground="{DynamicResource PrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{res:Localized Settings.Settings_AdvancedExport}" FontSize="18" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </StackPanel>
+
+                    <TextBlock Text="{res:Localized Settings.Settings_AdditionalFolders}" FontWeight="Medium"
+                               Margin="0,0,0,8" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+
+                    <CheckBox x:Name="IncludeAppDataLocalCheck" Content="{res:Localized Settings.Settings_AppDataLocal}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_AppDataLocalTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <CheckBox x:Name="IncludeAppDataLocalLowCheck" Content="{res:Localized Settings.Settings_AppDataLocalLow}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_AppDataLocalLowTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <CheckBox x:Name="IncludeOneDriveCheck" Content="{res:Localized Settings.Settings_OneDrive}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_OneDriveTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <CheckBox x:Name="IncludeHiddenFoldersCheck" Content="{res:Localized Settings.Settings_HiddenFolders}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_HiddenFoldersTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12"/>
+
+                    <TextBlock Text="{res:Localized Settings.Settings_SmartFeatures}" FontWeight="Medium"
+                               Margin="0,0,0,8" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+
+                    <CheckBox x:Name="UseSmartFilterCheck" Content="{res:Localized Settings.Settings_SmartFilter}"
+                              IsChecked="False" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_SmartFilterTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <CheckBox x:Name="IncludeProductKeysCheck" Content="{res:Localized Settings.Settings_ProductKeys}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_ProductKeysTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <CheckBox x:Name="IncludeDriversCheck" Content="{res:Localized Settings.Settings_InstalledDrivers}"
+                              IsChecked="False" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_InstalledDriversTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <CheckBox x:Name="IncludeSystemEssentialsCheck" Content="{res:Localized Settings.Settings_SystemEssentials}"
+                              IsChecked="False" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_SystemEssentialsTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <CheckBox x:Name="IncludeNetworkDrivesCheck" Content="{res:Localized Settings.Settings_NetworkDrives}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_NetworkDrivesTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12"/>
+
+                    <CheckBox x:Name="FullCopyModeCheck" Content="{res:Localized Settings.Settings_FullCopyMode}"
+                              IsChecked="False" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_FullCopyModeTooltip}"
+                              Checked="AdvancedExportOption_Changed" Unchecked="AdvancedExportOption_Changed"/>
+
+                    <Border Background="#3F1E1E" CornerRadius="4" Padding="8" Margin="20,4,0,0"
+                            Visibility="{Binding IsChecked, ElementName=FullCopyModeCheck, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="{res:Localized Settings.Settings_FullCopyWarning}"
+                                   FontSize="11" Foreground="#EF4444" TextWrapping="Wrap"/>
                     </Border>
                 </StackPanel>
             </Border>
 
-            <!-- About and Actions -->
-            <Border Grid.Column="0" Grid.Row="2" Grid.ColumnSpan="2"
+            <!-- Advanced Import &amp; System Options -->
+            <Border Grid.Column="1" Grid.Row="2" 
+                    Background="{DynamicResource SurfaceBrush}" 
+                    CornerRadius="8" Padding="20" Margin="8,0,0,16">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <TextBlock Text="&#xE74C;" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                                   Foreground="{DynamicResource PrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{res:Localized Settings.Settings_ImportAndSystem}" FontSize="18" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </StackPanel>
+
+                    <TextBlock Text="{res:Localized Settings.Settings_ImportOptions}" FontWeight="Medium"
+                               Margin="0,0,0,8" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+
+                    <CheckBox x:Name="RepairAppXCheck" Content="{res:Localized Settings.Settings_AutoRepairStoreApps}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_AutoRepairTooltip}"
+                              Checked="AdvancedImportOption_Changed" Unchecked="AdvancedImportOption_Changed"/>
+
+                    <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="20,4,0,8">
+                        <TextBlock Text="{res:Localized Settings.Settings_AutoRepairNote}"
+                                   FontSize="11" Foreground="#60A5FA" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,8,0,12"/>
+
+                    <TextBlock Text="{res:Localized Settings.Settings_VssTitle}" FontWeight="Medium"
+                               Margin="0,0,0,8" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+
+                    <CheckBox x:Name="VssEnabledCheck" Content="{res:Localized Settings.Settings_EnableVss}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_EnableVssTooltip}"
+                              Checked="VssOption_Changed" Unchecked="VssOption_Changed"/>
+
+                    <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="20,4,0,8">
+                        <TextBlock Text="{res:Localized Settings.Settings_VssNote}"
+                                   FontSize="11" Foreground="#60A5FA" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,8,0,12"/>
+
+                    <TextBlock Text="{res:Localized Settings.Settings_FileCopy}" FontWeight="Medium"
+                               Margin="0,0,0,8" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+
+                    <CheckBox x:Name="PreserveAclCheck" Content="{res:Localized Settings.Settings_PreservePermissions}"
+                              IsChecked="True" Style="{StaticResource DarkCheckBox}"
+                              ToolTip="{res:Localized Settings.Settings_PreservePermissionsTooltip}"
+                              Checked="CopyOption_Changed" Unchecked="CopyOption_Changed"/>
+
+                    <Border Background="#1E3A5F" CornerRadius="4" Padding="8" Margin="20,4,0,0">
+                        <TextBlock Text="{res:Localized Settings.Settings_PreservePermissionsNote}"
+                                   FontSize="11" Foreground="#60A5FA" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="0" Grid.Row="3" Grid.ColumnSpan="2"
                     Background="{DynamicResource SurfaceBrush}" 
                     CornerRadius="8" Padding="20">
                 <Grid>

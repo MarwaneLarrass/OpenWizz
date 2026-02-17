@@ -53,12 +53,14 @@ namespace Integrity {
     // =========================================================================
 
     std::wstring HashToHexString(const Hash256& hash) {
-        std::wstringstream ss;
-        ss << std::hex << std::setfill(L'0');
+        static constexpr wchar_t hexChars[] = L"0123456789abcdef";
+        std::wstring result;
+        result.reserve(SHA256_HASH_SIZE * 2);
         for (uint8_t b : hash) {
-            ss << std::setw(2) << static_cast<int>(b);
+            result += hexChars[b >> 4];
+            result += hexChars[b & 0x0F];
         }
-        return ss.str();
+        return result;
     }
 
     bool HexStringToHash(const std::wstring& hexStr, Hash256& outHash) {
@@ -79,38 +81,45 @@ namespace Integrity {
     // SHA-256 Implementation
     // =========================================================================
 
+    // Cached BCrypt SHA-256 provider (thread-safe singleton, process-lifetime)
+    static BCRYPT_ALG_HANDLE GetCachedSha256Provider() {
+        static BCRYPT_ALG_HANDLE hAlg = [] {
+            BCRYPT_ALG_HANDLE h = nullptr;
+            BCryptOpenAlgorithmProvider(&h, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
+            return h;
+        }();
+        return hAlg;
+    }
+
     class Sha256Context {
     public:
         Sha256Context() {
-            NTSTATUS status = BCryptOpenAlgorithmProvider(&m_hAlg, BCRYPT_SHA256_ALGORITHM, 
-                                                          nullptr, 0);
-            if (!BCRYPT_SUCCESS(status)) {
-                throw std::runtime_error("Failed to open SHA256 provider");
+            BCRYPT_ALG_HANDLE hAlg = GetCachedSha256Provider();
+            if (!hAlg) {
+                throw std::runtime_error("SHA256 provider not available");
             }
 
             DWORD objectLen = 0;
             DWORD result = 0;
-            status = BCryptGetProperty(m_hAlg, BCRYPT_OBJECT_LENGTH, 
+            NTSTATUS status = BCryptGetProperty(hAlg, BCRYPT_OBJECT_LENGTH, 
                                        reinterpret_cast<PUCHAR>(&objectLen),
                                        sizeof(objectLen), &result, 0);
             if (!BCRYPT_SUCCESS(status)) {
-                BCryptCloseAlgorithmProvider(m_hAlg, 0);
                 throw std::runtime_error("Failed to get hash object size");
             }
 
             m_hashObject.resize(objectLen);
 
-            status = BCryptCreateHash(m_hAlg, &m_hHash, m_hashObject.data(), objectLen,
+            status = BCryptCreateHash(hAlg, &m_hHash, m_hashObject.data(), objectLen,
                                       nullptr, 0, 0);
             if (!BCRYPT_SUCCESS(status)) {
-                BCryptCloseAlgorithmProvider(m_hAlg, 0);
                 throw std::runtime_error("Failed to create hash object");
             }
         }
 
         ~Sha256Context() {
             if (m_hHash) BCryptDestroyHash(m_hHash);
-            if (m_hAlg) BCryptCloseAlgorithmProvider(m_hAlg, 0);
+            // Provider is cached statically, not owned by this instance
         }
 
         void Update(const uint8_t* data, size_t size) {
@@ -130,7 +139,6 @@ namespace Integrity {
         }
 
     private:
-        BCRYPT_ALG_HANDLE m_hAlg = nullptr;
         BCRYPT_HASH_HANDLE m_hHash = nullptr;
         std::vector<uint8_t> m_hashObject;
     };
@@ -157,7 +165,7 @@ namespace Integrity {
             }
 
             Sha256Context ctx;
-            std::vector<uint8_t> buffer(64 * 1024); // 64 KB buffer
+            std::vector<uint8_t> buffer(256 * 1024); // 256 KB buffer for better SSD throughput
 
             while (file) {
                 file.read(reinterpret_cast<char*>(buffer.data()), buffer.size());

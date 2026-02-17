@@ -39,7 +39,7 @@ public partial class MainWindow
 
         private void ConfigureImportButton_Click(object sender, RoutedEventArgs e)
         {
-            MainTabControl.SelectedIndex = 2; // Import tab (Dashboard=0, Profiles=1, Import=2)
+            MainTabControl.SelectedIndex = 1; // Import tab (Profiles=0, Import=1, Queue=2, Settings=3)
         }
 
         private void MainTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -209,7 +209,7 @@ public partial class MainWindow
                     // Only redirect if user chooses Yes
                     if (result == MessageBoxResult.Yes)
                     {
-                        MainTabControl.SelectedIndex = 2; // Queue tab (Profiles=0, Import=1, Queue=2, Advanced=3, Settings=4)
+                        MainTabControl.SelectedIndex = 2; // Queue tab (Profiles=0, Import=1, Queue=2, Settings=3)
                     }
                     else
                     {

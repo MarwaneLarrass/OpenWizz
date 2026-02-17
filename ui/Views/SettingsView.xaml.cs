@@ -28,10 +28,10 @@ using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
 
-namespace OpenWizz.UI.Views
+namespace OpenWizz.UI.Views;
+
+public partial class SettingsView : UserControl
 {
-    public partial class SettingsView : UserControl
-    {
         private bool _isInitializing = true;
         
         /// <summary>
@@ -89,10 +89,8 @@ namespace OpenWizz.UI.Views
             }
         }
 
-        private static void OnThemeChanged(object? sender, AppTheme newTheme)
-        {
+        private static void OnThemeChanged(object? sender, AppTheme newTheme) =>
             System.Diagnostics.Debug.WriteLine($"[SettingsView] Theme changed to: {newTheme}");
-        }
 
         private void LoadCurrentSettings()
         {
@@ -168,6 +166,87 @@ namespace OpenWizz.UI.Views
                 {
                     CreateArchiveCheck.IsChecked = settings.CreateArchive;
                     System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive: {settings.CreateArchive}");
+                }
+
+                // Load WiFi export settings
+                if (IncludeWifiProfilesCheck != null)
+                {
+                    IncludeWifiProfilesCheck.IsChecked = settings.IncludeWifiProfiles;
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] IncludeWifiProfiles: {settings.IncludeWifiProfiles}");
+                }
+
+                if (WifiIncludeClearPasswordsCheck != null)
+                {
+                    WifiIncludeClearPasswordsCheck.IsChecked = settings.WifiIncludeClearPasswords;
+                    System.Diagnostics.Debug.WriteLine($"[SettingsView] WifiIncludeClearPasswords: {settings.WifiIncludeClearPasswords}");
+                }
+
+                // Load advanced export settings
+                if (IncludeAppDataLocalCheck != null)
+                {
+                    IncludeAppDataLocalCheck.IsChecked = settings.IncludeAppDataLocal;
+                }
+
+                if (IncludeAppDataLocalLowCheck != null)
+                {
+                    IncludeAppDataLocalLowCheck.IsChecked = settings.IncludeAppDataLocalLow;
+                }
+
+                if (IncludeOneDriveCheck != null)
+                {
+                    IncludeOneDriveCheck.IsChecked = settings.IncludeOneDrive;
+                }
+
+                if (IncludeHiddenFoldersCheck != null)
+                {
+                    IncludeHiddenFoldersCheck.IsChecked = settings.IncludeHiddenFolders;
+                }
+
+                if (UseSmartFilterCheck != null)
+                {
+                    UseSmartFilterCheck.IsChecked = settings.UseSmartFilter;
+                }
+
+                if (IncludeProductKeysCheck != null)
+                {
+                    IncludeProductKeysCheck.IsChecked = settings.IncludeProductKeys;
+                }
+
+                if (IncludeDriversCheck != null)
+                {
+                    IncludeDriversCheck.IsChecked = settings.IncludeDrivers;
+                }
+
+                if (IncludeSystemEssentialsCheck != null)
+                {
+                    IncludeSystemEssentialsCheck.IsChecked = settings.IncludeSystemEssentials;
+                }
+
+                if (IncludeNetworkDrivesCheck != null)
+                {
+                    IncludeNetworkDrivesCheck.IsChecked = settings.IncludeNetworkDrives;
+                }
+
+                if (FullCopyModeCheck != null)
+                {
+                    FullCopyModeCheck.IsChecked = settings.FullCopyMode;
+                }
+
+                // Load advanced import settings
+                if (RepairAppXCheck != null)
+                {
+                    RepairAppXCheck.IsChecked = settings.RepairAppX;
+                }
+
+                // Load system settings
+                if (VssEnabledCheck != null)
+                {
+                    VssEnabledCheck.IsChecked = settings.VssEnabled;
+                }
+
+                if (PreserveAclCheck != null)
+                {
+                    PreserveAclCheck.IsChecked = settings.PreserveAcl;
                 }
 
                 // Set log path display
@@ -303,11 +382,14 @@ namespace OpenWizz.UI.Views
 
         private void ShowSystemProfilesCheck_Changed(object sender, RoutedEventArgs e)
         {
-            if (_isInitializing || !IsLoaded) return;
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
 
             try
             {
-                var showSystemProfiles = ShowSystemProfilesCheck?.IsChecked ?? false;
+                bool showSystemProfiles = ShowSystemProfilesCheck?.IsChecked ?? false;
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles changed to: {showSystemProfiles}");
 
                 // Save to settings
@@ -328,11 +410,14 @@ namespace OpenWizz.UI.Views
 
         private void EnableAnimationsCheck_Changed(object sender, RoutedEventArgs e)
         {
-            if (_isInitializing || !IsLoaded) return;
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
 
             try
             {
-                var enableAnimations = EnableAnimationsCheck?.IsChecked ?? true;
+                bool enableAnimations = EnableAnimationsCheck?.IsChecked ?? true;
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] EnableAnimations changed to: {enableAnimations}");
 
                 // Save to settings
@@ -350,7 +435,10 @@ namespace OpenWizz.UI.Views
 
         private void CompressionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_isInitializing || !IsLoaded) return;
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
             
             if (CompressionCombo.SelectedItem is ComboBoxItem item)
             {
@@ -376,23 +464,167 @@ namespace OpenWizz.UI.Views
 
         private void CreateArchiveCheck_Changed(object sender, RoutedEventArgs e)
         {
-            if (_isInitializing || !IsLoaded) return;
-            
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
+
             try
             {
-                var createArchive = CreateArchiveCheck?.IsChecked ?? true;
+                bool createArchive = CreateArchiveCheck?.IsChecked ?? true;
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive changed to: {createArchive}");
-                
+
                 // Save to settings
                 var settings = AppSettings.Load();
                 settings.CreateArchive = createArchive;
                 settings.Save();
-                
+
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive saved: {createArchive}");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive change error: {ex.Message}");
+            }
+        }
+
+        private void IncludeWifiProfilesCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
+
+            try
+            {
+                bool includeWifi = IncludeWifiProfilesCheck?.IsChecked ?? true;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] IncludeWifiProfiles changed to: {includeWifi}");
+
+                var settings = AppSettings.Load();
+                settings.IncludeWifiProfiles = includeWifi;
+                settings.Save();
+
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] IncludeWifiProfiles saved: {includeWifi}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] IncludeWifiProfiles change error: {ex.Message}");
+            }
+        }
+
+        private void WifiIncludeClearPasswordsCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
+
+            try
+            {
+                bool includeClear = WifiIncludeClearPasswordsCheck?.IsChecked ?? false;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] WifiIncludeClearPasswords changed to: {includeClear}");
+
+                var settings = AppSettings.Load();
+                settings.WifiIncludeClearPasswords = includeClear;
+                settings.Save();
+
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] WifiIncludeClearPasswords saved: {includeClear}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] WifiIncludeClearPasswords change error: {ex.Message}");
+            }
+        }
+
+        private void AdvancedExportOption_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
+
+            try
+            {
+                var settings = AppSettings.Load();
+                settings.IncludeAppDataLocal = IncludeAppDataLocalCheck?.IsChecked ?? true;
+                settings.IncludeAppDataLocalLow = IncludeAppDataLocalLowCheck?.IsChecked ?? true;
+                settings.IncludeOneDrive = IncludeOneDriveCheck?.IsChecked ?? true;
+                settings.IncludeHiddenFolders = IncludeHiddenFoldersCheck?.IsChecked ?? true;
+                settings.UseSmartFilter = UseSmartFilterCheck?.IsChecked ?? false;
+                settings.IncludeProductKeys = IncludeProductKeysCheck?.IsChecked ?? true;
+                settings.IncludeDrivers = IncludeDriversCheck?.IsChecked ?? false;
+                settings.IncludeSystemEssentials = IncludeSystemEssentialsCheck?.IsChecked ?? false;
+                settings.IncludeNetworkDrives = IncludeNetworkDrivesCheck?.IsChecked ?? true;
+                settings.FullCopyMode = FullCopyModeCheck?.IsChecked ?? false;
+                settings.Save();
+
+                System.Diagnostics.Debug.WriteLine("[SettingsView] Advanced export options saved");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Advanced export option change error: {ex.Message}");
+            }
+        }
+
+        private void AdvancedImportOption_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
+
+            try
+            {
+                var settings = AppSettings.Load();
+                settings.RepairAppX = RepairAppXCheck?.IsChecked ?? true;
+                settings.Save();
+
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] RepairAppX saved: {settings.RepairAppX}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Advanced import option change error: {ex.Message}");
+            }
+        }
+
+        private void VssOption_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
+
+            try
+            {
+                var settings = AppSettings.Load();
+                settings.VssEnabled = VssEnabledCheck?.IsChecked ?? true;
+                settings.Save();
+
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] VssEnabled saved: {settings.VssEnabled}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] VSS option change error: {ex.Message}");
+            }
+        }
+
+        private void CopyOption_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
+
+            try
+            {
+                var settings = AppSettings.Load();
+                settings.PreserveAcl = PreserveAclCheck?.IsChecked ?? true;
+                settings.Save();
+
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] PreserveAcl saved: {settings.PreserveAcl}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Copy option change error: {ex.Message}");
             }
         }
 
@@ -494,6 +726,69 @@ namespace OpenWizz.UI.Views
                     if (CreateArchiveCheck != null)
                     {
                         CreateArchiveCheck.IsChecked = true;
+                    }
+
+                    // Reset advanced export options
+                    if (IncludeAppDataLocalCheck != null)
+                    {
+                        IncludeAppDataLocalCheck.IsChecked = true;
+                    }
+
+                    if (IncludeAppDataLocalLowCheck != null)
+                    {
+                        IncludeAppDataLocalLowCheck.IsChecked = true;
+                    }
+
+                    if (IncludeOneDriveCheck != null)
+                    {
+                        IncludeOneDriveCheck.IsChecked = true;
+                    }
+
+                    if (IncludeHiddenFoldersCheck != null)
+                    {
+                        IncludeHiddenFoldersCheck.IsChecked = true;
+                    }
+
+                    if (UseSmartFilterCheck != null)
+                    {
+                        UseSmartFilterCheck.IsChecked = false;
+                    }
+
+                    if (IncludeProductKeysCheck != null)
+                    {
+                        IncludeProductKeysCheck.IsChecked = true;
+                    }
+
+                    if (IncludeDriversCheck != null)
+                    {
+                        IncludeDriversCheck.IsChecked = false;
+                    }
+
+                    if (IncludeSystemEssentialsCheck != null)
+                    {
+                        IncludeSystemEssentialsCheck.IsChecked = false;
+                    }
+
+                    if (FullCopyModeCheck != null)
+                    {
+                        FullCopyModeCheck.IsChecked = false;
+                    }
+
+                    // Reset advanced import options
+                    if (RepairAppXCheck != null)
+                    {
+                        RepairAppXCheck.IsChecked = true;
+                    }
+
+                    // Reset system options
+                    if (VssEnabledCheck != null)
+                    {
+                        VssEnabledCheck.IsChecked = true;
+                    }
+
+                    if (PreserveAclCheck != null)
+                    {
+                        PreserveAclCheck.IsChecked = true;
                     }
 
                     // Save default settings
@@ -668,7 +963,7 @@ namespace OpenWizz.UI.Views
             });
         }
         
-        private void UpdateDependencyUI(TextBlock iconBlock, TextBlock statusTextBlock, bool isAvailable, string statusText)
+        private void UpdateDependencyUI(TextBlock iconBlock, TextBlock statusTextBlock, bool isAvailable, string _)
         {
             Dispatcher.BeginInvoke(() =>
             {
@@ -689,4 +984,3 @@ namespace OpenWizz.UI.Views
             });
         }
     }
-}

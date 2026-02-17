@@ -189,8 +189,9 @@ namespace OpenWizz.UI.Services
         /// <param name="destinationUser">Target username</param>
         /// <param name="progress">Progress callback</param>
         /// <param name="password">Optional decryption password (null = no password)</param>
+        /// <param name="accountPassword">Optional Windows session password for the new account</param>
         /// <returns>Operation result</returns>
-        OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null, string? password = null);
+        OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null, string? password = null, string? accountPassword = null);
         
         string GetVersion();
         
@@ -635,7 +636,7 @@ namespace OpenWizz.UI.Services
 
                 // Update cache
                 _cachedProfiles = profiles;
-                _cacheTimestamp = DateTime.Now;
+                _cacheTimestamp = DateTime.UtcNow;
 
                 return profiles;
             }
@@ -909,16 +910,21 @@ namespace OpenWizz.UI.Services
         private static List<UserProfile> GetUnconstructedLocalAccounts(List<UserProfile> existingProfiles)
         {
             var unconstructedAccounts = new List<UserProfile>();
-            
+
             try
             {
                 // Use NetUserEnum to get all local user accounts
                 var localUsers = EnumerateLocalUsers();
-                
+
+                // Pre-build HashSet for O(1) lookups instead of O(N) LINQ .Any() per user
+                var existingUsernames = new HashSet<string>(
+                    existingProfiles.Select(p => p.Username),
+                    StringComparer.OrdinalIgnoreCase);
+
                 foreach (var username in localUsers)
                 {
-                    // Skip if we already have a profile for this user
-                    if (existingProfiles.Any(p => p.Username.Equals(username, StringComparison.OrdinalIgnoreCase)))
+                    // O(1) lookup instead of O(N)
+                    if (existingUsernames.Contains(username))
                         continue;
                     
                     // Skip built-in system accounts
@@ -1212,7 +1218,8 @@ namespace OpenWizz.UI.Services
         }
 
         /// <summary>
-        /// Fallback size calculation using managed code (slower but works without native DLL)
+        /// Fallback size calculation using managed code (slower but works without native DLL).
+        /// Uses Parallel.ForEach for concurrent profile scanning.
         /// </summary>
         private static async Task CalculateProfileSizesFallbackAsync(
             List<UserProfile> profileList,
@@ -1220,25 +1227,27 @@ namespace OpenWizz.UI.Services
             CancellationToken cancellationToken)
         {
             Debug.WriteLine("[CoreApiService] Using managed fallback for size calculation");
-            
+
             await Task.Run(() =>
             {
-                foreach (var profile in profileList)
+                Parallel.ForEach(profileList, 
+                    new ParallelOptions 
+                    { 
+                        MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount),
+                        CancellationToken = cancellationToken 
+                    },
+                    profile =>
                 {
-                    if (cancellationToken.IsCancellationRequested)
-                        break;
-                    
                     try
                     {
                         if (!string.IsNullOrEmpty(profile.Path) && Directory.Exists(profile.Path))
                         {
                             profile.IsSizeCalculating = true;
                             progress?.Report(profile);
-                            
-                            // Calculate size using managed code (slower but functional)
+
                             long totalSize = 0;
                             var dirInfo = new DirectoryInfo(profile.Path);
-                            
+
                             try
                             {
                                 foreach (var file in dirInfo.EnumerateFiles("*", new EnumerationOptions
@@ -1250,7 +1259,7 @@ namespace OpenWizz.UI.Services
                                 {
                                     if (cancellationToken.IsCancellationRequested)
                                         break;
-                                    
+
                                     try
                                     {
                                         totalSize += file.Length;
@@ -1265,7 +1274,7 @@ namespace OpenWizz.UI.Services
                             {
                                 Debug.WriteLine($"[CoreApiService] Error calculating size for {profile.Path}: {ex.Message}");
                             }
-                            
+
                             profile.ProfileSize = totalSize;
                         }
                     }
@@ -1279,7 +1288,7 @@ namespace OpenWizz.UI.Services
                         profile.IsSizeCalculating = false;
                         progress?.Report(profile);
                     }
-                }
+                });
             }, cancellationToken);
         }
 
@@ -1375,7 +1384,7 @@ namespace OpenWizz.UI.Services
             }
         }
 
-        public virtual OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null, string? password = null)
+        public virtual OperationResult ImportProfile(string archivePath, string destinationUser, IProgress<int>? progress = null, string? password = null, string? accountPassword = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationUser);
@@ -1421,12 +1430,13 @@ namespace OpenWizz.UI.Services
                         {
                             progress.Report(percent);
                         },
-                        password);
+                        password,
+                        accountPassword);
                 }
                 else
                 {
                     // C++ handles ALL import logic: decompression, registry merge, file copying
-                    result = _coreApi.ImportProfile(archivePath, destinationUser, password);
+                    result = _coreApi.ImportProfile(archivePath, destinationUser, password, accountPassword);
                 }
                 
                 return new OperationResult

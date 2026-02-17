@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // MainViewModel.cs - ViewModel implementation
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
@@ -72,11 +72,7 @@ namespace OpenWizz.UI.ViewModels
 
                 var profiles = await Task.Run(() => _coreApi.GetProfiles());
 
-                Profiles.Clear();
-                foreach (var profile in profiles)
-                {
-                    Profiles.Add(profile);
-                }
+                Profiles = new ObservableCollection<UserProfile>(profiles);
 
                 UpdateStats();
                 StatusText = "Ready";
@@ -94,11 +90,17 @@ namespace OpenWizz.UI.ViewModels
         private void UpdateStats()
         {
             TotalProfiles = Profiles.Count;
-            ActiveProfiles = Profiles.Count(p => 
-                p.Status == ProfileStatus.Active || p.Status == ProfileStatus.DomainCached);
-            DomainProfiles = Profiles.Count(p => p.IsDomain);
+            int active = 0, domain = 0;
+            long totalBytes = 0;
+            foreach (var p in Profiles)
+            {
+                if (p.Status == ProfileStatus.Active || p.Status == ProfileStatus.DomainCached) active++;
+                if (p.IsDomain) domain++;
+                totalBytes += p.ProfileSize;
+            }
+            ActiveProfiles = active;
+            DomainProfiles = domain;
 
-            var totalBytes = Profiles.Sum(p => p.ProfileSize);
             var totalGB = totalBytes / (1024.0 * 1024.0 * 1024.0);
             TotalSize = totalGB >= 1 ? $"{totalGB:F1} GB" : $"{totalBytes / (1024.0 * 1024.0):F0} MB";
         }

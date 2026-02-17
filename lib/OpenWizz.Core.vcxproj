@@ -112,10 +112,10 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp23</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)lib;$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeader>Use</PrecompiledHeader><PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile><ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -134,8 +134,8 @@
       <SDLCheck>false</SDLCheck>
       <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp23</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)lib;$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor /fp:fast /GL /Gw /Gy %(AdditionalOptions)</AdditionalOptions>
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
@@ -145,7 +145,7 @@
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <FloatingPointModel>Fast</FloatingPointModel>
       <BufferSecurityCheck>false</BufferSecurityCheck>
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeader>Use</PrecompiledHeader><PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile><ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Lib>
@@ -161,10 +161,10 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp23</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)lib;$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeader>Use</PrecompiledHeader><PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile><ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -183,8 +183,8 @@
       <SDLCheck>false</SDLCheck>
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp23</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)lib;$(SolutionDir)main;$(SolutionDir)main\header;$(SolutionDir)vcpkg_installed\x64-windows-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor /fp:fast /GL /Gw /Gy %(AdditionalOptions)</AdditionalOptions>
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
@@ -194,7 +194,7 @@
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <FloatingPointModel>Fast</FloatingPointModel>
       <BufferSecurityCheck>false</BufferSecurityCheck>
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeader>Use</PrecompiledHeader><PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile><ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Lib>
@@ -208,6 +208,10 @@
        ======================================================================== -->
   <ItemGroup>
     <!-- Core API -->
+        <ClCompile Include="pch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="..\main\core\CoreApi.cpp" />
     <ClCompile Include="..\main\core\ProfileManager.cpp" />
     <ClCompile Include="..\main\core\SessionEnumerator.cpp" />
@@ -241,8 +245,10 @@
     <ClCompile Include="..\main\system\ProfileSecurityManager.cpp" />
     <ClCompile Include="..\main\system\ShellFolderRedirection.cpp" />
     <ClCompile Include="..\main\system\SidTranslation.cpp" />
+    <ClCompile Include="..\main\system\TranswizMigration.cpp" />
     <ClCompile Include="..\main\system\VssManager.cpp" />
     <ClCompile Include="..\main\system\WifiExporter.cpp" />
+    <ClCompile Include="..\main\system\NetworkDriveExporter.cpp" />
     <ClCompile Include="..\main\system\P2PTransfer.cpp" />
     <ClCompile Include="..\main\system\MigrationAuditor.cpp" />
     <!-- I/O Operations -->
@@ -289,6 +295,7 @@
        Header Files
        ======================================================================== -->
   <ItemGroup>
+    <ClInclude Include="pch.h" />
     <ClInclude Include="..\main\header\Common.hpp" />
     <ClInclude Include="..\main\header\Compression.hpp" />
     <ClInclude Include="..\main\header\CompressionUtils.hpp" />
@@ -322,6 +329,7 @@
     <ClInclude Include="..\main\header\SettingsManager.hpp" />
     <ClInclude Include="..\main\header\ShellFolderRedirection.hpp" />
     <ClInclude Include="..\main\header\SidTranslation.hpp" />
+    <ClInclude Include="..\main\header\TranswizMigration.hpp" />
     <ClInclude Include="..\main\header\SmartFilter.hpp" />
     <ClInclude Include="..\main\header\StringUtils.hpp" />
     <ClInclude Include="..\main\header\SystemEssentials.hpp" />
@@ -332,6 +340,7 @@
     <ClInclude Include="..\main\header\VssHelper.hpp" />
     <ClInclude Include="..\main\header\VssEnforcer.hpp" />
     <ClInclude Include="..\main\header\WifiExporter.hpp" />
+    <ClInclude Include="..\main\header\NetworkDriveExporter.hpp" />
     <ClInclude Include="..\main\header\WifiExportResult.hpp" />
     <ClInclude Include="..\main\header\MigrationAuditor.hpp" />
     <ClInclude Include="..\main\header\ProcessRunner.hpp" />

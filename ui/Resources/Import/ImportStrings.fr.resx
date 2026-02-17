@@ -486,4 +486,58 @@ Réussies : {0}
   <data name="Import_CompletePresetTooltip" xml:space="preserve">
     <value>Tout inclus, y compris le registre</value>
   </data>
+  <data name="Import_OverwriteExistingTooltip" xml:space="preserve">
+    <value>Remplacer les fichiers existants sans confirmation. À utiliser avec précaution !</value>
+  </data>
+  <data name="Import_RegistryTooltip" xml:space="preserve">
+    <value>Importer la ruche de registre utilisateur (NTUSER.DAT). Inclut la personnalisation et les variables d'environnement.</value>
+  </data>
+  <data name="Import_AutoRepairAppsTooltip" xml:space="preserve">
+    <value>Réparer automatiquement les applications du Windows Store après l'importation</value>
+  </data>
+  <data name="Import_InvalidArchiveFormat" xml:space="preserve">
+    <value>Veuillez déposer un fichier d'archive valide (.zip, .wizz ou .7z)</value>
+  </data>
+  <data name="Import_PasswordSetForArchive" xml:space="preserve">
+    <value>Mot de passe défini pour l'archive</value>
+  </data>
+  <data name="Import_NewAccount" xml:space="preserve">
+    <value>Nouveau compte</value>
+  </data>
+  <data name="Import_EstimateLessThanSecond" xml:space="preserve">
+    <value>&lt; 1 seconde</value>
+  </data>
+  <data name="Import_EstimateSeconds" xml:space="preserve">
+    <value>~ {0} secondes</value>
+  </data>
+  <data name="Import_EstimateMinutes" xml:space="preserve">
+    <value>~ {0} minutes</value>
+  </data>
+  <data name="Import_EstimateHours" xml:space="preserve">
+    <value>~ {0} heures</value>
+  </data>
+  <data name="Import_BatchArchiveFile" xml:space="preserve">
+    <value>Fichier archive</value>
+  </data>
+  <data name="Import_BatchTargetUser" xml:space="preserve">
+    <value>Nom d'utilisateur cible</value>
+  </data>
+  <data name="Import_BatchTargetUserTooltip" xml:space="preserve">
+    <value>Entrez le nom d'utilisateur Windows à créer/utiliser pour cette importation</value>
+  </data>
+  <data name="Import_BatchAddAll" xml:space="preserve">
+    <value>Tout ajouter à la file</value>
+  </data>
+  <data name="Import_BatchAddAllTooltip" xml:space="preserve">
+    <value>Ajouter toutes les entrées à la file d'importation avec leurs noms d'utilisateur</value>
+  </data>
+  <data name="Import_BatchAddedToQueue" xml:space="preserve">
+    <value>{0} importation(s) ajoutée(s) à la file</value>
+  </data>
+  <data name="Import_BatchMissingUsernames" xml:space="preserve">
+    <value>{0} archive(s) n'ont pas de nom d'utilisateur cible. Veuillez remplir tous les noms.</value>
+  </data>
+  <data name="Import_PasswordSetForArchive" xml:space="preserve">
+    <value>Mot de passe défini pour le déchiffrement de l'archive</value>
+  </data>
 </root>

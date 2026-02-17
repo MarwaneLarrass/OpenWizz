@@ -130,33 +130,26 @@ namespace OpenWizz.UI.Views
         {
             var dialog = new ThemedMessageBoxWindow(message, title, buttons, icon);
 
-            if (owner != null)
-            {
-                dialog.Owner = owner;
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-            else if (Application.Current?.MainWindow is { IsLoaded: true } mainWindow)
-            {
-                dialog.Owner = mainWindow;
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-            else if (Application.Current?.Windows != null)
+            // Resolve the owner window: explicit > MainWindow > active window
+            var resolvedOwner = owner 
+                ?? (Application.Current?.MainWindow is { IsLoaded: true } mw ? mw : null);
+
+            if (resolvedOwner == null && Application.Current?.Windows != null)
             {
                 foreach (Window window in Application.Current.Windows)
                 {
                     if (window.IsActive)
                     {
-                        dialog.Owner = window;
-                        dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                        resolvedOwner = window;
                         break;
                     }
                 }
+            }
 
-                if (dialog.Owner == null)
-                {
-                    dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                    dialog.Topmost = true;
-                }
+            if (resolvedOwner != null)
+            {
+                dialog.Owner = resolvedOwner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
             else
             {

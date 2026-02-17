@@ -231,10 +231,103 @@ namespace MigrationTool {
 
         logger->Success(L"User account deleted successfully: " + username, L"DeleteLocalUser");
         OwLog::Success(L"User account deleted from SAM: " + username, L"UserAccountManager");
-        
+
         scope.SetSuccess(true);
         scope.AddDetail(L"Account removed from SAM");
-        
+
+        return { true, {} };
+    }
+
+    // =========================================================================
+    // Set Target Account Password (Destination Security)
+    // Uses USER_INFO_1003 + NetUserSetInfo to inject password into SAM.
+    // Forces UF_PASSWORD_REQD so Windows never allows blank-password logon.
+    // =========================================================================
+
+    OwResult UserAccountManager::SetTargetAccountPassword(
+        const std::wstring& username,
+        const std::wstring& password)
+    {
+        auto* logger = OpLogger::UserAccount();
+        OperationScope scope(logger, L"SetTargetAccountPassword", L"UserAccountManager");
+
+        logger->Info(L"Setting password for migrated account: " + username, L"SetTargetAccountPassword");
+
+        if (username.empty() || password.empty()) {
+            logger->Error(L"Username and password must not be empty", L"SetTargetAccountPassword");
+            return { false, ErrorHandling::MakeError(
+                OwErrorCode::GENERIC_FAILURE,
+                L"Username and password must not be empty",
+                L"UserAccountManager") };
+        }
+
+        // ---- Step 1: Set the password via USER_INFO_1003 ----
+        // Allocate a writable copy so NetUserSetInfo can work with it.
+        std::wstring passwordCopy = password;
+
+        USER_INFO_1003 pwInfo{};
+        pwInfo.usri1003_password = const_cast<LPWSTR>(passwordCopy.c_str());
+
+        DWORD parmError = 0;
+        NET_API_STATUS status = NetUserSetInfo(
+            nullptr,                                         // local computer
+            username.c_str(),                                // target user
+            1003,                                            // info level for password-only
+            reinterpret_cast<LPBYTE>(&pwInfo),
+            &parmError);
+
+        // Wipe the password copy from memory immediately
+        SecureZeroMemory(passwordCopy.data(), passwordCopy.size() * sizeof(wchar_t));
+
+        if (status != NERR_Success) {
+            std::wstring errorMsg = std::format(
+                L"NetUserSetInfo(1003) failed for '{}': status={}, parmError={}",
+                username, status, parmError);
+
+            if (status == ERROR_ACCESS_DENIED) {
+                errorMsg += L" — Administrator privileges required.";
+            } else if (status == NERR_PasswordTooShort) {
+                errorMsg += L" — Password does not meet complexity requirements.";
+            } else if (status == NERR_UserNotFound) {
+                errorMsg += L" — User account not found in SAM.";
+            }
+
+            logger->Error(errorMsg, L"SetTargetAccountPassword");
+            logger->LogNetApiError(L"NetUserSetInfo", status, L"SetTargetAccountPassword");
+            return { false, ErrorHandling::MakeError(
+                OwErrorCode::GENERIC_FAILURE, errorMsg, L"UserAccountManager") };
+        }
+
+        logger->Success(L"Password set successfully for: " + username, L"SetTargetAccountPassword");
+
+        // ---- Step 2: Force UF_PASSWORD_REQD flag ----
+        DWORD currentFlags = 0;
+        if (GetAccountFlags(username, currentFlags)) {
+            if (!(currentFlags & UF_PASSWD_NOTREQD)) {
+                // Flag is already correct (password IS required)
+                logger->Debug(L"UF_PASSWD_NOTREQD is already clear — good", L"SetTargetAccountPassword");
+            } else {
+                // Clear UF_PASSWD_NOTREQD to enforce password requirement
+                USER_INFO_1008 flagInfo{};
+                flagInfo.usri1008_flags = currentFlags & ~UF_PASSWD_NOTREQD;
+
+                status = NetUserSetInfo(nullptr, username.c_str(), 1008,
+                                        reinterpret_cast<LPBYTE>(&flagInfo), &parmError);
+                if (status != NERR_Success) {
+                    logger->Warn(std::format(
+                        L"Failed to clear UF_PASSWD_NOTREQD for '{}': status={}",
+                        username, status), L"SetTargetAccountPassword");
+                } else {
+                    logger->Info(L"UF_PASSWD_NOTREQD cleared — password is now mandatory", 
+                                 L"SetTargetAccountPassword");
+                }
+            }
+        } else {
+            logger->Warn(L"Could not read account flags for: " + username, L"SetTargetAccountPassword");
+        }
+
+        scope.SetSuccess(true);
+        scope.AddDetail(L"Password set and UF_PASSWORD_REQD enforced");
         return { true, {} };
     }
 

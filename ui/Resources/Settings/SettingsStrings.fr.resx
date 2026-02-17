@@ -390,4 +390,121 @@
   <data name="Settings_EncryptionNote" xml:space="preserve">
     <value>La protection par mot de passe peut être configurée par opération d'exportation dans l'onglet Exportation ou File d'attente.</value>
   </data>
+  <data name="Settings_EnableAnimations" xml:space="preserve">
+    <value>Activer les animations du UI</value>
+  </data>
+  <data name="Settings_EnableAnimationsTooltip" xml:space="preserve">
+    <value>Activer les animations visuelles et les transitions (désactiver pour améliorer les performances sur les systèmes moins rapides)</value>
+  </data>
+  <data name="Settings_AdvancedExport" xml:space="preserve">
+    <value>Export avancé</value>
+  </data>
+  <data name="Settings_AdditionalFolders" xml:space="preserve">
+    <value>Dossiers supplémentaires</value>
+  </data>
+  <data name="Settings_SmartFeatures" xml:space="preserve">
+    <value>Fonctions intelligentes</value>
+  </data>
+  <data name="Settings_ImportAndSystem" xml:space="preserve">
+    <value>Import et système</value>
+  </data>
+  <data name="Settings_ImportOptions" xml:space="preserve">
+    <value>Options d'importation</value>
+  </data>
+  <data name="Settings_VssTitle" xml:space="preserve">
+    <value>Cliché instantané de volume (VSS)</value>
+  </data>
+  <data name="Settings_FileCopy" xml:space="preserve">
+    <value>Copie de fichiers</value>
+  </data>
+  <data name="Settings_AppDataLocal" xml:space="preserve">
+    <value>AppData Local</value>
+  </data>
+  <data name="Settings_AppDataLocalLow" xml:space="preserve">
+    <value>AppData LocalLow</value>
+  </data>
+  <data name="Settings_OneDrive" xml:space="preserve">
+    <value>OneDrive</value>
+  </data>
+  <data name="Settings_HiddenFolders" xml:space="preserve">
+    <value>Dossiers cachés</value>
+  </data>
+  <data name="Settings_SmartFilter" xml:space="preserve">
+    <value>Filtre intelligent</value>
+  </data>
+  <data name="Settings_ProductKeys" xml:space="preserve">
+    <value>Clés de produit</value>
+  </data>
+  <data name="Settings_InstalledDrivers" xml:space="preserve">
+    <value>Pilotes installés</value>
+  </data>
+  <data name="Settings_SystemEssentials" xml:space="preserve">
+    <value>Éléments système essentiels</value>
+  </data>
+  <data name="Settings_NetworkDrives" xml:space="preserve">
+    <value>Lecteurs réseau</value>
+  </data>
+  <data name="Settings_FullCopyMode" xml:space="preserve">
+    <value>Mode copie intégrale</value>
+  </data>
+  <data name="Settings_FullCopyWarning" xml:space="preserve">
+    <value>La copie intégrale désactive toutes les exclusions. Les archives peuvent être considérablement plus volumineuses.</value>
+  </data>
+  <data name="Settings_AutoRepairStoreApps" xml:space="preserve">
+    <value>Réparer auto. les apps Store</value>
+  </data>
+  <data name="Settings_AutoRepairNote" xml:space="preserve">
+    <value>Ré-enregistre les paquets AppX qui peuvent se casser lors de la migration du profil.</value>
+  </data>
+  <data name="Settings_EnableVss" xml:space="preserve">
+    <value>Activer VSS pour l'export</value>
+  </data>
+  <data name="Settings_VssNote" xml:space="preserve">
+    <value>VSS crée un instantané cohérent des fichiers, garantissant que les fichiers verrouillés (ex. NTUSER.DAT) sont capturés correctement.</value>
+  </data>
+  <data name="Settings_PreservePermissions" xml:space="preserve">
+    <value>Préserver les permissions des fichiers</value>
+  </data>
+  <data name="Settings_PreservePermissionsNote" xml:space="preserve">
+    <value>Conserve les permissions NTFS et la propriété. Désactivez uniquement si vous importez vers un domaine différent ou une machine autonome.</value>
+  </data>
+  <data name="Settings_AppDataLocalTooltip" xml:space="preserve">
+    <value>Inclure le dossier AppData\Local dans l'export</value>
+  </data>
+  <data name="Settings_AppDataLocalLowTooltip" xml:space="preserve">
+    <value>Inclure le dossier AppData\LocalLow dans l'export</value>
+  </data>
+  <data name="Settings_OneDriveTooltip" xml:space="preserve">
+    <value>Inclure le dossier OneDrive dans l'export</value>
+  </data>
+  <data name="Settings_HiddenFoldersTooltip" xml:space="preserve">
+    <value>Inclure les dossiers cachés dans l'export</value>
+  </data>
+  <data name="Settings_SmartFilterTooltip" xml:space="preserve">
+    <value>Exclure automatiquement les fichiers temporaires et le cache</value>
+  </data>
+  <data name="Settings_ProductKeysTooltip" xml:space="preserve">
+    <value>Inclure les clés de produit Windows et Office</value>
+  </data>
+  <data name="Settings_InstalledDriversTooltip" xml:space="preserve">
+    <value>Inclure les paquets de pilotes installés</value>
+  </data>
+  <data name="Settings_SystemEssentialsTooltip" xml:space="preserve">
+    <value>Inclure les données de configuration système</value>
+  </data>
+  <data name="Settings_NetworkDrivesTooltip" xml:space="preserve">
+    <value>Inclure les lettres de lecteurs réseau mappés et les chemins UNC</value>
+  </data>
+  <data name="Settings_FullCopyModeTooltip" xml:space="preserve">
+    <value>Désactiver toutes les exclusions pour une copie 1:1 du profil</value>
+  </data>
+  <data name="Settings_AutoRepairTooltip" xml:space="preserve">
+    <value>Réparer automatiquement les applications du Windows Store après l'importation</value>
+  </data>
+  <data name="Settings_EnableVssTooltip" xml:space="preserve">
+    <value>Utiliser le cliché instantané de volume pour accéder en toute sécurité aux fichiers verrouillés lors de l'export</value>
+  </data>
+  <data name="Settings_PreservePermissionsTooltip" xml:space="preserve">
+    <value>Préserver les ACL et les descripteurs de sécurité lors de la copie des fichiers</value>
+  </data>
 </root>

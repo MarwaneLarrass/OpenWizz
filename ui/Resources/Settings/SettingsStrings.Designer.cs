@@ -331,6 +331,33 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Enable UI animations.
+        /// </summary>
+        public static string Settings_EnableAnimations {
+            get {
+                return ResourceManager.GetString("Settings_EnableAnimations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Enable visual animations and transitions (disable for better performance on slower systems).
+        /// </summary>
+        public static string Settings_EnableAnimationsTooltip {
+            get {
+                return ResourceManager.GetString("Settings_EnableAnimationsTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Password protection can be configured per export operation in the Export tab or Queue..
+        /// </summary>
+        public static string Settings_EncryptionNote {
+            get {
+                return ResourceManager.GetString("Settings_EncryptionNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Please enter a password.
         /// </summary>
         public static string Settings_EnterPassword {

@@ -20,6 +20,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using OpenWizz.UI.Models;
 using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI;
@@ -40,16 +41,17 @@ public partial class MainWindow
 
         if (dialog.ShowDialog() == true)
         {
-            foreach (var file in dialog.FileNames.Where(f => !_batchFiles.Contains(f)))
+            foreach (var file in dialog.FileNames.Where(f => 
+                _batchEntries.All(entry => entry.FilePath != f)))
             {
-                _batchFiles.Add(file);
+                _batchEntries.Add(new BatchImportEntry
+                {
+                    FilePath = file,
+                    TargetUsername = BatchImportEntry.DeriveUsername(file)
+                });
             }
 
-            if (_batchFiles.Count > 0 && BatchFilesPanel is not null)
-            {
-                BatchFilesPanel.Visibility = Visibility.Visible;
-                SetStatus(L("Import.BatchFileCount", _batchFiles.Count), false);
-            }
+            UpdateBatchUI();
         }
     }
 
@@ -57,24 +59,22 @@ public partial class MainWindow
     {
         if (sender is Button button && button.Tag is string filePath)
         {
-            _batchFiles.Remove(filePath);
-
-            BatchFilesPanel?.SetValue(VisibilityProperty, 
-                _batchFiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible);
-            
-            if (_batchFiles.Count > 0)
+            var entry = _batchEntries.FirstOrDefault(e => e.FilePath == filePath);
+            if (entry is not null)
             {
-                SetStatus(L("Import.BatchFileCount", _batchFiles.Count), false);
+                _batchEntries.Remove(entry);
             }
+
+            UpdateBatchUI();
         }
     }
 
     private void ClearBatchFiles_Click(object sender, RoutedEventArgs e)
     {
-        if (_batchFiles.Count > 0)
+        if (_batchEntries.Count > 0)
         {
             var result = ThemedMessageBoxWindow.Show(
-                L("Message.ClearPending", _batchFiles.Count),
+                L("Message.ClearPending", _batchEntries.Count),
                 L("Message.Confirm"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
@@ -82,10 +82,75 @@ public partial class MainWindow
 
             if (result == MessageBoxResult.Yes)
             {
-                _batchFiles.Clear();
-                BatchFilesPanel?.SetValue(VisibilityProperty, Visibility.Collapsed);
+                _batchEntries.Clear();
+                UpdateBatchUI();
                 SetStatus(L("Queue.Cleared"), false);
             }
+        }
+    }
+
+    private void BatchAddAllToQueue_Click(object sender, RoutedEventArgs e)
+    {
+        if (_queueManager is null)
+        {
+            ShowError(L("Import.Import_QueueNotAvailable"));
+            return;
+        }
+
+        // Validate all entries have target usernames
+        var invalidEntries = _batchEntries
+            .Where(entry => string.IsNullOrWhiteSpace(entry.TargetUsername))
+            .ToList();
+
+        if (invalidEntries.Count > 0)
+        {
+            ShowError(L("Import.Import_BatchMissingUsernames", invalidEntries.Count));
+            return;
+        }
+
+        int addedCount = 0;
+        foreach (var entry in _batchEntries.ToList())
+        {
+            try
+            {
+                long archiveSize = new System.IO.FileInfo(entry.FilePath).Length;
+                _queueManager.AddImportOperation(
+                    entry.FilePath,
+                    entry.TargetUsername,
+                    archiveSize);
+                addedCount++;
+            }
+            catch (System.Exception ex)
+            {
+                ShowError($"{entry.FileName}: {ex.Message}");
+            }
+        }
+
+        if (addedCount > 0)
+        {
+            _batchEntries.Clear();
+            UpdateBatchUI();
+            ShowSuccess(L("Import.Import_BatchAddedToQueue", addedCount));
+        }
+    }
+
+    private void UpdateBatchUI()
+    {
+        if (BatchFilesPanel is not null)
+        {
+            BatchFilesPanel.Visibility = _batchEntries.Count == 0 
+                ? Visibility.Collapsed 
+                : Visibility.Visible;
+        }
+
+        if (BatchFileCountText is not null)
+        {
+            BatchFileCountText.Text = $" ({_batchEntries.Count})";
+        }
+
+        if (_batchEntries.Count > 0)
+        {
+            SetStatus(L("Import.BatchFileCount", _batchEntries.Count), false);
         }
     }
 

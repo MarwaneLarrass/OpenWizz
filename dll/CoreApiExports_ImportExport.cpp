@@ -530,31 +530,31 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPasswordAndProg
     try {
         const auto* apiHandle = ToHandle(handle);
         if (!apiHandle || !apiHandle->get()) return 0;
-        
+
         CoreApi* api = apiHandle->get();
-        
+
         if (progressCallback != nullptr) {
             api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
                 SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
             });
         }
-        
+
         ImportOptions opts;
         opts.password = password ? password : L"";
         auto owResult = api->StartImport(archivePath, destinationUser, opts);
         api->SetProgressCallback(nullptr);
-        
+
         ConvertResult(owResult, result);
-        
+
         // Perform ACL repair after successful import to fix GPSVC issues
         PerformPostImportACLRepair(destinationUser, result);
-        
+
         return 1;
     }
     catch (const std::exception& ex) {
         result->success = 0;
         result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        
+
         std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
         wcsncpy_s(result->error.message, _countof(result->error.message), 
                  msg.c_str(), _TRUNCATE);
@@ -566,6 +566,67 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPasswordAndProg
         result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
         wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
         wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithPasswordAndProgress");
+        return 0;
+    }
+}
+
+/// <summary>
+/// Import profile with archive password, account password, and progress callback.
+/// accountPassword is the Windows session password for the newly created account.
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileFull(
+    void* handle,
+    const wchar_t* archivePath,
+    const wchar_t* destinationUser,
+    const wchar_t* password,
+    const wchar_t* accountPassword,
+    SimpleProgressCallback progressCallback,
+    ExportedResult* result)
+{
+    if (!handle || !archivePath || !destinationUser || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+
+        CoreApi* api = apiHandle->get();
+
+        if (progressCallback != nullptr) {
+            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
+            });
+        }
+
+        ImportOptions opts;
+        opts.password = password ? password : L"";
+        opts.accountPassword = accountPassword ? accountPassword : L"";
+        auto owResult = api->StartImport(archivePath, destinationUser, opts);
+        api->SetProgressCallback(nullptr);
+
+        ConvertResult(owResult, result);
+
+        // Perform ACL repair after successful import to fix GPSVC issues
+        PerformPostImportACLRepair(destinationUser, result);
+
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+
+        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
+        wcsncpy_s(result->error.message, _countof(result->error.message), 
+                 msg.c_str(), _TRUNCATE);
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileFull");
+        return 0;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileFull");
         return 0;
     }
 }

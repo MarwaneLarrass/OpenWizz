@@ -905,4 +905,19 @@ Veuillez sélectionner un compte utilisateur existant ou autoriser la création 
   <data name="Dialog_NoUsersFound" xml:space="preserve">
     <value>Aucun utilisateur trouvé</value>
   </data>
+  <data name="Button_Cancel" xml:space="preserve">
+    <value>Annuler</value>
+  </data>
+  <data name="Button_Continue" xml:space="preserve">
+    <value>Continuer</value>
+  </data>
+  <data name="Menu_Logs" xml:space="preserve">
+    <value>Journaux</value>
+  </data>
+  <data name="Menu_Tools" xml:space="preserve">
+    <value>Outils</value>
+  </data>
+  <data name="Common_Copy" xml:space="preserve">
+    <value>Copier</value>
+  </data>
 </root>

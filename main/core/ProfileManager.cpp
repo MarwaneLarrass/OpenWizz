@@ -741,19 +741,25 @@ namespace MigrationTool {
             // WiFi profiles
             // ================================================================
             ReportProgress(15, L"Exporting WiFi profiles...");
-            
-            WifiExportOptions wifiOpts;
-            wifiOpts.includeKeysClear = true;
-            wifiOpts.dryRun = false;
-            
-            WifiExporter wifiExporter;
-            auto wifiRes = wifiExporter.ExportAllProfiles((stagingDir / L"WiFi").wstring(), wifiOpts);
-            manifest.hasWifiProfiles = wifiRes.success && !wifiRes.exportedFiles.empty();
-            manifest.integrity.wifiProfileCount = wifiRes.exportedFiles.size();
-            
-            if (wifiRes.success) {
-                OwLog::Success(std::format(L"WiFi: {} profiles exported",
-                    wifiRes.exportedFiles.size()), L"Export");
+
+            if (options.includeWiFiProfiles) {
+                WifiExportOptions wifiOpts;
+                wifiOpts.includeKeysClear = options.wifiIncludeClearPasswords;
+                wifiOpts.dryRun = false;
+
+                WifiExporter wifiExporter;
+                auto wifiRes = wifiExporter.ExportAllProfiles((stagingDir / L"WiFi").wstring(), wifiOpts);
+                manifest.hasWifiProfiles = wifiRes.success && !wifiRes.exportedFiles.empty();
+                manifest.integrity.wifiProfileCount = wifiRes.exportedFiles.size();
+
+                if (wifiRes.success) {
+                    OwLog::Success(std::format(L"WiFi: {} profiles exported",
+                        wifiRes.exportedFiles.size()), L"Export");
+                }
+            } else {
+                OwLog::Info(L"WiFi export disabled", L"Export");
+                manifest.hasWifiProfiles = false;
+                manifest.integrity.wifiProfileCount = 0;
             }
 
             // ================================================================
@@ -771,11 +777,7 @@ namespace MigrationTool {
             
             manifest = UserManifestManager::CreateFromUserWithIntegrity(
                 username, stagingDir, exportSettings);
-            
-            // Restore manifest fields that CreateFromUserWithIntegrity doesn't set
-            manifest.hasWifiProfiles = wifiRes.success && !wifiRes.exportedFiles.empty();
-            manifest.integrity.wifiProfileCount = wifiRes.exportedFiles.size();
-            
+
             OwLog::Success(std::format(L"Integrity calculated: {} files, {} MB",
                 manifest.integrity.totalFileCount,
                 manifest.integrity.totalUncompressedSize / 1024 / 1024), L"Export");
@@ -1097,54 +1099,53 @@ namespace MigrationTool {
             importResult.userExisted = userResult.userExisted;
             importResult.targetSid = userResult.sid;
             importResult.profilePath = userResult.profilePath;
-            
+
             if (userResult.userCreated) {
                 OwLog::Success(std::format(L"User created: {} (SID: {})", targetUser, userResult.sid), L"Import");
             } else if (userResult.userExisted) {
                 OwLog::Info(std::format(L"User exists: {} (SID: {})", targetUser, userResult.sid), L"Import");
             }
 
-            // Wait for profile initialization
-            ReportProgress(25, L"Waiting for profile...");
-            Sleep(2000);
+            // ================================================================
+            // STEP 2.5: CRITICAL - Register profile path in Windows registry
+            // MUST happen IMMEDIATELY after user creation, BEFORE any Sleep()
+            // or profile initialization. This prevents Windows from creating
+            // .COMPUTERNAME suffixed directories (e.g., user.MDORLY)
+            // ================================================================
+            std::filesystem::path profilePath = std::filesystem::path(L"C:\\Users") / targetUser;
 
-            // ================================================================
-            // STEP 3: Get/Create profile directory
-            // ================================================================
-            std::filesystem::path profilePath = userResult.profilePath;
-            if (profilePath.empty()) {
-                profilePath = GetOrCreateProfilePath(targetUser);
+            // If user already existed, use their actual profile path
+            if (userResult.userExisted && !userResult.profilePath.empty()) {
+                profilePath = userResult.profilePath;
             }
-            
-            if (profilePath.empty() || !std::filesystem::exists(profilePath)) {
-                profilePath = std::filesystem::path(L"C:\\Users") / targetUser;
-                std::filesystem::create_directories(profilePath);
-            }
-            
-            OwLog::Success(L"Profile path: " + profilePath.wstring(), L"Import");
 
-            // ================================================================
-            // STEP 3.5: CRITICAL - Register profile in Windows registry
-            // This prevents Windows from creating .COMPUTERNAME suffixed directories
-            // ================================================================
-            ReportProgress(27, L"Registering profile in Windows...");
-            
             if (!importResult.targetSid.empty()) {
+                ReportProgress(22, L"Registering profile path...");
+
+                // Create the target directory first to claim the path
+                std::filesystem::create_directories(profilePath);
+
                 bool registrationSuccess = RegisterProfileInRegistry(
                     targetUser,
                     importResult.targetSid,
                     profilePath.wstring());
-                
+
                 if (!registrationSuccess) {
                     OwLog::Warn(L"Failed to register profile in registry - user may get .COMPUTERNAME suffix", L"Import");
                     importResult.warnings.emplace_back(L"Profile registration in registry failed");
                 } else {
-                    OwLog::Success(L"Profile registered in Windows registry", L"Import");
+                    OwLog::Success(L"Profile registered in Windows registry: " + profilePath.wstring(), L"Import");
                 }
             } else {
                 OwLog::Warn(L"No SID available - cannot register profile in registry", L"Import");
                 importResult.warnings.emplace_back(L"No SID available for profile registration");
             }
+
+            // Wait for profile initialization (now safe - path is registered)
+            ReportProgress(25, L"Waiting for profile...");
+            Sleep(2000);
+
+            OwLog::Success(L"Profile path: " + profilePath.wstring(), L"Import");
 
             // ================================================================
             // STEP 4: Copy files with tracking
@@ -1450,21 +1451,30 @@ namespace MigrationTool {
     }
 
     bool ProfileManager::ExportWiFiProfilesHelper(const std::wstring& stagingDir, 
-                                                 UserManifest& manifest) const {
+                                                 UserManifest& manifest,
+                                                 const ExportOptions& options) const {
+        // Skip WiFi export if disabled
+        if (!options.includeWiFiProfiles) {
+            OwLog::Info(L"WiFi export disabled in options", L"Export");
+            manifest.hasWifiProfiles = false;
+            manifest.integrity.wifiProfileCount = 0;
+            return true;
+        }
+
         WifiExportOptions wifiOpts;
-        wifiOpts.includeKeysClear = true;
+        wifiOpts.includeKeysClear = options.wifiIncludeClearPasswords;
         wifiOpts.dryRun = false;
-        
+
         WifiExporter wifiExporter;
         auto wifiRes = wifiExporter.ExportAllProfiles(stagingDir + L"\\WiFi", wifiOpts);
         manifest.hasWifiProfiles = wifiRes.success && !wifiRes.exportedFiles.empty();
         manifest.integrity.wifiProfileCount = wifiRes.exportedFiles.size();
-        
+
         if (wifiRes.success) {
             OwLog::Success(std::format(L"WiFi: {} profiles exported",
                 wifiRes.exportedFiles.size()), L"Export");
         }
-        
+
         return wifiRes.success;
     }
 

@@ -193,18 +193,37 @@ namespace MigrationTool {
         const std::wstring& outputPath)
     {
         try {
-            std::wofstream file(outputPath, std::ios::out | std::ios::trunc);
+            // Use binary mode + manual UTF-8 BOM write to avoid wofstream locale issues
+            std::wstring content = GenerateReportContent(report);
+
+            // Convert to UTF-8
+            int utf8Size = WideCharToMultiByte(CP_UTF8, 0, content.c_str(), 
+                static_cast<int>(content.size()), nullptr, 0, nullptr, nullptr);
+            if (utf8Size <= 0) {
+                return { false, ErrorHandling::MakeError(
+                    OwErrorCode::GENERIC_FAILURE,
+                    L"Failed to convert report to UTF-8",
+                    L"MigrationReport") };
+            }
+
+            std::string utf8Content(utf8Size, '\0');
+            WideCharToMultiByte(CP_UTF8, 0, content.c_str(), 
+                static_cast<int>(content.size()), utf8Content.data(), utf8Size, nullptr, nullptr);
+
+            std::ofstream file(outputPath, std::ios::out | std::ios::binary | std::ios::trunc);
             if (!file.is_open()) {
                 return { false, ErrorHandling::MakeError(
                     OwErrorCode::GENERIC_FAILURE,
                     L"Cannot create report file: " + outputPath,
                     L"MigrationReport") };
             }
-            
-            file << L'\xFEFF';
-            file << GenerateReportContent(report);
+
+            // Write UTF-8 BOM
+            const char bom[] = { '\xEF', '\xBB', '\xBF' };
+            file.write(bom, 3);
+            file.write(utf8Content.data(), utf8Content.size());
             file.close();
-            
+
             OwLog::Success(L"Report written: " + outputPath, L"MigrationReport");
             return { true, {} };
         }

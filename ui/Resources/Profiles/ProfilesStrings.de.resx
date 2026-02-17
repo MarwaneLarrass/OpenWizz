@@ -276,4 +276,23 @@
   <data name="Profiles_DeleteSuccess" xml:space="preserve">
     <value>Profil '{0}' erfolgreich gelöscht</value>
   </data>
+  <data name="Profiles_SelectedCount" xml:space="preserve">
+    <value>{0} Profile ausgewählt</value>
+  </data>
+  <data name="Profiles_DeleteConfirm1" xml:space="preserve">
+    <value>Möchten Sie das Profil für „{0}” wirklich löschen?
+
+Dadurch werden alle Profildaten ({1}) dauerhaft gelöscht.
+Diese Aktion kann nicht rückgängig gemacht werden.</value>
+  </data>
+  <data name="Profiles_DeleteConfirm2" xml:space="preserve">
+    <value>⚠️ LETZTE WARNUNG
+
+Sie sind dabei, alle Daten für den Benutzer „{0}“ dauerhaft zu löschen.
+
+Sind Sie sich ganz sicher?</value>
+  </data>
+  <data name="Profiles_DeleteProfileFinal" xml:space="preserve">
+    <value>Löschen bestätigen</value>
+  </data>
 </root>

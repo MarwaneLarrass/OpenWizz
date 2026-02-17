@@ -1,9 +1,17 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Import_AccountName" xml:space="preserve">
     <value>Kontoname</value>
   </data>
@@ -234,18 +242,11 @@
   <data name="Import_VerifyTooltip" xml:space="preserve">
     <value>Archivintegrität überprüfen</value>
   </data>
-
-  <data name="Import_Format_Duplicate[1]" xml:space="preserve">
-    <value>Format</value>
-  </data>
-  <data name="Import_CreateBackup_Duplicate[1]" xml:space="preserve">
-    <value>Sicherung erstellen</value>
-  </data>
   <data name="Import_NoConflictsTitle" xml:space="preserve">
     <value>Keine Konflikte</value>
   </data>
   <data name="Import_SuccessMessage" xml:space="preserve">
-    <value>Profil erfolgreich importiert für Benutzer &apos;{0}&apos;.</value>
+    <value>Profil erfolgreich importiert für Benutzer '{0}'.</value>
   </data>
   <data name="Import_Verify_NoConflicts" xml:space="preserve">
     <value>Keine Dateikonflikte erkannt.</value>
@@ -270,9 +271,6 @@
   </data>
   <data name="Import_EnterNewAccountName" xml:space="preserve">
     <value>Bitte einen Namen für das neue Konto eingeben.</value>
-  </data>
-  <data name="Import_Importing_Duplicate[1]" xml:space="preserve">
-    <value>Importiere...</value>
   </data>
   <data name="Import_NoTargetProfile" xml:space="preserve">
     <value>Zielprofil existiert noch nicht.
@@ -312,9 +310,6 @@ Es treten keine Konflikte auf.</value>
 
 Erfolgreich: {0}
 Fehlgeschlagen: {1}</value>
-  </data>
-  <data name="Import_AutoRepairApps_Duplicate[1]" xml:space="preserve">
-    <value>Apps automatisch reparieren</value>
   </data>
   <data name="Import_WrongPassword" xml:space="preserve">
     <value>Falsches Passwort oder das Archiv erfordert ein Passwort. Bitte erneut versuchen.</value>
@@ -455,9 +450,6 @@ Dateien: {1}, Verzeichnisse: {2}</value>
 
 Alle Dateien können ohne Probleme importiert werden.</value>
   </data>
-  <data name="Import_AccountName_Duplicate[1]" xml:space="preserve">
-    <value>Kontoname</value>
-  </data>
   <data name="Import_ConflictsSavedMessage" xml:space="preserve">
     <value>Konfliktlösungen gespeichert ({0} Aktionen).
 
@@ -468,5 +460,71 @@ Diese werden beim Import angewendet.</value>
   </data>
   <data name="Import_Downloads" xml:space="preserve">
     <value>Downloads</value>
+  </data>
+  <data name="Import_Verify_SuccessMessage" xml:space="preserve">
+    <value>✅ Archiv erfolgreich verifiziert!
+
+Verifizierte Dateien: {0}
+Archivgröße: {1}
+Zeit: {2} ms</value>
+  </data>
+  <data name="Import_Verify_SuccessUncompressed" xml:space="preserve">
+    <value>Unkomprimiert: {0}
+Komprimierung: {1}</value>
+  </data>
+  <data name="Import_Verify_FailedMessage" xml:space="preserve">
+    <value>❌ Archivüberprüfung fehlgeschlagen!</value>
+  </data>
+  <data name="Import_Verify_Missing" xml:space="preserve">
+    <value>Fehlt: {0}</value>
+  </data>
+  <data name="Import_Verify_Corrupted" xml:space="preserve">
+    <value>Beschädigt: {0}</value>
+  </data>
+  <data name="Import_Verify_SizeErrors" xml:space="preserve">
+    <value>Größenfehler: {0}</value>
+  </data>
+  <data name="Import_ConflictScanError" xml:space="preserve">
+    <value>Konflikt-Scan-Fehler:
+{0}</value>
+  </data>
+  <data name="Import_OverwriteExistingTooltip" xml:space="preserve">
+    <value>Vorhandene Dateien ohne Rückfrage ersetzen. Mit Vorsicht verwenden!</value>
+  </data>
+  <data name="Import_RegistryTooltip" xml:space="preserve">
+    <value>Benutzerregistrierung importieren (NTUSER.DAT). Enthält Personalisierung und Umgebungsvariablen.</value>
+  </data>
+  <data name="Import_AutoRepairAppsTooltip" xml:space="preserve">
+    <value>Windows Store-Apps nach dem Import automatisch reparieren</value>
+  </data>
+  <data name="Import_InvalidArchiveFormat" xml:space="preserve">
+    <value>Bitte legen Sie eine gültige Archivdatei ab (.zip, .wizz oder .7z)</value>
+  </data>
+  <data name="Import_PasswordSetForArchive" xml:space="preserve">
+    <value>Passwort für Archiv festgelegt</value>
+  </data>
+  <data name="Import_NewAccount" xml:space="preserve">
+    <value>Neues Konto</value>
+  </data>
+  <data name="Import_BatchArchiveFile" xml:space="preserve">
+    <value>Archivdatei</value>
+  </data>
+  <data name="Import_BatchTargetUser" xml:space="preserve">
+    <value>Zielbenutzername</value>
+  </data>
+  <data name="Import_BatchTargetUserTooltip" xml:space="preserve">
+    <value>Windows-Benutzernamen eingeben, der für diesen Import erstellt/verwendet werden soll</value>
+  </data>
+  <data name="Import_BatchAddAll" xml:space="preserve">
+    <value>Alle zur Warteschlange</value>
+  </data>
+  <data name="Import_BatchAddAllTooltip" xml:space="preserve">
+    <value>Alle Einträge mit ihren Benutzernamen zur Importwarteschlange hinzufügen</value>
+  </data>
+  <data name="Import_BatchAddedToQueue" xml:space="preserve">
+    <value>{0} Import(e) zur Warteschlange hinzugefügt</value>
+  </data>
+  <data name="Import_BatchMissingUsernames" xml:space="preserve">
+    <value>{0} Archiv(e) haben keinen Zielbenutzernamen. Bitte füllen Sie alle Namen aus.</value>
   </data>
 </root>

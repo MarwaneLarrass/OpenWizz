@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Export_AppDataLocal" xml:space="preserve">
     <value>AppData (Local)</value>
   </data>
@@ -134,5 +142,23 @@
 Error: {1}
 
 El archivo puede estar dañado o incompleto.</value>
+  </data>
+  <data name="Export_ConfirmPassword" xml:space="preserve">
+    <value>Confirmar contraseña</value>
+  </data>
+  <data name="Export_EnableEncryption" xml:space="preserve">
+    <value>Habilitar cifrado</value>
+  </data>
+  <data name="Export_EncryptionSecurityNote" xml:space="preserve">
+    <value>Nota sobre seguridad de cifrado</value>
+  </data>
+  <data name="Export_EncryptionSubtitle" xml:space="preserve">
+    <value>Cifrado</value>
+  </data>
+  <data name="Export_EncryptionTitle" xml:space="preserve">
+    <value>Título del cifrado</value>
+  </data>
+  <data name="Export_NoEncryptionNote" xml:space="preserve">
+    <value>Sin cifrado Nota</value>
   </data>
 </root>

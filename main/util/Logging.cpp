@@ -185,7 +185,7 @@ namespace MigrationTool {
             // File output (UTF-8)
             if (g_logFile.is_open()) {
                 std::wstringstream line;
-                
+
                 if (g_jsonEnabled.load(std::memory_order_relaxed)) {
                     line << L"{\"ts\":" << evt.timestamp
                          << L",\"lvl\":\"" << levelStr << L"\""
@@ -205,9 +205,9 @@ namespace MigrationTool {
                     }
                     line << L"\n";
                 }
-                
+
                 g_logFile << WideToUtf8(line.str());
-                g_logFile.flush();
+                // Flush is deferred to batch boundary for performance
             }
         }
 
@@ -238,6 +238,10 @@ namespace MigrationTool {
                 std::lock_guard<std::mutex> logLock(g_logMutex);
                 for (const auto& evt : batch) {
                     WriteEventInternal(evt, GetTimeStr());
+                }
+                // Flush once per batch instead of per-event
+                if (g_logFile.is_open()) {
+                    g_logFile.flush();
                 }
             }
         }
@@ -335,6 +339,10 @@ namespace MigrationTool {
             } else {
                 std::lock_guard<std::mutex> lock(g_logMutex);
                 WriteEventInternal(evt, GetTimeStr());
+                // Flush immediately for errors to ensure they're persisted
+                if ((level >= LogLevel::Error) && g_logFile.is_open()) {
+                    g_logFile.flush();
+                }
             }
         }
 
@@ -367,6 +375,9 @@ namespace MigrationTool {
             } else {
                 std::lock_guard<std::mutex> lock(g_logMutex);
                 WriteEventInternal(evt, GetTimeStr());
+                if ((level >= LogLevel::Error) && g_logFile.is_open()) {
+                    g_logFile.flush();
+                }
             }
         }
 

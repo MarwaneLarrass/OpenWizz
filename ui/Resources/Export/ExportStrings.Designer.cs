@@ -151,6 +151,15 @@ namespace OpenWizz.UI.Resources.Export {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Confirm Password.
+        /// </summary>
+        public static string Export_ConfirmPassword {
+            get {
+                return ResourceManager.GetString("Export_ConfirmPassword", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Configure export options before adding profiles to the queue.
         /// </summary>
         public static string Export_Description {
@@ -205,6 +214,42 @@ namespace OpenWizz.UI.Resources.Export {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Enable Encryption.
+        /// </summary>
+        public static string Export_EnableEncryption {
+            get {
+                return ResourceManager.GetString("Export_EnableEncryption", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Encryption Security Note.
+        /// </summary>
+        public static string Export_EncryptionSecurityNote {
+            get {
+                return ResourceManager.GetString("Export_EncryptionSecurityNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Encryption.
+        /// </summary>
+        public static string Export_EncryptionSubtitle {
+            get {
+                return ResourceManager.GetString("Export_EncryptionSubtitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Encryption Title.
+        /// </summary>
+        public static string Export_EncryptionTitle {
+            get {
+                return ResourceManager.GetString("Export_EncryptionTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Favorites.
         /// </summary>
         public static string Export_Favorites {
@@ -228,6 +273,15 @@ namespace OpenWizz.UI.Resources.Export {
         public static string Export_Music {
             get {
                 return ResourceManager.GetString("Export_Music", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à No Encryption Note.
+        /// </summary>
+        public static string Export_NoEncryptionNote {
+            get {
+                return ResourceManager.GetString("Export_NoEncryptionNote", resourceCulture);
             }
         }
         

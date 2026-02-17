@@ -28,6 +28,7 @@ namespace MigrationTool {
         if (SUCCEEDED(hr)) {
             m_comInitialized = true;
         } else if (hr == RPC_E_CHANGED_MODE || hr == S_FALSE) {
+            // COM already initialized (possibly STA) - proceed without owning it
             m_comInitialized = false;
         } else {
             throw VssException("CoInitializeEx failed", hr);
@@ -40,25 +41,33 @@ namespace MigrationTool {
             NULL, EOAC_NONE, NULL
         );
 
+        // RPC_E_TOO_LATE is expected when security was already configured
         if (FAILED(hr) && hr != RPC_E_TOO_LATE) {
-            if (m_comInitialized) {
-                CoUninitialize();
-                m_comInitialized = false;
-            }
-            throw VssException("CoInitializeSecurity failed", hr);
+            // Non-fatal: some environments don't permit changing security settings.
+            // Log but continue, as VSS may still work with default security.
         }
     }
 
     VssHelper::~VssHelper() {
+        // Release COM resources before CoUninitialize - order matters.
+        // Each step is individually guarded so a failure in BackupComplete
+        // does not prevent snapshot deletion or interface release.
         if (m_pBackupComponents) {
-            try {
-                if (m_snapshotCreated) {
+            if (m_snapshotCreated) {
+                // Step 1: BackupComplete (best-effort, ignore failures)
+                try {
                     Microsoft::WRL::ComPtr<IVssAsync> pAsync;
                     HRESULT hr = m_pBackupComponents->BackupComplete(&pAsync);
                     if (SUCCEEDED(hr) && pAsync) {
-                        WaitForAsync(pAsync, 30000);
+                        // Short timeout - don't block destruction indefinitely
+                        pAsync->Wait(10000);
                     }
+                } catch (...) {
+                    // Suppress - must not throw from destructor
+                }
 
+                // Step 2: DeleteSnapshots (independent of BackupComplete success)
+                try {
                     LONG lSnapshotsDeleted = 0;
                     VSS_ID nonDeletedSnapshotID = GUID_NULL;
 
@@ -69,14 +78,20 @@ namespace MigrationTool {
                         &lSnapshotsDeleted,
                         &nonDeletedSnapshotID
                     );
-
-                    m_snapshotCreated = false;
+                } catch (...) {
+                    // Suppress
                 }
 
-                m_pBackupComponents.Reset();
-            } catch (...) {
-                // Suppress exceptions in destructor
+                m_snapshotCreated = false;
             }
+
+            // Step 3: AbortBackup to ensure the VSS service releases any
+            // lingering session state.  This prevents VSS_E_BAD_STATE
+            // (0x80042301) on subsequent snapshot attempts.
+            try { m_pBackupComponents->AbortBackup(); } catch (...) {}
+
+            // Step 4: Release the COM interface before CoUninitialize
+            m_pBackupComponents.Reset();
         }
 
         if (m_comInitialized) {
@@ -111,28 +126,10 @@ namespace MigrationTool {
         }
     }
 
-    void VssHelper::InitializeAndSnapshot(const std::wstring& driveLetter) {
-        if (m_snapshotCreated) {
-            throw VssException("A snapshot is already active");
-        }
-
-        m_originalVolume = driveLetter;
-        while (!m_originalVolume.empty() && m_originalVolume.back() == L'\\') {
-            m_originalVolume.pop_back();
-        }
-
-        if (m_originalVolume.length() != 2 || m_originalVolume[1] != L':') {
-            throw VssException("Invalid drive format");
-        }
-
-        std::wstring volumeRoot = m_originalVolume + L"\\";
-        UINT driveType = GetDriveTypeW(volumeRoot.c_str());
-        if (driveType == DRIVE_NO_ROOT_DIR || driveType == DRIVE_UNKNOWN) {
-            throw VssException("Drive does not exist or is not accessible");
-        }
-
-        OwLog::Info(L"Initializing VSS snapshot for: " + m_originalVolume, L"VSS");
-
+    // Internal method that performs the actual VSS initialization and snapshot.
+    // Returns an HRESULT-like code: S_OK on success, or the failing HRESULT.
+    // On failure it cleans up m_pBackupComponents so the caller can retry.
+    void VssHelper::DoInitializeAndSnapshot(const std::wstring& volumeRoot) {
         HRESULT hr = CreateVssBackupComponents(&m_pBackupComponents);
         CheckHRESULT(hr, "CreateVssBackupComponents failed - run as Administrator");
 
@@ -144,25 +141,19 @@ namespace MigrationTool {
             hr = m_pBackupComponents->InitializeForBackup();
             CheckHRESULT(hr, "InitializeForBackup failed");
 
-            Microsoft::WRL::ComPtr<IVssAsync> pAsync;
-            hr = m_pBackupComponents->GatherWriterMetadata(&pAsync);
-            CheckHRESULT(hr, "GatherWriterMetadata failed");
-            WaitForAsync(pAsync, 60000);
-
+            // Use FILE_SHARE_BACKUP context — this creates a snapshot for
+            // file access without engaging the full writer backup protocol.
+            // VSS_CTX_BACKUP would force writers through the backup cycle
+            // and leave them in "Waiting for Completion" state if the
+            // operation fails, causing VSS_E_BAD_STATE on subsequent calls.
             hr = m_pBackupComponents->SetContext(VSS_CTX_FILE_SHARE_BACKUP);
-            if (FAILED(hr)) {
-                hr = m_pBackupComponents->SetContext(VSS_CTX_BACKUP);
-            }
             CheckHRESULT(hr, "SetContext failed");
 
-            hr = m_pBackupComponents->SetBackupState(TRUE, TRUE, VSS_BT_FULL, FALSE);
-            CheckHRESULT(hr, "SetBackupState failed");
-
+            // FILE_SHARE_BACKUP does not use writer infrastructure.
+            // Skip GatherWriterMetadata, SetBackupState, and
+            // PrepareForBackup — go directly to snapshot creation.
             hr = m_pBackupComponents->StartSnapshotSet(&m_snapshotSetId);
             CheckHRESULT(hr, "StartSnapshotSet failed");
-
-            // From this point, snapshot set exists and must be cleaned up on failure
-            bool snapshotSetStarted = true;
 
             hr = m_pBackupComponents->AddToSnapshotSet(
                 const_cast<LPWSTR>(volumeRoot.c_str()),
@@ -171,12 +162,11 @@ namespace MigrationTool {
             );
             CheckHRESULT(hr, "AddToSnapshotSet failed");
 
-            pAsync.Reset();
-            hr = m_pBackupComponents->PrepareForBackup(&pAsync);
-            CheckHRESULT(hr, "PrepareForBackup failed");
-            WaitForAsync(pAsync, 120000);
+            // PrepareForBackup is skipped for FILE_SHARE_BACKUP context —
+            // it notifies writers which is unnecessary and can cause
+            // VSS_E_BAD_STATE if writers are already in a stale state.
 
-            pAsync.Reset();
+            Microsoft::WRL::ComPtr<IVssAsync> pAsync;
             hr = m_pBackupComponents->DoSnapshotSet(&pAsync);
             CheckHRESULT(hr, "DoSnapshotSet failed");
             WaitForAsync(pAsync, 180000);
@@ -201,6 +191,12 @@ namespace MigrationTool {
         catch (...) {
             // Clean up any partially created snapshot set
             if (m_pBackupComponents) {
+                // AbortBackup tells VSS to abandon the session so the
+                // service resets its internal writer state.  Without this
+                // the next CreateVssBackupComponents may inherit a stale
+                // BAD_STATE from the failed session.
+                try { m_pBackupComponents->AbortBackup(); } catch (...) {}
+
                 try {
                     LONG lSnapshotsDeleted = 0;
                     VSS_ID nonDeletedSnapshotID = GUID_NULL;
@@ -218,6 +214,84 @@ namespace MigrationTool {
             }
             m_snapshotCreated = false;
             throw;
+        }
+    }
+
+    void VssHelper::InitializeAndSnapshot(const std::wstring& driveLetter) {
+        if (m_snapshotCreated) {
+            throw VssException("A snapshot is already active");
+        }
+
+        // Verify administrator privileges before attempting VSS operations
+        {
+            BOOL isAdmin = FALSE;
+            PSID adminGroup = nullptr;
+            SID_IDENTIFIER_AUTHORITY ntAuth = SECURITY_NT_AUTHORITY;
+            if (AllocateAndInitializeSid(&ntAuth, 2,
+                SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS,
+                0, 0, 0, 0, 0, 0, &adminGroup)) {
+                CheckTokenMembership(nullptr, adminGroup, &isAdmin);
+                FreeSid(adminGroup);
+            }
+            if (!isAdmin) {
+                throw VssException("VSS snapshot creation requires administrator privileges");
+            }
+        }
+
+        m_originalVolume = driveLetter;
+        while (!m_originalVolume.empty() && m_originalVolume.back() == L'\\') {
+            m_originalVolume.pop_back();
+        }
+
+        if (m_originalVolume.length() != 2 || m_originalVolume[1] != L':') {
+            throw VssException("Invalid drive format");
+        }
+
+        std::wstring volumeRoot = m_originalVolume + L"\\";
+        UINT driveType = GetDriveTypeW(volumeRoot.c_str());
+        if (driveType == DRIVE_NO_ROOT_DIR || driveType == DRIVE_UNKNOWN) {
+            throw VssException("Drive does not exist or is not accessible");
+        }
+
+        OwLog::Info(L"Initializing VSS snapshot for: " + m_originalVolume, L"VSS");
+
+        // Attempt snapshot creation with one retry on VSS_E_BAD_STATE.
+        // BAD_STATE (0x80042301) occurs when VSS writers have stale sessions
+        // from previous failed backups. The cleanup path now calls
+        // AbortBackup() to properly terminate the session, and the retry
+        // uses a longer delay to let the service fully reset.
+        try {
+            DoInitializeAndSnapshot(volumeRoot);
+        }
+        catch (const VssException& ex) {
+            HRESULT failHr = ex.GetHResult();
+            // VSS_E_BAD_STATE (0x80042301) or VSS_E_UNEXPECTED_WRITER_ERROR
+            // (0x80042302) both indicate stale writer state.
+            bool isRecoverable = (failHr == static_cast<HRESULT>(0x80042301)
+                               || failHr == static_cast<HRESULT>(0x80042302));
+            if (isRecoverable) {
+                std::string hrHex = HResultToHex(failHr);
+                OwLog::Warn(L"VSS error on first attempt (HR=" +
+                    std::wstring(hrHex.begin(), hrHex.end()) +
+                    L"), resetting and retrying...", L"VSS");
+
+                // Reset state for retry
+                m_pBackupComponents.Reset();
+                m_snapshotCreated = false;
+                m_snapshotDeviceObject.clear();
+                m_snapshotSetId = GUID_NULL;
+                m_snapshotId = GUID_NULL;
+
+                // Longer delay — the VSS service needs time to fully
+                // release internal writer sessions after AbortBackup.
+                Sleep(3000);
+
+                // Second attempt — propagate any exception
+                DoInitializeAndSnapshot(volumeRoot);
+            }
+            else {
+                throw; // Non-recoverable errors propagate immediately
+            }
         }
     }
 

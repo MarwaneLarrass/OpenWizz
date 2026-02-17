@@ -19,7 +19,6 @@
 #include "../header/Common.hpp"
 #include "../header/ErrorHandling.hpp"
 #include "../header/OperationLogger.hpp"
-#include "../header/ProcessRunner.hpp"
 #include "../header/CryptoEngine.hpp"
 #include "../header/IntegrityVerifier.hpp"
 #include "../header/SanitizationFilter.hpp"
@@ -144,7 +143,6 @@ namespace MigrationTool {
 
         auto* logger = OpLogger::Compression();
         OperationScope scope(logger, L"CreateArchive", L"Compression");
-        ProcessRunner processRunner;
 
         try {
             // 1. Log and initial validations
@@ -207,7 +205,7 @@ namespace MigrationTool {
                 logger->Warn(L"WARNING: Input size is 0 bytes - source paths may be empty or inaccessible", L"CreateArchive");
             }
 
-            // 4. Mode Dry-Run (check before command building)
+            // 4. Mode Dry-Run (check before actual archival)
             if (options.dryRun) {
                 LogInfoInternal(std::format(L"[DRY-RUN] Input size: {} bytes", result.inputBytes));
                 result.success = true;
@@ -229,51 +227,119 @@ namespace MigrationTool {
                 }
             }
 
-            // 6. Create temporary file list
-            std::wstring listFilePath;
-            try {
-                listFilePath = CreateFileList(validPaths, options.verbose);
+            // 6. Native archive creation (no CLI tools)
+            if (options.format == OwCompressionFormat::WizzFolder) {
+                // .wizz folder: Direct file copy into the destination folder
+                logger->Info(L"Creating .wizz folder archive via direct copy...", L"CreateArchive");
+
+                std::filesystem::path wizzDir(archivePath);
+                std::filesystem::create_directories(wizzDir);
+
+                uint64_t totalCopied = 0;
+                for (const auto& srcPath : validPaths) {
+                    std::filesystem::path src(srcPath);
+                    if (std::filesystem::is_directory(src)) {
+                        std::filesystem::path destSub = wizzDir / src.filename();
+                        std::error_code ec;
+                        std::filesystem::copy(src, destSub,
+                            std::filesystem::copy_options::recursive |
+                            std::filesystem::copy_options::overwrite_existing, ec);
+                        if (ec) {
+                            logger->Warn(L"Partial copy for " + srcPath + L": " +
+                                StringToWString(ec.message()), L"CreateArchive");
+                        }
+                    } else if (std::filesystem::is_regular_file(src)) {
+                        std::error_code ec;
+                        std::filesystem::copy_file(src, wizzDir / src.filename(),
+                            std::filesystem::copy_options::overwrite_existing, ec);
+                        if (ec) {
+                            logger->Warn(L"Failed to copy " + srcPath + L": " +
+                                StringToWString(ec.message()), L"CreateArchive");
+                        }
+                    }
+                }
+
+                // Calculate output size
+                std::error_code ec;
+                for (const auto& entry : std::filesystem::recursive_directory_iterator(
+                    wizzDir, std::filesystem::directory_options::skip_permission_denied, ec)) {
+                    if (entry.is_regular_file()) {
+                        totalCopied += entry.file_size();
+                    }
+                }
+
+                result.outputBytes = totalCopied;
+                result.success = true;
+                result.message = L"Archive folder created successfully";
+                logger->Success(L"Folder archive created: " + archivePath, L"CreateArchive");
             }
-            catch (const std::exception& e) {
-                result.message = L"Failed to create file list: " + StringToWString(e.what());
-                LogErrorInternal(result.message);
-                return result;
+            else if (options.format == OwCompressionFormat::WizzSecure) {
+                // .wizz.zst: Create a TAR first, then compress with zstd
+                logger->Info(L"Creating .wizz.zst archive via native zstd...", L"CreateArchive");
+
+                // Step 1: Create a temporary TAR using Windows built-in tar.exe
+                std::wstring tempTarPath = archivePath + L".tmp.tar";
+                {
+                    // Build tar command to archive the source paths
+                    std::wstring tarCmd = L"tar.exe -cf \"" + tempTarPath + L"\"";
+                    for (const auto& p : validPaths) {
+                        tarCmd += L" \"" + p + L"\"";
+                    }
+
+                    STARTUPINFOW si = {};
+                    si.cb = sizeof(si);
+                    si.dwFlags = STARTF_USESHOWWINDOW;
+                    si.wShowWindow = SW_HIDE;
+
+                    PROCESS_INFORMATION pi = {};
+                    std::vector<wchar_t> cmdLine(tarCmd.begin(), tarCmd.end());
+                    cmdLine.push_back(L'\0');
+
+                    if (!CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                        result.message = L"Failed to create TAR archive (tar.exe not available)";
+                        logger->Error(result.message, L"CreateArchive");
+                        return result;
+                    }
+
+                    ScopedProcessHandles scopedProc(pi);
+                    WaitForSingleObject(scopedProc.Process(), 300000);
+
+                    DWORD exitCode = 0;
+                    GetExitCodeProcess(scopedProc.Process(), &exitCode);
+
+                    if (exitCode != 0) {
+                        std::filesystem::remove(tempTarPath);
+                        result.message = std::format(L"TAR creation failed with exit code: {}", exitCode);
+                        logger->Error(result.message, L"CreateArchive");
+                        return result;
+                    }
+                }
+
+                // Step 2: Compress TAR with zstd
+                ZstdStream zstdCompressor;
+                ZstdStreamOptions zstdOpts;
+                zstdOpts.level = static_cast<ZstdCompressionLevel>(clampedLevel);
+                zstdOpts.enableChecksum = true;
+
+                bool compressOk = zstdCompressor.CompressFile(tempTarPath, archivePath, zstdOpts);
+
+                // Clean up temporary TAR
+                std::error_code ec;
+                std::filesystem::remove(tempTarPath, ec);
+
+                if (!compressOk) {
+                    result.message = L"Zstd compression failed: " + zstdCompressor.GetLastError();
+                    logger->Error(result.message, L"CreateArchive");
+                    return result;
+                }
+
+                result.outputBytes = std::filesystem::file_size(archivePath, ec);
+                result.success = true;
+                result.message = L"Archive created successfully";
+                logger->Success(L"Zstd archive created: " + archivePath, L"CreateArchive");
             }
-            TemporaryFile tempFile(listFilePath);
 
-            // 7. Command construction
-            CommandBuildResult cmdResult = BuildCreateArchiveCommand(
-                archivePath, listFilePath, validPaths, options, logger);
-            
-            if (!cmdResult.success) {
-                result.message = cmdResult.errorMessage;
-                LogErrorInternal(result.message);
-                return result;
-            }
-
-            LogVerbose(L"Command: " + cmdResult.command, options.verbose);
-
-            if (cmdResult.command.length() > MAX_COMMAND_LINE_LENGTH) {
-                LogWarningInternal(std::format(L"Command line length: {} characters", cmdResult.command.length()));
-            }
-
-            // 8. Execute compression
-            logger->Info(L"Starting compression...", L"CreateArchive");
-            logger->Debug(L"Command: " + cmdResult.command, L"CreateArchive");
-            LogInfoInternal(std::format(L"Compressing {} items...", validPaths.size()));
-
-            ProcessResult procResult = processRunner.Execute(cmdResult.command);
-            
-            logger->Info(L"Compression command exit code: " + std::to_wstring(procResult.exitCode), L"CreateArchive");
-            LogProcessStderr(procResult, logger);
-
-            // 9. Process result
-            if (procResult.IsSuccess()) {
-                HandleCompressionSuccess(result, procResult, destPath, logger);
-            } else {
-                HandleCompressionFailure(result, procResult, destPath, logger);
-            }
-            
             logger->Info(L"=== CREATE ARCHIVE END ===", L"CreateArchive");
             scope.SetSuccess(result.success);
             scope.AddDetail(L"Output=" + std::to_wstring(result.outputBytes / 1024 / 1024) + L" MB");

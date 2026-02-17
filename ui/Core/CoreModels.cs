@@ -226,6 +226,13 @@ public sealed record ExportOptions
     public bool VerifyAfterExport { get; init; } = true;
     public IReadOnlyList<string>? ExcludePaths { get; init; }
     public IReadOnlyList<string>? ExcludePatterns { get; init; }
+
+    // WiFi Export Options
+    public bool IncludeWifiProfiles { get; init; } = true;
+    public bool WifiIncludeClearPasswords { get; init; } = false;
+
+    // Network Drive Export Options
+    public bool IncludeNetworkDrives { get; init; } = true;
 }
 
 /// <summary>
@@ -240,6 +247,7 @@ public sealed record ImportOptions
     public bool RestoreRegistry { get; init; } = true;
     public bool ApplyPermissions { get; init; } = true;
     public bool VerifyAfterImport { get; init; } = true;
+    public bool RestoreNetworkDrives { get; init; } = true;
 }
 
 /// <summary>

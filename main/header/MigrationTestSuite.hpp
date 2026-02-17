@@ -366,6 +366,7 @@ namespace MigrationTool::Tests {
         TestResult Test_Suite_ManifestLogic();
         TestResult Test_Suite_EdgeCases();
         TestResult Test_Suite_GroupPolicyRootCauses();
+        TestResult Test_Suite_Integrity_DeepValidation();
 
         // =====================================================================
         // Individual Test Methods - GPSVC Root Cause Tests

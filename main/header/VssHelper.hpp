@@ -109,6 +109,7 @@ namespace MigrationTool {
         bool m_comInitialized = false;
 
         // Private helpers
+        void DoInitializeAndSnapshot(const std::wstring& volumeRoot);
         void CheckHRESULT(HRESULT hr, const std::string& message);
         void WaitForAsync(Microsoft::WRL::ComPtr<IVssAsync> async, DWORD timeoutMs = 120000);
     };

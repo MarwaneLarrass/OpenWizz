@@ -52,7 +52,7 @@ namespace OpenWizz.UI
         private UserProfile? _selectedProfile;
         private List<UserProfile> _selectedProfiles = []; // Multi-selection support
         private bool _isInitialized = false;
-        private ObservableCollection<string> _batchFiles = [];
+        private ObservableCollection<Models.BatchImportEntry> _batchEntries = [];
         private bool _newAccountMode = false;
         private List<string> _availableDomains = [];
         private bool _showSystemProfiles = false;
@@ -60,8 +60,6 @@ namespace OpenWizz.UI
         // Password for encrypted archive imports (used by import operations)
         private string _importArchivePassword = string.Empty;
         private Dictionary<string, string> _archiveMetadata = [];
-
-        private AdvancedCommandService? _advancedCommandService;
 
         #endregion
 
@@ -148,8 +146,6 @@ namespace OpenWizz.UI
             _coreApi = new CoreApiService();
             System.Diagnostics.Debug.WriteLine("[MainWindow] Creating QueueManager...");
             _queueManager = new QueueManager(_coreApi);
-            System.Diagnostics.Debug.WriteLine("[MainWindow] Creating AdvancedCommandService...");
-            _advancedCommandService = new AdvancedCommandService(_coreApi);
             System.Diagnostics.Debug.WriteLine("[MainWindow] Services created successfully");
                 
             // Initialize Queue Panel after component initialization
@@ -201,12 +197,8 @@ namespace OpenWizz.UI
                             });
                         };
                     }
-                    
-                    // Initialize AdvancedView with CoreApiService
-                    if (_coreApi is not null)
-                    {
-                        AdvancedViewControl.Initialize(_coreApi);
-                    }
+
+                    // Initialize AdvancedView with CoreApiService (removed - Advanced tab disabled)
                 }
                 catch (Exception ex)
                 {

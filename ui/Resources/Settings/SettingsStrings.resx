@@ -396,4 +396,115 @@
   <data name="Settings_EncryptionNote" xml:space="preserve">
     <value>Password protection can be configured per export operation in the Export tab or Queue.</value>
   </data>
+  <data name="Settings_AdvancedExport" xml:space="preserve">
+    <value>Advanced Export</value>
+  </data>
+  <data name="Settings_AdditionalFolders" xml:space="preserve">
+    <value>Additional Folders</value>
+  </data>
+  <data name="Settings_SmartFeatures" xml:space="preserve">
+    <value>Smart Features</value>
+  </data>
+  <data name="Settings_ImportAndSystem" xml:space="preserve">
+    <value>Import &amp; System</value>
+  </data>
+  <data name="Settings_ImportOptions" xml:space="preserve">
+    <value>Import Options</value>
+  </data>
+  <data name="Settings_VssTitle" xml:space="preserve">
+    <value>Volume Shadow Copy (VSS)</value>
+  </data>
+  <data name="Settings_FileCopy" xml:space="preserve">
+    <value>File Copy</value>
+  </data>
+  <data name="Settings_AppDataLocal" xml:space="preserve">
+    <value>AppData Local</value>
+  </data>
+  <data name="Settings_AppDataLocalLow" xml:space="preserve">
+    <value>AppData LocalLow</value>
+  </data>
+  <data name="Settings_OneDrive" xml:space="preserve">
+    <value>OneDrive</value>
+  </data>
+  <data name="Settings_HiddenFolders" xml:space="preserve">
+    <value>Hidden folders</value>
+  </data>
+  <data name="Settings_SmartFilter" xml:space="preserve">
+    <value>Smart filter</value>
+  </data>
+  <data name="Settings_ProductKeys" xml:space="preserve">
+    <value>Product keys</value>
+  </data>
+  <data name="Settings_InstalledDrivers" xml:space="preserve">
+    <value>Installed drivers</value>
+  </data>
+  <data name="Settings_SystemEssentials" xml:space="preserve">
+    <value>System essentials</value>
+  </data>
+  <data name="Settings_NetworkDrives" xml:space="preserve">
+    <value>Network drives</value>
+  </data>
+  <data name="Settings_FullCopyMode" xml:space="preserve">
+    <value>Full copy mode</value>
+  </data>
+  <data name="Settings_FullCopyWarning" xml:space="preserve">
+    <value>Full copy disables all exclusions. Archives may be significantly larger.</value>
+  </data>
+  <data name="Settings_AutoRepairStoreApps" xml:space="preserve">
+    <value>Auto-repair Store apps</value>
+  </data>
+  <data name="Settings_AutoRepairNote" xml:space="preserve">
+    <value>Re-registers AppX packages that may break during profile migration.</value>
+  </data>
+  <data name="Settings_EnableVss" xml:space="preserve">
+    <value>Enable VSS for export</value>
+  </data>
+  <data name="Settings_VssNote" xml:space="preserve">
+    <value>VSS creates a consistent point-in-time snapshot of files, ensuring locked files (e.g. NTUSER.DAT) are captured correctly.</value>
+  </data>
+  <data name="Settings_PreservePermissions" xml:space="preserve">
+    <value>Preserve file permissions</value>
+  </data>
+  <data name="Settings_PreservePermissionsNote" xml:space="preserve">
+    <value>Maintains NTFS permissions and ownership. Disable only if importing to a different domain or standalone machine.</value>
+  </data>
+  <data name="Settings_AppDataLocalTooltip" xml:space="preserve">
+    <value>Include AppData\Local folder in export</value>
+  </data>
+  <data name="Settings_AppDataLocalLowTooltip" xml:space="preserve">
+    <value>Include AppData\LocalLow folder in export</value>
+  </data>
+  <data name="Settings_OneDriveTooltip" xml:space="preserve">
+    <value>Include OneDrive folder in export</value>
+  </data>
+  <data name="Settings_HiddenFoldersTooltip" xml:space="preserve">
+    <value>Include hidden folders in export</value>
+  </data>
+  <data name="Settings_SmartFilterTooltip" xml:space="preserve">
+    <value>Automatically exclude temporary and cache files</value>
+  </data>
+  <data name="Settings_ProductKeysTooltip" xml:space="preserve">
+    <value>Include Windows and Office product keys</value>
+  </data>
+  <data name="Settings_InstalledDriversTooltip" xml:space="preserve">
+    <value>Include installed driver packages</value>
+  </data>
+  <data name="Settings_SystemEssentialsTooltip" xml:space="preserve">
+    <value>Include system-level configuration data</value>
+  </data>
+  <data name="Settings_NetworkDrivesTooltip" xml:space="preserve">
+    <value>Include mapped network drive letters and UNC paths</value>
+  </data>
+  <data name="Settings_FullCopyModeTooltip" xml:space="preserve">
+    <value>Disable all exclusions for a 1:1 profile copy</value>
+  </data>
+  <data name="Settings_AutoRepairTooltip" xml:space="preserve">
+    <value>Automatically repair Windows Store apps after import</value>
+  </data>
+  <data name="Settings_EnableVssTooltip" xml:space="preserve">
+    <value>Use Volume Shadow Copy to safely access locked files during export</value>
+  </data>
+  <data name="Settings_PreservePermissionsTooltip" xml:space="preserve">
+    <value>Preserve ACLs and security descriptors when copying files</value>
+  </data>
 </root>

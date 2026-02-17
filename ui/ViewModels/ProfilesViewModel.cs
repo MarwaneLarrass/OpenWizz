@@ -140,15 +140,22 @@ public partial class ProfilesViewModel : ObservableObject
         // --- Méthodes Métier ---
 
     /// <summary>
-    /// Recompute dashboard statistics from the cached profile list
+    /// Recompute dashboard statistics from the cached profile list in a single pass
     /// </summary>
     private void UpdateStats()
     {
         TotalProfiles = _allProfiles.Count;
-        ActiveProfiles = _allProfiles.Count(p => p.IsActive);
-        DomainProfiles = _allProfiles.Count(p => p.IsDomain);
+        int active = 0, domain = 0;
+        long totalBytes = 0;
+        foreach (var p in _allProfiles)
+        {
+            if (p.IsActive) active++;
+            if (p.IsDomain) domain++;
+            totalBytes += p.ProfileSize;
+        }
+        ActiveProfiles = active;
+        DomainProfiles = domain;
 
-        var totalBytes = _allProfiles.Sum(p => p.ProfileSize);
         var sizeGb = totalBytes / (1024.0 * 1024.0 * 1024.0);
         TotalSize = sizeGb >= 1
             ? $"{sizeGb:F1} GB"

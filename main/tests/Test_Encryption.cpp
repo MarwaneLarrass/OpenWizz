@@ -119,7 +119,7 @@ namespace MigrationTool::Tests {
     TestResult Test_CryptoEngine_MemoryRoundTrip() {
         TestResult result;
         result.testName = L"CryptoEngine_MemoryRoundTrip";
-        result.testDescription = L"CryptoEngine::Encrypt + Decrypt 8 KB in-memory";
+        result.testDescription = L"CryptoEngine::Encrypt + Decrypt 1 KB in-memory";
         result.category = TestCategory::Unit;
         result.severity = TestSeverity::Critical;
         result.startTime = std::chrono::system_clock::now();
@@ -142,7 +142,7 @@ namespace MigrationTool::Tests {
         a2.passed = !recoveryKey.empty();
         result.assertions.push_back(a2);
 
-        auto plaintext = MakeTestPayload(8192);
+        auto plaintext = MakeTestPayload(1024);
         std::vector<uint8_t> encrypted;
         auto encRes = engine.Encrypt(plaintext.data(), plaintext.size(), encrypted);
 

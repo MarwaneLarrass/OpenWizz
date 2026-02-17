@@ -276,4 +276,23 @@
   <data name="Profiles_DeleteSuccess" xml:space="preserve">
     <value>Perfil '{0}' eliminado con éxito</value>
   </data>
+  <data name="Profiles_SelectedCount" xml:space="preserve">
+    <value>{0} perfiles seleccionados</value>
+  </data>
+  <data name="Profiles_DeleteConfirm1" xml:space="preserve">
+    <value>¿Está seguro de que desea eliminar el perfil de «{0}»?
+
+Esto eliminará permanentemente todos los datos del perfil ({1}).
+Esta acción no se puede deshacer.</value>
+  </data>
+  <data name="Profiles_DeleteConfirm2" xml:space="preserve">
+    <value>⚠️ ÚLTIMA ADVERTENCIA
+
+Estás a punto de eliminar permanentemente todos los datos del usuario «{0}».
+
+¿Estás completamente seguro?</value>
+  </data>
+  <data name="Profiles_DeleteProfileFinal" xml:space="preserve">
+    <value>Confirmar eliminación</value>
+  </data>
 </root>

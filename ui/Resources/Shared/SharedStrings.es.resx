@@ -889,7 +889,7 @@ Esto ocurrió porque la política de contraseñas de Windows requiere una contra
     <value>No se pudo cargar la información del perfil</value>
   </data>
   <data name="Dialog_ProfileInUse_Message" xml:space="preserve">
-    <value>Advertencia: El perfil de &apos;{0}&apos; está actualmente en uso.
+    <value>Advertencia: El perfil de '{0}' está actualmente en uso.
 
 Para mejores resultados, cierre la sesión del usuario antes de importar.</value>
   </data>
@@ -897,7 +897,7 @@ Para mejores resultados, cierre la sesión del usuario antes de importar.</value
     <value>Administrador</value>
   </data>
   <data name="Dialog_AccountNotExist_Message" xml:space="preserve">
-    <value>La cuenta de usuario &apos;{0}&apos; no existe.
+    <value>La cuenta de usuario '{0}' no existe.
 
 Â¿Desea crearla ahora?
 
@@ -912,5 +912,20 @@ Seleccione una cuenta existente o permita la creación de cuentas.</value>
   </data>
   <data name="Dialog_ProfileInUse_Title" xml:space="preserve">
     <value>Perfil en uso</value>
+  </data>
+  <data name="Button_Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Button_Continue" xml:space="preserve">
+    <value>Continuar</value>
+  </data>
+  <data name="Menu_Logs" xml:space="preserve">
+    <value>Registros</value>
+  </data>
+  <data name="Menu_Tools" xml:space="preserve">
+    <value>Herramientas</value>
+  </data>
+  <data name="Common_Copy" xml:space="preserve">
+    <value>Copiar</value>
   </data>
 </root>

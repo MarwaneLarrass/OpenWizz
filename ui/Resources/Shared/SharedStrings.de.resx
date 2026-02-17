@@ -895,14 +895,14 @@ Siehe die Protokolle für detaillierte Fehlerinformationen.</value>
     <value>Keine Benutzer gefunden</value>
   </data>
   <data name="Dialog_AccountNotExist_Message" xml:space="preserve">
-    <value>Benutzerkonto &apos;{0}&apos; existiert nicht.
+    <value>Benutzerkonto '{0}' existiert nicht.
 
 Möchten Sie es jetzt erstellen?
 
 Das Konto wird als {1} erstellt.</value>
   </data>
   <data name="Dialog_ProfileInUse_Message" xml:space="preserve">
-    <value>Warnung: Das Profil für &apos;{0}&apos; wird derzeit verwendet.
+    <value>Warnung: Das Profil für '{0}' wird derzeit verwendet.
 
 für beste Ergebnisse melden Sie den Benutzer bitte vor dem Import ab.</value>
   </data>
@@ -912,5 +912,20 @@ für beste Ergebnisse melden Sie den Benutzer bitte vor dem Import ab.</value>
 Verfügbare Benutzer: {0}
 
 Bitte wählen Sie ein vorhandenes Benutzerkonto oder erlauben Sie die Kontoerstellung.</value>
+  </data>
+  <data name="Button_Cancel" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="Button_Continue" xml:space="preserve">
+    <value>Weiter</value>
+  </data>
+  <data name="Menu_Logs" xml:space="preserve">
+    <value>Protokolle</value>
+  </data>
+  <data name="Menu_Tools" xml:space="preserve">
+    <value>Werkzeuge</value>
+  </data>
+  <data name="Common_Copy" xml:space="preserve">
+    <value>Kopieren</value>
   </data>
 </root>

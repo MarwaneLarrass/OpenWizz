@@ -168,6 +168,10 @@ private:
         std::vector<std::wstring> excludedExtensions;
         uint64_t maxFileSizeBytes = 0;  // 0 = no limit
 
+        // WiFi Export Options (v3.2)
+        bool includeWiFiProfiles = true;             // Enable/disable WiFi export
+        bool wifiIncludeClearPasswords = false;      // Export WiFi passwords in plain text
+
         // NEW: Security options (v3.0)
         MigrationSecurityOptions security;
 
@@ -428,7 +432,8 @@ private:
                                          const ExportOptions& options) const;
         std::wstring CreateExportStagingDirectory(const std::wstring& username) const;
         bool ExportWiFiProfilesHelper(const std::wstring& stagingDir, 
-                                     UserManifest& manifest) const;
+                                     UserManifest& manifest,
+                                     const ExportOptions& options) const;
         
         // Import helpers (reduce cognitive complexity S3776)
         UserManifest LoadImportManifest(const std::wstring& extractDir) const;

@@ -36,28 +36,30 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
     private const string StatusComplete = "Complete";
     private const string StatusCompleteExclamation = "Complete!";
     private const string StatusCancelled = "Cancelled";
-    
+
     // Error messages
     private const string ErrorDestinationNotSet = "Destination path not set. Please configure export destination before starting queue.";
     private const string ErrorUserCancelledSelection = "User cancelled destination selection";
     private const string ErrorCannotCreateDirectory = "Cannot create destination directory: {0}";
     private const string ErrorUnknown = "Unknown error";
-    
-    // Stage descriptions
+
+    // Stage descriptions (localized at runtime)
     private const int TotalStagesCount = 5;
-    private const string StagePreparing = "Preparing...";
-    private const string StagePreparingExport = "Preparing export...";
-    private const string StagePreparingImport = "Preparing import...";
-    private const string StageScanningFolders = "Scanning profile folders...";
-    private const string StageCopyingFiles = "Copying files...";
-    private const string StageCopyingToProfile = "Copying files to profile...";
-    private const string StageCompressing = "Compressing archive...";
-    private const string StageCompressingEncrypting = "Compressing and encrypting archive...";
-    private const string StageExtracting = "Extracting archive...";
-    private const string StageDecryptingExtracting = "Decrypting and extracting archive...";
-    private const string StageApplyingSettings = "Applying settings...";
-    private const string StageFinalizingExport = "Finalizing export...";
-    private const string StageFinalizingImport = "Finalizing import...";
+    private static string StagePreparing => Loc["Queue.Queue_StagePreparing"];
+    private static string StagePreparingExport => Loc["Queue.Queue_StagePreparingExport"];
+    private static string StagePreparingImport => Loc["Queue.Queue_StagePreparingImport"];
+    private static string StageScanningFolders => Loc["Queue.Queue_StageScanningFolders"];
+    private static string StageCopyingFiles => Loc["Queue.Queue_StageCopyingFiles"];
+    private static string StageCopyingToProfile => Loc["Queue.Queue_StageCopyingToProfile"];
+    private static string StageCompressing => Loc["Queue.Queue_StageCompressing"];
+    private static string StageCompressingEncrypting => Loc["Queue.Queue_StageCompressingEncrypting"];
+    private static string StageExtracting => Loc["Queue.Queue_StageExtracting"];
+    private static string StageDecryptingExtracting => Loc["Queue.Queue_StageDecryptingExtracting"];
+    private static string StageApplyingSettings => Loc["Queue.Queue_StageApplyingSettings"];
+    private static string StageFinalizingExport => Loc["Queue.Queue_StageFinalizingExport"];
+    private static string StageFinalizingImport => Loc["Queue.Queue_StageFinalizingImport"];
+
+    private static LocalizationManager Loc => LocalizationManager.Instance;
         
     private readonly ICoreApiService _coreApi = coreApi ?? throw new ArgumentNullException(nameof(coreApi));
         private readonly ObservableCollection<QueuedOperation> _queue = [];
@@ -353,18 +355,14 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             _cancellationTokenSource?.Dispose();
             _cancellationTokenSource = null;
             QueueCompleted?.Invoke(this, EventArgs.Empty);
-            
-            // Show queue completion notification
+
+            // Play completion sound (the QueuePanel handles the summary popup)
             if (CompletedOperations > 0 || FailedOperations > 0)
             {
-                string title = "Queue Processing Complete";
-                string message = CompletedOperations > 0 && FailedOperations == 0
-                    ? $"All {CompletedOperations} operation(s) completed successfully."
-                    : FailedOperations > 0 && CompletedOperations == 0
-                    ? $"All {FailedOperations} operation(s) failed."
-                    : $"Queue complete: {CompletedOperations} succeeded, {FailedOperations} failed.";
-                
-                NotificationService.ShowNotification(title, message, playSound: true);
+                if (FailedOperations > 0)
+                    NotificationService.PlayErrorSound();
+                else
+                    NotificationService.PlayCompletionSound();
             }
         }
     }
@@ -909,7 +907,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         if (operation is ImportOperation impOp)
         {
             return await Task.Run(() => 
-                _coreApi.ImportProfile(impOp.ArchivePath, impOp.TargetUsername, progress, password),
+                _coreApi.ImportProfile(impOp.ArchivePath, impOp.TargetUsername, progress, password, impOp.AccountPassword),
                 cancellationToken);
         }
         
@@ -936,17 +934,6 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 CompletedOperations++;
                 OperationCompleted?.Invoke(this, operation);
                 
-                // Show notification for completed operation
-                var loc = LocalizationManager.Instance;
-                string notificationTitle = operation is ExportOperation 
-                    ? loc["Queue.Queue_ExportComplete"] 
-                    : loc["Queue.Queue_ImportComplete"];
-                string notificationMessage = operation is ExportOperation exportOp
-                    ? string.Format(loc["Queue.Queue_ExportSuccess"], exportOp.Username)
-                    : string.Format(loc["Queue.Queue_ImportSuccess"], ((ImportOperation)operation).TargetUsername);
-                
-                NotificationService.ShowNotification(notificationTitle, notificationMessage, playSound: true);
-                
                 // CRITICAL: Verify SYSTEM access after import
                 if (operation is ImportOperation importOp)
                 {
@@ -957,14 +944,15 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 // CRITICAL: Show warning if temporary password was set (fallback scenario)
                 if (operation is ImportOperation importOpTemp && result.TemporaryPasswordSet)
                 {
+                    var tempLoc = LocalizationManager.Instance;
                     string message = string.Format(
-                        loc["Shared.Message_TempPassword_Body"],
+                        tempLoc["Shared.Message_TempPassword_Body"],
                         importOpTemp.TargetUsername,
                         result.TemporaryPassword);
 
                     Views.ThemedMessageBoxWindow.Show(
                         message,
-                        loc["Shared.Message_TempPassword_Title"],
+                        tempLoc["Shared.Message_TempPassword_Title"],
                         System.Windows.MessageBoxButton.OK,
                         System.Windows.MessageBoxImage.Warning);
                 }
@@ -976,18 +964,6 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 operation.Progress = 0;
                 FailedOperations++;
                 OperationFailed?.Invoke(this, operation);
-                
-                // Show notification for failed operation
-                var failLoc = LocalizationManager.Instance;
-                string notificationTitle = operation is ExportOperation 
-                    ? failLoc["Queue.Queue_ExportFailed"] 
-                    : failLoc["Queue.Queue_ImportFailed"];
-                string notificationMessage = operation is ExportOperation exportOp
-                    ? string.Format(failLoc["Queue.Queue_ExportFailedMessage"], exportOp.Username, result.ErrorMessage)
-                    : string.Format(failLoc["Queue.Queue_ImportFailedMessage"], result.ErrorMessage);
-                
-                NotificationService.ShowNotification(notificationTitle, notificationMessage, playSound: true);
-                NotificationService.PlayErrorSound();
             }
         });
     }
@@ -1154,26 +1130,54 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 }
             }
 
-            // Clean desktop.ini from Desktop folder if recently created
-            string desktopPath = System.IO.Path.Combine(profilePath, "Desktop");
-            if (System.IO.Directory.Exists(desktopPath))
+            // Clean desktop.ini from all standard user folders if recently created
+            string[] standardFolders = ["Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music", "Favorites", "Links", "Contacts", "Searches", "Saved Games", "AppData"];
+            foreach (var folder in standardFolders)
             {
-                string desktopIni = System.IO.Path.Combine(desktopPath, "desktop.ini");
-                if (System.IO.File.Exists(desktopIni))
+                string folderPath = System.IO.Path.Combine(profilePath, folder);
+                if (!System.IO.Directory.Exists(folderPath))
                 {
-                    var fi = new System.IO.FileInfo(desktopIni);
-                    if (fi.LastWriteTime > DateTime.Now.AddHours(-1))
+                    continue;
+                }
+
+                string desktopIni = System.IO.Path.Combine(folderPath, "desktop.ini");
+                if (!System.IO.File.Exists(desktopIni))
+                {
+                    continue;
+                }
+
+                var fi = new System.IO.FileInfo(desktopIni);
+                if (fi.LastWriteTime > DateTime.Now.AddHours(-1))
+                {
+                    try
                     {
-                        try
-                        {
-                            System.IO.File.SetAttributes(desktopIni, System.IO.FileAttributes.Normal);
-                            System.IO.File.Delete(desktopIni);
-                            cleanedCount++;
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.WriteLine($"Failed to delete desktop.ini: {ex.Message}");
-                        }
+                        System.IO.File.SetAttributes(desktopIni, System.IO.FileAttributes.Normal);
+                        System.IO.File.Delete(desktopIni);
+                        cleanedCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"Failed to delete desktop.ini in {folder}: {ex.Message}");
+                    }
+                }
+            }
+
+            // Also clean desktop.ini from profile root
+            string rootDesktopIni = System.IO.Path.Combine(profilePath, "desktop.ini");
+            if (System.IO.File.Exists(rootDesktopIni))
+            {
+                var fi = new System.IO.FileInfo(rootDesktopIni);
+                if (fi.LastWriteTime > DateTime.Now.AddHours(-1))
+                {
+                    try
+                    {
+                        System.IO.File.SetAttributes(rootDesktopIni, System.IO.FileAttributes.Normal);
+                        System.IO.File.Delete(rootDesktopIni);
+                        cleanedCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"Failed to delete root desktop.ini: {ex.Message}");
                     }
                 }
             }

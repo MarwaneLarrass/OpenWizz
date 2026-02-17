@@ -226,6 +226,26 @@ namespace MigrationTool {
         /// <returns>Operation result</returns>
         static OwResult DeleteLocalUser(const std::wstring& username);
 
+        /// <summary>
+        /// Sets the password for a target (migrated) Windows account using
+        /// NetUserSetInfo with USER_INFO_1003 and forces UF_PASSWORD_REQD.
+        ///
+        /// Uses exclusively Netapi32.lib — zero external dependencies.
+        ///
+        /// Security guarantees:
+        ///   1. The password is injected into the SAM database securely via
+        ///      the NetApi32 RPC channel.
+        ///   2. UF_PASSWORD_REQD is set on the account so Windows never allows
+        ///      a blank-password logon for this user.
+        ///   3. The in-memory password buffer is wiped after the call.
+        /// </summary>
+        /// <param name="username">Target local user account</param>
+        /// <param name="password">New password to set (must meet complexity policy)</param>
+        /// <returns>Operation result</returns>
+        static OwResult SetTargetAccountPassword(
+            const std::wstring& username,
+            const std::wstring& password);
+
     private:
         /// <summary>
         /// Internal helper to enable SE_TAKE_OWNERSHIP_NAME privilege

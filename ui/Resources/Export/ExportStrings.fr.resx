@@ -143,4 +143,22 @@ Erreur : {1}
 
 L'archive est peut-être corrompue ou incomplète.</value>
   </data>
+  <data name="Export_ConfirmPassword" xml:space="preserve">
+    <value>Confirmer le mot de passe</value>
+  </data>
+  <data name="Export_EnableEncryption" xml:space="preserve">
+    <value>Activer le chiffrement</value>
+  </data>
+  <data name="Export_EncryptionSecurityNote" xml:space="preserve">
+    <value>Note relative à la sécurité du cryptage</value>
+  </data>
+  <data name="Export_EncryptionSubtitle" xml:space="preserve">
+    <value>Cryptage</value>
+  </data>
+  <data name="Export_EncryptionTitle" xml:space="preserve">
+    <value>Titre du cryptage</value>
+  </data>
+  <data name="Export_NoEncryptionNote" xml:space="preserve">
+    <value>Aucune note de cryptage</value>
+  </data>
 </root>

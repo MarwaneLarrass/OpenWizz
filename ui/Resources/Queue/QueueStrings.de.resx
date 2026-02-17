@@ -109,4 +109,73 @@
   <data name="Queue_ExportFailedMessage" xml:space="preserve">
     <value>Export von Profil '{0}' fehlgeschlagen: {1}</value>
   </data>
+  <data name="Queue_StatusPending" xml:space="preserve">
+    <value>Ausstehend</value>
+  </data>
+  <data name="Queue_StatusInProgress" xml:space="preserve">
+    <value>In Bearbeitung</value>
+  </data>
+  <data name="Queue_StatusCompleted" xml:space="preserve">
+    <value>Abgeschlossen</value>
+  </data>
+  <data name="Queue_StatusFailed" xml:space="preserve">
+    <value>Fehlgeschlagen</value>
+  </data>
+  <data name="Queue_StatusCancelled" xml:space="preserve">
+    <value>Abgebrochen</value>
+  </data>
+  <data name="Queue_StatusUnknown" xml:space="preserve">
+    <value>Unbekannt</value>
+  </data>
+  <data name="Queue_StagePreparing" xml:space="preserve">
+    <value>Vorbereitung...</value>
+  </data>
+  <data name="Queue_StagePreparingExport" xml:space="preserve">
+    <value>Export wird vorbereitet...</value>
+  </data>
+  <data name="Queue_StagePreparingImport" xml:space="preserve">
+    <value>Import wird vorbereitet...</value>
+  </data>
+  <data name="Queue_StageScanningFolders" xml:space="preserve">
+    <value>Profilordner werden gescannt...</value>
+  </data>
+  <data name="Queue_StageCopyingFiles" xml:space="preserve">
+    <value>Dateien werden kopiert...</value>
+  </data>
+  <data name="Queue_StageCopyingToProfile" xml:space="preserve">
+    <value>Dateien werden ins Profil kopiert...</value>
+  </data>
+  <data name="Queue_StageCompressing" xml:space="preserve">
+    <value>Archiv wird komprimiert...</value>
+  </data>
+  <data name="Queue_StageCompressingEncrypting" xml:space="preserve">
+    <value>Archiv wird komprimiert und verschlüsselt...</value>
+  </data>
+  <data name="Queue_StageExtracting" xml:space="preserve">
+    <value>Archiv wird extrahiert...</value>
+  </data>
+  <data name="Queue_StageDecryptingExtracting" xml:space="preserve">
+    <value>Archiv wird entschlüsselt und extrahiert...</value>
+  </data>
+  <data name="Queue_StageApplyingSettings" xml:space="preserve">
+    <value>Einstellungen werden angewendet...</value>
+  </data>
+  <data name="Queue_StageFinalizingExport" xml:space="preserve">
+    <value>Export wird abgeschlossen...</value>
+  </data>
+  <data name="Queue_StageFinalizingImport" xml:space="preserve">
+    <value>Import wird abgeschlossen...</value>
+  </data>
+  <data name="Queue_ExportDescNoDestination" xml:space="preserve">
+    <value>Export '{0}' (Ziel nicht festgelegt)</value>
+  </data>
+  <data name="Queue_ExportDesc" xml:space="preserve">
+    <value>Export '{0}' nach {1}</value>
+  </data>
+  <data name="Queue_ImportDesc" xml:space="preserve">
+    <value>Import '{0}' nach '{1}'</value>
+  </data>
+  <data name="Queue_DestinationNotSet" xml:space="preserve">
+    <value>Nicht festgelegt</value>
+  </data>
 </root>

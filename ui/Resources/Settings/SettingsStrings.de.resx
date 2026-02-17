@@ -390,4 +390,82 @@
   <data name="Settings_EncryptionNote" xml:space="preserve">
     <value>Der Passwortschutz kann für jeden Exportvorgang auf der Registerkarte Export oder Warteschlange konfiguriert werden.</value>
   </data>
+  <data name="Settings_EnableAnimations" xml:space="preserve">
+    <value>UI-Animationen aktivieren</value>
+  </data>
+  <data name="Settings_EnableAnimationsTooltip" xml:space="preserve">
+    <value>Visuelle Animationen und Übergänge aktivieren (für eine bessere Leistung auf langsameren Systemen deaktivieren)</value>
+  </data>
+  <data name="Settings_AdvancedExport" xml:space="preserve">
+    <value>Erweiterter Export</value>
+  </data>
+  <data name="Settings_AdditionalFolders" xml:space="preserve">
+    <value>Zusätzliche Ordner</value>
+  </data>
+  <data name="Settings_SmartFeatures" xml:space="preserve">
+    <value>Intelligente Funktionen</value>
+  </data>
+  <data name="Settings_ImportAndSystem" xml:space="preserve">
+    <value>Import und System</value>
+  </data>
+  <data name="Settings_ImportOptions" xml:space="preserve">
+    <value>Importoptionen</value>
+  </data>
+  <data name="Settings_VssTitle" xml:space="preserve">
+    <value>Volumenschattenkopie (VSS)</value>
+  </data>
+  <data name="Settings_FileCopy" xml:space="preserve">
+    <value>Dateikopie</value>
+  </data>
+  <data name="Settings_AppDataLocal" xml:space="preserve">
+    <value>AppData Local</value>
+  </data>
+  <data name="Settings_AppDataLocalLow" xml:space="preserve">
+    <value>AppData LocalLow</value>
+  </data>
+  <data name="Settings_OneDrive" xml:space="preserve">
+    <value>OneDrive</value>
+  </data>
+  <data name="Settings_HiddenFolders" xml:space="preserve">
+    <value>Versteckte Ordner</value>
+  </data>
+  <data name="Settings_SmartFilter" xml:space="preserve">
+    <value>Intelligenter Filter</value>
+  </data>
+  <data name="Settings_ProductKeys" xml:space="preserve">
+    <value>Produktschlüssel</value>
+  </data>
+  <data name="Settings_InstalledDrivers" xml:space="preserve">
+    <value>Installierte Treiber</value>
+  </data>
+  <data name="Settings_SystemEssentials" xml:space="preserve">
+    <value>Systemgrundlagen</value>
+  </data>
+  <data name="Settings_NetworkDrives" xml:space="preserve">
+    <value>Netzlaufwerke</value>
+  </data>
+  <data name="Settings_FullCopyMode" xml:space="preserve">
+    <value>Vollständiger Kopiermodus</value>
+  </data>
+  <data name="Settings_FullCopyWarning" xml:space="preserve">
+    <value>Vollständiges Kopieren deaktiviert alle Ausnahmen. Archive können erheblich größer sein.</value>
+  </data>
+  <data name="Settings_AutoRepairStoreApps" xml:space="preserve">
+    <value>Store-Apps automatisch reparieren</value>
+  </data>
+  <data name="Settings_AutoRepairNote" xml:space="preserve">
+    <value>Registriert AppX-Pakete neu, die bei der Profilmigration beschädigt werden können.</value>
+  </data>
+  <data name="Settings_EnableVss" xml:space="preserve">
+    <value>VSS für Export aktivieren</value>
+  </data>
+  <data name="Settings_VssNote" xml:space="preserve">
+    <value>VSS erstellt einen konsistenten Snapshot der Dateien und stellt sicher, dass gesperrte Dateien (z.B. NTUSER.DAT) korrekt erfasst werden.</value>
+  </data>
+  <data name="Settings_PreservePermissions" xml:space="preserve">
+    <value>Dateiberechtigungen beibehalten</value>
+  </data>
+  <data name="Settings_PreservePermissionsNote" xml:space="preserve">
+    <value>Behält NTFS-Berechtigungen und Eigentümer bei. Nur deaktivieren, wenn in eine andere Domäne oder auf einen eigenständigen Rechner importiert wird.</value>
+  </data>
 </root>

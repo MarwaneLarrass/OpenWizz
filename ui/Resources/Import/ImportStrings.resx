@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
   <data name="Import_AccountName" xml:space="preserve">
     <value>Account Name</value>
   </data>
@@ -477,5 +485,56 @@ Failed: {1}</value>
   </data>
   <data name="Import_CompletePresetTooltip" xml:space="preserve">
     <value>Everything including registry</value>
+  </data>
+  <data name="Import_OverwriteExistingTooltip" xml:space="preserve">
+    <value>Replace existing files without prompting. Use with caution!</value>
+  </data>
+  <data name="Import_RegistryTooltip" xml:space="preserve">
+    <value>Import user registry hive (NTUSER.DAT). Includes personalization, environment variables.</value>
+  </data>
+  <data name="Import_AutoRepairAppsTooltip" xml:space="preserve">
+    <value>Automatically repair Windows Store apps after import</value>
+  </data>
+  <data name="Import_InvalidArchiveFormat" xml:space="preserve">
+    <value>Please drop a valid archive file (.zip, .wizz, or .7z)</value>
+  </data>
+  <data name="Import_PasswordSetForArchive" xml:space="preserve">
+    <value>Password set for archive</value>
+  </data>
+  <data name="Import_NewAccount" xml:space="preserve">
+    <value>New Account</value>
+  </data>
+  <data name="Import_EstimateLessThanSecond" xml:space="preserve">
+    <value>&lt; 1 second</value>
+  </data>
+  <data name="Import_EstimateSeconds" xml:space="preserve">
+    <value>~ {0} seconds</value>
+  </data>
+  <data name="Import_EstimateMinutes" xml:space="preserve">
+    <value>~ {0} minutes</value>
+  </data>
+  <data name="Import_EstimateHours" xml:space="preserve">
+    <value>~ {0} hours</value>
+  </data>
+  <data name="Import_BatchArchiveFile" xml:space="preserve">
+    <value>Archive File</value>
+  </data>
+  <data name="Import_BatchTargetUser" xml:space="preserve">
+    <value>Target Username</value>
+  </data>
+  <data name="Import_BatchTargetUserTooltip" xml:space="preserve">
+    <value>Enter the Windows username to create/use for this profile import</value>
+  </data>
+  <data name="Import_BatchAddAll" xml:space="preserve">
+    <value>Add All to Queue</value>
+  </data>
+  <data name="Import_BatchAddAllTooltip" xml:space="preserve">
+    <value>Add all batch entries to the import queue with their specified target usernames</value>
+  </data>
+  <data name="Import_BatchAddedToQueue" xml:space="preserve">
+    <value>{0} import(s) added to queue</value>
+  </data>
+  <data name="Import_BatchMissingUsernames" xml:space="preserve">
+    <value>{0} archive(s) are missing a target username. Please fill in all usernames.</value>
   </data>
 </root>

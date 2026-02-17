@@ -24,13 +24,13 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace OpenWizz.UI.Helpers
+namespace OpenWizz.UI.Helpers;
+
+/// <summary>
+/// Application settings with JSON persistence
+/// </summary>
+public class AppSettings
 {
-    /// <summary>
-    /// Application settings with JSON persistence
-    /// </summary>
-    public class AppSettings
-    {
         /// <summary>
         /// Selected language code (auto, en, fr, es, de)
         /// </summary>
@@ -60,6 +60,97 @@ namespace OpenWizz.UI.Helpers
         /// Whether to enable UI animations (fade-in, transitions, etc.)
         /// </summary>
         public bool EnableAnimations { get; set; } = true;
+
+        /// <summary>
+        /// WiFi Export: Include WiFi profiles in export
+        /// </summary>
+        public bool IncludeWifiProfiles { get; set; } = true;
+
+        /// <summary>
+        /// WiFi Export: Include passwords in clear text
+        /// </summary>
+        public bool WifiIncludeClearPasswords { get; set; } = false;
+
+        // =====================================================================
+        // Advanced Export Options (maps to C++ ExportOptions)
+        // =====================================================================
+
+        /// <summary>
+        /// Export: Include AppData\Local folder
+        /// </summary>
+        public bool IncludeAppDataLocal { get; set; } = true;
+
+        /// <summary>
+        /// Export: Include AppData\LocalLow folder
+        /// </summary>
+        public bool IncludeAppDataLocalLow { get; set; } = true;
+
+        /// <summary>
+        /// Export: Include OneDrive folder
+        /// </summary>
+        public bool IncludeOneDrive { get; set; } = true;
+
+        /// <summary>
+        /// Export: Include hidden folders
+        /// </summary>
+        public bool IncludeHiddenFolders { get; set; } = true;
+
+        /// <summary>
+        /// Export: Use smart filter to exclude temp/cache files
+        /// </summary>
+        public bool UseSmartFilter { get; set; } = false;
+
+        /// <summary>
+        /// Export: Include system essentials (drivers, product keys)
+        /// </summary>
+        public bool IncludeSystemEssentials { get; set; } = false;
+
+        /// <summary>
+        /// Export: Include Windows/Office product keys
+        /// </summary>
+        public bool IncludeProductKeys { get; set; } = true;
+
+        /// <summary>
+        /// Export: Include installed drivers
+        /// </summary>
+        public bool IncludeDrivers { get; set; } = false;
+
+        /// <summary>
+        /// Export: Include mapped network drives (drive letters and UNC paths)
+        /// </summary>
+        public bool IncludeNetworkDrives { get; set; } = true;
+
+        /// <summary>
+        /// Export: Full copy mode (no exclusions, 1:1 copy)
+        /// </summary>
+        public bool FullCopyMode { get; set; } = false;
+
+        // =====================================================================
+        // Advanced Import Options (maps to C++ ImportOptions)
+        // =====================================================================
+
+        /// <summary>
+        /// Import: Auto-repair AppX/Store apps after restore
+        /// </summary>
+        public bool RepairAppX { get; set; } = true;
+
+        // =====================================================================
+        // VSS Configuration (maps to C++ OwVssConfig)
+        // =====================================================================
+
+        /// <summary>
+        /// VSS: Require VSS for export (safe locked-file access)
+        /// </summary>
+        public bool VssEnabled { get; set; } = true;
+
+        // =====================================================================
+        // Copy Configuration (maps to C++ OwCopyConfig)
+        // =====================================================================
+
+        /// <summary>
+        /// Copy: Preserve ACLs/permissions when copying files
+        /// </summary>
+        public bool PreserveAcl { get; set; } = true;
 
         /// <summary>
         /// Last window width
@@ -93,7 +184,7 @@ namespace OpenWizz.UI.Helpers
         /// </summary>
         private static AppSettings? _cachedInstance;
         private static DateTime _lastLoadTime = DateTime.MinValue;
-        private static readonly TimeSpan CacheExpiry = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan _cacheExpiry = TimeSpan.FromSeconds(5);
 
         /// <summary>
         /// JSON serializer options using source-generated context
@@ -110,7 +201,7 @@ namespace OpenWizz.UI.Helpers
         public static AppSettings Load()
         {
             // Return cached if still valid
-            if (_cachedInstance != null && DateTime.Now - _lastLoadTime < CacheExpiry)
+            if (_cachedInstance != null && DateTime.Now - _lastLoadTime < _cacheExpiry)
             {
                 return _cachedInstance;
             }
@@ -121,10 +212,10 @@ namespace OpenWizz.UI.Helpers
                 
                 if (File.Exists(SettingsPath))
                 {
-                    var json = File.ReadAllText(SettingsPath);
-                    System.Diagnostics.Debug.WriteLine($"[AppSettings] JSON content: {json}");
-                    
-                    var settings = JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings);
+                    var jsonBytes = File.ReadAllBytes(SettingsPath);
+                    System.Diagnostics.Debug.WriteLine($"[AppSettings] Read {jsonBytes.Length} bytes");
+
+                    var settings = JsonSerializer.Deserialize(jsonBytes, AppSettingsJsonContext.Default.AppSettings);
                     if (settings != null)
                     {
                         _cachedInstance = settings;
@@ -197,19 +288,18 @@ namespace OpenWizz.UI.Helpers
         /// </summary>
         public static void InvalidateCache()
         {
-            _cachedInstance = null;
-            _lastLoadTime = DateTime.MinValue;
-        }
-    }
+                    _cachedInstance = null;
+                    _lastLoadTime = DateTime.MinValue;
+                }
+            }
 
-    /// <summary>
-    /// Source-generated JSON serialization context for AOT/trimming compatibility
-    /// </summary>
-    [JsonSourceGenerationOptions(
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-    [JsonSerializable(typeof(AppSettings))]
-    internal partial class AppSettingsJsonContext : JsonSerializerContext
-    {
-    }
-}
+            /// <summary>
+            /// Source-generated JSON serialization context for AOT/trimming compatibility
+            /// </summary>
+            [JsonSourceGenerationOptions(
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+            [JsonSerializable(typeof(AppSettings))]
+            internal partial class AppSettingsJsonContext : JsonSerializerContext
+            {
+            }

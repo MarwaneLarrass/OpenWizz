@@ -794,6 +794,17 @@ namespace OpenWizz.UI.Interop
 
         [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+        public static unsafe partial int CoreApi_ImportProfileFull(
+            IntPtr handle,
+            string archivePath,
+            string destinationUser,
+            string? password,
+            string? accountPassword,
+            delegate* unmanaged[Stdcall]<char*, int, void> progressCallback,
+            out NativeResult result);
+
+        [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
         public static partial int CoreApi_ImportProfile(
             IntPtr handle,
             string archivePath,
@@ -1080,14 +1091,31 @@ namespace OpenWizz.UI.Interop
             return ExportProfile(username, destinationPath, password);
         }
 
-        public NativeResult ImportProfile(string archivePath, string destinationUser, string? password = null)
+        public NativeResult ImportProfile(string archivePath, string destinationUser, string? password = null, string? accountPassword = null)
         {
             ThrowIfDisposed();
             ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationUser);
 
             NativeResult result;
-            
+
+            // Try full version with account password first
+            if (!string.IsNullOrEmpty(accountPassword))
+            {
+                try
+                {
+                    unsafe
+                    {
+                        _ = CoreApiNative.CoreApi_ImportProfileFull(_handle, archivePath, destinationUser, password, accountPassword, null, out result);
+                        return result;
+                    }
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Fall through to password-only version
+                }
+            }
+
             // Use password version if password provided
             if (!string.IsNullOrEmpty(password))
             {
@@ -1101,7 +1129,7 @@ namespace OpenWizz.UI.Interop
                     // Fall through to legacy version
                 }
             }
-            
+
             _ = CoreApiNative.CoreApi_ImportProfile(_handle, archivePath, destinationUser, out result);
             return result;
         }
@@ -1110,14 +1138,14 @@ namespace OpenWizz.UI.Interop
         /// Import profile with progress callback and optional decryption password
         /// Uses function pointers for optimal interop performance
         /// </summary>
-        public NativeResult ImportProfileWithProgress(string archivePath, string destinationUser, Action<string, int>? progressCallback, string? password = null)
+        public NativeResult ImportProfileWithProgress(string archivePath, string destinationUser, Action<string, int>? progressCallback, string? password = null, string? accountPassword = null)
         {
             ThrowIfDisposed();
             ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
             ArgumentException.ThrowIfNullOrWhiteSpace(destinationUser);
 
             NativeResult result;
-            
+
             if (progressCallback != null)
             {
                 try
@@ -1127,10 +1155,24 @@ namespace OpenWizz.UI.Interop
                         // Create unmanaged callback wrapper
                         var callbackWrapper = new ProgressCallbackWrapper(progressCallback);
                         var functionPointer = callbackWrapper.GetFunctionPointer();
-                        
+
                         try
                         {
-                            // Try password version first
+                            // Try full version with account password first
+                            if (!string.IsNullOrEmpty(accountPassword))
+                            {
+                                try
+                                {
+                                    _ = CoreApiNative.CoreApi_ImportProfileFull(_handle, archivePath, destinationUser, password, accountPassword, functionPointer, out result);
+                                    return result;
+                                }
+                                catch (EntryPointNotFoundException)
+                                {
+                                    // Fall through to password-only version
+                                }
+                            }
+
+                            // Try password version
                             if (!string.IsNullOrEmpty(password))
                             {
                                 try
@@ -1143,7 +1185,7 @@ namespace OpenWizz.UI.Interop
                                     // Fall through
                                 }
                             }
-                            
+
                             _ = CoreApiNative.CoreApi_ImportProfileWithProgress(_handle, archivePath, destinationUser, functionPointer, out result);
                             return result;
                         }
@@ -1158,9 +1200,9 @@ namespace OpenWizz.UI.Interop
                     // Fall through to non-progress version
                 }
             }
-            
+
             // Fallback
-            return ImportProfile(archivePath, destinationUser, password);
+            return ImportProfile(archivePath, destinationUser, password, accountPassword);
         }
 
         public static string GetVersion()
