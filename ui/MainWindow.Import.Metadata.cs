@@ -19,79 +19,13 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
-using System.Windows.Controls;
 using OpenWizz.UI.Resources;
 
 namespace OpenWizz.UI;
 
 public partial class MainWindow
 {
-    #region Archive Preview and Metadata
-
-    private async void ShowArchivePreview_Click(object sender, RoutedEventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(ImportArchiveBox?.Text))
-        {
-            ShowWarning("Please select an archive file first.");
-            return;
-        }
-
-        if (!File.Exists(ImportArchiveBox.Text))
-        {
-            ShowError("Archive file not found.");
-            return;
-        }
-
-        try
-        {
-            var fileInfo = new FileInfo(ImportArchiveBox.Text);
-            
-            // Show preview panel
-            (FindName("ArchivePreviewPanel") as Border)?.SetValue(VisibilityProperty, Visibility.Visible);
-
-            // Display basic info
-            if (FindName("PreviewSizeText") is TextBlock sizeText)
-            {
-                sizeText.Text = FormatSize(fileInfo.Length);
-            }
-
-            if (FindName("PreviewTypeText") is TextBlock typeText)
-            {
-                string ext = fileInfo.Extension.ToLower();
-                typeText.Text = ext switch
-                {
-                    ".zip" => "ZIP Archive",
-                    StringConstants.WizzExtension => "OpenWizz",
-                    ".7z" => "7-Zip",
-                    _ => "Archive"
-                };
-            }
-
-            if (FindName("PreviewFilesText") is TextBlock filesText)
-            {
-                filesText.Text = "~";
-            }
-
-            if (FindName("PreviewContentText") is TextBlock contentText)
-            {
-                contentText.Text = "Archive ready for import. Select import options to customize.";
-            }
-
-            SetStatus("Archive preview loaded", false);
-        }
-        catch (Exception ex)
-        {
-            ShowError($"Could not preview archive: {ex.Message}");
-        }
-    }
-
-    private void CloseArchivePreview_Click(object sender, RoutedEventArgs e)
-    {
-        if (FindName("ArchivePreviewPanel") is Border previewPanel)
-        {
-            previewPanel.Visibility = Visibility.Collapsed;
-        }
-    }
+    #region Archive Metadata
 
     private void ExtractArchiveMetadata(string archivePath)
     {

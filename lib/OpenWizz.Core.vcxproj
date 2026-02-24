@@ -223,6 +223,8 @@
     <ClCompile Include="..\main\core\UserAccountLogonRights.cpp" />
     <ClCompile Include="..\main\core\UserAccountProfileSetup.cpp" />
     <ClCompile Include="..\main\core\UserManifest.cpp" />
+    <ClCompile Include="..\main\core\UserManifest_Manifest.cpp" />
+    <ClCompile Include="..\main\core\UserManifest_Serialization.cpp" />
     <ClCompile Include="..\main\core\ProfileHelpers.cpp" />
     <ClCompile Include="..\main\core\FileOperations.cpp" />
     <ClCompile Include="..\main\core\RegistryOperations.cpp" />

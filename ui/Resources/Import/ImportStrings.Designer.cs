@@ -277,6 +277,51 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Automatically repair Windows Store apps after import.
+        /// </summary>
+        public static string Import_AutoRepairAppsTooltip {
+            get {
+                return ResourceManager.GetString("Import_AutoRepairAppsTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Add All to Queue.
+        /// </summary>
+        public static string Import_BatchAddAll {
+            get {
+                return ResourceManager.GetString("Import_BatchAddAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Add all batch entries to the import queue with their specified target usernames.
+        /// </summary>
+        public static string Import_BatchAddAllTooltip {
+            get {
+                return ResourceManager.GetString("Import_BatchAddAllTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à {0} import(s) added to queue.
+        /// </summary>
+        public static string Import_BatchAddedToQueue {
+            get {
+                return ResourceManager.GetString("Import_BatchAddedToQueue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Archive File.
+        /// </summary>
+        public static string Import_BatchArchiveFile {
+            get {
+                return ResourceManager.GetString("Import_BatchArchiveFile", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Batch import finished.
         ///
         ///Successful: {0}
@@ -307,6 +352,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à {0} archive(s) are missing a target username. Please fill in all usernames..
+        /// </summary>
+        public static string Import_BatchMissingUsernames {
+            get {
+                return ResourceManager.GetString("Import_BatchMissingUsernames", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Batch Mode.
         /// </summary>
         public static string Import_BatchMode {
@@ -330,6 +384,24 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_BatchQueue {
             get {
                 return ResourceManager.GetString("Import_BatchQueue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Target Username.
+        /// </summary>
+        public static string Import_BatchTargetUser {
+            get {
+                return ResourceManager.GetString("Import_BatchTargetUser", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Enter the Windows username to create/use for this profile import.
+        /// </summary>
+        public static string Import_BatchTargetUserTooltip {
+            get {
+                return ResourceManager.GetString("Import_BatchTargetUserTooltip", resourceCulture);
             }
         }
         
@@ -590,6 +662,42 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à ~ {0} hours.
+        /// </summary>
+        public static string Import_EstimateHours {
+            get {
+                return ResourceManager.GetString("Import_EstimateHours", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à &lt; 1 second.
+        /// </summary>
+        public static string Import_EstimateLessThanSecond {
+            get {
+                return ResourceManager.GetString("Import_EstimateLessThanSecond", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à ~ {0} minutes.
+        /// </summary>
+        public static string Import_EstimateMinutes {
+            get {
+                return ResourceManager.GetString("Import_EstimateMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à ~ {0} seconds.
+        /// </summary>
+        public static string Import_EstimateSeconds {
+            get {
+                return ResourceManager.GetString("Import_EstimateSeconds", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Import failed: {0}.
         /// </summary>
         public static string Import_FailedPrefix {
@@ -689,6 +797,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please drop a valid archive file (.zip, .wizz, or .7z).
+        /// </summary>
+        public static string Import_InvalidArchiveFormat {
+            get {
+                return ResourceManager.GetString("Import_InvalidArchiveFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Make this account an Administrator.
         /// </summary>
         public static string Import_MakeAdmin {
@@ -730,6 +847,15 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_Music {
             get {
                 return ResourceManager.GetString("Import_Music", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à New Account.
+        /// </summary>
+        public static string Import_NewAccount {
+            get {
+                return ResourceManager.GetString("Import_NewAccount", resourceCulture);
             }
         }
         
@@ -809,6 +935,15 @@ namespace OpenWizz.UI.Resources.Import {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Replace existing files without prompting. Use with caution!.
+        /// </summary>
+        public static string Import_OverwriteExistingTooltip {
+            get {
+                return ResourceManager.GetString("Import_OverwriteExistingTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Leave empty for passwordless account. Not the archive decryption password..
         /// </summary>
         public static string Import_PasswordHint {
@@ -850,6 +985,24 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_PasswordRequired {
             get {
                 return ResourceManager.GetString("Import_PasswordRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Password set for archive.
+        /// </summary>
+        public static string Import_PasswordSetForArchive {
+            get {
+                return ResourceManager.GetString("Import_PasswordSetForArchive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Password set for archive decryption.
+        /// </summary>
+        public static string Import_PasswordSetForArchive_Duplicate_1_ {
+            get {
+                return ResourceManager.GetString("Import_PasswordSetForArchive_Duplicate[1]", resourceCulture);
             }
         }
         
@@ -1022,6 +1175,15 @@ namespace OpenWizz.UI.Resources.Import {
         public static string Import_RegistrySettings {
             get {
                 return ResourceManager.GetString("Import_RegistrySettings", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Import user registry hive (NTUSER.DAT). Includes personalization, environment variables..
+        /// </summary>
+        public static string Import_RegistryTooltip {
+            get {
+                return ResourceManager.GetString("Import_RegistryTooltip", resourceCulture);
             }
         }
         

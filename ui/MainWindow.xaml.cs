@@ -24,63 +24,55 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Threading.Tasks;
-using System.Windows;
-using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Resources;
-using OpenWizz.UI.Services;
-using OpenWizz.UI.Models;
 
-namespace OpenWizz.UI
+namespace OpenWizz.UI;
+/// <summary>
+/// Main application window for OpenWizz Profile Migration Tool.
+/// This partial class contains core initialization and fields.
+/// </summary>
+public partial class MainWindow : Window
 {
-    /// <summary>
-    /// Main application window for OpenWizz Profile Migration Tool.
-    /// This partial class contains core initialization and fields.
-    /// </summary>
-    public partial class MainWindow : Window
+    #region Fields
+
+    private readonly CoreApiService? _coreApi;
+    private readonly QueueManager? _queueManager;
+    private readonly LocalizationManager _loc = LocalizationManager.Instance;
+    private readonly DialogService? _dialogService;
+    private ObservableCollection<UserProfile> _allProfiles = [];
+    private UserProfile? _selectedProfile;
+    private List<UserProfile> _selectedProfiles = []; // Multi-selection support
+    private bool _isInitialized = false;
+    private readonly ObservableCollection<Models.BatchImportEntry> _batchEntries = [];
+    private Models.BatchImportEntry? _selectedBatchEntry;
+    private bool _newAccountMode = false;
+    private readonly List<string> _availableDomains = [];
+    private bool _showSystemProfiles = false;
+
+    // Password for encrypted archive imports (used by import operations)
+    private string _importArchivePassword = string.Empty;
+    private readonly Dictionary<string, string> _archiveMetadata = [];
+
+    #endregion
+
+    #region Localization Helpers
+
+    // Localization shortcut helper for RESX resources
+    private string L(string key) => _loc[key];
+    private string L(string key, params object[] args)
     {
-        #region Fields
+        var format = _loc[key];
+        try { return string.Format(format, args); } catch { return format; }
+    }
 
-        private readonly CoreApiService? _coreApi;
-        private readonly QueueManager? _queueManager;
-        private readonly LocalizationManager _loc = LocalizationManager.Instance;
-        private DialogService? _dialogService;
-        private ObservableCollection<UserProfile> _allProfiles = [];
-        private UserProfile? _selectedProfile;
-        private List<UserProfile> _selectedProfiles = []; // Multi-selection support
-        private bool _isInitialized = false;
-        private ObservableCollection<Models.BatchImportEntry> _batchEntries = [];
-        private bool _newAccountMode = false;
-        private List<string> _availableDomains = [];
-        private bool _showSystemProfiles = false;
+    #endregion
 
-        // Password for encrypted archive imports (used by import operations)
-        private string _importArchivePassword = string.Empty;
-        private Dictionary<string, string> _archiveMetadata = [];
+    #region Constructor
 
-        #endregion
-
-        #region Localization Helpers
-
-        // Localization shortcut helper for RESX resources
-        private string L(string key) => _loc[key];
-        private string L(string key, params object[] args)
-        {
-            var format = _loc[key];
-            try { return string.Format(format, args); } catch { return format; }
-        }
-
-        #endregion
-
-        #region Constructor
-
-        public MainWindow()
+    public MainWindow()
     {
         System.Diagnostics.Debug.WriteLine("[MainWindow] Constructor started");
-            
+
         // Initialize services first - these were causing issues as field initializers
         try
         {
@@ -94,51 +86,51 @@ namespace OpenWizz.UI
             System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner: {ex.InnerException?.Message}");
             // Continue with null services - will use fallback in L() method
         }
-            
+
+        try
+        {
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Calling InitializeComponent...");
+            InitializeComponent();
+            System.Diagnostics.Debug.WriteLine("[MainWindow] InitializeComponent completed successfully");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] InitializeComponent failed: {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Exception type: {ex.GetType().FullName}");
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner exception: {ex.InnerException?.Message}");
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner exception type: {ex.InnerException?.GetType().FullName}");
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Stack trace: {ex.StackTrace}");
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner stack trace: {ex.InnerException?.StackTrace}");
+
+            // Build detailed error message with full stack
+            var errorMsg = new System.Text.StringBuilder();
+            errorMsg.AppendLine("MainWindow XAML initialization failed!");
+            errorMsg.AppendLine();
+            errorMsg.AppendLine($"Error: {ex.Message}");
+            errorMsg.AppendLine();
+            errorMsg.AppendLine($"Inner: {ex.InnerException?.Message}");
+            errorMsg.AppendLine();
+            errorMsg.AppendLine($"Type: {ex.InnerException?.GetType().FullName}");
+            errorMsg.AppendLine();
+            errorMsg.AppendLine("--- Inner Stack Trace ---");
+            errorMsg.AppendLine(ex.InnerException?.StackTrace ?? "No inner stack trace");
+
+            // Try to show error in message box before re-throwing
             try
             {
-                System.Diagnostics.Debug.WriteLine("[MainWindow] Calling InitializeComponent...");
-                InitializeComponent();
-                System.Diagnostics.Debug.WriteLine("[MainWindow] InitializeComponent completed successfully");
+                System.Windows.MessageBox.Show(
+                    errorMsg.ToString(),
+                    "OpenWizz Debug Error",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Error);
             }
-            catch (Exception ex)
+            catch
             {
-                System.Diagnostics.Debug.WriteLine($"[MainWindow] InitializeComponent failed: {ex.Message}");
-                System.Diagnostics.Debug.WriteLine($"[MainWindow] Exception type: {ex.GetType().FullName}");
-                System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner exception: {ex.InnerException?.Message}");
-                System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner exception type: {ex.InnerException?.GetType().FullName}");
-                System.Diagnostics.Debug.WriteLine($"[MainWindow] Stack trace: {ex.StackTrace}");
-                System.Diagnostics.Debug.WriteLine($"[MainWindow] Inner stack trace: {ex.InnerException?.StackTrace}");
-                
-                // Build detailed error message with full stack
-                var errorMsg = new System.Text.StringBuilder();
-                errorMsg.AppendLine("MainWindow XAML initialization failed!");
-                errorMsg.AppendLine();
-                errorMsg.AppendLine($"Error: {ex.Message}");
-                errorMsg.AppendLine();
-                errorMsg.AppendLine($"Inner: {ex.InnerException?.Message}");
-                errorMsg.AppendLine();
-                errorMsg.AppendLine($"Type: {ex.InnerException?.GetType().FullName}");
-                errorMsg.AppendLine();
-                errorMsg.AppendLine("--- Inner Stack Trace ---");
-                errorMsg.AppendLine(ex.InnerException?.StackTrace ?? "No inner stack trace");
-                
-                // Try to show error in message box before re-throwing
-                try
-                {
-                    System.Windows.MessageBox.Show(
-                        errorMsg.ToString(),
-                        "OpenWizz Debug Error",
-                        System.Windows.MessageBoxButton.OK,
-                        System.Windows.MessageBoxImage.Error);
-                }
-                catch 
-                { 
-                    // Swallow exception - we're already in error handling mode and about to re-throw
-                }
-                
-                throw; // Re-throw to be caught by App.xaml.cs
+                // Swallow exception - we're already in error handling mode and about to re-throw
             }
+
+            throw; // Re-throw to be caught by App.xaml.cs
+        }
 
         try
         {
@@ -147,22 +139,18 @@ namespace OpenWizz.UI
             System.Diagnostics.Debug.WriteLine("[MainWindow] Creating QueueManager...");
             _queueManager = new QueueManager(_coreApi);
             System.Diagnostics.Debug.WriteLine("[MainWindow] Services created successfully");
-                
+
             // Initialize Queue Panel after component initialization
-            Loaded += async (s, e) => 
+            Loaded += async (s, e) =>
             {
                 System.Diagnostics.Debug.WriteLine("[MainWindow] Loaded event fired");
-                    
+
                 // Apply dark mode to title bar
                 WindowThemeHelper.ApplyTheme(this);
-                    
+
                 // Subscribe to theme changes
-                ThemeService.Instance.ThemeChanged += (_, theme) =>
-                {
-                    WindowThemeHelper.ApplyTheme(this);
-                };
-                    
-                // Subscribe to language changes to update UI
+                ThemeService.Instance.ThemeChanged += (_, theme) => WindowThemeHelper.ApplyTheme(this);
+
                 // Subscribe to localization changes
                 _loc.PropertyChanged += (_, args) =>
                 {
@@ -171,24 +159,28 @@ namespace OpenWizz.UI
                         UpdateLocalizedStrings();
                     }
                 };
-                    
+
                 // Subscribe to ShowSystemProfiles setting changes
                 Views.SettingsView.ShowSystemProfilesChanged += OnShowSystemProfilesChanged;
-                    
+
                 // Load initial ShowSystemProfiles setting
-                var settings = Helpers.AppSettings.Load();
+                var settings = AppSettings.Load();
                 _showSystemProfiles = settings.ShowSystemProfiles;
-                    
+
                 try
                 {
                     if (_queueManager is not null)
                     {
                         QueuePanelControl.Initialize(_queueManager);
-                            
-                        // Subscribe to queue completion to refresh profiles after import
-                        _queueManager.QueueCompleted += async (_, __) =>
+
+                        // Wire up queue events to the Logs view
+                        _queueManager.OperationCompleted += (_, op) =>
+                            AppendLog($"✅ {op.Type} completed: {op.Description}");
+                        _queueManager.OperationFailed += (_, op) =>
+                            AppendLog($"❌ {op.Type} failed: {op.Description} — {op.ErrorMessage}");
+                        _queueManager.QueueCompleted += async (_, _) =>
                         {
-                            // Refresh profile list after queue operations complete
+                            AppendLog("Queue processing finished");
                             await Dispatcher.InvokeAsync(async () =>
                             {
                                 _coreApi?.RefreshProfiles();
@@ -202,15 +194,15 @@ namespace OpenWizz.UI
                 }
                 catch (Exception ex)
                 {
-                    ShowWarning($"{L("Message.Error")}: {ex.Message}");
+                    ShowWarning($"{L("Shared.Message_Error")}: {ex.Message}");
                 }
-                    
+
                 // Initialize preset manager
                 InitializePresetManager();
-                    
+
                 // Initialize import UI
                 InitializeImportTab();
-                    
+
                 // Auto-load profiles on startup
                 await InitializeAndLoadProfilesAsync();
             };
@@ -218,89 +210,88 @@ namespace OpenWizz.UI
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[MainWindow] Post-init setup failed: {ex.Message}");
-            ShowWarning($"{L("Message.Error")}: {ex.Message}");
+            ShowWarning($"{L("Shared.Message_Error")}: {ex.Message}");
         }
-            
+
         System.Diagnostics.Debug.WriteLine("[MainWindow] Constructor completed");
     }
+    
+    /// <summary>
+    /// Updates all localized strings in the UI when language changes
+    /// </summary>
+    private void UpdateLocalizedStrings()
+    {
+        // Update window title
+        Title = L("App.Title");
         
-        /// <summary>
-        /// Updates all localized strings in the UI when language changes
-        /// </summary>
-        private void UpdateLocalizedStrings()
-        {
-            // Update window title
-            Title = L("App.Title");
-            
-            // Refresh data grid to update status text
-            ProfilesDataGrid?.Items.Refresh();
-            
-            // Update selected profile text
-            if (_selectedProfile is not null && SelectedProfileText is not null)
-            {
-                SelectedProfileText.Text = L("Profiles.Profiles_Selected", _selectedProfile.Username, _selectedProfile.FormattedSize);
-            }
-            else if (SelectedProfileText is not null)
-            {
-                SelectedProfileText.Text = L("Profiles.Profiles_NoSelection");
-            }
-        }
-
-        /// <summary>
-        /// Handle ShowSystemProfiles setting change
-        /// </summary>
-        private void OnShowSystemProfilesChanged(object? sender, bool showSystemProfiles)
-        {
-            _showSystemProfiles = showSystemProfiles;
-            System.Diagnostics.Debug.WriteLine($"[MainWindow] ShowSystemProfiles changed to: {showSystemProfiles}");
-            
-            // Refresh the profile display with new filter
-            UpdateProfileDisplay();
-        }
-
-        private async Task InitializeAndLoadProfilesAsync()
-        {
-            SetStatus(L("Status.Working"), true);
-            
-            try
-            {
-                // Ensure CoreApi is initialized
-                if (_coreApi is not null)
-                {
-                    bool initialized = await Task.Run(() => _coreApi.Initialize());
-                    if (!initialized)
-                    {
-                        // Silently continue with mock data - don't show warning
-                        // The UI will still work with mock profile data
-                        System.Diagnostics.Debug.WriteLine("Core API initialization failed - using mock data");
-                        SetStatus(L("Status.Ready"), false);
-                    }
-                }
-                else
-                {
-                    ShowError(L("Message.Error"));
-                    SetStatus(L("Status.Error"), false, true);
-                    return;
-                }
-
-                await RefreshProfilesAsync();
-                _isInitialized = true;
-            }
-            catch (Exception ex)
-            {
-                // Log error but continue with mock data
-                System.Diagnostics.Debug.WriteLine($"Startup error: {ex.Message}");
-                SetStatus(L("Status.Ready"), false);
-                _isInitialized = true; // Allow UI interaction even on error
-                await RefreshProfilesAsync(); // Try to load mock profiles
-            }
-        }
-
-        protected override void OnClosed(EventArgs e)
-        {
-            base.OnClosed(e);
-        }
-
-        #endregion
+        // Refresh data grid to update status text
+        ProfilesDataGrid?.Items.Refresh();
+        
+        // Update selected profile text
+        SelectedProfileText?.SetCurrentValue(System.Windows.Controls.TextBlock.TextProperty,
+            _selectedProfile is not null
+                ? L("Profiles.Profiles_Selected", _selectedProfile.Username, _selectedProfile.FormattedSize)
+                : L("Profiles.Profiles_NoSelection"));
     }
+
+    /// <summary>
+    /// Handle ShowSystemProfiles setting change
+    /// </summary>
+    private void OnShowSystemProfilesChanged(object? sender, bool showSystemProfiles)
+    {
+        _showSystemProfiles = showSystemProfiles;
+        System.Diagnostics.Debug.WriteLine($"[MainWindow] ShowSystemProfiles changed to: {showSystemProfiles}");
+        
+        // Refresh the profile display with new filter
+        UpdateProfileDisplay();
+    }
+
+    private async Task InitializeAndLoadProfilesAsync()
+    {
+        SetStatus(L("Shared.Status_Working"), true);
+
+        try
+        {
+            // Ensure CoreApi is initialized
+            if (_coreApi is not null)
+            {
+                bool initialized = await Task.Run(_coreApi.Initialize);
+                if (!initialized)
+                {
+                    // Silently continue with mock data - don't show warning
+                    // The UI will still work with mock profile data
+                    System.Diagnostics.Debug.WriteLine("Core API initialization failed - using mock data");
+                    SetStatus(L("Shared.Status_Ready"), false);
+                }
+            }
+            else
+            {
+                ShowError(L("Shared.Message_Error"));
+                SetStatus(L("Shared.Status_Error"), false, true);
+                return;
+            }
+
+            await RefreshProfilesAsync();
+            _isInitialized = true;
+        }
+        catch (Exception ex)
+        {
+            // Log error but continue with mock data
+            System.Diagnostics.Debug.WriteLine($"Startup error: {ex.Message}");
+            SetStatus(L("Shared.Status_Ready"), false);
+            _isInitialized = true; // Allow UI interaction even on error
+            await RefreshProfilesAsync(); // Try to load mock profiles
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        // Dispose tool services that hold native handles
+        _p2pTransferService?.Dispose();
+        _transwizImportService?.Dispose();
+
+        base.OnClosed(e);
+    }
+
+    #endregion
 }

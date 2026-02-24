@@ -259,6 +259,7 @@
     <ClCompile Include="CoreApiExports_ImportExport.cpp" />
     <ClCompile Include="CoreApiExports_UserAccount.cpp" />
     <ClCompile Include="CoreApiExports_Utilities.cpp" />
+    <ClCompile Include="CoreApiExports_Tools.cpp" />
     <ClCompile Include="SecurityExports.cpp" />
     <ClCompile Include="PrivilegeExports.cpp" />
     <ClCompile Include="ProfileManagement_Enum.cpp" />
@@ -276,3 +277,4 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
+

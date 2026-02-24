@@ -163,10 +163,10 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
     /// <summary>
     /// Add an export operation to the queue
     /// </summary>
-    public void AddExportOperation(string username, string? destinationPath, long profileSize)
+    public void AddExportOperation(string username, string? destinationPath, long profileSize, string? archivePassword = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(username);
-        
+
         if (!CanAddOperation)
         {
             throw new InvalidOperationException("Cannot add operations while queue is processing");
@@ -182,7 +182,8 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         {
             Username = username,
             DestinationPath = destinationPath, // Can be null - will be set before execution
-            ProfileSize = profileSize
+            ProfileSize = profileSize,
+            ArchivePassword = archivePassword
         };
 
         _queue.Add(operation);
@@ -687,7 +688,15 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                     continue;
                 }
 
-                await ProcessOperationAsync(operation, cancellationToken);
+                // Extract archive password from operation (export or import)
+                string? archivePassword = operation switch
+                {
+                    ExportOperation expOp => expOp.ArchivePassword,
+                    ImportOperation impOp => impOp.ArchivePassword,
+                    _ => null
+                };
+
+                await ProcessOperationAsync(operation, cancellationToken, password: archivePassword);
             }
 
             return true;
@@ -892,6 +901,12 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         string? password,
         CancellationToken cancellationToken)
     {
+        // Status callback to update DetailedProgress.CurrentFile with C++ status messages
+        Action<string> statusCallback = status =>
+            Application.Current.Dispatcher.BeginInvoke(() =>
+                _detailedProgress.CurrentFile = status,
+                System.Windows.Threading.DispatcherPriority.DataBind);
+
         if (operation is ExportOperation expOp)
         {
             if (string.IsNullOrEmpty(expOp.DestinationPath))
@@ -900,14 +915,14 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             }
             
             return await Task.Run(() => 
-                _coreApi.ExportProfile(expOp.Username, expOp.DestinationPath!, progress, password),
+                _coreApi.ExportProfile(expOp.Username, expOp.DestinationPath!, progress, password, statusCallback),
                 cancellationToken);
         }
-        
+
         if (operation is ImportOperation impOp)
         {
             return await Task.Run(() => 
-                _coreApi.ImportProfile(impOp.ArchivePath, impOp.TargetUsername, progress, password, impOp.AccountPassword),
+                _coreApi.ImportProfile(impOp.ArchivePath, impOp.TargetUsername, progress, password, impOp.AccountPassword, statusCallback),
                 cancellationToken);
         }
         
@@ -1130,56 +1145,33 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 }
             }
 
-            // Clean desktop.ini from all standard user folders if recently created
-            string[] standardFolders = ["Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music", "Favorites", "Links", "Contacts", "Searches", "Saved Games", "AppData"];
-            foreach (var folder in standardFolders)
+            // Clean desktop.ini recursively from entire profile tree if recently created during import
+            try
             {
-                string folderPath = System.IO.Path.Combine(profilePath, folder);
-                if (!System.IO.Directory.Exists(folderPath))
-                {
-                    continue;
-                }
+                var desktopIniFiles = System.IO.Directory.EnumerateFiles(
+                    profilePath, "desktop.ini", System.IO.SearchOption.AllDirectories);
 
-                string desktopIni = System.IO.Path.Combine(folderPath, "desktop.ini");
-                if (!System.IO.File.Exists(desktopIni))
-                {
-                    continue;
-                }
-
-                var fi = new System.IO.FileInfo(desktopIni);
-                if (fi.LastWriteTime > DateTime.Now.AddHours(-1))
+                foreach (var desktopIni in desktopIniFiles)
                 {
                     try
                     {
-                        System.IO.File.SetAttributes(desktopIni, System.IO.FileAttributes.Normal);
-                        System.IO.File.Delete(desktopIni);
-                        cleanedCount++;
+                        var fi = new System.IO.FileInfo(desktopIni);
+                        if (fi.LastWriteTime > DateTime.Now.AddHours(-1))
+                        {
+                            System.IO.File.SetAttributes(desktopIni, System.IO.FileAttributes.Normal);
+                            System.IO.File.Delete(desktopIni);
+                            cleanedCount++;
+                        }
                     }
                     catch (Exception ex)
                     {
-                        Debug.WriteLine($"Failed to delete desktop.ini in {folder}: {ex.Message}");
+                        Debug.WriteLine($"Failed to delete desktop.ini at {desktopIni}: {ex.Message}");
                     }
                 }
             }
-
-            // Also clean desktop.ini from profile root
-            string rootDesktopIni = System.IO.Path.Combine(profilePath, "desktop.ini");
-            if (System.IO.File.Exists(rootDesktopIni))
+            catch (Exception ex)
             {
-                var fi = new System.IO.FileInfo(rootDesktopIni);
-                if (fi.LastWriteTime > DateTime.Now.AddHours(-1))
-                {
-                    try
-                    {
-                        System.IO.File.SetAttributes(rootDesktopIni, System.IO.FileAttributes.Normal);
-                        System.IO.File.Delete(rootDesktopIni);
-                        cleanedCount++;
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine($"Failed to delete root desktop.ini: {ex.Message}");
-                    }
-                }
+                Debug.WriteLine($"Error enumerating desktop.ini files: {ex.Message}");
             }
 
             if (cleanedCount > 0)

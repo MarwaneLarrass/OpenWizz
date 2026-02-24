@@ -507,4 +507,63 @@
   <data name="Settings_PreservePermissionsTooltip" xml:space="preserve">
     <value>Preserve ACLs and security descriptors when copying files</value>
   </data>
+  <!-- Security -->
+  <data name="Settings_SecurityTitle" xml:space="preserve">
+    <value>Security</value>
+  </data>
+  <data name="Settings_SecurityADNote" xml:space="preserve">
+    <value>This is a domain (Active Directory) account. The password is managed by your organization and cannot be changed here.</value>
+  </data>
+  <data name="Settings_SecurityInitialized" xml:space="preserve">
+    <value>Security has been initialized.</value>
+  </data>
+  <data name="Settings_SecurityInitFailed" xml:space="preserve">
+    <value>Failed to initialize security: {0}</value>
+  </data>
+  <data name="Settings_InitializeSecurity" xml:space="preserve">
+    <value>Initialize Security</value>
+  </data>
+  <data name="Settings_ChangePassword" xml:space="preserve">
+    <value>Change Password</value>
+  </data>
+  <data name="Settings_PasswordMinLength" xml:space="preserve">
+    <value>Minimum 8 characters required.</value>
+  </data>
+  <data name="Settings_PasswordStrength_Weak" xml:space="preserve">
+    <value>Weak</value>
+  </data>
+  <data name="Settings_PasswordStrength_Medium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="Settings_PasswordStrength_Strong" xml:space="preserve">
+    <value>Strong</value>
+  </data>
+  <!-- Windows Hello -->
+  <data name="Settings_WindowsHello" xml:space="preserve">
+    <value>Windows Hello</value>
+  </data>
+  <data name="Settings_WindowsHelloDesc" xml:space="preserve">
+    <value>Windows Hello lets you authenticate using facial recognition, fingerprint, or PIN as an alternative to a password. This requires Windows Hello to be configured in Windows Settings.</value>
+  </data>
+  <data name="Settings_EnableWindowsHello" xml:space="preserve">
+    <value>Enable Windows Hello authentication</value>
+  </data>
+  <data name="Settings_TestWindowsHello" xml:space="preserve">
+    <value>Test Windows Hello</value>
+  </data>
+  <data name="Settings_WindowsHelloAvailable" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Settings_WindowsHelloNotAvailable" xml:space="preserve">
+    <value>Not available</value>
+  </data>
+  <data name="Settings_WindowsHelloVerifyMessage" xml:space="preserve">
+    <value>Verify your identity for OpenWizz</value>
+  </data>
+  <data name="Settings_WindowsHelloSuccess" xml:space="preserve">
+    <value>Windows Hello verification succeeded.</value>
+  </data>
+  <data name="Settings_WindowsHelloFailed" xml:space="preserve">
+    <value>Windows Hello verification failed or was cancelled.</value>
+  </data>
 </root>

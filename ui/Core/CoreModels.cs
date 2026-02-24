@@ -346,3 +346,247 @@ public sealed record OperationProgress
 }
 
 #endregion
+
+#region Network Drive Models
+
+/// <summary>
+/// Represents a single mapped network drive
+/// </summary>
+public sealed record NetworkDriveEntry
+{
+    public required char DriveLetter { get; init; }
+    public required string RemotePath { get; init; }
+    public string ProviderName { get; init; } = string.Empty;
+    public bool IsPersistent { get; init; }
+}
+
+/// <summary>
+/// Options for network drive export
+/// </summary>
+public sealed record NetworkDriveExportOptions
+{
+    public string? UserSid { get; init; }
+    public bool DryRun { get; init; }
+}
+
+/// <summary>
+/// Options for network drive import
+/// </summary>
+public sealed record NetworkDriveImportOptions
+{
+    public bool DryRun { get; init; }
+    public bool SkipExisting { get; init; } = true;
+}
+
+/// <summary>
+/// Result of a network drive export operation
+/// </summary>
+public sealed record NetworkDriveExportResult
+{
+    public bool Success { get; init; }
+    public string Message { get; init; } = string.Empty;
+    public int DriveCount { get; init; }
+    public string ExportFilePath { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Result of a network drive import operation
+/// </summary>
+public sealed record NetworkDriveImportResult
+{
+    public bool Success { get; init; }
+    public string Message { get; init; } = string.Empty;
+    public IReadOnlyList<string> RestoredDrives { get; init; } = [];
+    public IReadOnlyList<string> FailedDrives { get; init; } = [];
+}
+
+#endregion
+
+#region P2P Transfer Models
+
+/// <summary>
+/// Configuration for P2P transfer
+/// </summary>
+public sealed record P2PTransferConfig
+{
+    public string BindIP { get; init; } = "0.0.0.0";
+    public ushort Port { get; init; } = 58888;
+    public string Password { get; init; } = string.Empty;
+    public int BufferSize { get; init; } = 1024 * 1024;
+    public int ConnectionTimeoutMs { get; init; } = 30_000;
+}
+
+/// <summary>
+/// P2P transfer progress information
+/// </summary>
+public sealed record P2PTransferProgress
+{
+    public long BytesSent { get; init; }
+    public long BytesReceived { get; init; }
+    public long BytesTotal { get; init; }
+    public int FilesTransferred { get; init; }
+    public int FilesTotal { get; init; }
+    public double SpeedMBps { get; init; }
+    public string CurrentFile { get; init; } = string.Empty;
+    public string Status { get; init; } = string.Empty;
+    public int PercentComplete { get; init; }
+    public bool IsRunning { get; init; }
+}
+
+/// <summary>
+/// Result of a P2P transfer operation
+/// </summary>
+public sealed record P2PTransferResult
+{
+    public bool Success { get; init; }
+    public string Message { get; init; } = string.Empty;
+    public long BytesTransferred { get; init; }
+    public int FilesTransferred { get; init; }
+    public double ElapsedSeconds { get; init; }
+    public double AverageSpeedMBps { get; init; }
+}
+
+/// <summary>
+/// Information about the P2P server session
+/// </summary>
+public sealed record P2PSessionInfo
+{
+    public string ServerIP { get; init; } = string.Empty;
+    public ushort Port { get; init; }
+    public string ConnectionString { get; init; } = string.Empty;
+    public string Password { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// P2P transfer mode
+/// </summary>
+public enum P2PTransferMode
+{
+    Send,
+    Receive
+}
+
+#endregion
+
+#region Registry Migration Models
+
+/// <summary>
+/// Options for registry SID migration
+/// </summary>
+public sealed record RegistryMigrationOptions
+{
+    public bool DryRun { get; init; }
+    public bool IncludeAclUpdate { get; init; } = true;
+    public bool IncludeProfileListRegistration { get; init; } = true;
+    public bool AlignKnownFolders { get; init; } = true;
+    public string? NewProfilePath { get; init; }
+}
+
+/// <summary>
+/// Statistics from a registry migration operation
+/// </summary>
+public sealed record RegistryMigrationStats
+{
+    public long KeysProcessed { get; init; }
+    public long ValuesScanned { get; init; }
+    public long ValuesReplaced { get; init; }
+    public long BinaryValuesScanned { get; init; }
+    public long BinaryValuesReplaced { get; init; }
+    public long AclsUpdated { get; init; }
+    public long Errors { get; init; }
+    public IReadOnlyList<string> FailedKeys { get; init; } = [];
+}
+
+/// <summary>
+/// Progress for registry migration
+/// </summary>
+public sealed record RegistryMigrationProgress
+{
+    public int PercentComplete { get; init; }
+    public long KeysProcessed { get; init; }
+    public string CurrentKey { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Result of a registry migration operation
+/// </summary>
+public sealed record RegistryMigrationResult
+{
+    public bool Success { get; init; }
+    public string Message { get; init; } = string.Empty;
+    public RegistryMigrationStats Stats { get; init; } = new();
+    public TimeSpan Duration { get; init; }
+}
+
+/// <summary>
+/// Information about a KnownFolder alignment check
+/// </summary>
+public sealed record KnownFolderCheckResult
+{
+    public string FolderName { get; init; } = string.Empty;
+    public string ExpectedPath { get; init; } = string.Empty;
+    public string ActualPath { get; init; } = string.Empty;
+    public bool IsAligned { get; init; }
+}
+
+#endregion
+
+#region Transwiz Compatibility Models
+
+/// <summary>
+/// Detected format of the Transwiz archive
+/// </summary>
+public enum TranswizArchiveFormat
+{
+    Unknown,
+    MicrosoftCabinet,
+    Zip
+}
+
+/// <summary>
+/// Information about a Transwiz archive
+/// </summary>
+public sealed record TranswizArchiveInfo
+{
+    public bool IsValid { get; init; }
+    public TranswizArchiveFormat Format { get; init; }
+    public string SourceUsername { get; init; } = string.Empty;
+    public string SourceSid { get; init; } = string.Empty;
+    public string SourceOsVersion { get; init; } = string.Empty;
+    public string SourceProfilePath { get; init; } = string.Empty;
+    public long CompressedSize { get; init; }
+    public long UncompressedSize { get; init; }
+    public int FileCount { get; init; }
+    public bool IsEncrypted { get; init; }
+    public bool HasRegistryHive { get; init; }
+    public string? ValidationMessage { get; init; }
+}
+
+/// <summary>
+/// Options for Transwiz import
+/// </summary>
+public sealed record TranswizImportOptions
+{
+    public required string ArchivePath { get; init; }
+    public required string TargetUsername { get; init; }
+    public string? ArchivePassword { get; init; }
+    public bool RestoreRegistry { get; init; } = true;
+    public bool TranslateSids { get; init; } = true;
+    public bool MergeWithExisting { get; init; }
+}
+
+/// <summary>
+/// Result of a Transwiz import operation
+/// </summary>
+public sealed record TranswizImportResult
+{
+    public bool Success { get; init; }
+    public string Message { get; init; } = string.Empty;
+    public long BytesExtracted { get; init; }
+    public int FilesExtracted { get; init; }
+    public RegistryMigrationStats? RegistryStats { get; init; }
+    public TimeSpan Duration { get; init; }
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
+
+#endregion

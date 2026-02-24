@@ -24,6 +24,8 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
 using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Resources;
 using OpenWizz.UI.Services;
@@ -132,18 +134,12 @@ public partial class SettingsView : UserControl
                 System.Diagnostics.Debug.WriteLine($"[SettingsView] Language ComboBox set to index: {langIndex}");
 
                 // Load ShowSystemProfiles setting
-                if (ShowSystemProfilesCheck != null)
-                {
-                    ShowSystemProfilesCheck.IsChecked = settings.ShowSystemProfiles;
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles: {settings.ShowSystemProfiles}");
-                }
+                ShowSystemProfilesCheck?.IsChecked = settings.ShowSystemProfiles;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] ShowSystemProfiles: {settings.ShowSystemProfiles}");
 
                 // Load EnableAnimations setting
-                if (EnableAnimationsCheck != null)
-                {
-                    EnableAnimationsCheck.IsChecked = settings.EnableAnimations;
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] EnableAnimations: {settings.EnableAnimations}");
-                }
+                EnableAnimationsCheck?.IsChecked = settings.EnableAnimations;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] EnableAnimations: {settings.EnableAnimations}");
 
                 // Load compression setting
                 if (CompressionCombo != null)
@@ -162,92 +158,37 @@ public partial class SettingsView : UserControl
                 }
                 
                 // Load create archive setting
-                if (CreateArchiveCheck != null)
-                {
-                    CreateArchiveCheck.IsChecked = settings.CreateArchive;
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive: {settings.CreateArchive}");
-                }
+                CreateArchiveCheck?.IsChecked = settings.CreateArchive;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] CreateArchive: {settings.CreateArchive}");
 
                 // Load WiFi export settings
-                if (IncludeWifiProfilesCheck != null)
-                {
-                    IncludeWifiProfilesCheck.IsChecked = settings.IncludeWifiProfiles;
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] IncludeWifiProfiles: {settings.IncludeWifiProfiles}");
-                }
+                IncludeWifiProfilesCheck?.IsChecked = settings.IncludeWifiProfiles;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] IncludeWifiProfiles: {settings.IncludeWifiProfiles}");
 
-                if (WifiIncludeClearPasswordsCheck != null)
-                {
-                    WifiIncludeClearPasswordsCheck.IsChecked = settings.WifiIncludeClearPasswords;
-                    System.Diagnostics.Debug.WriteLine($"[SettingsView] WifiIncludeClearPasswords: {settings.WifiIncludeClearPasswords}");
-                }
+                WifiIncludeClearPasswordsCheck?.IsChecked = settings.WifiIncludeClearPasswords;
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] WifiIncludeClearPasswords: {settings.WifiIncludeClearPasswords}");
+
+                // Load security settings
+                _ = LoadSecurityStateAsync(settings);
 
                 // Load advanced export settings
-                if (IncludeAppDataLocalCheck != null)
-                {
-                    IncludeAppDataLocalCheck.IsChecked = settings.IncludeAppDataLocal;
-                }
-
-                if (IncludeAppDataLocalLowCheck != null)
-                {
-                    IncludeAppDataLocalLowCheck.IsChecked = settings.IncludeAppDataLocalLow;
-                }
-
-                if (IncludeOneDriveCheck != null)
-                {
-                    IncludeOneDriveCheck.IsChecked = settings.IncludeOneDrive;
-                }
-
-                if (IncludeHiddenFoldersCheck != null)
-                {
-                    IncludeHiddenFoldersCheck.IsChecked = settings.IncludeHiddenFolders;
-                }
-
-                if (UseSmartFilterCheck != null)
-                {
-                    UseSmartFilterCheck.IsChecked = settings.UseSmartFilter;
-                }
-
-                if (IncludeProductKeysCheck != null)
-                {
-                    IncludeProductKeysCheck.IsChecked = settings.IncludeProductKeys;
-                }
-
-                if (IncludeDriversCheck != null)
-                {
-                    IncludeDriversCheck.IsChecked = settings.IncludeDrivers;
-                }
-
-                if (IncludeSystemEssentialsCheck != null)
-                {
-                    IncludeSystemEssentialsCheck.IsChecked = settings.IncludeSystemEssentials;
-                }
-
-                if (IncludeNetworkDrivesCheck != null)
-                {
-                    IncludeNetworkDrivesCheck.IsChecked = settings.IncludeNetworkDrives;
-                }
-
-                if (FullCopyModeCheck != null)
-                {
-                    FullCopyModeCheck.IsChecked = settings.FullCopyMode;
-                }
+                IncludeAppDataLocalCheck?.IsChecked = settings.IncludeAppDataLocal;
+                IncludeAppDataLocalLowCheck?.IsChecked = settings.IncludeAppDataLocalLow;
+                IncludeOneDriveCheck?.IsChecked = settings.IncludeOneDrive;
+                IncludeHiddenFoldersCheck?.IsChecked = settings.IncludeHiddenFolders;
+                UseSmartFilterCheck?.IsChecked = settings.UseSmartFilter;
+                IncludeProductKeysCheck?.IsChecked = settings.IncludeProductKeys;
+                IncludeDriversCheck?.IsChecked = settings.IncludeDrivers;
+                IncludeSystemEssentialsCheck?.IsChecked = settings.IncludeSystemEssentials;
+                IncludeNetworkDrivesCheck?.IsChecked = settings.IncludeNetworkDrives;
+                FullCopyModeCheck?.IsChecked = settings.FullCopyMode;
 
                 // Load advanced import settings
-                if (RepairAppXCheck != null)
-                {
-                    RepairAppXCheck.IsChecked = settings.RepairAppX;
-                }
+                RepairAppXCheck?.IsChecked = settings.RepairAppX;
 
                 // Load system settings
-                if (VssEnabledCheck != null)
-                {
-                    VssEnabledCheck.IsChecked = settings.VssEnabled;
-                }
-
-                if (PreserveAclCheck != null)
-                {
-                    PreserveAclCheck.IsChecked = settings.PreserveAcl;
-                }
+                VssEnabledCheck?.IsChecked = settings.VssEnabled;
+                PreserveAclCheck?.IsChecked = settings.PreserveAcl;
 
                 // Set log path display
                 var logPath = Path.Combine(
@@ -628,6 +569,250 @@ public partial class SettingsView : UserControl
             }
         }
 
+        // ============================================================================
+        // Security
+        // ============================================================================
+
+        private async System.Threading.Tasks.Task LoadSecurityStateAsync(AppSettings settings)
+        {
+            try
+            {
+                bool isDomain = SecurityService.IsDomainAccount();
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] IsDomainAccount: {isDomain}");
+
+                Dispatcher.Invoke(() =>
+                {
+                    if (isDomain)
+                    {
+                        // AD account: password is managed by Active Directory — hide the panel entirely
+                        AdAccountBanner.Visibility = Visibility.Visible;
+                        PasswordPanel.Visibility = Visibility.Collapsed;
+                    }
+
+                    // Show "initialized" banner if already set up
+                    if (settings.SecurityInitialized)
+                    {
+                        SecurityInitializedBanner.Visibility = Visibility.Visible;
+                        InitSecurityButton.Content = L("Settings.Settings_ChangePassword");
+                    }
+                });
+
+                // Check Windows Hello availability (Win10 1809+)
+                bool helloAvailable = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+                    && await SecurityService.IsWindowsHelloAvailableAsync();
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] WindowsHelloAvailable: {helloAvailable}");
+
+                Dispatcher.Invoke(() =>
+                {
+                    if (helloAvailable)
+                    {
+                        WindowsHelloStatusIcon.Text = "\uE73E";
+                        WindowsHelloStatusIcon.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+                        WindowsHelloStatusText.Text = L("Settings.Settings_WindowsHelloAvailable");
+                        WindowsHelloStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+                        WindowsHelloCheck.IsEnabled = true;
+                        TestWindowsHelloButton.IsEnabled = true;
+                    }
+
+                    WindowsHelloCheck.IsChecked = settings.WindowsHelloEnabled;
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] Security state load error: {ex.Message}");
+            }
+        }
+
+        private void SecurityPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            var password = SecurityPasswordBox.Password;
+
+            if (string.IsNullOrEmpty(password))
+            {
+                PasswordStrengthGrid.Visibility = Visibility.Collapsed;
+                PasswordMatchText.Visibility = Visibility.Collapsed;
+                InitSecurityButton.IsEnabled = false;
+                return;
+            }
+
+            // Evaluate strength
+            int strength = SecurityService.EvaluatePasswordStrength(password);
+            PasswordStrengthGrid.Visibility = Visibility.Visible;
+            PasswordStrengthBar.Value = strength;
+
+            if (strength < 40)
+            {
+                PasswordStrengthBar.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // Red
+                PasswordStrengthText.Text = L("Settings.Settings_PasswordStrength_Weak");
+                PasswordStrengthText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+            }
+            else if (strength < 70)
+            {
+                PasswordStrengthBar.Foreground = new SolidColorBrush(Color.FromRgb(245, 158, 11)); // Orange
+                PasswordStrengthText.Text = L("Settings.Settings_PasswordStrength_Medium");
+                PasswordStrengthText.Foreground = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+            }
+            else
+            {
+                PasswordStrengthBar.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // Green
+                PasswordStrengthText.Text = L("Settings.Settings_PasswordStrength_Strong");
+                PasswordStrengthText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+            }
+
+            UpdatePasswordMatchState();
+        }
+
+        private void SecurityConfirmPasswordBox_PasswordChanged(object sender, RoutedEventArgs e) =>
+            UpdatePasswordMatchState();
+
+        private void UpdatePasswordMatchState()
+        {
+            var password = SecurityPasswordBox.Password;
+            var confirm = SecurityConfirmPasswordBox.Password;
+
+            if (string.IsNullOrEmpty(confirm))
+            {
+                PasswordMatchText.Visibility = Visibility.Collapsed;
+                InitSecurityButton.IsEnabled = false;
+                return;
+            }
+
+            PasswordMatchText.Visibility = Visibility.Visible;
+
+            bool match = string.Equals(password, confirm, StringComparison.Ordinal);
+            bool longEnough = password.Length >= 8;
+
+            if (match)
+            {
+                PasswordMatchText.Text = L("Settings.Settings_PasswordsMatch");
+                PasswordMatchText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+            }
+            else
+            {
+                PasswordMatchText.Text = L("Settings.Settings_PasswordsNoMatch");
+                PasswordMatchText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+            }
+
+            InitSecurityButton.IsEnabled = match && longEnough;
+        }
+
+        private async void InitSecurity_Click(object sender, RoutedEventArgs e)
+        {
+            // Guard: AD accounts cannot have their password managed here
+            if (SecurityService.IsDomainAccount())
+            {
+                return;
+            }
+
+            var password = SecurityPasswordBox.Password;
+            if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+            {
+                return;
+            }
+
+            try
+            {
+                InitSecurityButton.IsEnabled = false;
+                bool success = await SecurityService.InitializeSecurityAsync(password);
+
+                if (success)
+                {
+                    SecurityInitializedBanner.Visibility = Visibility.Visible;
+                    InitSecurityButton.Content = L("Settings.Settings_ChangePassword");
+
+                    // Clear the password fields
+                    SecurityPasswordBox.Clear();
+                    SecurityConfirmPasswordBox.Clear();
+
+                    ThemedMessageBoxWindow.Show(
+                        L("Settings.Settings_SecurityInitialized"),
+                        L("Settings.Settings_SecurityTitle"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information,
+                        Window.GetWindow(this));
+                }
+                else
+                {
+                    ThemedMessageBoxWindow.Show(
+                        L("Settings.Settings_SecurityInitFailed"),
+                        L("Shared.Message_Error"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error,
+                        Window.GetWindow(this));
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] InitSecurity error: {ex.Message}");
+                ThemedMessageBoxWindow.Show(
+                    L("Settings.Settings_SecurityInitFailed", ex.Message),
+                    L("Shared.Message_Error"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error,
+                    Window.GetWindow(this));
+            }
+            finally
+            {
+                UpdatePasswordMatchState();
+            }
+        }
+
+        private async void WindowsHelloCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || !IsLoaded)
+            {
+                return;
+            }
+
+            bool enable = WindowsHelloCheck?.IsChecked ?? false;
+            try
+            {
+                var window = Window.GetWindow(this);
+                var hwnd = new WindowInteropHelper(window).Handle;
+                bool success = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+                    && await SecurityService.SetWindowsHelloEnabledAsync(enable, hwnd);
+
+                if (!success)
+                {
+                    _isInitializing = true;
+                    if (WindowsHelloCheck is not null) { WindowsHelloCheck.IsChecked = !enable; }
+                    _isInitializing = false;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] WindowsHello toggle error: {ex.Message}");
+                _isInitializing = true;
+                if (WindowsHelloCheck is not null) { WindowsHelloCheck.IsChecked = !enable; }
+                _isInitializing = false;
+            }
+        }
+
+        private async void TestWindowsHello_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var window = Window.GetWindow(this);
+                var hwnd = new WindowInteropHelper(window).Handle;
+                bool verified = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+                    && await SecurityService.VerifyWithWindowsHelloAsync(
+                        hwnd, L("Settings.Settings_WindowsHelloVerifyMessage"));
+
+                ThemedMessageBoxWindow.Show(
+                    verified
+                        ? L("Settings.Settings_WindowsHelloSuccess")
+                        : L("Settings.Settings_WindowsHelloFailed"),
+                    L("Settings.Settings_WindowsHello"),
+                    MessageBoxButton.OK,
+                    verified ? MessageBoxImage.Information : MessageBoxImage.Warning,
+                    window);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsView] TestWindowsHello error: {ex.Message}");
+            }
+        }
+
         private static void RestartApplication()
         {
             try
@@ -712,84 +897,39 @@ public partial class SettingsView : UserControl
                     LanguageCombo.SelectedIndex = 0;
 
                     // Reset ShowSystemProfiles
-                    if (ShowSystemProfilesCheck != null)
-                    {
-                        ShowSystemProfilesCheck.IsChecked = false;
-                    }
+                    ShowSystemProfilesCheck?.IsChecked = false;
 
                     // Reset compression settings
                     if (CompressionCombo != null)
                     {
                         CompressionCombo.SelectedIndex = 2; // Normal
                     }
-                    
-                    if (CreateArchiveCheck != null)
-                    {
-                        CreateArchiveCheck.IsChecked = true;
-                    }
+
+                    CreateArchiveCheck?.IsChecked = true;
 
                     // Reset advanced export options
-                    if (IncludeAppDataLocalCheck != null)
-                    {
-                        IncludeAppDataLocalCheck.IsChecked = true;
-                    }
-
-                    if (IncludeAppDataLocalLowCheck != null)
-                    {
-                        IncludeAppDataLocalLowCheck.IsChecked = true;
-                    }
-
-                    if (IncludeOneDriveCheck != null)
-                    {
-                        IncludeOneDriveCheck.IsChecked = true;
-                    }
-
-                    if (IncludeHiddenFoldersCheck != null)
-                    {
-                        IncludeHiddenFoldersCheck.IsChecked = true;
-                    }
-
-                    if (UseSmartFilterCheck != null)
-                    {
-                        UseSmartFilterCheck.IsChecked = false;
-                    }
-
-                    if (IncludeProductKeysCheck != null)
-                    {
-                        IncludeProductKeysCheck.IsChecked = true;
-                    }
-
-                    if (IncludeDriversCheck != null)
-                    {
-                        IncludeDriversCheck.IsChecked = false;
-                    }
-
-                    if (IncludeSystemEssentialsCheck != null)
-                    {
-                        IncludeSystemEssentialsCheck.IsChecked = false;
-                    }
-
-                    if (FullCopyModeCheck != null)
-                    {
-                        FullCopyModeCheck.IsChecked = false;
-                    }
+                    IncludeAppDataLocalCheck?.IsChecked = true;
+                    IncludeAppDataLocalLowCheck?.IsChecked = true;
+                    IncludeOneDriveCheck?.IsChecked = true;
+                    IncludeHiddenFoldersCheck?.IsChecked = true;
+                    UseSmartFilterCheck?.IsChecked = false;
+                    IncludeProductKeysCheck?.IsChecked = true;
+                    IncludeDriversCheck?.IsChecked = false;
+                    IncludeSystemEssentialsCheck?.IsChecked = false;
+                    FullCopyModeCheck?.IsChecked = false;
 
                     // Reset advanced import options
-                    if (RepairAppXCheck != null)
-                    {
-                        RepairAppXCheck.IsChecked = true;
-                    }
+                    RepairAppXCheck?.IsChecked = true;
 
                     // Reset system options
-                    if (VssEnabledCheck != null)
-                    {
-                        VssEnabledCheck.IsChecked = true;
-                    }
+                    VssEnabledCheck?.IsChecked = true;
+                    PreserveAclCheck?.IsChecked = true;
 
-                    if (PreserveAclCheck != null)
-                    {
-                        PreserveAclCheck.IsChecked = true;
-                    }
+                    // Reset security UI (but keep the credential — only a
+                    // deliberate password change clears it)
+                    WindowsHelloCheck?.IsChecked = false;
+                    SecurityPasswordBox?.Clear();
+                    SecurityConfirmPasswordBox?.Clear();
 
                     // Save default settings
                     var settings = new AppSettings();
@@ -838,10 +978,8 @@ public partial class SettingsView : UserControl
         // Dependency Management
         // ============================================================================
         
-        private async void RefreshDependencies_Click(object sender, RoutedEventArgs e)
-        {
+        private async void RefreshDependencies_Click(object sender, RoutedEventArgs e) =>
             await UpdateDependencyStatusAsync();
-        }
         
         private async void InstallDependencies_Click(object sender, RoutedEventArgs e)
         {
@@ -943,7 +1081,7 @@ public partial class SettingsView : UserControl
             }
         }
         
-        private void UpdateCompressionOptionsState(bool zstdAvailable)
+        private void UpdateCompressionOptionsState(bool _)
         {
             // Zstandard is bundled with the application - all compression options are always enabled
             Dispatcher.BeginInvoke(() =>

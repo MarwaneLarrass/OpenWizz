@@ -295,4 +295,11 @@ Vous êtes sur le point de supprimer définitivement toutes les données de l'ut
   <data name="Profiles_DeleteSuccess" xml:space="preserve">
     <value>Profil '{0}' supprimé avec succès</value>
   </data>
+  <data name="Profiles_DeleteMultipleConfirm2" xml:space="preserve">
+    <value>⚠️ DERNIER AVERTISSEMENT
+
+Vous êtes sur le point de supprimer définitivement {0} profils utilisateur.
+
+Etes-vous absolument sûr ?</value>
+  </data>
 </root>

@@ -295,4 +295,11 @@ Sind Sie sich ganz sicher?</value>
   <data name="Profiles_DeleteProfileFinal" xml:space="preserve">
     <value>Löschen bestätigen</value>
   </data>
+  <data name="Profiles_DeleteMultipleConfirm2" xml:space="preserve">
+    <value>⚠️ LETZTE WARNUNG
+
+Sie sind dabei, {0} Benutzerprofile endgültig zu löschen.
+
+Bist du absolut sicher?</value>
+  </data>
 </root>

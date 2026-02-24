@@ -380,6 +380,7 @@ namespace MigrationTool::Tests {
         TestResult Test_GPSVC_AntivirusSharingViolation();
         TestResult Test_GPSVC_RegistryHiveCorruption();
         TestResult Test_GPSVC_OwnerPropagation();
+        TestResult Test_GPSVC_SuffixedFolderDetection();
 
         // =====================================================================
         // Individual Test Methods - Stress Tests

@@ -205,6 +205,24 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Copied to clipboard.
+        /// </summary>
+        public static string Common_Copied {
+            get {
+                return ResourceManager.GetString("Common_Copied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Copy.
+        /// </summary>
+        public static string Common_Copy {
+            get {
+                return ResourceManager.GetString("Common_Copy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Delete.
         /// </summary>
         public static string Common_Delete {
@@ -1228,6 +1246,15 @@ namespace OpenWizz.UI.Resources.Shared {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Logs.
+        /// </summary>
+        public static string Menu_Logs {
+            get {
+                return ResourceManager.GetString("Menu_Logs", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Profiles.
         /// </summary>
         public static string Menu_Profiles {
@@ -1251,6 +1278,15 @@ namespace OpenWizz.UI.Resources.Shared {
         public static string Menu_Settings {
             get {
                 return ResourceManager.GetString("Menu_Settings", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Tools.
+        /// </summary>
+        public static string Menu_Tools {
+            get {
+                return ResourceManager.GetString("Menu_Tools", resourceCulture);
             }
         }
         

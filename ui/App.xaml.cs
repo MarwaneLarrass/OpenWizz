@@ -19,17 +19,10 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
 using System.Globalization;
-using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
-using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
-using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Resources;
-using OpenWizz.UI.Services;
-using OpenWizz.UI.ViewModels;
 using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI;
@@ -253,12 +246,12 @@ public partial class App : System.Windows.Application
             ConfigureServices();
 
             // Step 2: Run Startup Diagnostics (20%)
-            _splashScreen?.UpdateProgress(20, "Running Diagnostics", "Checking for potential issues...");
+            _splashScreen?.UpdateProgress(20, L("Shared.Splash_RunningDiagnostics"), L("Shared.Splash_CheckingIssues"));
             await Task.Delay(200);
             var diagnosticReport = await RunStartupDiagnosticsAsync();
 
             // Step 3: Check Dependencies (30%)
-            _splashScreen?.UpdateProgress(30, "Checking Dependencies", "Verifying required components...");
+            _splashScreen?.UpdateProgress(30, L("Shared.Splash_CheckingDependencies"), L("Shared.Splash_VerifyingComponents"));
             await Task.Delay(200);
             await CheckAndHandleDependenciesAsync();
 
@@ -703,49 +696,53 @@ public partial class App : System.Windows.Application
 
             // Build list of missing features
             var featuresList = string.Join("\n", missingDeps.Select(d => $"• {d.FeatureAffected} ({d.Name})"));
-            
+
             var message = $"Some optional compression features are currently unavailable:\n\n{featuresList}\n\n" +
                          "Would you like to install them now?\n\n" +
                          "Note: This will download and install the required libraries.\n" +
                          "You can also install them later from Settings.";
-            
+
             var result = ThemedMessageBoxWindow.Show(
                 message,
                 "Optional Features Setup",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
-            
-                if (result == MessageBoxResult.Yes)
-                {
-                    bool anyInstalled = false;
 
-                    // Try to install each missing dependency
-                    foreach (var dep in missingDeps)
+            if (result == MessageBoxResult.Yes)
+            {
+                bool anyInstalled = false;
+
+                // Try to install each missing dependency
+                foreach (var dep in missingDeps)
+                {
+                    bool installed = await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep, MainWindow);
+                    if (installed)
                     {
-                        bool installed = await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep, MainWindow);
-                        if (installed)
-                        {
-                            anyInstalled = true;
-                        }
+                        anyInstalled = true;
                     }
-                
+                }
+
                 if (anyInstalled)
                 {
                     // Ask user if they want to restart
                     var restartMessage = "Dependencies have been installed successfully.\n\n" +
                                        "A restart is recommended to apply the changes.\n\n" +
                                        "Would you like to restart OpenWizz now?";
-                    
+
                     var restartResult = ThemedMessageBoxWindow.Show(
                         restartMessage,
                         "Restart Required",
                         MessageBoxButton.YesNo,
                         MessageBoxImage.Question);
-                    
+
                     if (restartResult == MessageBoxResult.Yes)
                     {
-                        // Restart application
-                        System.Diagnostics.Process.Start(Application.ResourceAssembly.Location);
+                        // Use Environment.ProcessPath (works with single-file publish)
+                        var processPath = Environment.ProcessPath;
+                        if (!string.IsNullOrEmpty(processPath))
+                        {
+                            System.Diagnostics.Process.Start(processPath);
+                        }
                         Application.Current.Shutdown();
                     }
                 }

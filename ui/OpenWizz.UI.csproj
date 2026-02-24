@@ -159,6 +159,7 @@
 
   <!-- Copy language files to output directory -->
   <ItemGroup>
+    <Content Include="bin\publish\README.txt" />
     <Content Include="OWizz.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

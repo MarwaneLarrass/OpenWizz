@@ -369,6 +369,24 @@ namespace MigrationTool {
         const std::wstring& sid,
         const std::wstring& profilePath);
 
+    /// <summary>
+    /// Removes orphaned ProfileList entries (from other SIDs) that point to
+    /// the same profile folder as targetProfilePath.  Must be called BEFORE
+    /// RegisterProfileInRegistry to prevent ProfSvc .COMPUTERNAME conflicts.
+    /// </summary>
+    bool CleanupConflictingProfileEntries(
+        const std::wstring& targetSid,
+        const std::wstring& targetProfilePath);
+
+    /// <summary>
+    /// After profile registration, verifies that Windows did not create a
+    /// .COMPUTERNAME suffixed folder (e.g., user.MDORLY).  If it did, renames
+    /// the folder to the expected path and updates the registry entry.
+    /// </summary>
+    bool VerifyAndFixProfilePath(
+        const std::wstring& targetSid,
+        const std::wstring& expectedProfilePath);
+
     // =========================================================================
     // Helper Function
     // =========================================================================

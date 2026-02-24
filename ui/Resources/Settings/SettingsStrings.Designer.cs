@@ -70,6 +70,24 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Additional Folders.
+        /// </summary>
+        public static string Settings_AdditionalFolders {
+            get {
+                return ResourceManager.GetString("Settings_AdditionalFolders", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Advanced Export.
+        /// </summary>
+        public static string Settings_AdvancedExport {
+            get {
+                return ResourceManager.GetString("Settings_AdvancedExport", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Advanced Options.
         /// </summary>
         public static string Settings_AdvancedOptions {
@@ -84,6 +102,42 @@ namespace OpenWizz.UI.Resources.Settings {
         public static string Settings_AllDependenciesInstalled {
             get {
                 return ResourceManager.GetString("Settings_AllDependenciesInstalled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à AppData Local.
+        /// </summary>
+        public static string Settings_AppDataLocal {
+            get {
+                return ResourceManager.GetString("Settings_AppDataLocal", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à AppData LocalLow.
+        /// </summary>
+        public static string Settings_AppDataLocalLow {
+            get {
+                return ResourceManager.GetString("Settings_AppDataLocalLow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Include AppData\LocalLow folder in export.
+        /// </summary>
+        public static string Settings_AppDataLocalLowTooltip {
+            get {
+                return ResourceManager.GetString("Settings_AppDataLocalLowTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Include AppData\Local folder in export.
+        /// </summary>
+        public static string Settings_AppDataLocalTooltip {
+            get {
+                return ResourceManager.GetString("Settings_AppDataLocalTooltip", resourceCulture);
             }
         }
         
@@ -115,6 +169,33 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Re-registers AppX packages that may break during profile migration..
+        /// </summary>
+        public static string Settings_AutoRepairNote {
+            get {
+                return ResourceManager.GetString("Settings_AutoRepairNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Auto-repair Store apps.
+        /// </summary>
+        public static string Settings_AutoRepairStoreApps {
+            get {
+                return ResourceManager.GetString("Settings_AutoRepairStoreApps", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Automatically repair Windows Store apps after import.
+        /// </summary>
+        public static string Settings_AutoRepairTooltip {
+            get {
+                return ResourceManager.GetString("Settings_AutoRepairTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Auto-start Queue.
         /// </summary>
         public static string Settings_AutoStartQueue {
@@ -129,6 +210,15 @@ namespace OpenWizz.UI.Resources.Settings {
         public static string Settings_Available {
             get {
                 return ResourceManager.GetString("Settings_Available", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Change Password.
+        /// </summary>
+        public static string Settings_ChangePassword {
+            get {
+                return ResourceManager.GetString("Settings_ChangePassword", resourceCulture);
             }
         }
         
@@ -349,6 +439,33 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Enable VSS for export.
+        /// </summary>
+        public static string Settings_EnableVss {
+            get {
+                return ResourceManager.GetString("Settings_EnableVss", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Use Volume Shadow Copy to safely access locked files during export.
+        /// </summary>
+        public static string Settings_EnableVssTooltip {
+            get {
+                return ResourceManager.GetString("Settings_EnableVssTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Enable Windows Hello authentication.
+        /// </summary>
+        public static string Settings_EnableWindowsHello {
+            get {
+                return ResourceManager.GetString("Settings_EnableWindowsHello", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Password protection can be configured per export operation in the Export tab or Queue..
         /// </summary>
         public static string Settings_EncryptionNote {
@@ -385,6 +502,42 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à File Copy.
+        /// </summary>
+        public static string Settings_FileCopy {
+            get {
+                return ResourceManager.GetString("Settings_FileCopy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Full copy mode.
+        /// </summary>
+        public static string Settings_FullCopyMode {
+            get {
+                return ResourceManager.GetString("Settings_FullCopyMode", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Disable all exclusions for a 1:1 profile copy.
+        /// </summary>
+        public static string Settings_FullCopyModeTooltip {
+            get {
+                return ResourceManager.GetString("Settings_FullCopyModeTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Full copy disables all exclusions. Archives may be significantly larger..
+        /// </summary>
+        public static string Settings_FullCopyWarning {
+            get {
+                return ResourceManager.GetString("Settings_FullCopyWarning", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à General.
         /// </summary>
         public static string Settings_General {
@@ -394,11 +547,56 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Hidden folders.
+        /// </summary>
+        public static string Settings_HiddenFolders {
+            get {
+                return ResourceManager.GetString("Settings_HiddenFolders", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Include hidden folders in export.
+        /// </summary>
+        public static string Settings_HiddenFoldersTooltip {
+            get {
+                return ResourceManager.GetString("Settings_HiddenFoldersTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Import &amp; System.
+        /// </summary>
+        public static string Settings_ImportAndSystem {
+            get {
+                return ResourceManager.GetString("Settings_ImportAndSystem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Import Options.
+        /// </summary>
+        public static string Settings_ImportOptions {
+            get {
+                return ResourceManager.GetString("Settings_ImportOptions", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Import Settings.
         /// </summary>
         public static string Settings_ImportSettings {
             get {
                 return ResourceManager.GetString("Settings_ImportSettings", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Initialize Security.
+        /// </summary>
+        public static string Settings_InitializeSecurity {
+            get {
+                return ResourceManager.GetString("Settings_InitializeSecurity", resourceCulture);
             }
         }
         
@@ -426,6 +624,24 @@ namespace OpenWizz.UI.Resources.Settings {
         public static string Settings_InstallDependenciesConfirm {
             get {
                 return ResourceManager.GetString("Settings_InstallDependenciesConfirm", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Installed drivers.
+        /// </summary>
+        public static string Settings_InstalledDrivers {
+            get {
+                return ResourceManager.GetString("Settings_InstalledDrivers", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Include installed driver packages.
+        /// </summary>
+        public static string Settings_InstalledDriversTooltip {
+            get {
+                return ResourceManager.GetString("Settings_InstalledDriversTooltip", resourceCulture);
             }
         }
         
@@ -502,11 +718,47 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Network drives.
+        /// </summary>
+        public static string Settings_NetworkDrives {
+            get {
+                return ResourceManager.GetString("Settings_NetworkDrives", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Include mapped network drive letters and UNC paths.
+        /// </summary>
+        public static string Settings_NetworkDrivesTooltip {
+            get {
+                return ResourceManager.GetString("Settings_NetworkDrivesTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Notify on Complete.
         /// </summary>
         public static string Settings_NotifyOnComplete {
             get {
                 return ResourceManager.GetString("Settings_NotifyOnComplete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à OneDrive.
+        /// </summary>
+        public static string Settings_OneDrive {
+            get {
+                return ResourceManager.GetString("Settings_OneDrive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Include OneDrive folder in export.
+        /// </summary>
+        public static string Settings_OneDriveTooltip {
+            get {
+                return ResourceManager.GetString("Settings_OneDriveTooltip", resourceCulture);
             }
         }
         
@@ -538,6 +790,15 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Minimum 8 characters required..
+        /// </summary>
+        public static string Settings_PasswordMinLength {
+            get {
+                return ResourceManager.GetString("Settings_PasswordMinLength", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Password protect archive.
         /// </summary>
         public static string Settings_PasswordProtect {
@@ -561,6 +822,78 @@ namespace OpenWizz.UI.Resources.Settings {
         public static string Settings_PasswordsNoMatch {
             get {
                 return ResourceManager.GetString("Settings_PasswordsNoMatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Medium.
+        /// </summary>
+        public static string Settings_PasswordStrength_Medium {
+            get {
+                return ResourceManager.GetString("Settings_PasswordStrength_Medium", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Strong.
+        /// </summary>
+        public static string Settings_PasswordStrength_Strong {
+            get {
+                return ResourceManager.GetString("Settings_PasswordStrength_Strong", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Weak.
+        /// </summary>
+        public static string Settings_PasswordStrength_Weak {
+            get {
+                return ResourceManager.GetString("Settings_PasswordStrength_Weak", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Preserve file permissions.
+        /// </summary>
+        public static string Settings_PreservePermissions {
+            get {
+                return ResourceManager.GetString("Settings_PreservePermissions", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Maintains NTFS permissions and ownership. Disable only if importing to a different domain or standalone machine..
+        /// </summary>
+        public static string Settings_PreservePermissionsNote {
+            get {
+                return ResourceManager.GetString("Settings_PreservePermissionsNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Preserve ACLs and security descriptors when copying files.
+        /// </summary>
+        public static string Settings_PreservePermissionsTooltip {
+            get {
+                return ResourceManager.GetString("Settings_PreservePermissionsTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Product keys.
+        /// </summary>
+        public static string Settings_ProductKeys {
+            get {
+                return ResourceManager.GetString("Settings_ProductKeys", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Include Windows and Office product keys.
+        /// </summary>
+        public static string Settings_ProductKeysTooltip {
+            get {
+                return ResourceManager.GetString("Settings_ProductKeysTooltip", resourceCulture);
             }
         }
         
@@ -727,6 +1060,42 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à This is a domain (Active Directory) account. The password is managed by your organization and cannot be changed here..
+        /// </summary>
+        public static string Settings_SecurityADNote {
+            get {
+                return ResourceManager.GetString("Settings_SecurityADNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Failed to initialize security: {0}.
+        /// </summary>
+        public static string Settings_SecurityInitFailed {
+            get {
+                return ResourceManager.GetString("Settings_SecurityInitFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Security has been initialized..
+        /// </summary>
+        public static string Settings_SecurityInitialized {
+            get {
+                return ResourceManager.GetString("Settings_SecurityInitialized", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Security.
+        /// </summary>
+        public static string Settings_SecurityTitle {
+            get {
+                return ResourceManager.GetString("Settings_SecurityTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Show/hide password.
         /// </summary>
         public static string Settings_ShowHidePassword {
@@ -768,6 +1137,60 @@ namespace OpenWizz.UI.Resources.Settings {
         public static string Settings_ShowSystemProfilesTooltip {
             get {
                 return ResourceManager.GetString("Settings_ShowSystemProfilesTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Smart Features.
+        /// </summary>
+        public static string Settings_SmartFeatures {
+            get {
+                return ResourceManager.GetString("Settings_SmartFeatures", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Smart filter.
+        /// </summary>
+        public static string Settings_SmartFilter {
+            get {
+                return ResourceManager.GetString("Settings_SmartFilter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Automatically exclude temporary and cache files.
+        /// </summary>
+        public static string Settings_SmartFilterTooltip {
+            get {
+                return ResourceManager.GetString("Settings_SmartFilterTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à System essentials.
+        /// </summary>
+        public static string Settings_SystemEssentials {
+            get {
+                return ResourceManager.GetString("Settings_SystemEssentials", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Include system-level configuration data.
+        /// </summary>
+        public static string Settings_SystemEssentialsTooltip {
+            get {
+                return ResourceManager.GetString("Settings_SystemEssentialsTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Test Windows Hello.
+        /// </summary>
+        public static string Settings_TestWindowsHello {
+            get {
+                return ResourceManager.GetString("Settings_TestWindowsHello", resourceCulture);
             }
         }
         
@@ -880,6 +1303,24 @@ namespace OpenWizz.UI.Resources.Settings {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à VSS creates a consistent point-in-time snapshot of files, ensuring locked files (e.g. NTUSER.DAT) are captured correctly..
+        /// </summary>
+        public static string Settings_VssNote {
+            get {
+                return ResourceManager.GetString("Settings_VssNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Volume Shadow Copy (VSS).
+        /// </summary>
+        public static string Settings_VssTitle {
+            get {
+                return ResourceManager.GetString("Settings_VssTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Visit Website.
         /// </summary>
         public static string Settings_Website {
@@ -894,6 +1335,69 @@ namespace OpenWizz.UI.Resources.Settings {
         public static string Settings_WiFiIncludedNote {
             get {
                 return ResourceManager.GetString("Settings_WiFiIncludedNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Windows Hello.
+        /// </summary>
+        public static string Settings_WindowsHello {
+            get {
+                return ResourceManager.GetString("Settings_WindowsHello", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Available.
+        /// </summary>
+        public static string Settings_WindowsHelloAvailable {
+            get {
+                return ResourceManager.GetString("Settings_WindowsHelloAvailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Windows Hello lets you authenticate using facial recognition, fingerprint, or PIN as an alternative to a password. This requires Windows Hello to be configured in Windows Settings..
+        /// </summary>
+        public static string Settings_WindowsHelloDesc {
+            get {
+                return ResourceManager.GetString("Settings_WindowsHelloDesc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Windows Hello verification failed or was cancelled..
+        /// </summary>
+        public static string Settings_WindowsHelloFailed {
+            get {
+                return ResourceManager.GetString("Settings_WindowsHelloFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Not available.
+        /// </summary>
+        public static string Settings_WindowsHelloNotAvailable {
+            get {
+                return ResourceManager.GetString("Settings_WindowsHelloNotAvailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Windows Hello verification succeeded..
+        /// </summary>
+        public static string Settings_WindowsHelloSuccess {
+            get {
+                return ResourceManager.GetString("Settings_WindowsHelloSuccess", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Verify your identity for OpenWizz.
+        /// </summary>
+        public static string Settings_WindowsHelloVerifyMessage {
+            get {
+                return ResourceManager.GetString("Settings_WindowsHelloVerifyMessage", resourceCulture);
             }
         }
     }

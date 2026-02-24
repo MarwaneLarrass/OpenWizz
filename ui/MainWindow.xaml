@@ -416,17 +416,6 @@ WindowStartupLocation="CenterScreen"
 
                                         <!-- Advanced Features Buttons -->
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                            <Button x:Name="PreviewArchiveButton"
-                                                    Style="{DynamicResource SecondaryButton}"
-                                                    Click="PreviewArchive_Click"
-                                                    Margin="0,0,8,0"
-                                                    ToolTip="{res:Localized Import.Import_PreviewTooltip}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE8A6;" FontFamily="Segoe MDL2 Assets" FontSize="14" 
-                                                               VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{res:Localized Import.Import_Preview}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Button>
                                             <Button x:Name="VerifyArchiveButton"
                                                     Style="{DynamicResource SecondaryButton}"
                                                     Click="VerifyArchive_Click"
@@ -509,7 +498,11 @@ WindowStartupLocation="CenterScreen"
                                                                 <Border Background="{DynamicResource BackgroundBrush}" 
                                                                         CornerRadius="4" 
                                                                         Padding="8,6" 
-                                                                        Margin="0,0,0,4">
+                                                                        Margin="0,0,0,4"
+                                                                        Cursor="Hand"
+                                                                        BorderBrush="{DynamicResource BorderBrush}"
+                                                                        BorderThickness="0"
+                                                                        MouseLeftButtonDown="BatchEntry_Click">
                                                                     <Grid>
                                                                         <Grid.ColumnDefinitions>
                                                                             <ColumnDefinition Width="Auto"/>
@@ -531,6 +524,8 @@ WindowStartupLocation="CenterScreen"
                                                                         <TextBox Grid.Column="3" 
                                                                                  Text="{Binding TargetUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                                  Style="{DynamicResource ModernTextBox}"
+                                                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                 CaretBrush="{DynamicResource TextPrimaryBrush}"
                                                                                  FontSize="12"
                                                                                  Height="32"
                                                                                  VerticalAlignment="Center"
@@ -1189,108 +1184,457 @@ WindowStartupLocation="CenterScreen"
                                        Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                         </StackPanel>
 
-                        <!-- Network Drives -->
+                        <!-- ============================================================ -->
+                        <!-- Module 1: Network Drives -->
+                        <!-- ============================================================ -->
                         <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
-                                        Background="{DynamicResource PrimaryLightBrush}" Margin="0,0,16,0">
-                                    <TextBlock Text="&#xEC27;" FontFamily="Segoe MDL2 Assets" FontSize="22"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource PrimaryBrush}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="Network Drives" FontSize="15" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Export and restore mapped network drives (Z:, S:, etc.)" 
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Expander x:Name="NetworkDrivesExpander" IsExpanded="False">
+                                <Expander.Header>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
+                                                Background="{DynamicResource PrimaryLightBrush}" Margin="0,0,16,0">
+                                            <TextBlock Text="&#xEC27;" FontFamily="Segoe MDL2 Assets" FontSize="22"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="Network Drives" FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Export and restore mapped network drives (Z:, S:, etc.)" 
+                                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Margin="0,16,0,0">
+                                    <!-- Drive list -->
+                                    <Border Background="{DynamicResource BackgroundBrush}" CornerRadius="6"
+                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                            Padding="8" MinHeight="80" Margin="0,0,0,12">
+                                        <DataGrid x:Name="NetworkDrivesGrid" AutoGenerateColumns="False"
+                                                  IsReadOnly="True" HeadersVisibility="Column"
+                                                  CanUserAddRows="False" GridLinesVisibility="None" RowHeight="32"
+                                                  MaxHeight="200">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Letter" Binding="{Binding DriveLetter}" Width="60"/>
+                                                <DataGridTextColumn Header="UNC Path" Binding="{Binding RemotePath}" Width="*"/>
+                                                <DataGridTextColumn Header="Provider" Binding="{Binding ProviderName}" Width="180"/>
+                                                <DataGridCheckBoxColumn Header="Persistent" Binding="{Binding IsPersistent}" Width="80"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </Border>
+                                    <!-- Export / Import paths -->
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Folder:" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0"/>
+                                        <TextBox x:Name="NetDriveFolderBox" Grid.Column="1"
+                                                 Style="{DynamicResource ModernTextBox}"/>
+                                    </Grid>
+                                    <CheckBox x:Name="NetDriveDryRunCheck" Content="Dry-run (simulate only)" Margin="0,0,0,12"/>
+                                    <!-- Actions -->
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="NetDriveRefreshBtn" Style="{DynamicResource SecondaryButton}"
+                                                Margin="0,0,8,0" Click="NetDriveRefresh_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Refresh" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="NetDriveExportBtn" Style="{DynamicResource ModernButton}"
+                                                Margin="0,0,8,0" Click="NetDriveExport_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Export" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="NetDriveImportBtn" Style="{DynamicResource ModernButton}"
+                                                Click="NetDriveImport_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Import" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock x:Name="NetDriveStatusText" Text="" FontSize="12" Margin="0,8,0,0"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="Coming Soon" FontSize="11" FontStyle="Italic"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            </Grid>
+                            </Expander>
                         </Border>
 
-                        <!-- P2P Transfer -->
+                        <!-- ============================================================ -->
+                        <!-- Module 2: PC-to-PC Transfer -->
+                        <!-- ============================================================ -->
                         <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
-                                        Background="{DynamicResource PrimaryLightBrush}" Margin="0,0,16,0">
-                                    <TextBlock Text="&#xE968;" FontFamily="Segoe MDL2 Assets" FontSize="22"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource PrimaryBrush}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="PC-to-PC Transfer" FontSize="15" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Direct profile transfer between two computers over LAN" 
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Expander x:Name="P2PTransferExpander" IsExpanded="False">
+                                <Expander.Header>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
+                                                Background="{DynamicResource PrimaryLightBrush}" Margin="0,0,16,0">
+                                            <TextBlock Text="&#xE968;" FontFamily="Segoe MDL2 Assets" FontSize="22"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="PC-to-PC Transfer" FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Direct profile transfer between two computers over LAN" 
+                                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Margin="0,16,0,0">
+                                    <!-- Mode selector -->
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <RadioButton x:Name="P2PSendRadio" Grid.Column="0" GroupName="P2PMode"
+                                                     IsChecked="True" Checked="P2PMode_Changed">
+                                            <RadioButton.Template>
+                                                <ControlTemplate TargetType="RadioButton">
+                                                    <Border x:Name="Border" Background="{DynamicResource SurfaceBrush}"
+                                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="2"
+                                                            CornerRadius="6" Padding="12,10" Margin="0,0,8,0" Cursor="Hand">
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                            <TextBlock Text="&#xE898;" FontFamily="Segoe MDL2 Assets"
+                                                                       FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="Send (Source PC)" FontWeight="Medium"
+                                                                       VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource PrimaryLightBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </RadioButton.Template>
+                                        </RadioButton>
+                                        <RadioButton x:Name="P2PReceiveRadio" Grid.Column="1" GroupName="P2PMode"
+                                                     Checked="P2PMode_Changed">
+                                            <RadioButton.Template>
+                                                <ControlTemplate TargetType="RadioButton">
+                                                    <Border x:Name="Border" Background="{DynamicResource SurfaceBrush}"
+                                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="2"
+                                                            CornerRadius="6" Padding="12,10" Margin="8,0,0,0" Cursor="Hand">
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                            <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets"
+                                                                       FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="Receive (Target PC)" FontWeight="Medium"
+                                                                       VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource PrimaryLightBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </RadioButton.Template>
+                                        </RadioButton>
+                                    </Grid>
+
+                                    <!-- Send panel -->
+                                    <Border x:Name="P2PSendPanel" Visibility="Visible"
+                                            Background="{DynamicResource BackgroundBrush}" CornerRadius="6" Padding="12">
+                                        <StackPanel>
+                                            <TextBlock Text="Port:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="P2PPortBox" Text="58888" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                            <TextBlock Text="Profile username:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="P2PProfileUsernameBox" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                            <TextBlock x:Name="P2PConnectionInfo" Text="" FontSize="12" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource PrimaryBrush}" Margin="0,0,0,8"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button x:Name="P2PStartServerBtn" Style="{DynamicResource ModernButton}"
+                                                        Margin="0,0,8,0" Click="P2PStartServer_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="Start Server" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="P2PSendProfileBtn" Style="{StaticResource SquareSuccessButton}"
+                                                        IsEnabled="False" Click="P2PSendProfile_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE898;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="Send Profile" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Receive panel -->
+                                    <Border x:Name="P2PReceivePanel" Visibility="Collapsed"
+                                            Background="{DynamicResource BackgroundBrush}" CornerRadius="6" Padding="12">
+                                        <StackPanel>
+                                            <TextBlock Text="Server IP:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="P2PServerIPBox" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                            <TextBlock Text="Port:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="P2PRecvPortBox" Text="58888" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                            <TextBlock Text="Password:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <PasswordBox x:Name="P2PPasswordBox" Height="40" Padding="12,10" FontSize="14"
+                                                         Background="{DynamicResource SurfaceBrush}"
+                                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                                         BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,0,8"/>
+                                            <TextBlock Text="Destination folder:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="P2PTargetPathBox" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button x:Name="P2PConnectBtn" Style="{DynamicResource ModernButton}"
+                                                        Margin="0,0,8,0" Click="P2PConnect_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE703;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="Connect" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="P2PReceiveBtn" Style="{StaticResource SquareSuccessButton}"
+                                                        IsEnabled="False" Click="P2PReceive_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="Receive Profile" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Progress -->
+                                    <Border x:Name="P2PProgressPanel" Visibility="Collapsed"
+                                            Background="{DynamicResource BackgroundBrush}" CornerRadius="6" Padding="12" Margin="0,12,0,0">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock x:Name="P2PProgressText" Text="0%" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <TextBlock x:Name="P2PSpeedText" Text="" HorizontalAlignment="Right"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </Grid>
+                                            <ProgressBar x:Name="P2PProgressBar" Style="{DynamicResource ModernProgressBar}"
+                                                         Value="0" Maximum="100"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock x:Name="P2PStatusText" Text="" FontSize="12" Margin="0,8,0,0"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="Coming Soon" FontSize="11" FontStyle="Italic"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            </Grid>
+                            </Expander>
                         </Border>
 
-                        <!-- Registry Migration -->
+                        <!-- ============================================================ -->
+                        <!-- Module 3: Registry Migration & SID Translation -->
+                        <!-- ============================================================ -->
                         <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
-                                        Background="{DynamicResource PrimaryLightBrush}" Margin="0,0,16,0">
-                                    <TextBlock Text="&#xEDA2;" FontFamily="Segoe MDL2 Assets" FontSize="22"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource PrimaryBrush}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="Registry Migration" FontSize="15" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Advanced registry hive migration and SID translation" 
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Expander x:Name="RegistryMigrationExpander" IsExpanded="False">
+                                <Expander.Header>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
+                                                Background="{DynamicResource PrimaryLightBrush}" Margin="0,0,16,0">
+                                            <TextBlock Text="&#xEDA2;" FontFamily="Segoe MDL2 Assets" FontSize="22"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="Registry Migration" FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Advanced registry hive migration and SID translation" 
+                                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Margin="0,16,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                            <TextBlock Text="NTUSER.DAT path:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="RegHivePathBox" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                            <TextBlock Text="Source SID:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="RegSourceSidBox" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                            <TextBlock Text="Target SID:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="RegTargetSidBox" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                            <TextBlock Text="New profile path (optional):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="RegNewProfilePathBox" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                            <TextBlock Text="Options:" FontSize="13" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                            <CheckBox x:Name="RegDryRunCheck" Content="Dry-run (simulate only)" Margin="0,0,0,8"/>
+                                            <CheckBox x:Name="RegAclCheck" IsChecked="True" Content="Update ACLs" Margin="0,0,0,8"/>
+                                            <CheckBox x:Name="RegProfileListCheck" IsChecked="True" Content="Register in ProfileList" Margin="0,0,0,8"/>
+                                            <CheckBox x:Name="RegAlignFoldersCheck" IsChecked="True" Content="Align KnownFolders" Margin="0,0,0,8"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <!-- Progress -->
+                                    <Grid Margin="0,8,0,8">
+                                        <TextBlock x:Name="RegProgressText" Text="" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBlock x:Name="RegProgressPercent" Text="" HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    </Grid>
+                                    <ProgressBar x:Name="RegProgressBar" Style="{DynamicResource ModernProgressBar}"
+                                                 Value="0" Maximum="100" Margin="0,0,0,12"/>
+                                    <!-- Actions -->
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="RegMigrateBtn" Style="{DynamicResource ModernButton}"
+                                                Margin="0,0,8,0" Click="RegMigrate_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Migrate SIDs" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="RegVerifyBtn" Style="{DynamicResource SecondaryButton}"
+                                                Margin="0,0,8,0" Click="RegVerify_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Verify Folders" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="RegCleanupBtn" Style="{DynamicResource SecondaryButton}"
+                                                Click="RegCleanup_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE894;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Cleanup Mount" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock x:Name="RegStatusText" Text="" FontSize="12" Margin="0,8,0,0"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="Coming Soon" FontSize="11" FontStyle="Italic"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            </Grid>
+                            </Expander>
                         </Border>
 
-                        <!-- Transwiz Migration -->
+                        <!-- ============================================================ -->
+                        <!-- Module 4: Transwiz Compatibility -->
+                        <!-- ============================================================ -->
                         <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
-                                        Background="{DynamicResource PrimaryLightBrush}" Margin="0,0,16,0">
-                                    <TextBlock Text="&#xE8AB;" FontFamily="Segoe MDL2 Assets" FontSize="22"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource PrimaryBrush}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="Transwiz Compatibility" FontSize="15" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Import profiles from Transwiz format (.transwiz)" 
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Expander x:Name="TranswizExpander" IsExpanded="False">
+                                <Expander.Header>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
+                                                Background="{DynamicResource PrimaryLightBrush}" Margin="0,0,16,0">
+                                            <TextBlock Text="&#xE8AB;" FontFamily="Segoe MDL2 Assets" FontSize="22"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="Transwiz Compatibility" FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Import profiles from Transwiz format (.transwiz)" 
+                                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Margin="0,16,0,0">
+                                    <!-- Archive selection -->
+                                    <TextBlock Text="Archive file (.transwiz):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="TranswizArchiveBox" Grid.Column="0" Style="{DynamicResource ModernTextBox}" Margin="0,0,8,0"/>
+                                        <Button Grid.Column="1" Content="Browse" Style="{DynamicResource SecondaryButton}"
+                                                Click="TranswizBrowse_Click"/>
+                                    </Grid>
+                                    <TextBlock Text="Password (if encrypted):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <PasswordBox x:Name="TranswizPasswordBox" Height="40" Padding="12,10" FontSize="14"
+                                                 Background="{DynamicResource SurfaceBrush}"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                 BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,0,8"/>
+                                    <TextBlock Text="Target username:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="TranswizTargetUserBox" Style="{DynamicResource ModernTextBox}" Margin="0,0,0,8"/>
+                                    <!-- Archive info panel -->
+                                    <Border x:Name="TranswizInfoPanel" Visibility="Collapsed"
+                                            Background="{DynamicResource BackgroundBrush}" CornerRadius="6"
+                                            BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="2"
+                                            Padding="12" Margin="0,0,0,12">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Source User" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock x:Name="TranswizSourceUserText" Text="-" FontSize="14" FontWeight="Bold"
+                                                           Foreground="{DynamicResource PrimaryBrush}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="Format" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock x:Name="TranswizFormatText" Text="-" FontSize="14" FontWeight="Bold"
+                                                           Foreground="{DynamicResource PrimaryBrush}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Registry" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock x:Name="TranswizRegistryText" Text="-" FontSize="14" FontWeight="Bold"
+                                                           Foreground="{DynamicResource PrimaryBrush}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <!-- Options -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <CheckBox x:Name="TranswizRegistryCheck" IsChecked="True" Content="Restore Registry" Margin="0,0,16,0"/>
+                                        <CheckBox x:Name="TranswizSidCheck" IsChecked="True" Content="Translate SIDs" Margin="0,0,16,0"/>
+                                        <CheckBox x:Name="TranswizMergeCheck" Content="Merge with existing"/>
+                                    </StackPanel>
+                                    <!-- Progress -->
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBlock x:Name="TranswizProgressText" Text="" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </Grid>
+                                    <ProgressBar x:Name="TranswizProgressBar" Style="{DynamicResource ModernProgressBar}"
+                                                 Value="0" Maximum="100" Margin="0,0,0,12"/>
+                                    <!-- Actions -->
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="TranswizValidateBtn" Style="{DynamicResource SecondaryButton}"
+                                                Margin="0,0,8,0" Click="TranswizValidate_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Validate" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="TranswizImportBtn" Style="{DynamicResource ModernButton}"
+                                                IsEnabled="False" Click="TranswizImport_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Import" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock x:Name="TranswizStatusText" Text="" FontSize="12" Margin="0,8,0,0"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="Coming Soon" FontSize="11" FontStyle="Italic"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            </Grid>
+                            </Expander>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>

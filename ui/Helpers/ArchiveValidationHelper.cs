@@ -53,14 +53,14 @@ public static class ArchiveValidationHelper
         }
 
         // Check for .wzcr recovery key header (OpenWizz CryptoEngine format)
+        // This covers ALL archive formats (.wizz.zst, .wizz.7z, .7z …)
         if (File.Exists(archivePath + ".wzcr"))
         {
             return true;
         }
 
-        // 7z archives may be encrypted
-        var extension = Path.GetExtension(archivePath).ToLowerInvariant();
-        return extension == ".7z" || 
+        // Fallback: older 7-zip archives without a .wzcr sidecar are also encrypted
+        return archivePath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase) ||
                archivePath.EndsWith(".wizz.7z", StringComparison.OrdinalIgnoreCase);
     }
 

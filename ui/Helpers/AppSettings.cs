@@ -152,6 +152,27 @@ public class AppSettings
         /// </summary>
         public bool PreserveAcl { get; set; } = true;
 
+        // =====================================================================
+        // Security Configuration
+        // =====================================================================
+
+        /// <summary>
+        /// PBKDF2-SHA256 hash of the application password (base64).
+        /// Never stores the plain-text password.
+        /// </summary>
+        public string? PasswordHash { get; set; }
+
+        /// <summary>
+        /// Whether the user has completed initial security setup.
+        /// </summary>
+        public bool SecurityInitialized { get; set; } = false;
+
+        /// <summary>
+        /// Whether Windows Hello biometric auth is enabled as an
+        /// alternative to the password.
+        /// </summary>
+        public bool WindowsHelloEnabled { get; set; } = false;
+
         /// <summary>
         /// Last window width
         /// </summary>

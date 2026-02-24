@@ -1105,10 +1105,19 @@ namespace {
             const size_t lastSlash = pathStr.find_last_of(L"\\/");
             if (lastSlash != std::wstring::npos && lastSlash + 1 < pathStr.length()) {
                 std::wstring regUsername = pathStr.substr(lastSlash + 1);
-                
-                if (_wcsicmp(regUsername.c_str(), username.c_str()) == 0) {
+
+                // Match exact username OR username.SUFFIX (e.g., user.MDORLY)
+                bool matches = (_wcsicmp(regUsername.c_str(), username.c_str()) == 0);
+                if (!matches && regUsername.length() > username.length() &&
+                    _wcsnicmp(regUsername.c_str(), username.c_str(), username.length()) == 0 &&
+                    regUsername[username.length()] == L'.') {
+                    matches = true;
+                }
+
+                if (matches) {
                     foundSids.emplace_back(sidName.data());
-                    OwLog::Debug(L"Found SID in registry: " + std::wstring(sidName.data()), 
+                    OwLog::Debug(L"Found SID in registry: " + std::wstring(sidName.data())
+                        + L" (" + regUsername + L")", 
                         L"ScanProfileListRegistry");
                 }
             }

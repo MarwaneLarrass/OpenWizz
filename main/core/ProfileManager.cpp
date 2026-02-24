@@ -22,6 +22,7 @@
 #include "../header/UserAccountManager.hpp"
 #include "../header/UserManifest.hpp"
 #include "../header/SmartFilter.hpp"
+#include "../header/ShellFolderRedirection.hpp"
 #include "../header/MigrationReportGenerator.hpp"
 
 #include <memory>
@@ -1122,6 +1123,14 @@ namespace MigrationTool {
             if (!importResult.targetSid.empty()) {
                 ReportProgress(22, L"Registering profile path...");
 
+                // CRITICAL FIX: Clean up orphaned ProfileList entries that
+                // point to the same folder but belong to a different (old) SID.
+                // Without this, ProfSvc detects the conflict and creates a
+                // .COMPUTERNAME suffixed folder (e.g., user.MDORLY).
+                CleanupConflictingProfileEntries(
+                    importResult.targetSid,
+                    profilePath.wstring());
+
                 // Create the target directory first to claim the path
                 std::filesystem::create_directories(profilePath);
 
@@ -1144,6 +1153,16 @@ namespace MigrationTool {
             // Wait for profile initialization (now safe - path is registered)
             ReportProgress(25, L"Waiting for profile...");
             Sleep(2000);
+
+            // CRITICAL FIX: Verify that no .SUFFIX folder was created.
+            // If ProfSvc still created a .COMPUTERNAME folder despite our
+            // cleanup, detect and repair it now before copying any files.
+            if (!importResult.targetSid.empty()) {
+                if (!VerifyAndFixProfilePath(importResult.targetSid, profilePath.wstring())) {
+                    OwLog::Warn(L"Profile path verification detected issues - attempting to continue", L"Import");
+                    importResult.warnings.emplace_back(L"Profile path may have .COMPUTERNAME suffix - check C:\\Users");
+                }
+            }
 
             OwLog::Success(L"Profile path: " + profilePath.wstring(), L"Import");
 
@@ -1227,7 +1246,131 @@ namespace MigrationTool {
                 OwLog::Error(L"User WILL experience 'Accès refusé' error on login!", L"Import");
             }
 
-            ReportProgress(60, L"Files restored");
+            // ================================================================
+            // CRITICAL FIX: Redirect shell folder paths in NTUSER.DAT
+            // Without this, Start Menu, Desktop, Documents etc. still
+            // reference the OLD profile path (e.g. C:\Users\OldUser).
+            // This causes the "first time login" experience and missing
+            // Start Menu items.
+            // ================================================================
+            ReportProgress(60, L"Redirecting shell folders...");
+            {
+                std::wstring ntuserHivePath = profilePath.wstring() + L"\\NTUSER.DAT";
+
+                if (std::filesystem::exists(ntuserHivePath)) {
+                    ProfileFolderMigration::MigrationOptions migOpts;
+                    migOpts.sourceProfilePath = hasManifest ? manifest.originalProfilePath : L"";
+                    migOpts.targetProfilePath = profilePath.wstring();
+                    migOpts.sourceUsername = hasManifest ? manifest.username : L"";
+                    migOpts.targetUsername = targetUser;
+                    migOpts.redirectShellFolders = true;
+                    migOpts.updateEnvironment = true;
+                    migOpts.createFolders = true;
+                    migOpts.preserveNetworkRedirections = true;
+
+                    auto migResult = ProfileFolderMigration::MigrateFoldersOffline(
+                        ntuserHivePath, migOpts);
+
+                    if (migResult.success) {
+                        OwLog::Success(std::format(L"Shell folders redirected: {}/{} folders updated",
+                            migResult.shellResult.foldersRedirected,
+                            migResult.shellResult.foldersProcessed), L"Import");
+
+                        if (migResult.environmentUpdated) {
+                            OwLog::Success(L"Environment variables updated (TEMP, TMP)", L"Import");
+                        }
+                    } else {
+                        OwLog::Warn(L"Shell folder redirection failed: " + migResult.errorMessage, L"Import");
+                        OwLog::Warn(L"Start Menu and shell folders may not display correctly", L"Import");
+                        importResult.warnings.emplace_back(L"Shell folder redirection failed - Start Menu may not work");
+                    }
+                } else {
+                    OwLog::Warn(L"NTUSER.DAT not found - cannot redirect shell folders", L"Import");
+                }
+            }
+
+            // ================================================================
+            // CRITICAL FIX: Patch Start Menu layout databases
+            // The start2.bin / start.bin (StartMenuExperienceHost) and
+            // CloudStore databases may reference the old profile path.
+            // Patching ensures pinned apps and tiles appear correctly.
+            // ================================================================
+            ReportProgress(62, L"Patching Start Menu layout...");
+            {
+                std::wstring oldProfilePath = hasManifest ? manifest.originalProfilePath : L"";
+                std::wstring newProfilePath = profilePath.wstring();
+
+                if (!oldProfilePath.empty() && oldProfilePath != newProfilePath) {
+                    // Patch start.bin / start2.bin (binary path replacement)
+                    std::vector<std::wstring> startBinPaths = {
+                        newProfilePath + L"\\AppData\\Local\\Packages\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\LocalState\\start2.bin",
+                        newProfilePath + L"\\AppData\\Local\\Packages\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\LocalState\\start.bin"
+                    };
+
+                    for (const auto& startBin : startBinPaths) {
+                        if (!std::filesystem::exists(startBin)) continue;
+
+                        try {
+                            // Read the binary file
+                            std::ifstream ifs(startBin, std::ios::binary);
+                            std::vector<char> data((std::istreambuf_iterator<char>(ifs)),
+                                                    std::istreambuf_iterator<char>());
+                            ifs.close();
+
+                            // Build wide-char and UTF-8 search/replace buffers
+                            // start.bin/start2.bin store paths in UTF-16LE
+                            std::wstring oldLower = oldProfilePath;
+                            std::wstring newLower = newProfilePath;
+
+                            bool modified = false;
+                            const size_t oldBytes = oldProfilePath.size() * sizeof(wchar_t);
+                            const size_t newBytes = newProfilePath.size() * sizeof(wchar_t);
+
+                            // Only do in-place replace if sizes match (safe binary patch)
+                            if (oldBytes == newBytes) {
+                                auto* rawOld = reinterpret_cast<const char*>(oldProfilePath.c_str());
+                                auto* rawNew = reinterpret_cast<const char*>(newProfilePath.c_str());
+
+                                for (size_t i = 0; i + oldBytes <= data.size(); ++i) {
+                                    if (std::memcmp(data.data() + i, rawOld, oldBytes) == 0) {
+                                        std::memcpy(data.data() + i, rawNew, newBytes);
+                                        modified = true;
+                                    }
+                                }
+                            }
+
+                            if (modified) {
+                                std::ofstream ofs(startBin, std::ios::binary | std::ios::trunc);
+                                ofs.write(data.data(), static_cast<std::streamsize>(data.size()));
+                                ofs.close();
+                                OwLog::Success(L"Patched Start Menu layout: " + startBin, L"Import");
+                            }
+                        } catch (const std::exception& e) {
+                            OwLog::Warn(L"Failed to patch Start Menu layout: " +
+                                std::wstring(e.what(), e.what() + strlen(e.what())), L"Import");
+                        }
+                    }
+
+                    // Delete CloudStore cache so Windows rebuilds it at next logon
+                    // with the correct paths from the registry
+                    std::wstring cloudStorePath = newProfilePath +
+                        L"\\AppData\\Local\\Microsoft\\Windows\\CloudStore";
+                    if (std::filesystem::exists(cloudStorePath)) {
+                        try {
+                            std::filesystem::remove_all(cloudStorePath);
+                            OwLog::Success(L"CloudStore cache cleared - will rebuild on logon", L"Import");
+                        } catch (...) {
+                            OwLog::Warn(L"Could not clear CloudStore cache", L"Import");
+                        }
+                    }
+
+                    OwLog::Success(L"Start Menu layout patching complete", L"Import");
+                } else {
+                    OwLog::Info(L"Skipping Start Menu patching (same profile path or no manifest)", L"Import");
+                }
+            }
+
+            ReportProgress(64, L"Shell folders and Start Menu configured");
 
             // ================================================================
             // STEP 5: INTEGRITY VERIFICATION (CRITICAL)

@@ -214,6 +214,8 @@
   </ItemDefinitionGroup>
   <!-- CLI-specific source files only (shared code comes from OpenWizz.Core.lib) -->
   <ItemGroup>
+    <ClCompile Include="core\UserManifest_Manifest.cpp" />
+    <ClCompile Include="core\UserManifest_Serialization.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="core\Types.cpp" />
     <ClCompile Include="core\AdvancedFeatures.cpp" />
@@ -274,5 +276,3 @@
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>
-
-

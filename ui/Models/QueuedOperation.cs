@@ -19,8 +19,8 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-namespace OpenWizz.UI.Models
-{
+namespace OpenWizz.UI.Models;
+
     /// <summary>
     /// Type of queued operation
     /// </summary>
@@ -55,11 +55,11 @@ namespace OpenWizz.UI.Models
     public abstract class QueuedOperation : INotifyPropertyChanged
     {
         // Pre-frozen brushes for thread safety - created once and reused
-        private static readonly SolidColorBrush PendingBrush = CreateFrozenBrush(Color.FromRgb(100, 116, 139));
-        private static readonly SolidColorBrush InProgressBrush = CreateFrozenBrush(Color.FromRgb(59, 130, 246));
-        private static readonly SolidColorBrush CompletedBrush = CreateFrozenBrush(Color.FromRgb(34, 197, 94));
-        private static readonly SolidColorBrush FailedBrush = CreateFrozenBrush(Color.FromRgb(239, 68, 68));
-        private static readonly SolidColorBrush CancelledBrush = CreateFrozenBrush(Color.FromRgb(251, 191, 36));
+        private static readonly SolidColorBrush _pendingBrush = CreateFrozenBrush(Color.FromRgb(100, 116, 139));
+        private static readonly SolidColorBrush _inProgressBrush = CreateFrozenBrush(Color.FromRgb(59, 130, 246));
+        private static readonly SolidColorBrush _completedBrush = CreateFrozenBrush(Color.FromRgb(34, 197, 94));
+        private static readonly SolidColorBrush _failedBrush = CreateFrozenBrush(Color.FromRgb(239, 68, 68));
+        private static readonly SolidColorBrush _cancelledBrush = CreateFrozenBrush(Color.FromRgb(251, 191, 36));
 
         private static SolidColorBrush CreateFrozenBrush(Color color)
         {
@@ -208,12 +208,12 @@ namespace OpenWizz.UI.Models
         /// </summary>
         public Brush StatusColor => Status switch
         {
-            OperationStatus.Pending => PendingBrush,
-            OperationStatus.InProgress => InProgressBrush,
-            OperationStatus.Completed => CompletedBrush,
-            OperationStatus.Failed => FailedBrush,
-            OperationStatus.Cancelled => CancelledBrush,
-            _ => PendingBrush
+            OperationStatus.Pending => _pendingBrush,
+            OperationStatus.InProgress => _inProgressBrush,
+            OperationStatus.Completed => _completedBrush,
+            OperationStatus.Failed => _failedBrush,
+            OperationStatus.Cancelled => _cancelledBrush,
+            _ => _pendingBrush
         };
 
         /// <summary>
@@ -239,7 +239,7 @@ namespace OpenWizz.UI.Models
         /// <summary>
         /// Whether the operation can be cancelled
         /// </summary>
-        public bool CanCancel => Status == OperationStatus.Pending || Status == OperationStatus.InProgress;
+        public bool CanCancel => Status is OperationStatus.Pending or OperationStatus.InProgress;
         
         /// <summary>
         /// Whether the operation completed successfully
@@ -309,16 +309,16 @@ namespace OpenWizz.UI.Models
         public event PropertyChangedEventHandler? PropertyChanged;
 
         // Pre-allocated PropertyChangedEventArgs for high-frequency properties to reduce allocations
-        private static readonly PropertyChangedEventArgs StatusArgs = new(nameof(Status));
-        private static readonly PropertyChangedEventArgs StatusTextArgs = new(nameof(StatusText));
-        private static readonly PropertyChangedEventArgs StatusIconArgs = new(nameof(StatusIcon));
-        private static readonly PropertyChangedEventArgs StatusIconMdl2Args = new(nameof(StatusIconMdl2));
-        private static readonly PropertyChangedEventArgs StatusColorArgs = new(nameof(StatusColor));
-        private static readonly PropertyChangedEventArgs CanCancelArgs = new(nameof(CanCancel));
-        private static readonly PropertyChangedEventArgs IsCompletedArgs = new(nameof(IsCompleted));
-        private static readonly PropertyChangedEventArgs IsFailedArgs = new(nameof(IsFailed));
-        private static readonly PropertyChangedEventArgs IsInProgressArgs = new(nameof(IsInProgress));
-        private static readonly PropertyChangedEventArgs ProgressArgs = new(nameof(Progress));
+        private static readonly PropertyChangedEventArgs _statusArgs = new(nameof(Status));
+        private static readonly PropertyChangedEventArgs _statusTextArgs = new(nameof(StatusText));
+        private static readonly PropertyChangedEventArgs _statusIconArgs = new(nameof(StatusIcon));
+        private static readonly PropertyChangedEventArgs _statusIconMdl2Args = new(nameof(StatusIconMdl2));
+        private static readonly PropertyChangedEventArgs _statusColorArgs = new(nameof(StatusColor));
+        private static readonly PropertyChangedEventArgs _canCancelArgs = new(nameof(CanCancel));
+        private static readonly PropertyChangedEventArgs _isCompletedArgs = new(nameof(IsCompleted));
+        private static readonly PropertyChangedEventArgs _isFailedArgs = new(nameof(IsFailed));
+        private static readonly PropertyChangedEventArgs _isInProgressArgs = new(nameof(IsInProgress));
+        private static readonly PropertyChangedEventArgs _progressArgs = new(nameof(Progress));
 
         /// <summary>
         /// Batch notify all status-related property changes in a single UI dispatch.
@@ -331,15 +331,15 @@ namespace OpenWizz.UI.Models
 
             void RaiseAll()
             {
-                handler(this, StatusArgs);
-                handler(this, StatusTextArgs);
-                handler(this, StatusIconArgs);
-                handler(this, StatusIconMdl2Args);
-                handler(this, StatusColorArgs);
-                handler(this, CanCancelArgs);
-                handler(this, IsCompletedArgs);
-                handler(this, IsFailedArgs);
-                handler(this, IsInProgressArgs);
+                handler(this, _statusArgs);
+                handler(this, _statusTextArgs);
+                handler(this, _statusIconArgs);
+                handler(this, _statusIconMdl2Args);
+                handler(this, _statusColorArgs);
+                handler(this, _canCancelArgs);
+                handler(this, _isCompletedArgs);
+                handler(this, _isFailedArgs);
+                handler(this, _isInProgressArgs);
             }
 
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
@@ -363,7 +363,7 @@ namespace OpenWizz.UI.Models
             if (handler == null) return;
 
             // Use pre-allocated args for Progress to avoid allocation in hot path
-            var args = propertyName == nameof(Progress) ? ProgressArgs : new PropertyChangedEventArgs(propertyName);
+            var args = propertyName == nameof(Progress) ? _progressArgs : new PropertyChangedEventArgs(propertyName);
 
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
             if (dispatcher == null || dispatcher.CheckAccess())
@@ -387,16 +387,21 @@ namespace OpenWizz.UI.Models
         /// Username of the profile to export
         /// </summary>
         public string Username { get; set; } = string.Empty;
-        
+
         /// <summary>
         /// Destination path for the export (can be null until queue starts)
         /// </summary>
         public string? DestinationPath { get; set; }
-        
+
         /// <summary>
         /// Size of the profile in bytes
         /// </summary>
         public long ProfileSize { get; set; }
+
+        /// <summary>
+        /// Optional archive encryption password (null = no encryption)
+        /// </summary>
+        public string? ArchivePassword { get; set; }
 
         /// <inheritdoc/>
         public override OperationType Type => OperationType.Export;
@@ -439,29 +444,26 @@ namespace OpenWizz.UI.Models
         {
             get
             {
-                var items = new List<string>(4);
-                items.Add("All folders");
-                items.Add("AppData");
-                
+                var loc = OpenWizz.UI.Resources.LocalizationManager.Instance;
+                var parts = new List<string>(3);
+
                 if (HasDestination)
                 {
-                    items.Add($"? {System.IO.Path.GetFileName(DestinationPath)}");
+                    parts.Add(DestinationPath!);
                 }
-                
-                return string.Join(" • ", items);
+                else
+                {
+                    parts.Add(loc["Queue.Queue_DestinationNotSet"]);
+                }
+
+                return string.Join(" • ", parts);
             }
         }
 
         /// <summary>
         /// Human-readable profile size text - matches ImportOperation's ArchiveSizeText
         /// </summary>
-        public string ArchiveSizeText
-        {
-            get
-            {
-                return ProfileSizeText;
-            }
-        }
+        public string ArchiveSizeText => ProfileSizeText;
 
         /// <summary>
         /// Human-readable profile size text
@@ -506,6 +508,12 @@ namespace OpenWizz.UI.Models
         /// NOT the archive encryption password.
         /// </summary>
         public string? AccountPassword { get; set; }
+
+        /// <summary>
+        /// Password to decrypt the archive (encryption password set at export time).
+        /// Null means the archive is not password-protected.
+        /// </summary>
+        public string? ArchivePassword { get; set; }
 
         // Import options with default values
         /// <summary>Restore Documents folder</summary>
@@ -616,7 +624,6 @@ namespace OpenWizz.UI.Models
                 if (RestoreRegistry) count++;
                 if (RestoreWiFiProfiles) count++;
                 return count;
+                    }
+                }
             }
-        }
-    }
-}

@@ -33,7 +33,7 @@ public partial class MainWindow
     {
         var dialog = new OpenFileDialog
         {
-            Title = L("Dialog.SelectArchive"),
+            Title = L("Shared.Dialog_SelectArchive"),
             Filter = Helpers.ArchiveSettings.FileFilter,
             Multiselect = true,
             CheckFileExists = true
@@ -74,8 +74,8 @@ public partial class MainWindow
         if (_batchEntries.Count > 0)
         {
             var result = ThemedMessageBoxWindow.Show(
-                L("Message.ClearPending", _batchEntries.Count),
-                L("Message.Confirm"),
+                L("Shared.Message_ClearPending", _batchEntries.Count),
+                L("Shared.Message_Confirm"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
                 this);
@@ -84,7 +84,7 @@ public partial class MainWindow
             {
                 _batchEntries.Clear();
                 UpdateBatchUI();
-                SetStatus(L("Queue.Cleared"), false);
+                SetStatus(L("Shared.Queue_Cleared"), false);
             }
         }
     }
@@ -152,6 +152,88 @@ public partial class MainWindow
         {
             SetStatus(L("Import.BatchFileCount", _batchEntries.Count), false);
         }
+    }
+
+    /// <summary>
+    /// Click handler for batch entry rows - populates main import form with selected entry
+    /// </summary>
+    private void BatchEntry_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not Models.BatchImportEntry entry)
+        {
+            return;
+        }
+
+        SelectBatchEntry(entry);
+    }
+
+    /// <summary>
+    /// Selects a batch entry and populates the main import form fields
+    /// </summary>
+    private void SelectBatchEntry(Models.BatchImportEntry entry)
+    {
+        _selectedBatchEntry = entry;
+
+        // Populate main import form
+        if (ImportArchiveBox is not null)
+        {
+            ImportArchiveBox.Text = entry.FilePath;
+        }
+
+        if (NewAccountNameBox is not null)
+        {
+            NewAccountNameBox.Text = entry.TargetUsername;
+        }
+
+        // Highlight selected entry in the list
+        UpdateBatchEntryHighlights();
+    }
+
+    /// <summary>
+    /// Updates visual highlights on batch entries to show which one is selected
+    /// </summary>
+    private void UpdateBatchEntryHighlights()
+    {
+        if (BatchFilesItemsControl is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < BatchFilesItemsControl.Items.Count; i++)
+        {
+            if (BatchFilesItemsControl.ItemContainerGenerator.ContainerFromIndex(i) is ContentPresenter cp)
+            {
+                var border = FindVisualChild<Border>(cp);
+                if (border is not null)
+                {
+                    bool isSelected = BatchFilesItemsControl.Items[i] == _selectedBatchEntry;
+                    border.BorderBrush = isSelected
+                        ? (System.Windows.Media.Brush)FindResource("PrimaryBrush")
+                        : (System.Windows.Media.Brush)FindResource("BorderBrush");
+                    border.BorderThickness = isSelected
+                        ? new Thickness(2)
+                        : new Thickness(0);
+                }
+            }
+        }
+    }
+
+    private static T? FindVisualChild<T>(System.Windows.DependencyObject parent) where T : System.Windows.DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T typedChild)
+            {
+                return typedChild;
+            }
+            var result = FindVisualChild<T>(child);
+            if (result is not null)
+            {
+                return result;
+            }
+        }
+        return null;
     }
 
     #endregion

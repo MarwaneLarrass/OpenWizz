@@ -136,7 +136,7 @@ public partial class MainWindow
 
         private void BrowseImportArchive_Click(object sender, RoutedEventArgs e)
         {
-            var selectedPath = ProfileSelectionDialog.ShowDialog(L("Dialog.SelectProfileArchive"));
+            var selectedPath = ProfileSelectionDialog.ShowDialog(L("Shared.Dialog_SelectArchive"));
             
             if (!string.IsNullOrEmpty(selectedPath))
             {
@@ -152,27 +152,26 @@ public partial class MainWindow
                 var archivePath = ImportArchiveBox?.Text?.Trim();
                 if (string.IsNullOrEmpty(archivePath))
                 {
-                    ShowWarning(L("Validation.PleaseSelectArchive"));
+                    ShowWarning(L("Shared.Validation_PleaseSelectArchive"));
                     return;
                 }
 
                 // Validate using ArchiveSettings (supports both .wizz folders and .wizz.zst files)
                 if (!ArchiveSettings.IsValidArchive(archivePath))
                 {
-                    ShowWarning(L("Validation.ArchiveNotFound"));
+                    ShowWarning(L("Shared.Validation_ArchiveNotFound"));
                     return;
                 }
 
-                // Detect if archive is password protected (7z format check)
-                string? password = !string.IsNullOrEmpty(_importArchivePassword) 
-                    ? _importArchivePassword 
+                // Use already-entered password, or detect if archive is encrypted and prompt
+                string? password = !string.IsNullOrEmpty(_importArchivePassword)
+                    ? _importArchivePassword
                     : null;
-                    
-                if (password is null &&
-                    (archivePath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase) ||
-                     archivePath.EndsWith(".wizz.7z", StringComparison.OrdinalIgnoreCase)))
+
+                // IsArchiveEncrypted checks for .wzcr sidecar file, covering ALL formats
+                // (.wizz.zst, .wizz.7z, .7z) - do not rely on file extension alone
+                if (password is null && ArchiveValidationHelper.IsArchiveEncrypted(archivePath))
                 {
-                    // Show password input dialog
                     var passwordDialog = new PasswordInputDialog(Path.GetFileName(archivePath))
                     {
                         Owner = this
@@ -181,6 +180,7 @@ public partial class MainWindow
                     if (passwordDialog.ShowDialog() == true)
                     {
                         password = passwordDialog.Password;
+                        _importArchivePassword = password; // keep for re-use
                     }
                     else
                     {
@@ -193,7 +193,7 @@ public partial class MainWindow
                 var selectedUser = GetSelectedImportUser();
                 if (string.IsNullOrEmpty(selectedUser))
                 {
-                    ShowWarning(L("Validation.PleaseSelectTargetUser"));
+                    ShowWarning(L("Shared.Validation_PleaseSelectTargetUser"));
                     return;
                 }
 
@@ -206,7 +206,7 @@ public partial class MainWindow
                     
                     if (mergeResult?.Cancelled == true)
                     {
-                        UpdateImportStatus(L("Status.OperationCancelled"));
+                        UpdateImportStatus(L("Shared.Operation_Cancelled"));
                         return;
                     }
                     
@@ -224,7 +224,7 @@ public partial class MainWindow
             catch (Exception ex)
             {
                 Debug.WriteLine($"Error adding import to queue: {ex.Message}");
-                _dialogService?.ShowError($"{L("Error.AddToQueueFailed")}: {ex.Message}");
+                _dialogService?.ShowError($"{L("Shared.Error_AddToQueueFailed")}: {ex.Message}");
             }
         }
 
@@ -263,7 +263,8 @@ public partial class MainWindow
                     ArchivePath = archivePath,
                     TargetUsername = targetUsername,
                     ArchiveSize = archiveSize,
-                    AccountPassword = accountPassword,  // Set the account password
+                    ArchivePassword = password,         // Archive decryption password
+                    AccountPassword = accountPassword,  // Windows session password
                     RestoreDocuments = ImportDocumentsCheck?.IsChecked ?? true,
                     RestoreDesktop = ImportDesktopCheck?.IsChecked ?? true,
                     RestoreDownloads = ImportDownloadsCheck?.IsChecked ?? true,
@@ -284,6 +285,9 @@ public partial class MainWindow
                     targetUsername,
                     archiveSize,
                     importOperation);
+
+                AppendLog($"Import queued: {Path.GetFileName(archivePath)} → {targetUsername}" +
+                    (fullImport ? " (1:1 Mode)" : ""));
 
                 var archiveName = Path.GetFileName(archivePath);
                 var statusMessage = $"{L("Shared.Status_AddedToQueue")}: {archiveName} → {targetUsername}" +
@@ -463,9 +467,6 @@ public partial class MainWindow
                 {
                     ImportArchiveBox.Text = file;
                     SetStatus($"Archive loaded: {Path.GetFileName(file)}", false);
-                    
-                    // Auto-show preview
-                    ShowArchivePreview_Click(sender, new RoutedEventArgs());
                 }
                 else
                 {
@@ -481,6 +482,12 @@ public partial class MainWindow
 
         private void NewAccountNameBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            // Sync account name back to selected batch entry
+            if (_selectedBatchEntry is not null && NewAccountNameBox is not null)
+            {
+                _selectedBatchEntry.TargetUsername = NewAccountNameBox.Text;
+            }
+
             UpdateImportButtonState();
         }
 
@@ -514,7 +521,7 @@ public partial class MainWindow
         private void RefreshUsersButton_Click(object sender, RoutedEventArgs e)
         {
             LoadImportTargetUsers();
-            SetStatus(L("Status.Ready"), false);
+            SetStatus(L("Shared.Status_Ready"), false);
             UpdateImportButtonState();
         }
 
@@ -666,10 +673,8 @@ public partial class MainWindow
             }
             
             AddImportToQueueButton.IsEnabled = hasValidArchive && hasValidUser;
-            
+
             // Update advanced feature button states (with null checks)
-            if (PreviewArchiveButton != null)
-                PreviewArchiveButton.IsEnabled = hasValidArchive;
             if (VerifyArchiveButton != null)
                 VerifyArchiveButton.IsEnabled = hasValidArchive;
         }
@@ -677,25 +682,6 @@ public partial class MainWindow
         #endregion
 
         #region Advanced Features Event Handlers
-
-        private async void PreviewArchive_Click(object sender, RoutedEventArgs e)
-        {
-            var archivePath = ImportArchiveBox?.Text?.Trim();
-            if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
-            {
-                ShowWarning(L("Import.Import_SelectArchiveFirst"));
-                return;
-            }
-
-            try
-            {
-                await ArchivePreviewDialog.ShowPreviewAsync(this, archivePath);
-            }
-            catch (Exception ex)
-            {
-                ShowError(string.Format(L("Import.Import_PreviewFailed"), ex.Message));
-            }
-        }
 
         private async void VerifyArchive_Click(object sender, RoutedEventArgs e)
         {

@@ -211,6 +211,13 @@ You are about to permanently delete all data for user '{0}'.
 
 Are you absolutely sure?</value>
   </data>
+  <data name="Profiles_DeleteMultipleConfirm2" xml:space="preserve">
+    <value>⚠️ FINAL WARNING
+
+You are about to permanently delete {0} user profiles.
+
+Are you absolutely sure?</value>
+  </data>
   <data name="Profiles_DeleteProfileFinal" xml:space="preserve">
     <value>Confirm Deletion</value>
   </data>

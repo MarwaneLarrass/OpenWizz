@@ -39,9 +39,6 @@
   <data name="Import_ArchiveIntegrity" xml:space="preserve">
     <value>Archive Integrity</value>
   </data>
-  <data name="Import_ArchivePreview" xml:space="preserve">
-    <value>Archive Preview</value>
-  </data>
   <data name="Import_ArchiveSize" xml:space="preserve">
     <value>Archive Size</value>
   </data>
@@ -155,12 +152,6 @@
   </data>
   <data name="Import_Presets_Quick" xml:space="preserve">
     <value>Quick</value>
-  </data>
-  <data name="Import_Preview" xml:space="preserve">
-    <value>Preview</value>
-  </data>
-  <data name="Import_PreviewTooltip" xml:space="preserve">
-    <value>Preview archive contents</value>
   </data>
   <data name="Import_Ready" xml:space="preserve">
     <value>Ready</value>
@@ -365,10 +356,6 @@ Failed: {1}</value>
   <data name="Import_ArchiveNotExist" xml:space="preserve">
     <value>The selected archive file does not exist.</value>
   </data>
-  <data name="Import_PreviewFailed" xml:space="preserve">
-    <value>Failed to preview archive:
-{0}</value>
-  </data>
   <data name="Import_VerifyFailed" xml:space="preserve">
     <value>Failed to verify archive:
 {0}</value>
@@ -536,5 +523,8 @@ Failed: {1}</value>
   </data>
   <data name="Import_BatchMissingUsernames" xml:space="preserve">
     <value>{0} archive(s) are missing a target username. Please fill in all usernames.</value>
+  </data>
+  <data name="Import_PasswordSetForArchive_Duplicate[1]" xml:space="preserve">
+    <value>Password set for archive decryption</value>
   </data>
 </root>

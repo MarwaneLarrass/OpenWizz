@@ -468,4 +468,100 @@
   <data name="Settings_PreservePermissionsNote" xml:space="preserve">
     <value>Behält NTFS-Berechtigungen und Eigentümer bei. Nur deaktivieren, wenn in eine andere Domäne oder auf einen eigenständigen Rechner importiert wird.</value>
   </data>
+  <data name="Settings_AutoRepairTooltip" xml:space="preserve">
+    <value>Windows Store-Apps nach dem Import automatisch reparieren</value>
+  </data>
+  <data name="Settings_AppDataLocalTooltip" xml:space="preserve">
+    <value>Beziehen Sie den Ordner „AppData\Local“ in den Export ein</value>
+  </data>
+  <data name="Settings_AppDataLocalLowTooltip" xml:space="preserve">
+    <value>Beziehen Sie den Ordner „AppData\LocalLow“ in den Export ein</value>
+  </data>
+  <data name="Settings_OneDriveTooltip" xml:space="preserve">
+    <value>Beziehen Sie den OneDrive-Ordner in den Export ein</value>
+  </data>
+  <data name="Settings_HiddenFoldersTooltip" xml:space="preserve">
+    <value>Beziehen Sie versteckte Ordner in den Export ein</value>
+  </data>
+  <data name="Settings_SmartFilterTooltip" xml:space="preserve">
+    <value>Temporäre und Cache-Dateien automatisch ausschließen</value>
+  </data>
+  <data name="Settings_ProductKeysTooltip" xml:space="preserve">
+    <value>Fügen Sie Windows- und Office-Produktschlüssel hinzu</value>
+  </data>
+  <data name="Settings_InstalledDriversTooltip" xml:space="preserve">
+    <value>Integrieren Sie installierte Treiberpakete</value>
+  </data>
+  <data name="Settings_SystemEssentialsTooltip" xml:space="preserve">
+    <value>Beziehen Sie Konfigurationsdaten auf Systemebene ein</value>
+  </data>
+  <data name="Settings_NetworkDrivesTooltip" xml:space="preserve">
+    <value>Schließen Sie zugeordnete Netzwerklaufwerksbuchstaben und UNC-Pfade ein</value>
+  </data>
+  <data name="Settings_FullCopyModeTooltip" xml:space="preserve">
+    <value>Deaktivieren Sie alle Ausschlüsse für eine 1:1-Profilkopie</value>
+  </data>
+  <data name="Settings_EnableVssTooltip" xml:space="preserve">
+    <value>Verwenden Sie Volume Shadow Copy, um während des Exports sicher auf gesperrte Dateien zuzugreifen</value>
+  </data>
+  <data name="Settings_PreservePermissionsTooltip" xml:space="preserve">
+    <value>Behalten Sie ACLs und Sicherheitsbeschreibungen beim Kopieren von Dateien bei</value>
+  </data>
+  <data name="Settings_SecurityTitle" xml:space="preserve">
+    <value>Sicherheit</value>
+  </data>
+  <data name="Settings_SecurityADNote" xml:space="preserve">
+    <value>Dies ist ein Domänenkonto (Active Directory). Das Passwort wird von Ihrer Organisation verwaltet und kann hier nicht geändert werden.</value>
+  </data>
+  <data name="Settings_SecurityInitialized" xml:space="preserve">
+    <value>Die Sicherheit wurde initialisiert.</value>
+  </data>
+  <data name="Settings_SecurityInitFailed" xml:space="preserve">
+    <value>Sicherheit konnte nicht initialisiert werden: {0}</value>
+  </data>
+  <data name="Settings_InitializeSecurity" xml:space="preserve">
+    <value>Sicherheit initialisieren</value>
+  </data>
+  <data name="Settings_ChangePassword" xml:space="preserve">
+    <value>Kennwort ändern</value>
+  </data>
+  <data name="Settings_PasswordMinLength" xml:space="preserve">
+    <value>Mindestens 8 Zeichen erforderlich.</value>
+  </data>
+  <data name="Settings_PasswordStrength_Weak" xml:space="preserve">
+    <value>Schwach</value>
+  </data>
+  <data name="Settings_PasswordStrength_Medium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="Settings_PasswordStrength_Strong" xml:space="preserve">
+    <value>Stark</value>
+  </data>
+  <data name="Settings_WindowsHello" xml:space="preserve">
+    <value>Windows Hallo</value>
+  </data>
+  <data name="Settings_WindowsHelloDesc" xml:space="preserve">
+    <value>Mit Windows Hello können Sie sich anstelle eines Kennworts mithilfe von Gesichtserkennung, Fingerabdruck oder PIN authentifizieren. Dazu muss Windows Hello in den Windows-Einstellungen konfiguriert werden.</value>
+  </data>
+  <data name="Settings_EnableWindowsHello" xml:space="preserve">
+    <value>Aktivieren Sie die Windows Hello-Authentifizierung</value>
+  </data>
+  <data name="Settings_TestWindowsHello" xml:space="preserve">
+    <value>Testen Sie Windows Hello</value>
+  </data>
+  <data name="Settings_WindowsHelloAvailable" xml:space="preserve">
+    <value>Verfügbar</value>
+  </data>
+  <data name="Settings_WindowsHelloNotAvailable" xml:space="preserve">
+    <value>Nicht verfügbar</value>
+  </data>
+  <data name="Settings_WindowsHelloVerifyMessage" xml:space="preserve">
+    <value>Überprüfen Sie Ihre Identität für OpenWizz</value>
+  </data>
+  <data name="Settings_WindowsHelloSuccess" xml:space="preserve">
+    <value>Die Windows Hello-Überprüfung war erfolgreich.</value>
+  </data>
+  <data name="Settings_WindowsHelloFailed" xml:space="preserve">
+    <value>Die Windows Hello-Überprüfung ist fehlgeschlagen oder wurde abgebrochen.</value>
+  </data>
 </root>

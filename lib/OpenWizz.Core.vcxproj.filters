@@ -96,6 +96,12 @@
     <ClCompile Include="..\main\core\UserAccountProfileSetup.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
+    <ClCompile Include="..\main\core\UserManifest_Manifest.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\main\core\UserManifest_Serialization.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
     <ClCompile Include="..\main\core\UserManifest.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>

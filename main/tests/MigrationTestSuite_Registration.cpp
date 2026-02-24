@@ -340,6 +340,17 @@ namespace MigrationTool::Tests {
             true
         });
 
+        RegisterTest({
+            L"GPSVC_SuffixedFolderDetection",
+            L"Detects and repairs .COMPUTERNAME suffixed profile folders (e.g., user.MDORLY)",
+            TestCategory::Security,
+            TestSeverity::Critical,
+            [this]() { return Test_GPSVC_SuffixedFolderDetection(); },
+            nullptr, nullptr,
+            {L"gpsvc", L"rootcause", L"suffix", L"profilelist"},
+            true
+        });
+
         // Interop Contract Tests
         RegisterTest({
             L"Interop_StructSize_NativeMigrationConfig",

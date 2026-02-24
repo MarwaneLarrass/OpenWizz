@@ -39,9 +39,6 @@
   <data name="Import_ArchiveIntegrity" xml:space="preserve">
     <value>Intégrité de l'archive</value>
   </data>
-  <data name="Import_ArchivePreview" xml:space="preserve">
-    <value>Aperçu de l'archive</value>
-  </data>
   <data name="Import_ArchiveSize" xml:space="preserve">
     <value>Taille de l'archive</value>
   </data>
@@ -155,12 +152,6 @@
   </data>
   <data name="Import_Presets_Quick" xml:space="preserve">
     <value>Rapide</value>
-  </data>
-  <data name="Import_Preview" xml:space="preserve">
-    <value>Aperçu</value>
-  </data>
-  <data name="Import_PreviewTooltip" xml:space="preserve">
-    <value>Aperçu du contenu de l'archive</value>
   </data>
   <data name="Import_Ready" xml:space="preserve">
     <value>Prêt</value>
@@ -365,10 +356,6 @@ Réussies : {0}
   <data name="Import_ArchiveNotExist" xml:space="preserve">
     <value>Le fichier archive sélectionné n'existe pas.</value>
   </data>
-  <data name="Import_PreviewFailed" xml:space="preserve">
-    <value>Échec de l'aperçu de l'archive :
-{0}</value>
-  </data>
   <data name="Import_VerifyFailed" xml:space="preserve">
     <value>Échec de la vérification de l'archive :
 {0}</value>
@@ -498,9 +485,6 @@ Réussies : {0}
   <data name="Import_InvalidArchiveFormat" xml:space="preserve">
     <value>Veuillez déposer un fichier d'archive valide (.zip, .wizz ou .7z)</value>
   </data>
-  <data name="Import_PasswordSetForArchive" xml:space="preserve">
-    <value>Mot de passe défini pour l'archive</value>
-  </data>
   <data name="Import_NewAccount" xml:space="preserve">
     <value>Nouveau compte</value>
   </data>
@@ -539,5 +523,8 @@ Réussies : {0}
   </data>
   <data name="Import_PasswordSetForArchive" xml:space="preserve">
     <value>Mot de passe défini pour le déchiffrement de l'archive</value>
+  </data>
+  <data name="Import_PasswordSetForArchive_Duplicate[1]" xml:space="preserve">
+    <value>Mot de passe défini pour le décryptage des archives</value>
   </data>
 </root>

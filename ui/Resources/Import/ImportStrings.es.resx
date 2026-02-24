@@ -39,9 +39,6 @@
   <data name="Import_ArchiveIntegrity" xml:space="preserve">
     <value>Integridad del Archivo</value>
   </data>
-  <data name="Import_ArchivePreview" xml:space="preserve">
-    <value>Vista Previa del Archivo</value>
-  </data>
   <data name="Import_ArchiveSize" xml:space="preserve">
     <value>Tamaño del Archivo</value>
   </data>
@@ -149,12 +146,6 @@
   </data>
   <data name="Import_Presets_Quick" xml:space="preserve">
     <value>Rápido</value>
-  </data>
-  <data name="Import_Preview" xml:space="preserve">
-    <value>Vista Previa</value>
-  </data>
-  <data name="Import_PreviewTooltip" xml:space="preserve">
-    <value>Ver contenido del archivo</value>
   </data>
   <data name="Import_Ready" xml:space="preserve">
     <value>Listo</value>
@@ -354,10 +345,6 @@ Archivos: {1}, Directorios: {2}</value>
   <data name="Import_Pictures" xml:space="preserve">
     <value>Imágenes</value>
   </data>
-  <data name="Import_PreviewFailed" xml:space="preserve">
-    <value>Error al previsualizar el archivo:
-{0}</value>
-  </data>
   <data name="Import_PresetComplete" xml:space="preserve">
     <value>Completo</value>
   </data>
@@ -526,5 +513,20 @@ Compresión: {1}</value>
   </data>
   <data name="Import_BatchMissingUsernames" xml:space="preserve">
     <value>{0} archivo(s) no tienen nombre de usuario destino. Complete todos los nombres.</value>
+  </data>
+  <data name="Import_EstimateLessThanSecond" xml:space="preserve">
+    <value>&lt; 1 segundo</value>
+  </data>
+  <data name="Import_EstimateSeconds" xml:space="preserve">
+    <value>~ {0} segundos</value>
+  </data>
+  <data name="Import_EstimateMinutes" xml:space="preserve">
+    <value>~ {0} minutos</value>
+  </data>
+  <data name="Import_EstimateHours" xml:space="preserve">
+    <value>~ {0} horas</value>
+  </data>
+  <data name="Import_PasswordSetForArchive_Duplicate[1]" xml:space="preserve">
+    <value>Contraseña establecida para descifrar archivos</value>
   </data>
 </root>

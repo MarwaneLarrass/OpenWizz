@@ -39,13 +39,13 @@ public partial class MainWindow
             try
             {
                 System.Diagnostics.Debug.WriteLine("[MainWindow] RefreshProfilesAsync started");
-                SetStatus(L("Status.Scanning"), true);
+                SetStatus(L("Shared.Status_Scanning"), true);
 
                 if (_coreApi is null)
                 {
                     System.Diagnostics.Debug.WriteLine("[MainWindow] CoreApi is null");
                     SetStatus(L(StringConstants.MessageError), false, true);
-                    ShowError(L("Message.CoreApiNotInitialized"));
+                    ShowError(L("Shared.Message_CoreApiNotInitialized"));
                     return;
                 }
 
@@ -70,7 +70,7 @@ public partial class MainWindow
                 if (error is not null)
                 {
                     SetStatus(L(StringConstants.MessageError) + ": " + error.Message, false, true);
-                    ShowError(L("Message.ExportFailed", error.Message));
+                    ShowError(L("Shared.Message_ExportFailed", error.Message));
                     _allProfiles = [];
                     return;
                 }
@@ -80,7 +80,7 @@ public partial class MainWindow
 
                 if (_allProfiles.Count == 0)
                 {
-                    SetStatus(L("Message.NoProfiles"), false, true);
+                    SetStatus(L("Shared.Message_NoProfiles"), false, true);
                 }
                 else
                 {
@@ -106,7 +106,7 @@ public partial class MainWindow
                         }
                     });
                     
-                    SetStatus(L("Status.Found", _allProfiles.Count) + " - " + L("Status.CalculatingSizes"), true);
+                    SetStatus(L("Shared.Status_Found", _allProfiles.Count) + " - " + L("Shared.Status_CalculatingSizes"), true);
 
                     // Start background size calculation
                     await CalculateSizesInBackgroundAsync();
@@ -243,7 +243,9 @@ public partial class MainWindow
         {
             if (TotalProfilesText is null || ActiveProfilesText is null || 
                 DomainProfilesText is null || TotalSizeText is null)
+            {
                 return;
+            }
 
             TotalProfilesText.Text = _allProfiles.Count.ToString();
             ActiveProfilesText.Text = _allProfiles.Count(p => p.IsActive).ToString();
@@ -270,29 +272,29 @@ public partial class MainWindow
             
             // First confirmation - warning about what will be deleted
             var firstConfirmResult = ThemedMessageBoxWindow.Show(
-                L("Profiles.DeleteMultipleConfirm1", count, totalSize, usernames),
-                L("Profiles.DeleteProfile"),
+                L("Profiles.Profiles_DeleteConfirmMultiple", count),
+                L("Profiles.Profiles_DeleteProfile"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
                 this);
-            
+
             if (firstConfirmResult != MessageBoxResult.Yes)
             {
-                SetStatus(L("Status.OperationCancelled"), false);
+                SetStatus(L("Shared.Operation_Cancelled"), false);
                 return;
             }
-            
+
             // Second confirmation - extra warning for multiple profiles
             var secondConfirmResult = ThemedMessageBoxWindow.Show(
-                L("Profiles.DeleteMultipleConfirm2", count),
-                L("Profiles.DeleteProfileFinal"),
+                L("Profiles.Profiles_DeleteMultipleConfirm2", count),
+                L("Profiles.Profiles_DeleteProfileFinal"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Stop,
                 this);
-            
+
             if (secondConfirmResult != MessageBoxResult.Yes)
             {
-                SetStatus(L("Status.OperationCancelled"), false);
+                SetStatus(L("Shared.Operation_Cancelled"), false);
                 return;
             }
             
@@ -305,7 +307,7 @@ public partial class MainWindow
             {
                 try
                 {
-                    SetStatus(L("Profiles.Deleting", profile.Username), true);
+                    SetStatus(L("Profiles.Profiles_DeletingProfile", profile.Username), true);
                     
                     var result = await Task.Run(() => _coreApi?.DeleteProfile(profile.Username));
                     
@@ -329,18 +331,18 @@ public partial class MainWindow
             // Show result
             if (failCount == 0)
             {
-                ShowSuccess(L("Profiles.DeleteMultipleSuccess", successCount));
-                SetStatus(L("Profiles.DeleteMultipleSuccess", successCount), false);
+                ShowSuccess(L("Profiles.Profiles_DeleteComplete", successCount));
+                SetStatus(L("Profiles.Profiles_DeleteComplete", successCount), false);
             }
             else if (successCount > 0)
             {
-                ShowWarning(L("Profiles.DeleteMultiplePartial", successCount, failCount));
-                SetStatus(L("Profiles.DeleteMultiplePartial", successCount, failCount), false, true);
+                ShowWarning(L("Profiles.Profiles_DeletePartial", successCount, failCount));
+                SetStatus(L("Profiles.Profiles_DeletePartial", successCount, failCount), false, true);
             }
             else
             {
-                ShowError(L("Profiles.DeleteMultipleFailed", failCount));
-                SetStatus(L("Profiles.DeleteMultipleFailed", failCount), false, true);
+                ShowError(L("Profiles.Profiles_DeleteFailed", failCount, ""));
+                SetStatus(L("Profiles.Profiles_DeleteFailed", failCount, ""), false, true);
             }
             
             // Refresh the profile list
@@ -366,7 +368,7 @@ public partial class MainWindow
                 }
                 else
                 {
-                    var errorMsg = result?.ErrorMessage ?? L("Status.Unknown");
+                    var errorMsg = result?.ErrorMessage ?? L("Shared.Status_Unknown");
                     ShowError(L(StringConstants.ProfilesDeleteFailed, username, errorMsg));
                     SetStatus(L(StringConstants.ProfilesDeleteFailed, username, errorMsg), false, true);
                 }

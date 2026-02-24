@@ -295,4 +295,11 @@ Estás a punto de eliminar permanentemente todos los datos del usuario «{0}».
   <data name="Profiles_DeleteProfileFinal" xml:space="preserve">
     <value>Confirmar eliminación</value>
   </data>
+  <data name="Profiles_DeleteMultipleConfirm2" xml:space="preserve">
+    <value>⚠️ ADVERTENCIA FINAL
+
+Estás a punto de eliminar permanentemente {0} perfiles de usuario.
+
+¿Estás absolutamente seguro?</value>
+  </data>
 </root>

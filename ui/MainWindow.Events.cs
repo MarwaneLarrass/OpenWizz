@@ -146,9 +146,20 @@ public partial class MainWindow
 
             try
             {
+                // Prompt for archive encryption password before adding to queue
+                var encryptionResult = Views.PasswordPromptDialog.ShowDialog(this);
+                if (encryptionResult.Cancelled)
+                {
+                    return;
+                }
+
+                string? archivePassword = encryptionResult.EnableEncryption
+                    ? encryptionResult.GetPasswordString()
+                    : null;
+
                 int addedCount = 0;
                 int alreadyInQueueCount = 0;
-                
+
                 foreach (var profile in _selectedProfiles)
                 {
                     // Check if already in queue
@@ -161,7 +172,9 @@ public partial class MainWindow
                     _queueManager?.AddExportOperation(
                         profile.Username, 
                         null,
-                        profile.ProfileSize);
+                        profile.ProfileSize,
+                        archivePassword);
+                    AppendLog($"Export queued: {profile.Username} ({profile.FormattedSize})");
                     addedCount++;
                 }
                 

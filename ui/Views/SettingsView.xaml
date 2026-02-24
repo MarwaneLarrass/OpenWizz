@@ -134,6 +134,7 @@ Background="{DynamicResource BackgroundBrush}">
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- Import Settings -->
@@ -834,7 +835,153 @@ Background="{DynamicResource BackgroundBrush}">
                     </Border>
                 </StackPanel>
             </Border>
-            <Border Grid.Column="0" Grid.Row="3" Grid.ColumnSpan="2"
+
+            <!-- Security — Password Setup -->
+            <Border Grid.Column="0" Grid.Row="3"
+                    Background="{DynamicResource SurfaceBrush}"
+                    CornerRadius="8" Padding="20" Margin="0,0,8,16">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                                   Foreground="{DynamicResource PrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{res:Localized Settings.Settings_SecurityTitle}" FontSize="18" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </StackPanel>
+
+                    <!-- AD Account Banner (shown when domain account) -->
+                    <Border x:Name="AdAccountBanner" Background="#1E3A5F" CornerRadius="4"
+                            Padding="10" Margin="0,0,0,12" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7EE;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                                       Foreground="#60A5FA" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{res:Localized Settings.Settings_SecurityADNote}"
+                                       FontSize="12" Foreground="#60A5FA" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Security already initialized banner -->
+                    <Border x:Name="SecurityInitializedBanner" Background="#0D3320" CornerRadius="4"
+                            Padding="10" Margin="0,0,0,12" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                                       Foreground="#10B981" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="SecurityInitializedText"
+                                       Text="{res:Localized Settings.Settings_SecurityInitialized}"
+                                       FontSize="12" Foreground="#10B981"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Password fields -->
+                    <StackPanel x:Name="PasswordPanel">
+                        <TextBlock Text="{res:Localized Settings.Settings_Password}" FontWeight="Medium"
+                                   Margin="0,0,0,6" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <PasswordBox x:Name="SecurityPasswordBox" MaxLength="128"
+                                     PasswordChanged="SecurityPasswordBox_PasswordChanged"
+                                     Background="{DynamicResource SurfaceBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"
+                                     BorderThickness="1" Padding="10,8" FontSize="14"/>
+
+                        <!-- Password strength indicator -->
+                        <Grid x:Name="PasswordStrengthGrid" Margin="0,6,0,0" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ProgressBar x:Name="PasswordStrengthBar" Grid.Column="0"
+                                         Height="4" Minimum="0" Maximum="100" Value="0"
+                                         Foreground="#EF4444" Background="{DynamicResource BorderBrush}"/>
+                            <TextBlock x:Name="PasswordStrengthText" Grid.Column="1"
+                                       FontSize="11" Margin="8,0,0,0"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </Grid>
+                        <TextBlock Text="{res:Localized Settings.Settings_PasswordMinLength}"
+                                   FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,12"/>
+
+                        <TextBlock Text="{res:Localized Settings.Settings_ConfirmPassword}" FontWeight="Medium"
+                                   Margin="0,0,0,6" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <PasswordBox x:Name="SecurityConfirmPasswordBox" MaxLength="128"
+                                     PasswordChanged="SecurityConfirmPasswordBox_PasswordChanged"
+                                     Background="{DynamicResource SurfaceBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"
+                                     BorderThickness="1" Padding="10,8" FontSize="14"/>
+
+                        <!-- Match indicator -->
+                        <TextBlock x:Name="PasswordMatchText" FontSize="11"
+                                   Margin="0,4,0,12" Visibility="Collapsed"/>
+
+                        <!-- Initialize / Change button -->
+                        <Button x:Name="InitSecurityButton"
+                                Content="{res:Localized Settings.Settings_InitializeSecurity}"
+                                Style="{DynamicResource SuccessButton}"
+                                Click="InitSecurity_Click"
+                                IsEnabled="False"
+                                Margin="0,4,0,0" Padding="16,10"
+                                HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Security — Windows Hello -->
+            <Border Grid.Column="1" Grid.Row="3"
+                    Background="{DynamicResource SurfaceBrush}"
+                    CornerRadius="8" Padding="20" Margin="8,0,0,16">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <TextBlock Text="&#xEB68;" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                                   Foreground="{DynamicResource PrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{res:Localized Settings.Settings_WindowsHello}" FontSize="18" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </StackPanel>
+
+                    <!-- Availability status -->
+                    <Border x:Name="WindowsHelloStatusBorder" Background="{DynamicResource BackgroundBrush}"
+                            CornerRadius="6" Padding="12" Margin="0,0,0,16">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="WindowsHelloStatusIcon" Grid.Column="0"
+                                       Text="&#xE783;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                       Foreground="#F59E0B" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Grid.Column="1" Text="Windows Hello"
+                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="WindowsHelloStatusText" Grid.Column="2"
+                                       Text="{res:Localized Settings.Settings_WindowsHelloNotAvailable}"
+                                       FontSize="11" Foreground="#F59E0B" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Enable / disable toggle -->
+                    <CheckBox x:Name="WindowsHelloCheck"
+                              Content="{res:Localized Settings.Settings_EnableWindowsHello}"
+                              Style="{StaticResource DarkCheckBox}" IsEnabled="False"
+                              Checked="WindowsHelloCheck_Changed"
+                              Unchecked="WindowsHelloCheck_Changed"/>
+
+                    <!-- Test button -->
+                    <Button x:Name="TestWindowsHelloButton"
+                            Content="{res:Localized Settings.Settings_TestWindowsHello}"
+                            Style="{DynamicResource SecondaryButton}"
+                            Click="TestWindowsHello_Click"
+                            IsEnabled="False"
+                            Margin="0,12,0,0" Padding="16,10"
+                            HorizontalAlignment="Left"/>
+
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,16,0,12"/>
+
+                    <Border Background="#1E3A5F" CornerRadius="4" Padding="8">
+                        <TextBlock Text="{res:Localized Settings.Settings_WindowsHelloDesc}"
+                                   FontSize="12" Foreground="#60A5FA" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="0" Grid.Row="4" Grid.ColumnSpan="2"
                     Background="{DynamicResource SurfaceBrush}" 
                     CornerRadius="8" Padding="20">
                 <Grid>

@@ -1,5 +1,5 @@
 // ============================================================================
-// ImportViewModel.Advanced.cs - Advanced features (Preview, Verify, Conflicts)
+// ImportViewModel.Advanced.cs - Advanced features (Verify, Conflicts)
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // This file is part of OpenWizz.
@@ -31,49 +31,6 @@ namespace OpenWizz.UI.ViewModels;
 public partial class ImportViewModel
 {
     private readonly AdvancedArchiveService _advancedService = new();
-
-    #region Preview Archive Command
-
-    [RelayCommand(CanExecute = nameof(CanPreviewArchive))]
-    private async Task PreviewArchiveAsync()
-    {
-        if (string.IsNullOrWhiteSpace(ArchivePath))
-        {
-            _dialogService.ShowWarning(_loc["Import.Import_SelectArchiveFirst"]);
-            return;
-        }
-
-        if (!File.Exists(ArchivePath))
-        {
-            _dialogService.ShowWarning(_loc["Import.Import_ArchiveNotExist"]);
-            return;
-        }
-
-        try
-        {
-            StatusText = _loc["Shared.Status_Preparing"];
-
-            await ArchivePreviewDialog.ShowPreviewAsync(
-                Application.Current.MainWindow, 
-                ArchivePath);
-
-            StatusText = _loc["Shared.Status_Ready"];
-        }
-        catch (Exception ex)
-        {
-            StatusText = $"{_loc["Shared.Common_Error"]}: {ex.Message}";
-            _dialogService.ShowError(string.Format(_loc["Import.Import_PreviewFailed"], ex.Message));
-        }
-    }
-
-    private bool CanPreviewArchive()
-    {
-        return !string.IsNullOrWhiteSpace(ArchivePath) && 
-               File.Exists(ArchivePath) &&
-               !IsImporting;
-    }
-
-    #endregion
 
     #region Verify Archive Command
 

@@ -90,61 +90,6 @@ namespace OpenWizz.UI.Interop
 
         #endregion
 
-        #region Archive Preview
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        public struct ExportedPreviewSummary
-        {
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
-            public string ArchivePath;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-            public string ArchiveType;
-            public ulong ArchiveSize;
-            public ulong UncompressedSize;
-            public double CompressionRatio;
-            public int TotalEntries;
-            public int FileCount;
-            public int DirectoryCount;
-            public int IsEncrypted;
-            public int IsValid;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
-            public string ProfileName;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
-            public string ErrorMessage;
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        public struct ExportedPreviewEntry
-        {
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
-            public string Path;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-            public string Name;
-            public int Type;
-            public ulong Size;
-            public ulong CompressedSize;
-            public long ModifiedTime;
-            public int IsEncrypted;
-        }
-
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int ArchivePreview_GetQuickSummary(
-            [MarshalAs(UnmanagedType.LPWStr)] string archivePath,
-            out ExportedPreviewSummary summary);
-
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int ArchivePreview_GetEntries(
-            [MarshalAs(UnmanagedType.LPWStr)] string archivePath,
-            [Out] ExportedPreviewEntry[] entries,
-            int maxEntries,
-            out int actualCount);
-
-        [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-        public static extern int ArchivePreview_RequiresPassword(
-            [MarshalAs(UnmanagedType.LPWStr)] string archivePath);
-
-        #endregion
-
         #region Incremental Backup
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

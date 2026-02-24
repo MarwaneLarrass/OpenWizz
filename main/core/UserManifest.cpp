@@ -16,6 +16,8 @@
 #include <wincrypt.h>
 #include <VersionHelpers.h>
 #include <algorithm>
+#include <ranges>
+#include <filesystem>
 #include <locale>
 #include <codecvt>
 #include <iomanip>
@@ -1048,971 +1050,278 @@ namespace MigrationTool {
         
         OwLog::Success(L"Profile registered in registry: " + username + L" -> " + profilePath, L"RegisterProfileInRegistry");
         logger->Success(L"Profile registration complete", L"RegisterProfileInRegistry");
-        
+
         return true;
     }
 
     // =========================================================================
-    // Enhanced Manifest Functions
+    // CleanupConflictingProfileEntries - Remove orphaned SID entries
     // =========================================================================
 
-    UserManifest UserManifestManager::CreateFromUserWithIntegrity(
-        const std::wstring& username,
-        const std::wstring& stagingPath,
-        const ExportSettings& settings)
+    /// <summary>
+    /// Scans ProfileList for SID entries (other than targetSid) whose
+    /// ProfileImagePath points to the same folder as targetProfilePath.
+    /// Removes those orphaned entries so ProfSvc won't see a conflict
+    /// and create a .COMPUTERNAME suffixed directory.
+    /// </summary>
+    bool CleanupConflictingProfileEntries(
+        const std::wstring& targetSid,
+        const std::wstring& targetProfilePath)
     {
-        // Start with basic manifest
-        UserManifest manifest = CreateFromUser(username);
-        manifest.settings = settings;
-        
-        // Calculate integrity for each folder
-        std::wstring filesPath = stagingPath;
-        if (!filesPath.empty() && filesPath.back() != L'\\') {
-            filesPath += L'\\';
-        }
-        filesPath += L"Files\\";
+        auto* logger = OpLogger::UserAccount();
+        logger->Info(L"Scanning for conflicting ProfileList entries...", L"CleanupConflicting");
+        logger->Debug(L"  Target SID: " + targetSid, L"CleanupConflicting");
+        logger->Debug(L"  Target path: " + targetProfilePath, L"CleanupConflicting");
 
-        const std::vector<std::pair<std::wstring, bool>> folders = {
-            {L"Documents", settings.includeDocuments},
-            {L"Desktop", settings.includeDesktop},
-            {L"Downloads", settings.includeDownloads},
-            {L"Pictures", settings.includePictures},
-            {L"Videos", settings.includeVideos},
-            {L"Music", settings.includeMusic},
-            {L"AppData\\Roaming", settings.includeAppDataRoaming},
-            {L"AppData\\Local", settings.includeAppDataLocal},
-            {L"AppData\\LocalLow", settings.includeAppDataLocalLow},
-            {L"Favorites", settings.includeFavorites},
-            {L"Contacts", settings.includeContacts},
-            {L"Saved Games", settings.includeSavedGames},
-            {L"Links", settings.includeLinks},
-            {L"Searches", settings.includeSearches}
-        };
+        HKEY hProfileList = nullptr;
+        LONG result = RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
+            0,
+            KEY_READ | KEY_WRITE,
+            &hProfileList);
 
-        uint64_t totalSize = 0;
-        uint64_t totalFiles = 0;
-        uint64_t totalDirs = 0;
-
-        for (const auto& [folderName, included] : folders) {
-            if (!included) continue;
-
-            std::wstring folderPath = filesPath + folderName;
-            if (std::filesystem::exists(folderPath)) {
-                FolderIntegrityInfo info = IntegrityVerifier::CalculateFolderIntegrity(
-                    folderPath, folderName);
-                info.relativePath = L"Files\\" + folderName;
-                info.included = true;
-
-                manifest.integrity.folders[folderName] = info;
-
-                totalSize += info.uncompressedSize;
-                totalFiles += info.fileCount;
-                totalDirs += info.directoryCount;
-
-                OwLog::Debug(L"Integrity: " + folderName + 
-                    L" - " + std::to_wstring(info.fileCount) + L" files, " +
-                    std::to_wstring(info.uncompressedSize / 1024 / 1024) + L" MB",
-                    L"UserManifest");
-            }
+        if (result != ERROR_SUCCESS) {
+            logger->Error(L"Failed to open ProfileList key: " + std::to_wstring(result), L"CleanupConflicting");
+            return false;
         }
 
-        // Set totals
-        manifest.integrity.totalUncompressedSize = totalSize;
-        manifest.integrity.totalFileCount = totalFiles;
-        manifest.integrity.totalDirectoryCount = totalDirs;
-        manifest.profileSizeBytes = totalSize;
-        manifest.fileCount = totalFiles;
+        struct KeyGuard {
+            HKEY key;
+            ~KeyGuard() { if (key) RegCloseKey(key); }
+        } guard{ hProfileList };
 
-        // Calculate global checksum
-        manifest.integrity.globalChecksum = IntegrityVerifier::CalculateDirectoryChecksum(filesPath);
+        // Normalise target path for comparison (lowercase, no trailing slash)
+        std::wstring targetLower = targetProfilePath;
+        std::ranges::transform(targetLower, targetLower.begin(), ::towlower);
+        while (!targetLower.empty() && (targetLower.back() == L'\\' || targetLower.back() == L'/'))
+            targetLower.pop_back();
 
-        OwLog::Success(L"Integrity manifest created: " +
-            std::to_wstring(totalFiles) + L" files, " +
-            std::to_wstring(totalSize / 1024 / 1024) + L" MB total",
-            L"UserManifest");
+        std::vector<std::wstring> conflictingSids;
 
-        return manifest;
-    }
+        DWORD index = 0;
+        wchar_t sidName[256];
 
-    OwResult UserManifestManager::ValidateIntegrity(
-        const UserManifest& manifest,
-        const std::wstring& restoredPath,
-        ImportResult& result)
-    {
-        OwLog::Info(L"Validating import integrity...", L"UserManifest");
+        while (true) {
+            DWORD sidNameLen = _countof(sidName);
+            if (RegEnumKeyExW(hProfileList, index++, sidName, &sidNameLen,
+                nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
 
-        result.expectedSize = manifest.integrity.totalUncompressedSize;
-        result.actualSize = IntegrityVerifier::GetDirectorySize(restoredPath);
-        result.sizeDifference = static_cast<int64_t>(result.actualSize) - 
-            static_cast<int64_t>(result.expectedSize);
+            // Only check user SIDs
+            if (wcsncmp(sidName, L"S-1-5-21-", 9) != 0) continue;
 
-        // Size check (allow 1% tolerance for metadata differences)
-        double tolerance = 0.01;
-        double sizeDiff = std::abs(static_cast<double>(result.sizeDifference)) / 
-            static_cast<double>(result.expectedSize);
+            // Skip our own SID
+            if (_wcsicmp(sidName, targetSid.c_str()) == 0) continue;
 
-        if (sizeDiff > tolerance && result.expectedSize > 0) {
-            std::wstring error = L"SIZE MISMATCH! Expected: " +
-                std::to_wstring(result.expectedSize / 1024 / 1024) + L" MB, Got: " +
-                std::to_wstring(result.actualSize / 1024 / 1024) + L" MB (Diff: " +
-                std::to_wstring(result.sizeDifference / 1024 / 1024) + L" MB)";
-            
-            OwLog::Error(error, L"UserManifest");
-            result.warnings.push_back(error);
-            result.integrityPassed = false;
+            HKEY hSubKey = nullptr;
+            if (RegOpenKeyExW(hProfileList, sidName, 0, KEY_READ, &hSubKey) != ERROR_SUCCESS)
+                continue;
 
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::GENERIC_FAILURE, error, L"UserManifest") };
-        }
+            wchar_t pathBuf[MAX_PATH] = {};
+            DWORD pathLen = sizeof(pathBuf);
+            DWORD pathType = 0;
 
-        // Verify each folder
-        for (const auto& [folderName, expected] : manifest.integrity.folders) {
-            if (!expected.included) continue;
+            if (RegQueryValueExW(hSubKey, L"ProfileImagePath", nullptr, &pathType,
+                reinterpret_cast<LPBYTE>(pathBuf), &pathLen) == ERROR_SUCCESS) {
 
-            std::wstring folderPath = restoredPath + L"\\" + folderName;
-            std::wstring errorMsg;
+                std::wstring pathStr;
+                if (pathType == REG_EXPAND_SZ) {
+                    wchar_t expanded[MAX_PATH] = {};
+                    if (ExpandEnvironmentStringsW(pathBuf, expanded, MAX_PATH) > 0)
+                        pathStr = expanded;
+                    else
+                        pathStr = pathBuf;
+                } else {
+                    pathStr = pathBuf;
+                }
 
-            if (!IntegrityVerifier::VerifyFolderIntegrity(folderPath, expected, errorMsg)) {
-                result.warnings.push_back(errorMsg);
-                OwLog::Warn(errorMsg, L"UserManifest");
-            }
-        }
+                // Normalise for comparison
+                std::wstring pathLower = pathStr;
+                std::ranges::transform(pathLower, pathLower.begin(), ::towlower);
+                while (!pathLower.empty() && (pathLower.back() == L'\\' || pathLower.back() == L'/'))
+                    pathLower.pop_back();
 
-        // File count check
-        uint64_t actualFiles = IntegrityVerifier::CountFiles(restoredPath);
-        if (actualFiles < manifest.integrity.totalFileCount) {
-            std::wstring warning = L"File count mismatch: Expected " +
-                std::to_wstring(manifest.integrity.totalFileCount) +
-                L", Got " + std::to_wstring(actualFiles);
-            result.warnings.push_back(warning);
-            OwLog::Warn(warning, L"UserManifest");
-        }
-
-        result.filesRestored = actualFiles;
-        result.bytesRestored = result.actualSize;
-        result.integrityPassed = result.warnings.empty();
-
-        if (result.integrityPassed) {
-            OwLog::Success(L"Integrity verification PASSED: " +
-                std::to_wstring(actualFiles) + L" files, " +
-                std::to_wstring(result.actualSize / 1024 / 1024) + L" MB",
-                L"UserManifest");
-        } else {
-            OwLog::Warn(L"Integrity verification completed with " +
-                std::to_wstring(result.warnings.size()) + L" warnings",
-                L"UserManifest");
-        }
-
-        return { true, {} };
-    }
-
-    OwResult UserManifestManager::WriteIntegrityData(
-        const IntegrityManifest& integrity,
-        const std::wstring& directoryPath)
-    {
-        std::wstring filePath = directoryPath;
-        if (!filePath.empty() && filePath.back() != L'\\') {
-            filePath += L'\\';
-        }
-        filePath += INTEGRITY_FILENAME;
-
-        try {
-            std::wofstream file(filePath, std::ios::out | std::ios::trunc);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::GENERIC_FAILURE,
-                    L"Cannot create integrity file",
-                    L"UserManifest") };
-            }
-
-            file << L"; OpenWizz Integrity Data\n";
-            file << L"[Global]\n";
-            file << L"TotalUncompressedSize=" << integrity.totalUncompressedSize << L"\n";
-            file << L"TotalCompressedSize=" << integrity.totalCompressedSize << L"\n";
-            file << L"TotalFileCount=" << integrity.totalFileCount << L"\n";
-            file << L"TotalDirectoryCount=" << integrity.totalDirectoryCount << L"\n";
-            file << L"GlobalChecksum=" << integrity.globalChecksum << L"\n";
-
-            file << L"\n[Folders]\n";
-            file << L"Count=" << integrity.folders.size() << L"\n";
-
-            int idx = 0;
-            for (const auto& [name, info] : integrity.folders) {
-                file << L"\n[Folder" << idx << L"]\n";
-                file << L"Name=" << info.folderName << L"\n";
-                file << L"RelativePath=" << info.relativePath << L"\n";
-                file << L"Size=" << info.uncompressedSize << L"\n";
-                file << L"FileCount=" << info.fileCount << L"\n";
-                file << L"DirectoryCount=" << info.directoryCount << L"\n";
-                file << L"Checksum=" << info.checksum << L"\n";
-                file << L"Included=" << (info.included ? L"1" : L"0") << L"\n";
-                idx++;
-            }
-
-            file.close();
-            return { true, {} };
-        }
-        catch (const std::exception& e) {
-            std::string what = e.what();
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
-                L"UserManifest") };
-        }
-    }
-
-    OwResult UserManifestManager::ReadIntegrityData(
-        const std::wstring& filePath,
-        IntegrityManifest& integrity)
-    {
-        try {
-            std::wifstream file(filePath);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::PATH_INVALID,
-                    L"Integrity file not found",
-                    L"UserManifest") };
-            }
-
-            std::wstringstream buffer;
-            buffer << file.rdbuf();
-            std::wstring content = buffer.str();
-            file.close();
-
-            integrity.totalUncompressedSize = _wtoi64(
-                ReadINIValue(content, L"Global", L"TotalUncompressedSize", L"0").c_str());
-            integrity.totalCompressedSize = _wtoi64(
-                ReadINIValue(content, L"Global", L"TotalCompressedSize", L"0").c_str());
-            integrity.totalFileCount = _wtoi64(
-                ReadINIValue(content, L"Global", L"TotalFileCount", L"0").c_str());
-            integrity.totalDirectoryCount = _wtoi64(
-                ReadINIValue(content, L"Global", L"TotalDirectoryCount", L"0").c_str());
-            integrity.globalChecksum = ReadINIValue(content, L"Global", L"GlobalChecksum");
-
-            int folderCount = _wtoi(ReadINIValue(content, L"Folders", L"Count", L"0").c_str());
-
-            for (int i = 0; i < folderCount; i++) {
-                std::wstring section = L"Folder" + std::to_wstring(i);
-                FolderIntegrityInfo info;
-                
-                info.folderName = ReadINIValue(content, section, L"Name");
-                info.relativePath = ReadINIValue(content, section, L"RelativePath");
-                info.uncompressedSize = _wtoi64(ReadINIValue(content, section, L"Size", L"0").c_str());
-                info.fileCount = _wtoi64(ReadINIValue(content, section, L"FileCount", L"0").c_str());
-                info.directoryCount = _wtoi64(ReadINIValue(content, section, L"DirectoryCount", L"0").c_str());
-                info.checksum = ReadINIValue(content, section, L"Checksum");
-                info.included = ParseBool(ReadINIValue(content, section, L"Included", L"0"));
-
-                if (!info.folderName.empty()) {
-                    integrity.folders[info.folderName] = info;
+                if (pathLower == targetLower) {
+                    conflictingSids.emplace_back(sidName);
+                    logger->Warn(L"Found conflicting SID: " + std::wstring(sidName)
+                        + L" -> " + pathStr, L"CleanupConflicting");
                 }
             }
 
-            return { true, {} };
+            RegCloseKey(hSubKey);
         }
-        catch (const std::exception& e) {
-            std::string what = e.what();
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
-                L"UserManifest") };
-        }
-    }
 
-    // =========================================================================
-    // Existing Implementation (unchanged)
-    // =========================================================================
+        if (conflictingSids.empty()) {
+            logger->Info(L"No conflicting ProfileList entries found", L"CleanupConflicting");
+            return true;
+        }
 
-    UserManifest UserManifestManager::CreateFromUser(const std::wstring& username) {
-        UserManifest manifest;
-        
-        manifest.username = username;
-        manifest.exportTimestamp = std::time(nullptr);
-        manifest.exportVersion = L"2.5.0";
-        manifest.sourceComputerName = GetComputerName();
-        manifest.sourceWindowsVersion = GetWindowsVersion();
-        manifest.isLocalAccount = true;
-        
-        // Get user info from Windows API
-        USER_INFO_2* pUserInfo = nullptr;
-        NET_API_STATUS status = NetUserGetInfo(
-            nullptr,
-            username.c_str(),
-            2,
-            reinterpret_cast<LPBYTE*>(&pUserInfo)
-        );
-        
-        if (status == NERR_Success && pUserInfo) {
-            manifest.fullName = pUserInfo->usri2_full_name ? pUserInfo->usri2_full_name : L"";
-            manifest.description = pUserInfo->usri2_comment ? pUserInfo->usri2_comment : L"";
-            NetApiBufferFree(pUserInfo);
-        }
-        
-        // Get SID
-        auto sidInfo = UserAccountManager::GetUserSid(username);
-        if (sidInfo.valid) {
-            manifest.originalSid = sidInfo.sidString;
-            manifest.domainName = sidInfo.domainName;
-        }
-        
-        // Get group memberships
-        manifest.groups = GetUserGroups(username);
-        manifest.isAdmin = IsUserAdmin(username);
-        
-        // Set account type based on groups
-        if (manifest.isAdmin) {
-            manifest.accountType = UserAccountType::Administrator;
-        } else {
-            manifest.accountType = UserAccountType::Standard;
-        }
-        
-        // Check for other special groups
-        for (const auto& group : manifest.groups) {
-            if (_wcsicmp(group.c_str(), L"Power Users") == 0) {
-                manifest.isPowerUser = true;
+        // Delete conflicting entries
+        int removed = 0;
+        for (const auto& sid : conflictingSids) {
+            LONG delResult = RegDeleteTreeW(hProfileList, sid.c_str());
+            if (delResult == ERROR_SUCCESS) {
+                removed++;
+                logger->Success(L"Removed conflicting entry: " + sid, L"CleanupConflicting");
+                OwLog::Success(L"Removed orphaned ProfileList entry: " + sid, L"CleanupConflicting");
+            } else {
+                logger->Error(L"Failed to remove conflicting entry " + sid
+                    + L": " + std::to_wstring(delResult), L"CleanupConflicting");
             }
         }
-        
-        OwLog::Info(L"Created manifest for user: " + username + 
-            L" (Admin: " + (manifest.isAdmin ? L"Yes" : L"No") + L")", 
-            L"UserManifest");
-        
-        return manifest;
+
+        logger->Info(L"Cleanup complete: removed " + std::to_wstring(removed) + L"/"
+            + std::to_wstring(conflictingSids.size()) + L" conflicting entries", L"CleanupConflicting");
+
+        return removed == static_cast<int>(conflictingSids.size());
     }
 
-    std::vector<std::wstring> UserManifestManager::GetUserGroups(const std::wstring& username) {
-        std::vector<std::wstring> groups;
-        
-        LPLOCALGROUP_USERS_INFO_0 pBuf = nullptr;
-        DWORD entriesRead = 0;
-        DWORD totalEntries = 0;
-        
-        NET_API_STATUS status = NetUserGetLocalGroups(
-            nullptr,                       // Local computer
-            username.c_str(),
-            0,                              // Level 0
-            LG_INCLUDE_INDIRECT,            // Include indirect memberships
-            reinterpret_cast<LPBYTE*>(&pBuf),
-            MAX_PREFERRED_LENGTH,
-            &entriesRead,
-            &totalEntries
-        );
-        
-        if (status == NERR_Success && pBuf) {
-            for (DWORD i = 0; i < entriesRead; i++) {
-                if (pBuf[i].lgrui0_name) {
-                    groups.push_back(pBuf[i].lgrui0_name);
+    // =========================================================================
+    // VerifyAndFixProfilePath - Detect and repair .SUFFIX folders
+    // =========================================================================
+
+    /// <summary>
+    /// After profile registration, verifies that Windows did not create a
+    /// .COMPUTERNAME (e.g. .MDORLY) suffixed folder.  If it did, renames the
+    /// suffixed folder to the intended path and updates the registry.
+    /// </summary>
+    bool VerifyAndFixProfilePath(
+        const std::wstring& targetSid,
+        const std::wstring& expectedProfilePath)
+    {
+        auto* logger = OpLogger::UserAccount();
+        logger->Info(L"Verifying profile path for SID: " + targetSid, L"VerifyAndFixProfilePath");
+
+        // 1. Read the actual ProfileImagePath from the registry for our SID
+        std::wstring keyPath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + targetSid;
+        HKEY hKey = nullptr;
+        LONG result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyPath.c_str(), 0, KEY_READ | KEY_WRITE, &hKey);
+        if (result != ERROR_SUCCESS) {
+            logger->Warn(L"Cannot open ProfileList entry for verification", L"VerifyAndFixProfilePath");
+            return false;
+        }
+
+        struct KeyGuard {
+            HKEY key;
+            ~KeyGuard() { if (key) RegCloseKey(key); }
+        } guard{ hKey };
+
+        wchar_t actualPathBuf[MAX_PATH] = {};
+        DWORD pathLen = sizeof(actualPathBuf);
+        DWORD pathType = 0;
+
+        if (RegQueryValueExW(hKey, L"ProfileImagePath", nullptr, &pathType,
+            reinterpret_cast<LPBYTE>(actualPathBuf), &pathLen) != ERROR_SUCCESS) {
+            logger->Warn(L"Cannot read ProfileImagePath for verification", L"VerifyAndFixProfilePath");
+            return false;
+        }
+
+        std::wstring actualPath;
+        if (pathType == REG_EXPAND_SZ) {
+            wchar_t expanded[MAX_PATH] = {};
+            if (ExpandEnvironmentStringsW(actualPathBuf, expanded, MAX_PATH) > 0)
+                actualPath = expanded;
+            else
+                actualPath = actualPathBuf;
+        } else {
+            actualPath = actualPathBuf;
+        }
+
+        // 2. Check if the actual path matches the expected path (case-insensitive)
+        if (_wcsicmp(actualPath.c_str(), expectedProfilePath.c_str()) == 0) {
+            logger->Success(L"Profile path matches expected: " + actualPath, L"VerifyAndFixProfilePath");
+            return true;
+        }
+
+        // 3. Mismatch detected - likely a .SUFFIX folder was created
+        logger->Warn(L"PROFILE PATH MISMATCH DETECTED!", L"VerifyAndFixProfilePath");
+        logger->Warn(L"  Expected: " + expectedProfilePath, L"VerifyAndFixProfilePath");
+        logger->Warn(L"  Actual:   " + actualPath, L"VerifyAndFixProfilePath");
+        OwLog::Warn(L"Profile path mismatch: expected " + expectedProfilePath
+            + L" but got " + actualPath, L"VerifyAndFixProfilePath");
+
+        // 4. Also scan disk for .SUFFIX folders even if registry looks fine
+        std::filesystem::path expectedDir(expectedProfilePath);
+        std::wstring baseName = expectedDir.filename().wstring();
+        std::filesystem::path parentDir = expectedDir.parent_path();
+
+        std::wstring suffixedPath;
+        try {
+            for (const auto& entry : std::filesystem::directory_iterator(parentDir)) {
+                if (!entry.is_directory()) continue;
+                std::wstring folderName = entry.path().filename().wstring();
+
+                // Match folders like "username.MACHINENAME" or "username.DOMAIN"
+                if (folderName.length() > baseName.length() &&
+                    _wcsnicmp(folderName.c_str(), baseName.c_str(), baseName.length()) == 0 &&
+                    folderName[baseName.length()] == L'.') {
+                    suffixedPath = entry.path().wstring();
+                    logger->Warn(L"Found suffixed folder on disk: " + suffixedPath, L"VerifyAndFixProfilePath");
+                    break;
                 }
             }
-            NetApiBufferFree(pBuf);
+        } catch (...) {
+            logger->Warn(L"Error scanning for suffixed folders", L"VerifyAndFixProfilePath");
         }
-        
-        return groups;
-    }
 
-    bool UserManifestManager::IsUserAdmin(const std::wstring& username) {
-        auto groups = GetUserGroups(username);
-        
-        for (const auto& group : groups) {
-            if (_wcsicmp(group.c_str(), L"Administrators") == 0 ||
-                _wcsicmp(group.c_str(), L"Administrateurs") == 0) {  // French
-                return true;
-            }
+        // 5. Attempt repair: rename the suffixed folder to the intended name
+        std::wstring folderToRename = suffixedPath.empty() ? actualPath : suffixedPath;
+
+        if (!std::filesystem::exists(folderToRename)) {
+            logger->Error(L"Suffixed folder does not exist: " + folderToRename, L"VerifyAndFixProfilePath");
+            return false;
         }
-        
-        return false;
-    }
 
-    std::wstring UserManifestManager::GetComputerName() {
-        wchar_t buffer[MAX_COMPUTERNAME_LENGTH + 1] = {0};
-        DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
-        
-        if (::GetComputerNameW(buffer, &size)) {
-            return buffer;
-        }
-        return L"Unknown";
-    }
-
-    std::wstring UserManifestManager::GetWindowsVersion() {
-        std::wstring version = L"Windows ";
-        
-        if (IsWindows10OrGreater()) {
-            // Could be Windows 10 or 11
-            OSVERSIONINFOEXW osvi = { sizeof(osvi) };
-            
-            // Try to get build number for Win10 vs Win11 distinction
-            HKEY hKey;
-            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
-                L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
-                0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-                
-                wchar_t buildStr[256] = {0};
-                DWORD size = sizeof(buildStr);
-                if (RegQueryValueExW(hKey, L"CurrentBuild", nullptr, nullptr,
-                    reinterpret_cast<LPBYTE>(buildStr), &size) == ERROR_SUCCESS) {
-                    
-                    int build = _wtoi(buildStr);
-                    if (build >= 22000) {
-                        version += L"11";
-                    } else {
-                        version += L"10";
+        if (std::filesystem::exists(expectedProfilePath)) {
+            // Expected path already exists - merge by moving contents
+            logger->Info(L"Expected path exists, merging suffixed folder contents...", L"VerifyAndFixProfilePath");
+            try {
+                for (const auto& entry : std::filesystem::directory_iterator(folderToRename)) {
+                    std::filesystem::path dest = std::filesystem::path(expectedProfilePath) / entry.path().filename();
+                    if (!std::filesystem::exists(dest)) {
+                        std::filesystem::rename(entry.path(), dest);
                     }
-                    version += L" (Build " + std::wstring(buildStr) + L")";
                 }
-                RegCloseKey(hKey);
-            }
-        } else if (IsWindows8Point1OrGreater()) {
-            version += L"8.1";
-        } else if (IsWindows8OrGreater()) {
-            version += L"8";
-        } else if (IsWindows7OrGreater()) {
-            version += L"7";
-        } else {
-            version += L"Unknown";
-        }
-        
-        return version;
-    }
-
-    // =========================================================================
-    // INI File Format
-    // =========================================================================
-
-    void UserManifestManager::WriteINISection(std::wofstream& file, const std::wstring& section) {
-        file << L"\n[" << section << L"]\n";
-    }
-
-    void UserManifestManager::WriteINIValue(std::wofstream& file, 
-        const std::wstring& key, const std::wstring& value) {
-        file << key << L"=" << value << L"\n";
-    }
-
-    OwResult UserManifestManager::WriteManifestINI(
-        const UserManifest& manifest,
-        const std::wstring& directoryPath)
-    {
-        std::wstring filePath = directoryPath;
-        if (!filePath.empty() && filePath.back() != L'\\') {
-            filePath += L'\\';
-        }
-        filePath += MANIFEST_FILENAME;
-        
-        try {
-            // Use standard wofstream - it writes UTF-8 on Windows by default
-            std::wofstream file(filePath, std::ios::out | std::ios::trunc);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::GENERIC_FAILURE,
-                    L"Cannot create manifest file: " + filePath,
-                    L"UserManifest") };
-            }
-            
-            // Don't write BOM - wofstream converts to UTF-8 anyway
-            // The BOM we were writing was being converted to UTF-8 BOM (EF BB BF)
-            
-            // === Header ===
-            file << L"; OpenWizz User Profile Manifest\n";
-            file << L"; DO NOT MODIFY THIS FILE - Required for import\n";
-            file << L"; Generated: " << manifest.exportTimestamp << L"\n";
-            
-            // === [Identity] Section ===
-            WriteINISection(file, L"Identity");
-            WriteINIValue(file, L"Username", manifest.username);
-            WriteINIValue(file, L"FullName", manifest.fullName);
-            WriteINIValue(file, L"Description", manifest.description);
-            WriteINIValue(file, L"OriginalSID", manifest.originalSid);
-            
-            // === [AccountType] Section ===
-            WriteINISection(file, L"AccountType");
-            WriteINIValue(file, L"Type", std::to_wstring(static_cast<int>(manifest.accountType)));
-            WriteINIValue(file, L"IsAdmin", manifest.isAdmin ? L"1" : L"0");
-            WriteINIValue(file, L"IsPowerUser", manifest.isPowerUser ? L"1" : L"0");
-            WriteINIValue(file, L"IsLocalAccount", manifest.isLocalAccount ? L"1" : L"0");
-            WriteINIValue(file, L"DomainName", manifest.domainName);
-            
-            // === [Groups] Section ===
-            WriteINISection(file, L"Groups");
-            WriteINIValue(file, L"Count", std::to_wstring(manifest.groups.size()));
-            for (size_t i = 0; i < manifest.groups.size(); i++) {
-                WriteINIValue(file, L"Group" + std::to_wstring(i), manifest.groups[i]);
-            }
-            
-            // === [Profile] Section ===
-            WriteINISection(file, L"Profile");
-            WriteINIValue(file, L"OriginalPath", manifest.originalProfilePath);
-            WriteINIValue(file, L"SizeBytes", std::to_wstring(manifest.profileSizeBytes));
-            WriteINIValue(file, L"FileCount", std::to_wstring(manifest.fileCount));
-            
-            // === [Export] Section ===
-            WriteINISection(file, L"Export");
-            WriteINIValue(file, L"Version", manifest.exportVersion);
-            WriteINIValue(file, L"SourceComputer", manifest.sourceComputerName);
-            WriteINIValue(file, L"SourceWindows", manifest.sourceWindowsVersion);
-            WriteINIValue(file, L"Timestamp", std::to_wstring(manifest.exportTimestamp));
-            
-            // === [Content] Section ===
-            WriteINISection(file, L"Content");
-            WriteINIValue(file, L"HasWifiProfiles", manifest.hasWifiProfiles ? L"1" : L"0");
-            WriteINIValue(file, L"HasRegistry", manifest.hasRegistry ? L"1" : L"0");
-            WriteINIValue(file, L"HasDocuments", manifest.hasDocuments ? L"1" : L"0");
-            WriteINIValue(file, L"HasDesktop", manifest.hasDesktop ? L"1" : L"0");
-            WriteINIValue(file, L"HasDownloads", manifest.hasDownloads ? L"1" : L"0");
-            WriteINIValue(file, L"HasAppData", manifest.hasAppData ? L"1" : L"0");
-            WriteINIValue(file, L"HasPictures", manifest.hasPictures ? L"1" : L"0");
-            WriteINIValue(file, L"HasVideos", manifest.hasVideos ? L"1" : L"0");
-            WriteINIValue(file, L"HasMusic", manifest.hasMusic ? L"1" : L"0");
-            
-            // === [Checksums] Section ===
-            WriteINISection(file, L"Checksums");
-            WriteINIValue(file, L"ManifestChecksum", manifest.manifestChecksum);
-            WriteINIValue(file, L"ArchiveChecksum", manifest.archiveChecksum);
-            
-            file.close();
-            
-            OwLog::Success(L"Manifest written: " + filePath, L"UserManifest");
-            return { true, {} };
-        }
-        catch (const std::exception& e) {
-            std::string what = e.what();
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
-                L"UserManifest") };
-        }
-    }
-
-    std::wstring UserManifestManager::ReadINIValue(
-        const std::wstring& content,
-        const std::wstring& section,
-        const std::wstring& key,
-        const std::wstring& defaultValue)
-    {
-        // Find section
-        std::wstring sectionHeader = L"[" + section + L"]";
-        size_t sectionPos = content.find(sectionHeader);
-        if (sectionPos == std::wstring::npos) {
-            return defaultValue;
-        }
-        
-        // Find next section or end
-        size_t nextSection = content.find(L"\n[", sectionPos + 1);
-        std::wstring sectionContent = content.substr(
-            sectionPos,
-            nextSection == std::wstring::npos ? std::wstring::npos : nextSection - sectionPos
-        );
-        
-        // Find key
-        std::wstring keyPattern = L"\n" + key + L"=";
-        size_t keyPos = sectionContent.find(keyPattern);
-        if (keyPos == std::wstring::npos) {
-            // Try without newline (might be first in section)
-            keyPattern = key + L"=";
-            keyPos = sectionContent.find(keyPattern);
-            if (keyPos == std::wstring::npos) {
-                return defaultValue;
+                std::filesystem::remove_all(folderToRename);
+                logger->Success(L"Merged suffixed folder into expected path", L"VerifyAndFixProfilePath");
+            } catch (const std::exception& e) {
+                logger->Error(L"Failed to merge suffixed folder: "
+                    + std::wstring(e.what(), e.what() + strlen(e.what())), L"VerifyAndFixProfilePath");
+                return false;
             }
         } else {
-            keyPos += 1; // Skip the newline
-        }
-        
-        // Extract value
-        size_t valueStart = keyPos + key.length() + 1; // +1 for '='
-        size_t valueEnd = sectionContent.find(L"\n", valueStart);
-        if (valueEnd == std::wstring::npos) {
-            valueEnd = sectionContent.length();
-        }
-        
-        std::wstring value = sectionContent.substr(valueStart, valueEnd - valueStart);
-        
-        // Trim carriage return if present
-        if (!value.empty() && value.back() == L'\r') {
-            value.pop_back();
-        }
-        
-        return value;
-    }
-
-    bool UserManifestManager::ParseBool(const std::wstring& value) {
-        return value == L"1" || 
-               _wcsicmp(value.c_str(), L"true") == 0 ||
-               _wcsicmp(value.c_str(), L"yes") == 0;
-    }
-
-    OwResult UserManifestManager::ReadManifestINI(
-        const std::wstring& filePath,
-        UserManifest& manifest)
-    {
-        try {
-            // Validate manifest file size to prevent DoS
-            constexpr uint64_t MAX_MANIFEST_SIZE = 50ULL * 1024 * 1024; // 50 MB
-            std::error_code ec;
-            auto fileSize = std::filesystem::file_size(filePath, ec);
-            if (!ec && fileSize > MAX_MANIFEST_SIZE) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::INTERNAL_EXCEPTION,
-                    L"Manifest file is too large (" + std::to_wstring(fileSize / 1024 / 1024) + L" MB). Maximum: 50 MB",
-                    L"UserManifest") };
-            }
-
-            // Read file using standard wifstream - matches how wofstream writes
-            std::wifstream file(filePath);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::PATH_INVALID,
-                    L"Manifest file not found: " + filePath,
-                    L"UserManifest") };
-            }
-            
-            std::wstringstream buffer;
-            buffer << file.rdbuf();
-            std::wstring content = buffer.str();
-            file.close();
-            
-            // Skip BOM if present (UTF-8 BOM would have been converted to single char)
-            if (!content.empty() && (content[0] == L'\xFEFF' || content[0] == L'\xEF')) {
-                content = content.substr(1);
-            }
-            
-            // Parse [Identity]
-            manifest.username = ReadINIValue(content, L"Identity", L"Username");
-            manifest.fullName = ReadINIValue(content, L"Identity", L"FullName");
-            manifest.description = ReadINIValue(content, L"Identity", L"Description");
-            manifest.originalSid = ReadINIValue(content, L"Identity", L"OriginalSID");
-            
-            // Parse [AccountType]
-            int typeInt = _wtoi(ReadINIValue(content, L"AccountType", L"Type", L"0").c_str());
-            manifest.accountType = static_cast<UserAccountType>(typeInt);
-            manifest.isAdmin = ParseBool(ReadINIValue(content, L"AccountType", L"IsAdmin", L"0"));
-            manifest.isPowerUser = ParseBool(ReadINIValue(content, L"AccountType", L"IsPowerUser", L"0"));
-            manifest.isLocalAccount = ParseBool(ReadINIValue(content, L"AccountType", L"IsLocalAccount", L"1"));
-            manifest.domainName = ReadINIValue(content, L"AccountType", L"DomainName");
-            
-            // Parse [Groups]
-            int groupCount = _wtoi(ReadINIValue(content, L"Groups", L"Count", L"0").c_str());
-            if (groupCount < 0 || groupCount > 1000) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::INTERNAL_EXCEPTION,
-                    L"Invalid group count in manifest: " + std::to_wstring(groupCount),
-                    L"UserManifest") };
-            }
-            manifest.groups.clear();
-            for (int i = 0; i < groupCount; i++) {
-                std::wstring group = ReadINIValue(content, L"Groups", L"Group" + std::to_wstring(i));
-                if (!group.empty()) {
-                    manifest.groups.push_back(group);
+            // Simple rename
+            try {
+                std::filesystem::rename(folderToRename, expectedProfilePath);
+                logger->Success(L"Renamed " + folderToRename + L" -> " + expectedProfilePath, L"VerifyAndFixProfilePath");
+                OwLog::Success(L"Fixed suffixed folder: " + folderToRename + L" -> " + expectedProfilePath, L"VerifyAndFixProfilePath");
+            } catch (const std::exception&) {
+                // Rename failed - try MoveFileExW with replace flag
+                if (!MoveFileExW(folderToRename.c_str(), expectedProfilePath.c_str(), MOVEFILE_WRITE_THROUGH)) {
+                    logger->Error(L"MoveFileExW also failed: " + std::to_wstring(GetLastError()), L"VerifyAndFixProfilePath");
+                    return false;
                 }
-            }
-            
-            // Parse [Profile]
-            manifest.originalProfilePath = ReadINIValue(content, L"Profile", L"OriginalPath");
-            manifest.profileSizeBytes = _wtoi64(ReadINIValue(content, L"Profile", L"SizeBytes", L"0").c_str());
-            manifest.fileCount = _wtoi64(ReadINIValue(content, L"Profile", L"FileCount", L"0").c_str());
-            
-            // Parse [Export]
-            manifest.exportVersion = ReadINIValue(content, L"Export", L"Version");
-            manifest.sourceComputerName = ReadINIValue(content, L"Export", L"SourceComputer");
-            manifest.sourceWindowsVersion = ReadINIValue(content, L"Export", L"SourceWindows");
-            manifest.exportTimestamp = _wtoi64(ReadINIValue(content, L"Export", L"Timestamp", L"0").c_str());
-            
-            // Parse [Content]
-            manifest.hasWifiProfiles = ParseBool(ReadINIValue(content, L"Content", L"HasWifiProfiles", L"0"));
-            manifest.hasRegistry = ParseBool(ReadINIValue(content, L"Content", L"HasRegistry", L"0"));
-            manifest.hasDocuments = ParseBool(ReadINIValue(content, L"Content", L"HasDocuments", L"0"));
-            manifest.hasDesktop = ParseBool(ReadINIValue(content, L"Content", L"HasDesktop", L"0"));
-            manifest.hasDownloads = ParseBool(ReadINIValue(content, L"Content", L"HasDownloads", L"0"));
-            manifest.hasAppData = ParseBool(ReadINIValue(content, L"Content", L"HasAppData", L"0"));
-            manifest.hasPictures = ParseBool(ReadINIValue(content, L"Content", L"HasPictures", L"0"));
-            manifest.hasVideos = ParseBool(ReadINIValue(content, L"Content", L"HasVideos", L"0"));
-            manifest.hasMusic = ParseBool(ReadINIValue(content, L"Content", L"HasMusic", L"0"));
-            
-            // Parse [Checksums]
-            manifest.manifestChecksum = ReadINIValue(content, L"Checksums", L"ManifestChecksum");
-            manifest.archiveChecksum = ReadINIValue(content, L"Checksums", L"ArchiveChecksum");
-            
-            OwLog::Success(L"Manifest read: " + manifest.username + 
-                L" (Admin: " + (manifest.isAdmin ? L"Yes" : L"No") + L")", L"UserManifest");
-            
-            return { true, {} };
-        }
-        catch (const std::exception& e) {
-            std::string what = e.what();
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
-                L"UserManifest") };
-        }
-    }
-
-    OwResult UserManifestManager::ReadManifestAuto(
-        const std::wstring& directoryPath,
-        UserManifest& manifest)
-    {
-        std::wstring basePath = directoryPath;
-        if (!basePath.empty() && basePath.back() != L'\\') {
-            basePath += L'\\';
-        }
-        
-        // Try INI format first (preferred)
-        std::wstring iniPath = basePath + MANIFEST_FILENAME;
-        if (std::filesystem::exists(iniPath)) {
-            return ReadManifestINI(iniPath, manifest);
-        }
-        
-        // Try XML format
-        std::wstring xmlPath = basePath + MANIFEST_XML_FILENAME;
-        if (std::filesystem::exists(xmlPath)) {
-            return ReadManifestXML(xmlPath, manifest);
-        }
-        
-        // Try legacy metadata.xml
-        std::wstring legacyPath = basePath + L"metadata.xml";
-        if (std::filesystem::exists(legacyPath)) {
-            // Parse legacy format minimally
-            manifest.username = L"";  // Will need to be provided by user
-            manifest.isAdmin = false;
-            manifest.accountType = UserAccountType::Standard;
-            
-            OwLog::Warn(L"Legacy metadata.xml found - user info may be incomplete", L"UserManifest");
-            return { true, {} };
-        }
-        
-        return { false, ErrorHandling::MakeError(
-            OwErrorCode::PATH_INVALID,
-            L"No manifest file found in: " + directoryPath,
-            L"UserManifest") };
-    }
-
-    OwResult UserManifestManager::ValidateManifest(const UserManifest& manifest) {
-        std::wstring errors;
-        
-        if (manifest.username.empty()) {
-            errors += L"Username is required. ";
-        }
-        
-        // Check for invalid characters in username
-        const std::wstring invalidChars = L"\\/:*?\"<>|";
-        for (wchar_t c : manifest.username) {
-            if (invalidChars.find(c) != std::wstring::npos) {
-                errors += L"Username contains invalid character: " + std::wstring(1, c) + L". ";
-                break;
+                logger->Success(L"MoveFileExW succeeded: " + folderToRename + L" -> " + expectedProfilePath, L"VerifyAndFixProfilePath");
             }
         }
-        
-        // Check username length
-        if (manifest.username.length() > 20) {
-            errors += L"Username is too long (max 20 characters). ";
-        }
-        
-        if (!errors.empty()) {
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::GENERIC_FAILURE,
-                errors,
-                L"UserManifest") };
-        }
-        
-        return { true, {} };
-    }
 
-    // =========================================================================
-    // XML Format (Alternative)
-    // =========================================================================
+        // 6. Update registry to point to the correct path
+        result = RegSetValueExW(
+            hKey,
+            L"ProfileImagePath",
+            0,
+            REG_EXPAND_SZ,
+            reinterpret_cast<const BYTE*>(expectedProfilePath.c_str()),
+            static_cast<DWORD>((expectedProfilePath.length() + 1) * sizeof(wchar_t)));
 
-    std::wstring UserManifestManager::EscapeXML(const std::wstring& input) {
-        std::wstring output;
-        output.reserve(static_cast<size_t>(input.size() * 1.1));
-        
-        for (wchar_t c : input) {
-            switch (c) {
-                case L'&': output += L"&amp;"; break;
-                case L'<': output += L"&lt;"; break;
-                case L'>': output += L"&gt;"; break;
-                case L'"': output += L"&quot;"; break;
-                case L'\'': output += L"&apos;"; break;
-                default: output += c;
-            }
+        if (result == ERROR_SUCCESS) {
+            logger->Success(L"Registry updated to correct path: " + expectedProfilePath, L"VerifyAndFixProfilePath");
+        } else {
+            logger->Error(L"Failed to update registry: " + std::to_wstring(result), L"VerifyAndFixProfilePath");
+            return false;
         }
-        
-        return output;
-    }
 
-    OwResult UserManifestManager::WriteManifestXML(
-        const UserManifest& manifest,
-        const std::wstring& directoryPath)
-    {
-        std::wstring filePath = directoryPath;
-        if (!filePath.empty() && filePath.back() != L'\\') {
-            filePath += L'\\';
-        }
-        filePath += MANIFEST_XML_FILENAME;
-        
-        try {
-            std::wofstream file(filePath, std::ios::out | std::ios::trunc);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::GENERIC_FAILURE,
-                    L"Cannot create manifest file: " + filePath,
-                    L"UserManifest") };
-            }
-            
-            file << L"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-            file << L"<OpenWizzManifest version=\"2.4\">\n";
-            
-            // Identity
-            file << L"  <Identity>\n";
-            file << L"    <Username>" << EscapeXML(manifest.username) << L"</Username>\n";
-            file << L"    <FullName>" << EscapeXML(manifest.fullName) << L"</FullName>\n";
-            file << L"    <Description>" << EscapeXML(manifest.description) << L"</Description>\n";
-            file << L"    <OriginalSID>" << EscapeXML(manifest.originalSid) << L"</OriginalSID>\n";
-            file << L"  </Identity>\n";
-            
-            // Account Type
-            file << L"  <AccountType>\n";
-            file << L"    <Type>" << static_cast<int>(manifest.accountType) << L"</Type>\n";
-            file << L"    <IsAdmin>" << (manifest.isAdmin ? L"true" : L"false") << L"</IsAdmin>\n";
-            file << L"    <IsPowerUser>" << (manifest.isPowerUser ? L"true" : L"false") << L"</IsPowerUser>\n";
-            file << L"    <IsLocalAccount>" << (manifest.isLocalAccount ? L"true" : L"false") << L"</IsLocalAccount>\n";
-            file << L"    <DomainName>" << EscapeXML(manifest.domainName) << L"</DomainName>\n";
-            file << L"  </AccountType>\n";
-            
-            // Groups
-            file << L"  <Groups>\n";
-            for (const auto& group : manifest.groups) {
-                file << L"    <Group>" << EscapeXML(group) << L"</Group>\n";
-            }
-            file << L"  </Groups>\n";
-            
-            // Export Info
-            file << L"  <Export>\n";
-            file << L"    <Version>" << EscapeXML(manifest.exportVersion) << L"</Version>\n";
-            file << L"    <SourceComputer>" << EscapeXML(manifest.sourceComputerName) << L"</SourceComputer>\n";
-            file << L"    <SourceWindows>" << EscapeXML(manifest.sourceWindowsVersion) << L"</SourceWindows>\n";
-            file << L"    <Timestamp>" << manifest.exportTimestamp << L"</Timestamp>\n";
-            file << L"  </Export>\n";
-            
-            // Content
-            file << L"  <Content>\n";
-            file << L"    <WiFiProfiles>" << (manifest.hasWifiProfiles ? L"true" : L"false") << L"</WiFiProfiles>\n";
-            file << L"    <Registry>" << (manifest.hasRegistry ? L"true" : L"false") << L"</Registry>\n";
-            file << L"    <Documents>" << (manifest.hasDocuments ? L"true" : L"false") << L"</Documents>\n";
-            file << L"    <Desktop>" << (manifest.hasDesktop ? L"true" : L"false") << L"</Desktop>\n";
-            file << L"    <Downloads>" << (manifest.hasDownloads ? L"true" : L"false") << L"</Downloads>\n";
-            file << L"    <AppData>" << (manifest.hasAppData ? L"true" : L"false") << L"</AppData>\n";
-            file << L"    <Pictures>" << (manifest.hasPictures ? L"true" : L"false") << L"</Pictures>\n";
-            file << L"    <Videos>" << (manifest.hasVideos ? L"true" : L"false") << L"</Videos>\n";
-            file << L"    <Music>" << (manifest.hasMusic ? L"true" : L"false") << L"</Music>\n";
-            file << L"  </Content>\n";
-            
-            file << L"</OpenWizzManifest>\n";
-            file.close();
-            
-            OwLog::Success(L"XML Manifest written: " + filePath, L"UserManifest");
-            return { true, {} };
-        }
-        catch (const std::exception& e) {
-            std::string what = e.what();
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
-                L"UserManifest") };
-        }
-    }
-
-    OwResult UserManifestManager::ReadManifestXML(
-        const std::wstring& filePath,
-        UserManifest& manifest)
-    {
-        // Simple XML parsing (for basic cases)
-        // For production, consider using a proper XML library
-
-        try {
-            // Validate manifest file size to prevent DoS
-            constexpr uint64_t MAX_MANIFEST_SIZE = 50ULL * 1024 * 1024; // 50 MB
-            std::error_code ec;
-            auto fileSize = std::filesystem::file_size(filePath, ec);
-            if (!ec && fileSize > MAX_MANIFEST_SIZE) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::INTERNAL_EXCEPTION,
-                    L"Manifest XML file is too large (" + std::to_wstring(fileSize / 1024 / 1024) + L" MB). Maximum: 50 MB",
-                    L"UserManifest") };
-            }
-
-            std::wifstream file(filePath);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::PATH_INVALID,
-                    L"Manifest file not found: " + filePath,
-                    L"UserManifest") };
-            }
-            
-            std::wstringstream buffer;
-            buffer << file.rdbuf();
-            std::wstring content = buffer.str();
-            file.close();
-            
-            // Simple tag extraction helper
-            auto extractTag = [&content](const std::wstring& tag) -> std::wstring {
-                std::wstring openTag = L"<" + tag + L">";
-                std::wstring closeTag = L"</" + tag + L">";
-                
-                size_t start = content.find(openTag);
-                if (start == std::wstring::npos) return L"";
-                start += openTag.length();
-                
-                size_t end = content.find(closeTag, start);
-                if (end == std::wstring::npos) return L"";
-                
-                return content.substr(start, end - start);
-            };
-            
-            manifest.username = extractTag(L"Username");
-            manifest.fullName = extractTag(L"FullName");
-            manifest.description = extractTag(L"Description");
-            manifest.originalSid = extractTag(L"OriginalSID");
-            
-            manifest.isAdmin = extractTag(L"IsAdmin") == L"true";
-            manifest.isPowerUser = extractTag(L"IsPowerUser") == L"true";
-            manifest.isLocalAccount = extractTag(L"IsLocalAccount") == L"true";
-            manifest.domainName = extractTag(L"DomainName");
-            
-            int typeInt = _wtoi(extractTag(L"Type").c_str());
-            manifest.accountType = static_cast<UserAccountType>(typeInt);
-            
-            manifest.exportVersion = extractTag(L"Version");
-            manifest.sourceComputerName = extractTag(L"SourceComputer");
-            manifest.sourceWindowsVersion = extractTag(L"SourceWindows");
-            
-            manifest.hasWifiProfiles = extractTag(L"WiFiProfiles") == L"true";
-            manifest.hasRegistry = extractTag(L"Registry") == L"true";
-            manifest.hasDocuments = extractTag(L"Documents") == L"true";
-            manifest.hasDesktop = extractTag(L"Desktop") == L"true";
-            manifest.hasDownloads = extractTag(L"Downloads") == L"true";
-            manifest.hasAppData = extractTag(L"AppData") == L"true";
-            manifest.hasPictures = extractTag(L"Pictures") == L"true";
-            manifest.hasVideos = extractTag(L"Videos") == L"true";
-            manifest.hasMusic = extractTag(L"Music") == L"true";
-            
-            // Extract groups
-            manifest.groups.clear();
-            size_t pos = 0;
-            while ((pos = content.find(L"<Group>", pos)) != std::wstring::npos) {
-                size_t start = pos + 7;
-                size_t end = content.find(L"</Group>", start);
-                if (end != std::wstring::npos) {
-                    manifest.groups.push_back(content.substr(start, end - start));
-                }
-                pos = end;
-            }
-            
-            OwLog::Success(L"XML Manifest read: " + manifest.username, L"UserManifest");
-            return { true, {} };
-        }
-        catch (const std::exception& e) {
-            std::string what = e.what();
-            return { false, ErrorHandling::MakeError(
-                OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
-                L"UserManifest") };
-        }
+        return true;
     }
 
 } // namespace MigrationTool

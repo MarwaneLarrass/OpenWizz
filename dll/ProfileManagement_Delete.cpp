@@ -23,12 +23,89 @@
 #include "ProfileManagement.h"
 #include <lm.h>
 #include <string>
+#include <filesystem>
 
 #pragma comment(lib, "netapi32.lib")
 
 namespace {
     constexpr const wchar_t* PROFILE_LIST_KEY = 
         L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList";
+
+    /// <summary>
+    /// After deleting the registered profile folder, scan the parent directory for any
+    /// remaining username.SUFFIX folders (e.g., "user.MDORLY", "user.000") and delete them.
+    /// These orphaned folders are created by ProfSvc when a SID conflict is detected.
+    /// </summary>
+    static void DeleteSuffixedProfileFolders(const wchar_t* username, const wchar_t* registeredProfilePath)
+    {
+        if (!username || !*username) return;
+
+        // Determine parent directory from the registered profile path,
+        // falling back to the default profiles directory if unavailable.
+        std::wstring parentDir;
+        if (registeredProfilePath && *registeredProfilePath) {
+            std::filesystem::path p(registeredProfilePath);
+            parentDir = p.parent_path().wstring();
+        }
+
+        if (parentDir.empty()) {
+            // Fall back: read ProfilesDirectory from registry
+            wchar_t regPath[MAX_PATH] = {};
+            DWORD regSize = sizeof(regPath);
+            DWORD regType = 0;
+            HKEY hKey = nullptr;
+            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
+                0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+                RegQueryValueExW(hKey, L"ProfilesDirectory", nullptr, &regType,
+                    reinterpret_cast<LPBYTE>(regPath), &regSize);
+                RegCloseKey(hKey);
+            }
+            if (regPath[0]) {
+                wchar_t expanded[MAX_PATH] = {};
+                if (ExpandEnvironmentStringsW(regPath, expanded, MAX_PATH) > 0)
+                    parentDir = expanded;
+                else
+                    parentDir = regPath;
+            }
+        }
+
+        if (parentDir.empty()) {
+            parentDir = L"C:\\Users";
+        }
+
+        // Scan for folders matching "username.*"
+        std::wstring baseName = username;
+        std::wstring searchPattern = parentDir + L"\\" + baseName + L".*";
+
+        WIN32_FIND_DATAW fd = {};
+        HANDLE hFind = FindFirstFileW(searchPattern.c_str(), &fd);
+        if (hFind == INVALID_HANDLE_VALUE) return;
+
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+
+            std::wstring folderName = fd.cFileName;
+            // Confirm it starts with username (case-insensitive) and has a dot suffix
+            if (folderName.length() > baseName.length() &&
+                _wcsnicmp(folderName.c_str(), baseName.c_str(), baseName.length()) == 0 &&
+                folderName[baseName.length()] == L'.') {
+
+                std::wstring fullPath = parentDir + L"\\" + folderName;
+
+                DeleteDirectoryOptions delOpts = {
+                    .HandleJunctionPoints = 1,
+                    .SkipInUseFiles = 1,
+                    .MarkForRebootDelete = 1,
+                    .RemoveReadOnly = 1
+                };
+                NativeProfileResult delResult = {};
+                ProfileMgmt_DeleteDirectoryRecursive(fullPath.c_str(), &delOpts, &delResult);
+            }
+        } while (FindNextFileW(hFind, &fd));
+
+        FindClose(hFind);
+    }
 }
 
 // ============================================================================
