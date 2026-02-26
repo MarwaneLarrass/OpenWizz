@@ -286,6 +286,18 @@ WindowStartupLocation="CenterScreen"
                                    Text="{res:Localized Profiles.Profiles_NoSelection}"/>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="CleanProfileButton" 
+                                    Style="{DynamicResource SecondaryButton}"
+                                    Margin="0,0,8,0" 
+                                    IsEnabled="False"
+                                    Click="CleanProfileButton_Click"
+                                    ToolTip="Clean selected profiles (cache, temp files, etc.)">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE74C;" FontFamily="Segoe MDL2 Assets" FontSize="12" 
+                                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock Text="Clean" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <Button x:Name="DeleteProfileButton" 
                                     Style="{DynamicResource DangerButton}"
                                     Margin="0,0,8,0" 
@@ -1638,6 +1650,18 @@ WindowStartupLocation="CenterScreen"
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <!-- AD Profile Migration Tab -->
+            <TabItem Style="{DynamicResource ModernTabItem}">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE81E;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="AD Migration" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </TabItem.Header>
+                <local:ProfileMigrationView x:Name="ProfileMigrationPanel" Margin="0,8,0,0"/>
             </TabItem>
 
             <!-- 6. Settings Tab -->

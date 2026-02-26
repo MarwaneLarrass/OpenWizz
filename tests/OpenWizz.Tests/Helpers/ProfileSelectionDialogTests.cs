@@ -1,8 +1,12 @@
-﻿// Copyright (C) 2026 Sartome
+// Copyright (C) 2026 Sartome
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+
+// IDE0059: Skipped test methods contain placeholder local variables documenting
+// intended test behavior. They are never executed so the values are unused.
+#pragma warning disable IDE0059
 
 using System;
 using FluentAssertions;
@@ -47,7 +51,7 @@ public class ProfileSelectionDialogTests
     {
         // Arrange
         // Cannot arrange - static method with COM dependencies
-        string? nullTitle = null;
+        // nullTitle parameter omitted — skipped test body is empty
 
         // Act
         // var result = ProfileSelectionDialog.ShowDialog(nullTitle!);
@@ -87,7 +91,7 @@ public class ProfileSelectionDialogTests
     {
         // Arrange
         // Cannot arrange - static method with COM dependencies
-        var whitespaceTitle = "   ";
+        // whitespaceTitle parameter omitted — skipped test body is empty
 
         // Act
         // var result = ProfileSelectionDialog.ShowDialog(whitespaceTitle);
@@ -127,7 +131,7 @@ public class ProfileSelectionDialogTests
     {
         // Arrange
         // Cannot arrange - static method with COM dependencies
-        var specialTitle = "Select Profile: <test> & \"quotes\" \0 \n \r";
+        // specialTitle parameter omitted — skipped test body is empty
 
         // Act
         // var result = ProfileSelectionDialog.ShowDialog(specialTitle);
@@ -147,7 +151,7 @@ public class ProfileSelectionDialogTests
     {
         // Arrange
         // Cannot arrange - static method with COM dependencies
-        var customTitle = "Choose Your Profile";
+        // customTitle parameter omitted — skipped test body is empty
 
         // Act
         // var result = ProfileSelectionDialog.ShowDialog(customTitle);

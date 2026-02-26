@@ -56,6 +56,8 @@ public partial class MainWindow
                 {
                     try
                     {
+                        System.Diagnostics.Debug.WriteLine("[MainWindow] Calling RefreshProfiles...");
+                        _coreApi.RefreshProfiles();
                         System.Diagnostics.Debug.WriteLine("[MainWindow] Calling GetProfiles...");
                         profiles = _coreApi.GetProfiles();
                         System.Diagnostics.Debug.WriteLine($"[MainWindow] Got {profiles?.Count ?? 0} profiles");

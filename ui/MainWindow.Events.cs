@@ -113,6 +113,11 @@ public partial class MainWindow
                 DeleteProfileButton.IsEnabled = canDelete;
             }
 
+            if (CleanProfileButton is not null)
+            {
+                CleanProfileButton.IsEnabled = hasSelection;
+            }
+
             // Update status text based on selection count
             if (SelectedProfileText is null)
             {
@@ -234,6 +239,91 @@ public partial class MainWindow
             {
                 ShowError(L(StringConstants.MessageError) + ": " + ex.Message);
             }
+        }
+
+        private async void CleanProfileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedProfiles.Count == 0)
+            {
+                return;
+            }
+
+            var confirmResult = ThemedMessageBoxWindow.Show(
+                $"Are you sure you want to clean cache and temp files for {_selectedProfiles.Count} selected profile(s)?",
+                "Clean Profiles",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                this);
+
+            if (confirmResult != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            SetStatus("Cleaning profiles...", true);
+
+            int successCount = 0;
+            int failCount = 0;
+
+            await Task.Run(() =>
+            {
+                foreach (var profile in _selectedProfiles)
+                {
+                    try
+                    {
+                        if (string.IsNullOrEmpty(profile.Path) || !System.IO.Directory.Exists(profile.Path))
+                            continue;
+
+                        // Clean Temp
+                        var tempPath = System.IO.Path.Combine(profile.Path, "AppData", "Local", "Temp");
+                        if (System.IO.Directory.Exists(tempPath))
+                        {
+                            CleanDirectory(tempPath);
+                        }
+
+                        // Clean Chrome Cache
+                        var chromeCache = System.IO.Path.Combine(profile.Path, "AppData", "Local", "Google", "Chrome", "User Data", "Default", "Cache");
+                        if (System.IO.Directory.Exists(chromeCache))
+                        {
+                            CleanDirectory(chromeCache);
+                        }
+
+                        // Clean Edge Cache
+                        var edgeCache = System.IO.Path.Combine(profile.Path, "AppData", "Local", "Microsoft", "Edge", "User Data", "Default", "Cache");
+                        if (System.IO.Directory.Exists(edgeCache))
+                        {
+                            CleanDirectory(edgeCache);
+                        }
+
+                        successCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Failed to clean profile {profile.Username}: {ex.Message}");
+                        failCount++;
+                    }
+                }
+            });
+
+            await RefreshProfilesAsync();
+            SetStatus($"Cleaned {successCount} profile(s). {(failCount > 0 ? $"{failCount} failed." : "")}", false);
+        }
+
+        private void CleanDirectory(string path)
+        {
+            try
+            {
+                var dir = new System.IO.DirectoryInfo(path);
+                foreach (var file in dir.EnumerateFiles())
+                {
+                    try { file.Delete(); } catch { }
+                }
+                foreach (var subDir in dir.EnumerateDirectories())
+                {
+                    try { subDir.Delete(true); } catch { }
+                }
+            }
+            catch { }
         }
 
         private async void DeleteProfileButton_Click(object sender, RoutedEventArgs e)

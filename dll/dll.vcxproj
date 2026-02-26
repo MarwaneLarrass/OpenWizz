@@ -229,6 +229,7 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="CoreApiExports_Internal.hpp" />
     <ClInclude Include="ProfileManagement.h" />
+    <ClInclude Include="ProfileMigrationExports.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="CoreApiExports_Advanced.cpp" />
@@ -265,6 +266,7 @@
     <ClCompile Include="ProfileManagement_Enum.cpp" />
     <ClCompile Include="ProfileManagement_FileOps.cpp" />
     <ClCompile Include="ProfileManagement_Delete.cpp" />
+    <ClCompile Include="ProfileMigrationExports.cpp" />
     <ClCompile Include="..\main\util\EarlyDiagnostics.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -277,4 +279,3 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
-

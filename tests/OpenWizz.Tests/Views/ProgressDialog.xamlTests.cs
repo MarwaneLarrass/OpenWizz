@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright (C) 2026 Sartome
 
     This program is free software: you can redistribute it and/or modify
@@ -28,6 +28,14 @@ using NSubstitute;
 using OpenWizz.UI;
 using OpenWizz.UI.Resources;
 using OpenWizz.UI.Views;
+
+// xUnit1026: All Theory methods below that fire this warning have fully-commented-out bodies
+// because they require WPF context (Skip attribute). The [InlineData] values are kept to
+// document intended test coverage for future integration tests.
+#pragma warning disable xUnit1026
+// IDE0017: Object initializer suppressed — skipped test methods build ProgressDialog with
+// separate property assignments for documentation clarity.
+#pragma warning disable IDE0017
 using Xunit;
 
 namespace OpenWizz.UI.Views.UnitTests;
@@ -290,7 +298,7 @@ public partial class ProgressDialogTests
     [InlineData("Very long status line that contains a lot of text to test handling of longer strings in the detailed status area")]
     [InlineData("Line with special characters: !@#$%^&*()")]
     [InlineData("Line with\nmultiple\nlines")]
-    public void AppendDetailedStatus_WithVariousInputs_DoesNotThrow(string line)
+    public void AppendDetailedStatus_WithVariousInputs_DoesNotThrow(string _)
     {
         // Arrange
         // Cannot create ProgressDialog instance without WPF runtime:
@@ -622,10 +630,7 @@ public partial class ProgressDialogTests
         /// Exposes the protected OnClosing method for testing purposes.
         /// </summary>
         /// <param name="e">The CancelEventArgs to pass to OnClosing</param>
-        public void InvokeOnClosing(CancelEventArgs e)
-        {
-            OnClosing(e);
-        }
+        public void InvokeOnClosing(CancelEventArgs e) => OnClosing(e);
     }
 
     /// <summary>
@@ -670,7 +675,7 @@ public partial class ProgressDialogTests
     [Theory(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
     [InlineData(50, 50)]
     [InlineData(45, 45)]
-    public void UpdateProgress_WithChangeLessThanOnePercent_ThrottlesUpdate(int first, int second)
+    public void UpdateProgress_WithChangeLessThanOnePercent_ThrottlesUpdate(int _, int _1)
     {
         // Arrange
         // var dialog = new ProgressDialog();
@@ -690,7 +695,7 @@ public partial class ProgressDialogTests
     [InlineData(50, 51)]
     [InlineData(25, 26)]
     [InlineData(0, 1)]
-    public void UpdateProgress_WithChangeAtLeastOnePercent_UpdatesProgress(int first, int second)
+    public void UpdateProgress_WithChangeAtLeastOnePercent_UpdatesProgress(int _, int _1)
     {
         // Arrange
         // var dialog = new ProgressDialog();
@@ -710,7 +715,7 @@ public partial class ProgressDialogTests
     [InlineData(int.MinValue)]
     [InlineData(-1)]
     [InlineData(-100)]
-    public void UpdateProgress_WithNegativePercentage_ClampsToZero(int percentage)
+    public void UpdateProgress_WithNegativePercentage_ClampsToZero(int _)
     {
         // Arrange
         // var dialog = new ProgressDialog();
@@ -730,7 +735,7 @@ public partial class ProgressDialogTests
     [InlineData(101)]
     [InlineData(200)]
     [InlineData(int.MaxValue)]
-    public void UpdateProgress_WithPercentageExceeding100_ClampsTo100(int percentage)
+    public void UpdateProgress_WithPercentageExceeding100_ClampsTo100(int _)
     {
         // Arrange
         // var dialog = new ProgressDialog();
@@ -783,7 +788,7 @@ public partial class ProgressDialogTests
     [Theory(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
     [InlineData(int.MinValue)]
     [InlineData(int.MaxValue)]
-    public void UpdateProgress_WithExtremeIntValues_DoesNotThrow(int percentage)
+    public void UpdateProgress_WithExtremeIntValues_DoesNotThrow(int _)
     {
         // Arrange
         // var dialog = new ProgressDialog();

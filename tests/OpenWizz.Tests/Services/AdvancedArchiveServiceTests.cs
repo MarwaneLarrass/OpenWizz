@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright (C) 2024-2026 OpenWizz Contributors
 
     This program is free software: you can redistribute it and/or modify
@@ -6,6 +6,12 @@
     the Free Software Foundation, either version 3 of the License, or
     (at your option) any later version.
 */
+
+// IDE0059 / IDE0039: Skipped test methods contain placeholder variables and lambdas
+// that document intended test behavior but are never executed. Suppressed file-wide.
+#pragma warning disable IDE0059
+#pragma warning disable IDE0039
+
 using FluentAssertions;
 using FluentAssertions.Primitives;
 using OpenWizz.UI.Services;
@@ -262,6 +268,7 @@ namespace OpenWizz.UI.Services.UnitTests
         public void Dispose()
         {
             _sut?.Dispose();
+            GC.SuppressFinalize(this);
         }
 
 #region VerifyArchiveAsync Tests
@@ -910,7 +917,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function is expected to fail with invalid input, resulting in a null return value.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithEmptySourcePath_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithEmptySourcePath_ReturnsNull()
         {
             // Arrange
             var sourcePath = string.Empty;
@@ -926,7 +933,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function is expected to fail with invalid input, resulting in a null return value.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithEmptyManifestPath_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithEmptyManifestPath_ReturnsNull()
         {
             // Arrange
             var sourcePath = @"C:\Temp\Source";
@@ -942,7 +949,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function is expected to fail with invalid input, resulting in a null return value.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithWhitespaceSourcePath_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithWhitespaceSourcePath_ReturnsNull()
         {
             // Arrange
             var sourcePath = "   ";
@@ -958,7 +965,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function is expected to fail with invalid input, resulting in a null return value.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithWhitespaceManifestPath_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithWhitespaceManifestPath_ReturnsNull()
         {
             // Arrange
             var sourcePath = @"C:\Temp\Source";
@@ -980,7 +987,7 @@ namespace OpenWizz.UI.Services.UnitTests
         [InlineData("C:\\Temp\\Source\"Invalid")]
         [InlineData("C:\\Temp\\Source*Invalid")]
         [InlineData("C:\\Temp\\Source?Invalid")]
-        public async void CompareWithManifestAsync_WithInvalidCharactersInSourcePath_ReturnsNull(string sourcePath)
+        public async Task CompareWithManifestAsync_WithInvalidCharactersInSourcePath_ReturnsNull(string sourcePath)
         {
             // Arrange
             var manifestPath = @"C:\Temp\manifest.json";
@@ -1001,7 +1008,7 @@ namespace OpenWizz.UI.Services.UnitTests
         [InlineData("C:\\Temp\\manifest\"Invalid.json")]
         [InlineData("C:\\Temp\\manifest*Invalid.json")]
         [InlineData("C:\\Temp\\manifest?Invalid.json")]
-        public async void CompareWithManifestAsync_WithInvalidCharactersInManifestPath_ReturnsNull(string manifestPath)
+        public async Task CompareWithManifestAsync_WithInvalidCharactersInManifestPath_ReturnsNull(string manifestPath)
         {
             // Arrange
             var sourcePath = @"C:\Temp\Source";
@@ -1016,7 +1023,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function is expected to fail when the source path does not exist, resulting in a null return value.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithNonExistentSourcePath_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithNonExistentSourcePath_ReturnsNull()
         {
             // Arrange
             var sourcePath = @"C:\NonExistent\Path\That\Does\Not\Exist\Source";
@@ -1032,7 +1039,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function is expected to fail when the manifest file does not exist, resulting in a null return value.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithNonExistentManifestPath_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithNonExistentManifestPath_ReturnsNull()
         {
             // Arrange
             var sourcePath = @"C:\Temp\Source";
@@ -1048,7 +1055,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function is expected to fail with invalid input, resulting in a null return value.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithBothPathsEmpty_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithBothPathsEmpty_ReturnsNull()
         {
             // Arrange
             var sourcePath = string.Empty;
@@ -1064,7 +1071,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// Paths exceeding MAX_PATH (260 characters on Windows) may cause the native function to fail.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithVeryLongSourcePath_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithVeryLongSourcePath_ReturnsNull()
         {
             // Arrange
             var sourcePath = @"C:\Temp\" + new string ('a', 300);
@@ -1080,7 +1087,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// Paths exceeding MAX_PATH (260 characters on Windows) may cause the native function to fail.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithVeryLongManifestPath_ReturnsNull()
+        public async Task CompareWithManifestAsync_WithVeryLongManifestPath_ReturnsNull()
         {
             // Arrange
             var sourcePath = @"C:\Temp\Source";
@@ -1102,7 +1109,7 @@ namespace OpenWizz.UI.Services.UnitTests
         [InlineData(@"C:\Temp\Source.With.Dots")]
         [InlineData(@"C:\Temp\Source(With)Parentheses")]
         [InlineData(@"C:\Temp\Source[With]Brackets")]
-        public async void CompareWithManifestAsync_WithSpecialCharactersInSourcePath_HandlesGracefully(string sourcePath)
+        public async Task CompareWithManifestAsync_WithSpecialCharactersInSourcePath_HandlesGracefully(string sourcePath)
         {
             // Arrange
             var manifestPath = @"C:\Temp\manifest.json";
@@ -1119,7 +1126,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function may or may not support relative paths.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithRelativeSourcePath_HandlesGracefully()
+        public async Task CompareWithManifestAsync_WithRelativeSourcePath_HandlesGracefully()
         {
             // Arrange
             var sourcePath = @".\Source";
@@ -1136,7 +1143,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The native function may or may not support relative paths.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithRelativeManifestPath_HandlesGracefully()
+        public async Task CompareWithManifestAsync_WithRelativeManifestPath_HandlesGracefully()
         {
             // Arrange
             var sourcePath = @"C:\Temp\Source";
@@ -1153,7 +1160,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// UNC paths may or may not be supported by the native function.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_WithUNCPath_HandlesGracefully()
+        public async Task CompareWithManifestAsync_WithUNCPath_HandlesGracefully()
         {
             // Arrange
             var sourcePath = @"\\server\share\folder";
@@ -1170,7 +1177,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// Verifies the async behavior completes without blocking.
         /// </summary>
         [Fact]
-        public async void CompareWithManifestAsync_CompletesAsynchronously()
+        public async Task CompareWithManifestAsync_CompletesAsynchronously()
         {
             // Arrange
             var sourcePath = @"C:\Temp\Source";
@@ -1812,7 +1819,7 @@ namespace OpenWizz.UI.Services.UnitTests
             // Arrange
             var sourcePath = @"C:\Source";
             var destPath = @"C:\Destination";
-            var tasks = new Task<ConflictSummary>[10];
+            var tasks = new Task<ConflictSummary?>[10];
             // Act
             for (int i = 0; i < tasks.Length; i++)
             {

@@ -191,6 +191,11 @@ public partial class MainWindow : Window
                     }
 
                     // Initialize AdvancedView with CoreApiService (removed - Advanced tab disabled)
+
+                    // Wire ProfileMigrationView ViewModel
+                    var migrationService = new Core.Impl.ProfileMigrationService();
+                    ProfileMigrationPanel.DataContext =
+                        new ViewModels.ProfileMigrationViewModel(migrationService);
                 }
                 catch (Exception ex)
                 {

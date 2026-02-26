@@ -590,3 +590,121 @@ public sealed record TranswizImportResult
 }
 
 #endregion
+
+#region Profile Migration Models
+
+/// <summary>
+/// Phase of the profile migration pipeline.
+/// </summary>
+public enum ProfileMigrationPhase
+{
+    /// <summary>Not started.</summary>
+    NotStarted,
+
+    /// <summary>Phase 1: Resolving AD identity (SID lookup).</summary>
+    IdentityResolution,
+
+    /// <summary>Phase 2: Cleaning ProfileList registry entries.</summary>
+    RegistryCleanup,
+
+    /// <summary>Phase 3: Updating filesystem ACLs (ownership + DACL).</summary>
+    FileSystemAcl,
+
+    /// <summary>Phase 4: Validating hive integrity via test load.</summary>
+    HiveValidation,
+
+    /// <summary>Migration completed successfully.</summary>
+    Completed,
+
+    /// <summary>Migration failed.</summary>
+    Failed
+}
+
+/// <summary>
+/// Configuration for a full profile migration operation.
+/// </summary>
+public sealed record ProfileMigrationOptions
+{
+    /// <summary>
+    /// AD account name in DOMAIN\username format (e.g., "CONTOSO\marwane.elarrass").
+    /// </summary>
+    public required string TargetAccountName { get; init; }
+
+    /// <summary>
+    /// Full path to the existing user profile folder (e.g., "C:\Users\marwane.temp").
+    /// </summary>
+    public required string SourceProfilePath { get; init; }
+
+    /// <summary>
+    /// Optional domain controller name for SID resolution. Null uses default lookup.
+    /// </summary>
+    public string? DomainController { get; init; }
+
+    /// <summary>
+    /// If true, no changes are written — only validation is performed.
+    /// </summary>
+    public bool DryRun { get; init; }
+
+    /// <summary>
+    /// Apply ACL changes recursively to all children of the profile folder.
+    /// </summary>
+    public bool ApplyAclRecursively { get; init; } = true;
+
+    /// <summary>
+    /// Attempt hive test-load as the final validation step.
+    /// </summary>
+    public bool ValidateHive { get; init; } = true;
+}
+
+/// <summary>
+/// Progress information reported during profile migration.
+/// </summary>
+public sealed record ProfileMigrationProgress
+{
+    public ProfileMigrationPhase Phase { get; init; }
+    public int PercentComplete { get; init; }
+    public string StatusMessage { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Result of SID resolution against Active Directory.
+/// </summary>
+public sealed record IdentityResolutionResult
+{
+    public bool Success { get; init; }
+    public string SidString { get; init; } = string.Empty;
+    public string ResolvedDomain { get; init; } = string.Empty;
+    public string ResolvedUsername { get; init; } = string.Empty;
+    public string? ErrorMessage { get; init; }
+}
+
+/// <summary>
+/// Detailed result of a full profile migration.
+/// </summary>
+public sealed record ProfileMigrationResult
+{
+    public bool Success { get; init; }
+    public ProfileMigrationPhase FinalPhase { get; init; }
+    public string Message { get; init; } = string.Empty;
+    public TimeSpan Duration { get; init; }
+
+    /// <summary>SID resolved for the target AD account.</summary>
+    public string? ResolvedSid { get; init; }
+
+    /// <summary>Whether the .bak registry key was removed.</summary>
+    public bool BakKeyRemoved { get; init; }
+
+    /// <summary>Whether the ProfileList entry was created/updated.</summary>
+    public bool ProfileListUpdated { get; init; }
+
+    /// <summary>Number of filesystem items whose ACLs were updated.</summary>
+    public int AclItemsProcessed { get; init; }
+
+    /// <summary>Whether the hive test-load succeeded.</summary>
+    public bool HiveValidationPassed { get; init; }
+
+    /// <summary>Warnings collected during the migration (non-fatal).</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
+
+#endregion

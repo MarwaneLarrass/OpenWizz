@@ -72,6 +72,8 @@ namespace OpenWizz.UI.Services
                     }
                 }
 
+                AppendOrphanedProfiles(profiles);
+
                 _cachedProfiles = profiles;
                 _cacheTimestamp = DateTime.UtcNow;
 
@@ -88,6 +90,52 @@ namespace OpenWizz.UI.Services
                 }
                 
                 return _cachedProfiles;
+            }
+        }
+
+        private void AppendOrphanedProfiles(List<UserProfile> profiles)
+        {
+            try
+            {
+                var profilesRoot = Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) ?? @"C:\Users";
+                if (!Directory.Exists(profilesRoot)) return;
+
+                var existingPaths = new HashSet<string>(profiles.Select(p => p.Path), StringComparer.OrdinalIgnoreCase);
+                var directories = Directory.GetDirectories(profilesRoot);
+
+                foreach (var dir in directories)
+                {
+                    var dirName = Path.GetFileName(dir);
+                    if (dirName.Equals("Public", StringComparison.OrdinalIgnoreCase) ||
+                        dirName.Equals("Default", StringComparison.OrdinalIgnoreCase) ||
+                        dirName.Equals("Default User", StringComparison.OrdinalIgnoreCase) ||
+                        dirName.Equals("All Users", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (!existingPaths.Contains(dir))
+                    {
+                        profiles.Add(new UserProfile
+                        {
+                            Username = dirName,
+                            Path = dir,
+                            Sid = string.Empty,
+                            Status = ProfileStatus.NotFound, // Or a new status like Orphaned
+                            HasLocalProfile = true,
+                            IsLoaded = false,
+                            ProfileSize = 0,
+                            IsSizeCalculating = true,
+                            IsDomain = false,
+                            DomainName = string.Empty,
+                            LastUseTime = 0
+                        });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[CoreApiService] Error appending orphaned profiles: {ex.Message}");
             }
         }
 
@@ -125,7 +173,9 @@ namespace OpenWizz.UI.Services
                         LastUseTime = np.LastUseTime,
                         IsSizeCalculating = np.ProfileSize <= 0 && np.HasLocalProfile != 0
                     }).ToList();
-                    
+
+                    AppendOrphanedProfiles(profiles);
+
                     _cachedProfiles = profiles;
                     _cacheTimestamp = DateTime.UtcNow;
                     
@@ -294,7 +344,9 @@ namespace OpenWizz.UI.Services
                 {
                     Debug.WriteLine($"[CoreApiService] Error detecting unconstructed accounts: {ex.Message}");
                 }
-                
+
+                AppendOrphanedProfiles(profiles);
+
                 _cachedProfiles = profiles;
                 _cacheTimestamp = DateTime.UtcNow;
             }
