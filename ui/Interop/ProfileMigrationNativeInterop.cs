@@ -15,7 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
 using System.Runtime.InteropServices;
 
 // SYSLIB1054: Cannot migrate to LibraryImport — structs use ByValTStr (fixed-size UTF-16 buffers)

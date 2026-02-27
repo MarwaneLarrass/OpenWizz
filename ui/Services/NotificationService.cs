@@ -20,7 +20,6 @@
 // ============================================================================
 
 using System.Media;
-using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI.Services;
 
@@ -50,7 +49,7 @@ public static class NotificationService
                 Trace.TraceWarning("[NotificationService] No dispatcher available for notification");
                 return;
             }
-            
+
             // Use BeginInvoke instead of Invoke to avoid blocking
             // Also ensure the message box is properly parented to the main window
             dispatcher.BeginInvoke(() =>
@@ -105,7 +104,7 @@ public static class NotificationService
     /// Play an error sound
     /// </summary>
     public static void PlayErrorSound() => PlaySound(SystemSounds.Hand);
-    
+
     private static void PlaySound(SystemSound sound)
     {
         try

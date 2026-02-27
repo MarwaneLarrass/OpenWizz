@@ -15,8 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.IO;
 using System.Runtime.InteropServices;
 
 namespace OpenWizz.UI.Interop;

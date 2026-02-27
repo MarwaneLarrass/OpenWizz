@@ -16,6 +16,14 @@
 */
 
 // System namespaces
+// CommunityToolkit.Mvvm (modern MVVM)
+global using CommunityToolkit.Mvvm.ComponentModel;
+global using CommunityToolkit.Mvvm.Input;
+global using OpenWizz.UI.Helpers;
+// OpenWizz namespaces
+global using OpenWizz.UI.Models;
+global using OpenWizz.UI.Services;
+global using OpenWizz.UI.ViewModels;
 global using System;
 global using System.Collections.Generic;
 global using System.Collections.ObjectModel;
@@ -31,18 +39,7 @@ global using System.Windows.Controls;
 global using System.Windows.Input;
 global using System.Windows.Media;
 
-// CommunityToolkit.Mvvm (modern MVVM)
-global using CommunityToolkit.Mvvm.ComponentModel;
-global using CommunityToolkit.Mvvm.Input;
-
-// OpenWizz namespaces
-global using OpenWizz.UI.Models;
-global using OpenWizz.UI.Services;
-global using OpenWizz.UI.ViewModels;
-global using OpenWizz.UI.Helpers;
-
 // Common aliases
-global using ProfileList = System.Collections.Generic.List<OpenWizz.UI.Models.UserProfile>;
 
 // Expose internal interop types to the test project
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("OpenWizz.Tests")]

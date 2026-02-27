@@ -15,8 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -34,16 +32,16 @@ public struct NativeProfileInfo
 {
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
     public string Username;
-    
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 520)]
     public string Path;
-    
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
     public string Sid;
-    
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
     public string DomainName;
-    
+
     public int Status;
     public int IsDomain;
     public int HasLocalProfile;
@@ -60,25 +58,26 @@ public struct NativeProfileResult
 {
     public int Success;
     public int ErrorCode;
-    
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
     public string ErrorMessage;
-    
+
     public int ItemsProcessed;
     public int ItemsFailed;
-    
+
     /// <summary>
     /// Check if operation was successful
     /// </summary>
     public readonly bool IsSuccess => Success != 0;
-    
+
     /// <summary>
     /// Get formatted error message
     /// </summary>
     public readonly string GetFormattedError()
     {
-        if (IsSuccess) return string.Empty;
-        
+        if (IsSuccess)
+            return string.Empty;
+
         return ErrorCode != 0
             ? $"{ErrorMessage} (Error: 0x{ErrorCode:X8})"
             : ErrorMessage ?? "Unknown error";
@@ -93,13 +92,13 @@ public struct NativeLocalUserInfo
 {
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
     public string Username;
-    
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
     public string Sid;
-    
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
     public string Description;
-    
+
     public int IsDisabled;
     public int IsAdmin;
     public int HasProfile;
@@ -115,7 +114,7 @@ public struct DeleteDirectoryOptions
     public int SkipInUseFiles;
     public int MarkForRebootDelete;
     public int RemoveReadOnly;
-    
+
     /// <summary>
     /// Default options for safe deletion
     /// </summary>
@@ -138,85 +137,85 @@ public struct DeleteDirectoryOptions
 internal static partial class ProfileManagementNative
 {
     private const string DllName = "OpenWizz.dll";
-    
+
     // =========================================================================
     // Profile Enumeration
     // =========================================================================
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_EnumerateProfiles(
         [Out] NativeProfileInfo[] profiles,
         int maxProfiles,
         out int actualCount,
         int includeUnconstructed);
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_EnumerateLocalUsers(
         [Out] NativeLocalUserInfo[] users,
         int maxUsers,
         out int actualCount);
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_GetUserSid(
         [MarshalAs(UnmanagedType.LPWStr)] string username,
         [MarshalAs(UnmanagedType.LPWStr)] string? domain,
         [MarshalAs(UnmanagedType.LPWStr)] StringBuilder sidBuffer,
         int bufferSize);
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_IsProfileLoaded(
         [MarshalAs(UnmanagedType.LPWStr)] string profilePath);
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_GetProfilePath(
         [MarshalAs(UnmanagedType.LPWStr)] string sid,
         [MarshalAs(UnmanagedType.LPWStr)] StringBuilder pathBuffer,
         int bufferSize);
-    
+
     // =========================================================================
     // Directory Operations
     // =========================================================================
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_DeleteDirectoryRecursive(
         [MarshalAs(UnmanagedType.LPWStr)] string path,
         ref DeleteDirectoryOptions options,
         out NativeProfileResult result);
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_MarkForRebootDelete(
         [MarshalAs(UnmanagedType.LPWStr)] string path);
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_IsReparsePoint(
         [MarshalAs(UnmanagedType.LPWStr)] string path);
-    
+
     // =========================================================================
     // Registry Operations
     // =========================================================================
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_RemoveFromRegistry(
         [MarshalAs(UnmanagedType.LPWStr)] string sid,
         out NativeProfileResult result);
-    
+
     // =========================================================================
     // Complete Profile Deletion
     // =========================================================================
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
     public static extern int ProfileMgmt_DeleteProfile(
         [MarshalAs(UnmanagedType.LPWStr)] string username,
         int deleteUserAccount,
         out NativeProfileResult result);
-    
+
     // =========================================================================
     // Availability Check
     // =========================================================================
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
     public static extern int ProfileMgmt_IsAvailable();
-    
+
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
     public static extern int ProfileMgmt_GetVersion();
 }
@@ -242,12 +241,12 @@ public static class ProfileManagementApi
             return false;
         }
     });
-    
+
     /// <summary>
     /// Check if native ProfileManagement API is available
     /// </summary>
     public static bool IsAvailable => _isAvailable.Value;
-    
+
     /// <summary>
     /// Get API version
     /// </summary>
@@ -255,11 +254,12 @@ public static class ProfileManagementApi
     {
         get
         {
-            try { return ProfileManagementNative.ProfileMgmt_GetVersion(); }
+            try
+            { return ProfileManagementNative.ProfileMgmt_GetVersion(); }
             catch { return 0; }
         }
     }
-    
+
     /// <summary>
     /// Enumerate all user profiles using fast native implementation.
     /// ~10x faster than managed registry enumeration.
@@ -270,21 +270,21 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable)
             return [];
-        
+
         try
         {
             // Allocate buffer for profiles (typical system has < 50 profiles)
             var profiles = new NativeProfileInfo[100];
-            
+
             int result = ProfileManagementNative.ProfileMgmt_EnumerateProfiles(
                 profiles,
                 profiles.Length,
                 out int actualCount,
                 includeUnconstructed ? 1 : 0);
-            
+
             if (result == 0 || actualCount == 0)
                 return [];
-            
+
             // Return only the valid profiles
             var list = new List<NativeProfileInfo>(actualCount);
             for (int i = 0; i < actualCount; i++)
@@ -299,7 +299,7 @@ public static class ProfileManagementApi
             return [];
         }
     }
-    
+
     /// <summary>
     /// Enumerate local user accounts using fast native NetUserEnum.
     /// ~6x faster than managed P/Invoke with marshalling.
@@ -308,19 +308,19 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable)
             return [];
-        
+
         try
         {
             var users = new NativeLocalUserInfo[100];
-            
+
             int result = ProfileManagementNative.ProfileMgmt_EnumerateLocalUsers(
                 users,
                 users.Length,
                 out int actualCount);
-            
+
             if (result == 0 || actualCount == 0)
                 return [];
-            
+
             var list = new List<NativeLocalUserInfo>(actualCount);
             for (int i = 0; i < actualCount; i++)
             {
@@ -334,7 +334,7 @@ public static class ProfileManagementApi
             return [];
         }
     }
-    
+
     /// <summary>
     /// Get SID for a username using fast native LookupAccountName.
     /// </summary>
@@ -342,13 +342,13 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable || string.IsNullOrWhiteSpace(username))
             return null;
-        
+
         try
         {
             var sidBuffer = new StringBuilder(128);
             int result = ProfileManagementNative.ProfileMgmt_GetUserSid(
                 username, domain, sidBuffer, sidBuffer.Capacity);
-            
+
             return result != 0 ? sidBuffer.ToString() : null;
         }
         catch
@@ -356,7 +356,7 @@ public static class ProfileManagementApi
             return null;
         }
     }
-    
+
     /// <summary>
     /// Check if a profile is currently loaded (NTUSER.DAT locked).
     /// </summary>
@@ -364,7 +364,7 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable || string.IsNullOrWhiteSpace(profilePath))
             return false;
-        
+
         try
         {
             return ProfileManagementNative.ProfileMgmt_IsProfileLoaded(profilePath) != 0;
@@ -374,7 +374,7 @@ public static class ProfileManagementApi
             return false;
         }
     }
-    
+
     /// <summary>
     /// Get profile path from registry by SID.
     /// </summary>
@@ -382,13 +382,13 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable || string.IsNullOrWhiteSpace(sid))
             return null;
-        
+
         try
         {
             var pathBuffer = new StringBuilder(520);
             int result = ProfileManagementNative.ProfileMgmt_GetProfilePath(
                 sid, pathBuffer, pathBuffer.Capacity);
-            
+
             return result != 0 ? pathBuffer.ToString() : null;
         }
         catch
@@ -396,7 +396,7 @@ public static class ProfileManagementApi
             return null;
         }
     }
-    
+
     /// <summary>
     /// Delete directory recursively with junction point handling.
     /// ~3-5x faster than managed implementation.
@@ -407,16 +407,16 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable)
             return (false, "Native API not available", 0, 0);
-        
+
         if (string.IsNullOrWhiteSpace(path))
             return (false, "Path is empty", 0, 0);
-        
+
         try
         {
             var opts = options ?? DeleteDirectoryOptions.Default;
             int result = ProfileManagementNative.ProfileMgmt_DeleteDirectoryRecursive(
                 path, ref opts, out NativeProfileResult nativeResult);
-            
+
             return (
                 nativeResult.IsSuccess,
                 nativeResult.IsSuccess ? null : nativeResult.GetFormattedError(),
@@ -429,7 +429,7 @@ public static class ProfileManagementApi
             return (false, ex.Message, 0, 0);
         }
     }
-    
+
     /// <summary>
     /// Check if path is a reparse point (junction/symlink).
     /// </summary>
@@ -437,7 +437,7 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable || string.IsNullOrWhiteSpace(path))
             return false;
-        
+
         try
         {
             return ProfileManagementNative.ProfileMgmt_IsReparsePoint(path) != 0;
@@ -447,7 +447,7 @@ public static class ProfileManagementApi
             return false;
         }
     }
-    
+
     /// <summary>
     /// Mark path for deletion on next reboot.
     /// </summary>
@@ -455,7 +455,7 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable || string.IsNullOrWhiteSpace(path))
             return false;
-        
+
         try
         {
             return ProfileManagementNative.ProfileMgmt_MarkForRebootDelete(path) != 0;
@@ -465,7 +465,7 @@ public static class ProfileManagementApi
             return false;
         }
     }
-    
+
     /// <summary>
     /// Remove profile from registry.
     /// </summary>
@@ -473,15 +473,15 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable)
             return (false, "Native API not available");
-        
+
         if (string.IsNullOrWhiteSpace(sid))
             return (false, "SID is empty");
-        
+
         try
         {
             int result = ProfileManagementNative.ProfileMgmt_RemoveFromRegistry(
                 sid, out NativeProfileResult nativeResult);
-            
+
             return (
                 nativeResult.IsSuccess,
                 nativeResult.IsSuccess ? null : nativeResult.GetFormattedError()
@@ -492,7 +492,7 @@ public static class ProfileManagementApi
             return (false, ex.Message);
         }
     }
-    
+
     /// <summary>
     /// Complete profile deletion (directory + registry + optionally user account).
     /// Single native call for maximum performance.
@@ -503,17 +503,17 @@ public static class ProfileManagementApi
     {
         if (!IsAvailable)
             return (false, "Native API not available", 0, 0);
-        
+
         if (string.IsNullOrWhiteSpace(username))
             return (false, "Username is empty", 0, 0);
-        
+
         try
         {
             int result = ProfileManagementNative.ProfileMgmt_DeleteProfile(
                 username,
                 deleteUserAccount ? 1 : 0,
                 out NativeProfileResult nativeResult);
-            
+
             return (
                 nativeResult.IsSuccess,
                 nativeResult.IsSuccess ? null : nativeResult.GetFormattedError(),

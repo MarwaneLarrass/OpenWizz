@@ -15,13 +15,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Threading;
-using System.Threading.Tasks;
 using OpenWizz.Core.Native;
+using System.Collections.Concurrent;
 
 namespace OpenWizz.Core.Impl;
 
@@ -111,7 +106,7 @@ public sealed class MigrationEngine : IMigrationEngine
         var validation = ValidateExportOptions(options);
         if (!validation.IsValid)
         {
-            return CreateFailedResult(MigrationOperation.Export, 
+            return CreateFailedResult(MigrationOperation.Export,
                 string.Join("; ", validation.Errors ?? []));
         }
 
@@ -131,7 +126,7 @@ public sealed class MigrationEngine : IMigrationEngine
         {
             errors.Add("Source username is required");
         }
-        
+
         if (string.IsNullOrWhiteSpace(options.DestinationPath))
         {
             errors.Add("Destination path is required");
@@ -154,8 +149,8 @@ public sealed class MigrationEngine : IMigrationEngine
             }
         }
 
-        return errors.Count > 0 
-            ? ValidationResult.Failure([.. errors]) 
+        return errors.Count > 0
+            ? ValidationResult.Failure([.. errors])
             : ValidationResult.Success();
     }
 
@@ -193,7 +188,7 @@ public sealed class MigrationEngine : IMigrationEngine
         {
             errors.Add("Archive path is required");
         }
-        
+
         if (string.IsNullOrWhiteSpace(options.TargetUsername))
         {
             errors.Add("Target username is required");
@@ -233,7 +228,7 @@ public sealed class MigrationEngine : IMigrationEngine
     public void RequestCancellation()
     {
         _cancellationSource?.Cancel();
-        
+
         var handle = _currentOperationHandle;
         if (handle != IntPtr.Zero)
         {
@@ -368,7 +363,7 @@ public sealed class MigrationEngine : IMigrationEngine
         // Throttle UI updates
         long currentTicks = Stopwatch.GetTimestamp();
         long elapsedMs = (currentTicks - _lastProgressTicks) * 1000 / Stopwatch.Frequency;
-        
+
         if (elapsedMs < ProgressThrottleMs && status->PercentComplete < 100)
         {
             return 0; // Skip this update, continue operation
@@ -433,18 +428,18 @@ public sealed class MigrationEngine : IMigrationEngine
     private static unsafe NativeMigrationConfig CreateNativeConfig(ExportOptions options)
     {
         var config = new NativeMigrationConfig();
-        
+
         // Get profile path from username
         var profilePath = GetProfilePath(options.SourceUsername);
-        
+
         // Copy strings into fixed-size buffers
         CopyToFixedBuffer(config.SourcePath, 520, profilePath);
         CopyToFixedBuffer(config.DestinationPath, 520, options.DestinationPath);
         CopyToFixedBuffer(config.TempPath, 520, GetTempPath());
         CopyToFixedBuffer(config.Password, 256, options.ArchivePassword ?? string.Empty);
-        
-        var patterns = options.ExcludePatterns != null 
-            ? string.Join(";", options.ExcludePatterns) 
+
+        var patterns = options.ExcludePatterns != null
+            ? string.Join(";", options.ExcludePatterns)
             : string.Empty;
         CopyToFixedBuffer(config.ExcludePatterns, 2048, patterns);
 
@@ -650,7 +645,7 @@ public sealed class MigrationEngine : IMigrationEngine
 
         var src = source ?? string.Empty;
         var copyLength = Math.Min(src.Length, bufferLength - 1);
-        
+
         for (int i = 0; i < copyLength; i++)
         {
             buffer[i] = src[i];

@@ -23,13 +23,13 @@ namespace OpenWizz.UI.Models;
 /// </summary>
 public enum ProfileStatus
 {
-        Active,
-        Inactive,
-        Domain,
-        DomainCached,
-        NeverOpened,
-        Orphaned,
-        Special,
+    Active,
+    Inactive,
+    Domain,
+    DomainCached,
+    NeverOpened,
+    Orphaned,
+    Special,
     Disabled,
     Available,
     NotFound

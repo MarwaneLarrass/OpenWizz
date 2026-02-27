@@ -24,17 +24,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Collections.ObjectModel;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using OpenWizz.UI.Helpers;
-using OpenWizz.UI.Interop;
-using OpenWizz.UI.Models;
 using OpenWizz.UI.Resources;
 using OpenWizz.UI.Views;
 
@@ -379,7 +368,7 @@ public partial class ImportViewModel : ObservableObject
             await Task.Delay(1000);
         }
 
-        var importOperation = CreateImportOperation(targetUserName, 
+        var importOperation = CreateImportOperation(targetUserName,
             ArchiveValidationHelper.GetArchiveSize(ArchivePath));
 
         StatusText = $"Importing profile to {targetUserName}...";
@@ -427,15 +416,15 @@ public partial class ImportViewModel : ObservableObject
         {
             if (string.IsNullOrWhiteSpace(SelectedExistingUser))
             {
-                    _dialogService.ShowWarning(_loc["Import.Import_SelectExistingUser"]);
-                        return string.Empty;
-                    }
-                    return SelectedExistingUser;
-                }
+                _dialogService.ShowWarning(_loc["Import.Import_SelectExistingUser"]);
+                return string.Empty;
+            }
+            return SelectedExistingUser;
+        }
 
-                if (string.IsNullOrWhiteSpace(NewAccountName))
-                {
-                    _dialogService.ShowWarning(_loc["Import.Import_EnterNewAccountName"]);
+        if (string.IsNullOrWhiteSpace(NewAccountName))
+        {
+            _dialogService.ShowWarning(_loc["Import.Import_EnterNewAccountName"]);
             return string.Empty;
         }
 

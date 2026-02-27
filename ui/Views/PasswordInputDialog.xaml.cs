@@ -19,112 +19,111 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-namespace OpenWizz.UI.Views
+namespace OpenWizz.UI.Views;
+
+/// <summary>
+/// Dialog for entering password for encrypted archives
+/// </summary>
+public partial class PasswordInputDialog : Window
 {
     /// <summary>
-    /// Dialog for entering password for encrypted archives
+    /// Gets the entered password
     /// </summary>
-    public partial class PasswordInputDialog : Window
+    public string Password { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Gets whether the user cancelled the dialog
+    /// </summary>
+    public bool IsCancelled { get; private set; } = true;
+
+    public PasswordInputDialog(string archiveName)
     {
-        /// <summary>
-        /// Gets the entered password
-        /// </summary>
-        public string Password { get; private set; } = string.Empty;
-        
-        /// <summary>
-        /// Gets whether the user cancelled the dialog
-        /// </summary>
-        public bool IsCancelled { get; private set; } = true;
+        InitializeComponent();
 
-        public PasswordInputDialog(string archiveName)
+        // Apply theme
+        WindowThemeHelper.ApplyTheme(this);
+
+        // Set archive name
+        ArchiveNameText.Text = System.IO.Path.GetFileName(archiveName);
+
+        // Focus password input
+        Loaded += (s, e) => PasswordInput.Focus();
+    }
+
+    private void OKButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(PasswordInput.Password))
         {
-            InitializeComponent();
-            
-            // Apply theme
-            WindowThemeHelper.ApplyTheme(this);
-            
-            // Set archive name
-            ArchiveNameText.Text = System.IO.Path.GetFileName(archiveName);
-            
-            // Focus password input
-            Loaded += (s, e) => PasswordInput.Focus();
+            ErrorText.Text = "Please enter a password";
+            ErrorText.Visibility = Visibility.Visible;
+            return;
         }
 
-        private void OKButton_Click(object sender, RoutedEventArgs e)
+        Password = PasswordInput.Password;
+        IsCancelled = false;
+        DialogResult = true;
+        Close();
+    }
+
+    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        IsCancelled = true;
+        DialogResult = false;
+        Close();
+    }
+
+    private void PasswordInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        // Hide error when user starts typing
+        ErrorText.Visibility = Visibility.Collapsed;
+
+        if (e.Key == Key.Enter)
         {
-            if (string.IsNullOrEmpty(PasswordInput.Password))
-            {
-                ErrorText.Text = "Please enter a password";
-                ErrorText.Visibility = Visibility.Visible;
-                return;
-            }
-            
-            Password = PasswordInput.Password;
-            IsCancelled = false;
-            DialogResult = true;
-            Close();
+            OKButton_Click(sender, e);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            CancelButton_Click(sender, e);
+        }
+    }
+
+    private void ShowPassword_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // Show password icon change (eye open)
+        ShowPasswordIcon.Text = "\uE7B6"; // Eye with slash (hidden state icon when password is shown)
+    }
+
+    private void ShowPassword_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        // Revert password icon (eye closed)
+        ShowPasswordIcon.Text = "\uE7B3"; // Eye icon
+    }
+
+    /// <summary>
+    /// Show the dialog and return password
+    /// </summary>
+    public static (string Password, bool Cancelled) Show(Window owner, string archiveName)
+    {
+        var dialog = new PasswordInputDialog(archiveName);
+
+        if (owner != null)
+        {
+            dialog.Owner = owner;
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else if (Application.Current?.MainWindow is { IsLoaded: true } mainWindow)
+        {
+            dialog.Owner = mainWindow;
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else
+        {
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            dialog.Topmost = true;
         }
 
-        private void CancelButton_Click(object sender, RoutedEventArgs e)
-        {
-            IsCancelled = true;
-            DialogResult = false;
-            Close();
-        }
+        dialog.ShowDialog();
 
-        private void PasswordInput_KeyDown(object sender, KeyEventArgs e)
-        {
-            // Hide error when user starts typing
-            ErrorText.Visibility = Visibility.Collapsed;
-            
-            if (e.Key == Key.Enter)
-            {
-                OKButton_Click(sender, e);
-            }
-            else if (e.Key == Key.Escape)
-            {
-                CancelButton_Click(sender, e);
-            }
-        }
-
-        private void ShowPassword_MouseDown(object sender, MouseButtonEventArgs e)
-        {
-            // Show password icon change (eye open)
-            ShowPasswordIcon.Text = "\uE7B6"; // Eye with slash (hidden state icon when password is shown)
-        }
-
-        private void ShowPassword_MouseUp(object sender, MouseButtonEventArgs e)
-        {
-            // Revert password icon (eye closed)
-            ShowPasswordIcon.Text = "\uE7B3"; // Eye icon
-        }
-
-        /// <summary>
-        /// Show the dialog and return password
-        /// </summary>
-        public static (string Password, bool Cancelled) Show(Window owner, string archiveName)
-        {
-            var dialog = new PasswordInputDialog(archiveName);
-
-            if (owner != null)
-            {
-                dialog.Owner = owner;
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-            else if (Application.Current?.MainWindow is { IsLoaded: true } mainWindow)
-            {
-                dialog.Owner = mainWindow;
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-            else
-            {
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                dialog.Topmost = true;
-            }
-
-            dialog.ShowDialog();
-
-            return (dialog.Password, dialog.IsCancelled);
-        }
+        return (dialog.Password, dialog.IsCancelled);
     }
 }

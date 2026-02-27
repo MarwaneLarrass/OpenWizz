@@ -18,12 +18,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.IO;
-using System.Threading.Tasks;
-using System.Windows;
-using CommunityToolkit.Mvvm.Input;
-using OpenWizz.UI.Services;
 using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI.ViewModels;
@@ -55,7 +49,7 @@ public partial class ImportViewModel
             IsImporting = true; // Reuse to disable UI
 
             var result = await _advancedService.VerifyArchiveAsync(
-                ArchivePath, 
+                ArchivePath,
                 VerificationLevel.Standard);
 
             if (result.Success)
@@ -120,7 +114,7 @@ public partial class ImportViewModel
 
     private bool CanVerifyArchive()
     {
-        return !string.IsNullOrWhiteSpace(ArchivePath) && 
+        return !string.IsNullOrWhiteSpace(ArchivePath) &&
                File.Exists(ArchivePath) &&
                !IsImporting;
     }
@@ -154,7 +148,7 @@ public partial class ImportViewModel
             // Get target profile path
             string targetProfilePath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "..", 
+                "..",
                 targetUsername);
 
             if (!Directory.Exists(targetProfilePath))
@@ -166,7 +160,7 @@ public partial class ImportViewModel
 
             // Scan for conflicts
             var conflicts = await _advancedService.ScanForConflictsAsync(
-                ArchivePath, 
+                ArchivePath,
                 targetProfilePath,
                 maxConflicts: 1000);
 
@@ -185,25 +179,25 @@ public partial class ImportViewModel
                     ModernMessageBoxType.Success,
                     ModernMessageBoxButtons.OK,
                     Application.Current.MainWindow);
-                    
+
                 StatusText = "No conflicts found";
                 return;
             }
 
             // Show conflict resolution dialog
             StatusText = $"Found {conflicts.TotalConflicts} conflicts";
-            
+
             var resolutions = ConflictResolutionDialog.ShowDialog(
-                Application.Current.MainWindow, 
+                Application.Current.MainWindow,
                 conflicts);
 
             if (resolutions != null)
             {
                 StatusText = $"Conflicts resolved: {resolutions.Count} actions defined";
-                
+
                 // Store resolutions for use during actual import
                 // TODO: Implement conflict resolution storage/application
-                
+
                 ModernMessageBox.Show(
                     string.Format(_loc["Import.Import_ConflictsSavedMessage"], resolutions.Count),
                     _loc["Import.Import_ConflictsSavedTitle"],
@@ -229,10 +223,10 @@ public partial class ImportViewModel
 
     private bool CanCheckConflicts()
     {
-        return !string.IsNullOrWhiteSpace(ArchivePath) && 
+        return !string.IsNullOrWhiteSpace(ArchivePath) &&
                File.Exists(ArchivePath) &&
                !IsImporting &&
-               (UseExistingUser ? !string.IsNullOrEmpty(SelectedExistingUser) 
+               (UseExistingUser ? !string.IsNullOrEmpty(SelectedExistingUser)
                                 : !string.IsNullOrEmpty(NewAccountName));
     }
 

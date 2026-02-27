@@ -8,7 +8,6 @@
 // This file is part of OpenWizz.
 // ============================================================================
 
-using System;
 using System.Runtime.InteropServices;
 using System.Text;
 

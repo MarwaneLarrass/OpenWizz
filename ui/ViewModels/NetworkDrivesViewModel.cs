@@ -15,12 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.ObjectModel;
-using System.Threading;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using OpenWizz.Core;
 
 namespace OpenWizz.UI.ViewModels;
@@ -89,7 +83,8 @@ public sealed partial class NetworkDrivesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanExecuteOperation))]
     private async Task ExportAsync()
     {
-        if (string.IsNullOrWhiteSpace(ExportPath)) return;
+        if (string.IsNullOrWhiteSpace(ExportPath))
+            return;
 
         try
         {
@@ -123,7 +118,8 @@ public sealed partial class NetworkDrivesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanExecuteOperation))]
     private async Task ImportAsync()
     {
-        if (string.IsNullOrWhiteSpace(ImportPath)) return;
+        if (string.IsNullOrWhiteSpace(ImportPath))
+            return;
 
         try
         {

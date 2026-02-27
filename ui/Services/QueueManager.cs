@@ -19,8 +19,8 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System.Runtime.InteropServices;
 using OpenWizz.UI.Resources;
+using System.Runtime.InteropServices;
 
 namespace OpenWizz.UI.Services;
 
@@ -60,70 +60,70 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
     private static string StageFinalizingImport => Loc["Queue.Queue_StageFinalizingImport"];
 
     private static LocalizationManager Loc => LocalizationManager.Instance;
-        
+
     private readonly ICoreApiService _coreApi = coreApi ?? throw new ArgumentNullException(nameof(coreApi));
-        private readonly ObservableCollection<QueuedOperation> _queue = [];
-        private bool _isProcessing;
-        private CancellationTokenSource? _cancellationTokenSource;
-        private int _totalOperations;
-        private int _completedOperations;
-        private int _failedOperations;
-        private readonly DetailedProgress _detailedProgress = new();
+    private readonly ObservableCollection<QueuedOperation> _queue = [];
+    private bool _isProcessing;
+    private CancellationTokenSource? _cancellationTokenSource;
+    private int _totalOperations;
+    private int _completedOperations;
+    private int _failedOperations;
+    private readonly DetailedProgress _detailedProgress = new();
 
-        public ObservableCollection<QueuedOperation> Queue => _queue;
+    public ObservableCollection<QueuedOperation> Queue => _queue;
 
-        /// <summary>
-        /// Detailed progress information for the current operation
-        /// </summary>
-        public DetailedProgress DetailedProgress => _detailedProgress;
+    /// <summary>
+    /// Detailed progress information for the current operation
+    /// </summary>
+    public DetailedProgress DetailedProgress => _detailedProgress;
 
-        public bool IsProcessing
+    public bool IsProcessing
+    {
+        get => _isProcessing;
+        private set
         {
-            get => _isProcessing;
-            private set
+            if (_isProcessing != value)
             {
-                if (_isProcessing != value)
-                {
-                    _isProcessing = value;
-                    OnPropertyChanged(nameof(IsProcessing));
-                    OnPropertyChanged(nameof(CanAddOperation));
-                    OnPropertyChanged(nameof(CanStartQueue));
-                    OnPropertyChanged(nameof(CanCancelQueue));
-                }
+                _isProcessing = value;
+                OnPropertyChanged(nameof(IsProcessing));
+                OnPropertyChanged(nameof(CanAddOperation));
+                OnPropertyChanged(nameof(CanStartQueue));
+                OnPropertyChanged(nameof(CanCancelQueue));
             }
         }
+    }
 
-        public int TotalOperations
+    public int TotalOperations
+    {
+        get => _totalOperations;
+        private set
         {
-            get => _totalOperations;
-            private set
-            {
-                _totalOperations = value;
-                OnPropertyChanged(nameof(TotalOperations));
-            }
+            _totalOperations = value;
+            OnPropertyChanged(nameof(TotalOperations));
         }
+    }
 
-        public int CompletedOperations
+    public int CompletedOperations
+    {
+        get => _completedOperations;
+        private set
         {
-            get => _completedOperations;
-            private set
-            {
-                _completedOperations = value;
-                OnPropertyChanged(nameof(CompletedOperations));
-                OnPropertyChanged(nameof(OverallProgress));
-            }
+            _completedOperations = value;
+            OnPropertyChanged(nameof(CompletedOperations));
+            OnPropertyChanged(nameof(OverallProgress));
         }
+    }
 
-        public int FailedOperations
+    public int FailedOperations
+    {
+        get => _failedOperations;
+        private set
         {
-            get => _failedOperations;
-            private set
-            {
-                _failedOperations = value;
-                OnPropertyChanged(nameof(FailedOperations));
-                OnPropertyChanged(nameof(OverallProgress)); // Also update progress when failures change
-            }
+            _failedOperations = value;
+            OnPropertyChanged(nameof(FailedOperations));
+            OnPropertyChanged(nameof(OverallProgress)); // Also update progress when failures change
         }
+    }
 
     public int OverallProgress
     {
@@ -139,26 +139,26 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         }
     }
 
-        public bool CanAddOperation => !IsProcessing;
-        
-        public bool CanStartQueue => !IsProcessing && Queue.Any(op => op.Status == OperationStatus.Pending);
-        
-        public bool CanCancelQueue => IsProcessing;
+    public bool CanAddOperation => !IsProcessing;
 
-        public event PropertyChangedEventHandler? PropertyChanged;
-        public event EventHandler<QueuedOperation>? OperationCompleted;
-        public event EventHandler<QueuedOperation>? OperationFailed;
-        public event EventHandler? QueueCompleted;
+    public bool CanStartQueue => !IsProcessing && Queue.Any(op => op.Status == OperationStatus.Pending);
 
-        /// <summary>
-        /// Check if a profile is already in the export queue
-        /// </summary>
-        public bool IsProfileInQueue(string username)
-        {
-            return _queue.OfType<ExportOperation>()
-                .Any(op => op.Username.Equals(username, StringComparison.OrdinalIgnoreCase) 
-                    && (op.Status == OperationStatus.Pending || op.Status == OperationStatus.InProgress));
-        }
+    public bool CanCancelQueue => IsProcessing;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public event EventHandler<QueuedOperation>? OperationCompleted;
+    public event EventHandler<QueuedOperation>? OperationFailed;
+    public event EventHandler? QueueCompleted;
+
+    /// <summary>
+    /// Check if a profile is already in the export queue
+    /// </summary>
+    public bool IsProfileInQueue(string username)
+    {
+        return _queue.OfType<ExportOperation>()
+            .Any(op => op.Username.Equals(username, StringComparison.OrdinalIgnoreCase)
+                && (op.Status == OperationStatus.Pending || op.Status == OperationStatus.InProgress));
+    }
 
     /// <summary>
     /// Add an export operation to the queue
@@ -197,18 +197,18 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetUsername);
-        
+
         if (!CanAddOperation)
         {
             throw new InvalidOperationException("Cannot add operations while queue is processing");
         }
-        
+
         // Validate archive file exists
         if (!System.IO.File.Exists(archivePath))
         {
             throw new FileNotFoundException($"Archive file not found: {archivePath}", archivePath);
         }
-        
+
         // NOTE: User validation removed - accounts will be created automatically if needed
         // The UI handles account creation before adding to queue
 
@@ -223,9 +223,9 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         OnPropertyChanged(nameof(CanStartQueue));
     }
 
-        /// <summary>
-        /// Remove an operation from the queue
-        /// </summary>
+    /// <summary>
+    /// Remove an operation from the queue
+    /// </summary>
     public void RemoveOperation(QueuedOperation operation)
     {
         if (!CanAddOperation)
@@ -242,9 +242,9 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         OnPropertyChanged(nameof(CanStartQueue));
     }
 
-        /// <summary>
-        /// Clear all pending operations
-        /// </summary>
+    /// <summary>
+    /// Clear all pending operations
+    /// </summary>
     public void ClearPending()
     {
         if (!CanAddOperation)
@@ -260,23 +260,23 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         OnPropertyChanged(nameof(CanStartQueue));
     }
 
-        /// <summary>
-        /// Clear completed and failed operations
-        /// </summary>
+    /// <summary>
+    /// Clear completed and failed operations
+    /// </summary>
     public void ClearCompleted()
     {
-        var completed = _queue.Where(op => 
+        var completed = _queue.Where(op =>
             op.Status is OperationStatus.Completed or OperationStatus.Failed or OperationStatus.Cancelled).ToList();
-        
+
         foreach (var op in completed)
         {
             _ = _queue.Remove(op);
         }
-        }
+    }
 
-        /// <summary>
-        /// Move operation up in the queue
-        /// </summary>
+    /// <summary>
+    /// Move operation up in the queue
+    /// </summary>
     public void MoveUp(QueuedOperation operation)
     {
         if (!CanAddOperation || operation.Status != OperationStatus.Pending)
@@ -291,9 +291,9 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         }
     }
 
-        /// <summary>
-        /// Move operation down in the queue
-        /// </summary>
+    /// <summary>
+    /// Move operation down in the queue
+    /// </summary>
     public void MoveDown(QueuedOperation operation)
     {
         if (!CanAddOperation || operation.Status != OperationStatus.Pending)
@@ -308,11 +308,11 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         }
     }
 
-        /// <summary>
-        /// Start processing the queue
-        /// Note: Operations are processed sequentially to ensure UI thread safety
-        /// with WPF's ObservableCollection bindings
-        /// </summary>
+    /// <summary>
+    /// Start processing the queue
+    /// Note: Operations are processed sequentially to ensure UI thread safety
+    /// with WPF's ObservableCollection bindings
+    /// </summary>
     public async Task<bool> StartQueueAsync(Func<ExportOperation, string?>? getDestinationCallback = null)
     {
         if (!CanStartQueue)
@@ -321,16 +321,16 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         }
 
         var pendingOperations = _queue.Where(op => op.Status == OperationStatus.Pending).ToList();
-        
+
         // Validate import operations (log warnings only)
         ValidateImportOperations(pendingOperations);
-        
+
         // Validate and setup export destinations
         if (!ValidateAndSetupExportDestinations(pendingOperations, getDestinationCallback))
         {
             return false;
         }
-        
+
         // Refresh pending operations list after validation
         var operationsToProcess = _queue.Where(op => op.Status == OperationStatus.Pending).ToList();
 
@@ -367,176 +367,176 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             }
         }
     }
-        
-        /// <summary>
-        /// Check if a Windows user account exists on the system
-        /// </summary>
-        private static bool UserAccountExists(string username)
+
+    /// <summary>
+    /// Check if a Windows user account exists on the system
+    /// </summary>
+    private static bool UserAccountExists(string username)
+    {
+        try
         {
-            try
+            // Use native Windows API instead of System.DirectoryServices.AccountManagement
+            // for better performance and no additional dependencies
+            const int NERR_Success = 0;
+
+            int result = NetUserGetInfo(null, username, 0, out IntPtr bufPtr);
+
+            if (bufPtr != IntPtr.Zero)
             {
-                // Use native Windows API instead of System.DirectoryServices.AccountManagement
-                // for better performance and no additional dependencies
-                const int NERR_Success = 0;
-                
-                int result = NetUserGetInfo(null, username, 0, out IntPtr bufPtr);
-                
-                if (bufPtr != IntPtr.Zero)
-                {
-                    _ = NetApiBufferFree(bufPtr);
-                }
-                
-                return result == NERR_Success;
+                _ = NetApiBufferFree(bufPtr);
             }
-            catch (System.Runtime.InteropServices.ExternalException)
-            {
-                // Native API call failed - return false to be safe
-                return false;
-            }
+
+            return result == NERR_Success;
         }
-        
-        // Native Windows API declarations for user account checking
-        [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int NetUserGetInfo(
-            [MarshalAs(UnmanagedType.LPWStr)] string? servername,
-            [MarshalAs(UnmanagedType.LPWStr)] string username,
-            int level,
-            out IntPtr bufptr);
-        
-        [LibraryImport("netapi32.dll")]
-        internal static partial int NetApiBufferFree(IntPtr buffer);
-
-        /// <summary>
-        /// Cancel queue processing
-        /// </summary>
-        public void CancelQueue() => _cancellationTokenSource?.Cancel();
-
-        /// <summary>
-        /// Export a profile immediately - adds to queue and starts processing
-        /// </summary>
-        /// <param name="username">Username to export</param>
-        /// <param name="destinationPath">Destination folder</param>
-        /// <param name="profileSize">Profile size in bytes</param>
-        /// <param name="progress">Progress callback</param>
-        /// <param name="password">Optional encryption password (null = no encryption)</param>
-        public async Task<QueueOperationResult> ExportNow(string username, string destinationPath, long profileSize, IProgress<int>? progress = null, string? password = null)
+        catch (System.Runtime.InteropServices.ExternalException)
         {
-            try
-            {
-                // Create export operation
-                var operation = new ExportOperation
-                {
-                    Username = username,
-                    DestinationPath = destinationPath,
-                    ProfileSize = profileSize
-                };
-
-                // Add to queue (on UI thread)
-                await Application.Current.Dispatcher.InvokeAsync(() =>
-                {
-                    _queue.Add(operation);
-                    OnPropertyChanged(nameof(CanStartQueue));
-                });
-
-                // Mark as processing
-                IsProcessing = true;
-                _cancellationTokenSource = new CancellationTokenSource();
-
-                TotalOperations = 1;
-                CompletedOperations = 0;
-                FailedOperations = 0;
-
-                // Process the operation with password
-                await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress, password);
-
-                // Return result
-                return new QueueOperationResult
-                {
-                    Success = operation.Status == OperationStatus.Completed,
-                    ErrorMessage = operation.ErrorMessage,
-                    Operation = operation
-                };
-            }
-            catch (Exception ex)
-            {
-                return new QueueOperationResult
-                {
-                    Success = false,
-                    ErrorMessage = ex.Message,
-                    Operation = null
-                };
-            }
-            finally
-            {
-                IsProcessing = false;
-                _cancellationTokenSource?.Dispose();
-                _cancellationTokenSource = null;
-            }
+            // Native API call failed - return false to be safe
+            return false;
         }
+    }
 
-        /// <summary>
-        /// Import a profile immediately - adds to queue and starts processing
-        /// </summary>
-        /// <param name="archivePath">Archive to import</param>
-        /// <param name="targetUsername">Target username</param>
-        /// <param name="archiveSize">Archive size in bytes</param>
-        /// <param name="configuredOperation">Optional pre-configured operation</param>
-        /// <param name="progress">Progress callback</param>
-        /// <param name="password">Optional decryption password (null = no password)</param>
-        public async Task<QueueOperationResult> ImportNow(string archivePath, string targetUsername, long archiveSize, ImportOperation? configuredOperation = null, IProgress<int>? progress = null, string? password = null)
+    // Native Windows API declarations for user account checking
+    [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial int NetUserGetInfo(
+        [MarshalAs(UnmanagedType.LPWStr)] string? servername,
+        [MarshalAs(UnmanagedType.LPWStr)] string username,
+        int level,
+        out IntPtr bufptr);
+
+    [LibraryImport("netapi32.dll")]
+    internal static partial int NetApiBufferFree(IntPtr buffer);
+
+    /// <summary>
+    /// Cancel queue processing
+    /// </summary>
+    public void CancelQueue() => _cancellationTokenSource?.Cancel();
+
+    /// <summary>
+    /// Export a profile immediately - adds to queue and starts processing
+    /// </summary>
+    /// <param name="username">Username to export</param>
+    /// <param name="destinationPath">Destination folder</param>
+    /// <param name="profileSize">Profile size in bytes</param>
+    /// <param name="progress">Progress callback</param>
+    /// <param name="password">Optional encryption password (null = no encryption)</param>
+    public async Task<QueueOperationResult> ExportNow(string username, string destinationPath, long profileSize, IProgress<int>? progress = null, string? password = null)
+    {
+        try
         {
-            try
+            // Create export operation
+            var operation = new ExportOperation
             {
-                // Use provided operation or create new one
-                ImportOperation operation = configuredOperation ?? new ImportOperation
-                {
-                    ArchivePath = archivePath,
-                    TargetUsername = targetUsername,
-                    ArchiveSize = archiveSize
-                };
+                Username = username,
+                DestinationPath = destinationPath,
+                ProfileSize = profileSize
+            };
 
-                // Add to queue (on UI thread)
-                await Application.Current.Dispatcher.InvokeAsync(() =>
-                {
-                    _queue.Add(operation);
-                    OnPropertyChanged(nameof(CanStartQueue));
-                });
-
-                // Mark as processing
-                IsProcessing = true;
-                _cancellationTokenSource = new CancellationTokenSource();
-
-                TotalOperations = 1;
-                CompletedOperations = 0;
-                FailedOperations = 0;
-
-                // Process the operation with password
-                await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress, password);
-
-                // Return result
-                return new QueueOperationResult
-                {
-                    Success = operation.Status == OperationStatus.Completed,
-                    ErrorMessage = operation.ErrorMessage,
-                    Operation = operation
-                };
-            }
-            catch (Exception ex)
+            // Add to queue (on UI thread)
+            await Application.Current.Dispatcher.InvokeAsync(() =>
             {
-                return new QueueOperationResult
-                {
-                    Success = false,
-                    ErrorMessage = ex.Message,
-                    Operation = null
-                };
-            }
-            finally
+                _queue.Add(operation);
+                OnPropertyChanged(nameof(CanStartQueue));
+            });
+
+            // Mark as processing
+            IsProcessing = true;
+            _cancellationTokenSource = new CancellationTokenSource();
+
+            TotalOperations = 1;
+            CompletedOperations = 0;
+            FailedOperations = 0;
+
+            // Process the operation with password
+            await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress, password);
+
+            // Return result
+            return new QueueOperationResult
             {
-                IsProcessing = false;
-                _cancellationTokenSource?.Dispose();
-                _cancellationTokenSource = null;
-            }
+                Success = operation.Status == OperationStatus.Completed,
+                ErrorMessage = operation.ErrorMessage,
+                Operation = operation
+            };
         }
+        catch (Exception ex)
+        {
+            return new QueueOperationResult
+            {
+                Success = false,
+                ErrorMessage = ex.Message,
+                Operation = null
+            };
+        }
+        finally
+        {
+            IsProcessing = false;
+            _cancellationTokenSource?.Dispose();
+            _cancellationTokenSource = null;
+        }
+    }
+
+    /// <summary>
+    /// Import a profile immediately - adds to queue and starts processing
+    /// </summary>
+    /// <param name="archivePath">Archive to import</param>
+    /// <param name="targetUsername">Target username</param>
+    /// <param name="archiveSize">Archive size in bytes</param>
+    /// <param name="configuredOperation">Optional pre-configured operation</param>
+    /// <param name="progress">Progress callback</param>
+    /// <param name="password">Optional decryption password (null = no password)</param>
+    public async Task<QueueOperationResult> ImportNow(string archivePath, string targetUsername, long archiveSize, ImportOperation? configuredOperation = null, IProgress<int>? progress = null, string? password = null)
+    {
+        try
+        {
+            // Use provided operation or create new one
+            ImportOperation operation = configuredOperation ?? new ImportOperation
+            {
+                ArchivePath = archivePath,
+                TargetUsername = targetUsername,
+                ArchiveSize = archiveSize
+            };
+
+            // Add to queue (on UI thread)
+            await Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                _queue.Add(operation);
+                OnPropertyChanged(nameof(CanStartQueue));
+            });
+
+            // Mark as processing
+            IsProcessing = true;
+            _cancellationTokenSource = new CancellationTokenSource();
+
+            TotalOperations = 1;
+            CompletedOperations = 0;
+            FailedOperations = 0;
+
+            // Process the operation with password
+            await ProcessOperationAsync(operation, _cancellationTokenSource.Token, progress, password);
+
+            // Return result
+            return new QueueOperationResult
+            {
+                Success = operation.Status == OperationStatus.Completed,
+                ErrorMessage = operation.ErrorMessage,
+                Operation = operation
+            };
+        }
+        catch (Exception ex)
+        {
+            return new QueueOperationResult
+            {
+                Success = false,
+                ErrorMessage = ex.Message,
+                Operation = null
+            };
+        }
+        finally
+        {
+            IsProcessing = false;
+            _cancellationTokenSource?.Dispose();
+            _cancellationTokenSource = null;
+        }
+    }
 
     private async Task ProcessOperationAsync(QueuedOperation operation, CancellationToken cancellationToken, IProgress<int>? externalProgress = null, string? password = null)
     {
@@ -550,14 +550,14 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            
+
             // Create progress reporter
             var stopwatch = Stopwatch.StartNew();
             var progress = CreateProgressReporter(
-                operation, 
-                isExport, 
-                password, 
-                externalProgress, 
+                operation,
+                isExport,
+                password,
+                externalProgress,
                 stopwatch);
 
             // Execute the operation
@@ -578,7 +578,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
     }
 
     #region Private Helper Methods for StartQueueAsync
-    
+
     /// <summary>
     /// Validate import operations and log warnings for missing users
     /// </summary>
@@ -589,7 +589,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         {
             return;
         }
-        
+
         var missingUsers = importOperations
             .Where(importOp => !UserAccountExists(importOp.TargetUsername))
             .Select(importOp =>
@@ -599,14 +599,14 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 return importOp.TargetUsername;
             })
             .ToList();
-        
+
         if (missingUsers.Count > 0)
         {
             System.Diagnostics.Debug.WriteLine(
                 $"Import queue contains operations with missing target users: {string.Join(", ", missingUsers)}");
         }
     }
-    
+
     /// <summary>
     /// Validate and setup export destinations using callback if needed
     /// </summary>
@@ -623,7 +623,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         {
             return true;
         }
-        
+
         if (getDestinationCallback == null)
         {
             foreach (var exportOp in exportsWithoutDestination)
@@ -643,18 +643,18 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 exportOp.ErrorMessage = ErrorUserCancelledSelection;
                 return false;
             }
-            
+
             if (!System.IO.Directory.Exists(destination) && !CreateDestinationDirectory(destination, exportOp))
             {
                 return false;
             }
-            
+
             exportOp.DestinationPath = destination;
         }
-        
+
         return true;
     }
-    
+
     /// <summary>
     /// Create destination directory with error handling
     /// </summary>
@@ -672,7 +672,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             return false;
         }
     }
-    
+
     /// <summary>
     /// Process all operations in the queue sequentially
     /// </summary>
@@ -710,18 +710,18 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             return false;
         }
     }
-    
+
     #endregion
-    
+
     #region Private Helper Methods for ProcessOperationAsync
-    
+
     /// <summary>
     /// Initialize progress tracking for an operation
     /// </summary>
     private void InitializeOperationProgress(QueuedOperation operation, bool isExport)
     {
         _detailedProgress.Reset();
-        
+
         if (isExport && operation is ExportOperation exportOp)
         {
             _detailedProgress.CurrentOperation = $"Exporting '{exportOp.Username}'...";
@@ -732,12 +732,12 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             _detailedProgress.CurrentOperation = $"Importing to '{importOp.TargetUsername}'...";
             _detailedProgress.TotalBytes = importOp.ArchiveSize;
         }
-        
+
         _detailedProgress.TotalStages = TotalStagesCount;
         _detailedProgress.CurrentStageNumber = 1;
         _detailedProgress.CurrentStage = StagePreparing;
     }
-    
+
     /// <summary>
     /// Update progress metrics (speed, ETA, bytes processed)
     /// </summary>
@@ -747,15 +747,15 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         {
             return;
         }
-        
+
         _detailedProgress.BytesProcessed = (long)(_detailedProgress.TotalBytes * progressValue / 100.0);
         _detailedProgress.SpeedMBps = _detailedProgress.BytesProcessed / (1024.0 * 1024.0) / elapsedSeconds;
-        
+
         if (progressValue < 100)
         {
             long remainingBytes = _detailedProgress.TotalBytes - _detailedProgress.BytesProcessed;
             double bytesPerSecond = _detailedProgress.BytesProcessed / elapsedSeconds;
-            
+
             if (bytesPerSecond > 0)
             {
                 _detailedProgress.EstimatedSecondsRemaining = (int)(remainingBytes / bytesPerSecond);
@@ -766,7 +766,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             _detailedProgress.EstimatedSecondsRemaining = 0;
         }
     }
-    
+
     /// <summary>
     /// Update stage description based on progress value
     /// </summary>
@@ -781,7 +781,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             UpdateImportStage(progressValue, password);
         }
     }
-    
+
     /// <summary>
     /// Update stage for export operation
     /// </summary>
@@ -803,8 +803,8 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 break;
             case < 95:
                 _detailedProgress.CurrentStageNumber = 4;
-                _detailedProgress.CurrentStage = !string.IsNullOrEmpty(password) 
-                    ? StageCompressingEncrypting 
+                _detailedProgress.CurrentStage = !string.IsNullOrEmpty(password)
+                    ? StageCompressingEncrypting
                     : StageCompressing;
                 break;
             default:
@@ -813,7 +813,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 break;
         }
     }
-    
+
     /// <summary>
     /// Update stage for import operation
     /// </summary>
@@ -845,7 +845,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 break;
         }
     }
-    
+
     /// <summary>
     /// Create progress reporter with metrics updates.
     /// Uses BeginInvoke (async) to avoid blocking worker threads while UI updates.
@@ -858,7 +858,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
         Stopwatch stopwatch)
     {
         int localLastReported = 0;
-        
+
         return new Progress<int>(value =>
         {
             // Only update if progress changed meaningfully (reduces UI updates)
@@ -867,31 +867,31 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             {
                 return;
             }
-            
+
             // Capture current values for the closure
             int capturedValue = value;
             double elapsedSeconds = stopwatch.Elapsed.TotalSeconds;
-            
+
             // Use BeginInvoke (async) instead of Invoke (sync) to avoid blocking worker threads
             // This prevents the native C++ I/O threads from waiting on UI thread availability
             Application.Current.Dispatcher.BeginInvoke(() =>
             {
                 operation.Progress = capturedValue;
                 localLastReported = capturedValue;
-                
+
                 // Update metrics and stage
                 UpdateProgressMetrics(capturedValue, elapsedSeconds);
                 UpdateStageForProgress(capturedValue, isExport, password);
-                
+
                 // Report to external progress handler if provided
                 externalProgress?.Report(capturedValue);
-                
+
                 // Update overall progress
                 OnPropertyChanged(nameof(OverallProgress));
             }, System.Windows.Threading.DispatcherPriority.DataBind);
         });
     }
-    
+
     /// <summary>
     /// Execute the core API operation (export or import)
     /// </summary>
@@ -913,22 +913,22 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             {
                 throw new InvalidOperationException($"Export operation for '{expOp.Username}' has no destination path set");
             }
-            
-            return await Task.Run(() => 
+
+            return await Task.Run(() =>
                 _coreApi.ExportProfile(expOp.Username, expOp.DestinationPath!, progress, password, statusCallback),
                 cancellationToken);
         }
 
         if (operation is ImportOperation impOp)
         {
-            return await Task.Run(() => 
+            return await Task.Run(() =>
                 _coreApi.ImportProfile(impOp.ArchivePath, impOp.TargetUsername, progress, password, impOp.AccountPassword, statusCallback),
                 cancellationToken);
         }
-        
+
         throw new NotSupportedException($"Operation type {operation.GetType().Name} is not supported");
     }
-    
+
     /// <summary>
     /// Finalize operation and update UI status
     /// </summary>
@@ -948,14 +948,14 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
                 operation.Progress = 100;
                 CompletedOperations++;
                 OperationCompleted?.Invoke(this, operation);
-                
+
                 // CRITICAL: Verify SYSTEM access after import
                 if (operation is ImportOperation importOp)
                 {
                     VerifyImportSecurity(importOp);
                     CleanupPostImportFiles(importOp.TargetUsername);
                 }
-                
+
                 // CRITICAL: Show warning if temporary password was set (fallback scenario)
                 if (operation is ImportOperation importOpTemp && result.TemporaryPasswordSet)
                 {
@@ -982,7 +982,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             }
         });
     }
-    
+
     /// <summary>
     /// Handle operation cancellation
     /// </summary>
@@ -997,7 +997,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             _detailedProgress.CurrentOperation = StatusCancelled;
         });
     }
-    
+
     /// <summary>
     /// Handle operation failure
     /// </summary>
@@ -1015,10 +1015,10 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             OperationFailed?.Invoke(this, operation);
         });
     }
-    
-    
+
+
     #endregion
-    
+
     /// <summary>
     /// Verify SYSTEM access to imported profile (critical for GPSVC)
     /// </summary>
@@ -1029,26 +1029,26 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             // Construct profile path properly (avoid ".." in path for clean display)
             // User profiles are typically at C:\Users\<username>
             string usersFolder = System.IO.Path.GetDirectoryName(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) 
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
                 ?? @"C:\Users";
             string profilePath = System.IO.Path.Combine(usersFolder, importOp.TargetUsername);
-            
+
             // Normalize the path to remove any ".." artifacts
             profilePath = System.IO.Path.GetFullPath(profilePath);
-            
+
             if (!System.IO.Directory.Exists(profilePath))
             {
                 Debug.WriteLine($"Cannot verify security: profile path not found: {profilePath}");
                 return;
             }
-            
+
             Debug.WriteLine($"Verifying SYSTEM access for imported profile: {profilePath}");
-            
+
             // Call the native security verification/repair
             var verifyResult = OpenWizz.UI.Interop.ProfileSecurityManager.RepairProfilePermissions(
                 profilePath,
                 importOp.TargetUsername);
-            
+
             // Only show warning if both Success is false AND VerificationPassed is false
             // If Success is true but VerificationPassed is false, permissions were set but 
             // verification couldn't confirm (e.g., due to timing or registry hive being loaded)

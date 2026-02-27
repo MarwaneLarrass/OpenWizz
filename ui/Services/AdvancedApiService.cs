@@ -20,16 +20,7 @@
 // You should have received a copy of the GNU General Public License
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net;
-using System.Net.Sockets;
-using System.Runtime.InteropServices;
-using System.Threading;
-using System.Threading.Tasks;
 using OpenWizz.UI.Interop;
-using OpenWizz.UI.Models;
 
 namespace OpenWizz.UI.Services;
 // =========================================================================
@@ -79,14 +70,14 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
     private ManagedDeadDiskRecovery? _deadDiskRecovery;
     private readonly Lock _filterLock = new();
     private readonly Lock _recoveryLock = new();
-    
+
     // P2P Server infrastructure
     private System.Net.Sockets.TcpListener? _p2pListener;
     private readonly Lock _p2pLock = new();
     private CancellationTokenSource? _p2pCancellation;
     private P2PConfig? _p2pConfig;
     private Task? _p2pServerTask;
-    
+
     public bool IsP2PServerRunning { get; private set; }
 
     // =====================================================================
@@ -97,7 +88,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
         ScanProfileForFilterAsync(profilePath, null).GetAwaiter().GetResult();
 
     public async Task<FolderNode> ScanProfileForFilterAsync(
-        string profilePath, 
+        string profilePath,
         IProgress<(string Status, int Percent)>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -112,7 +103,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
             try
             {
                 int folderCount = _smartFilter.ScanProfile(profilePath, progress);
-                
+
                 if (folderCount < 0)
                 {
                     return new FolderNode
@@ -131,7 +122,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
                 }
 
                 var root = ConvertToFolderNode(rootInfo.Value);
-                
+
                 // Get children
                 var folders = _smartFilter.GetFolders();
                 foreach (var folder in folders)
@@ -253,7 +244,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
         {
             return false;
         }
-        
+
         try
         {
             return _smartFilter.ApplyProfile(profileName);
@@ -273,7 +264,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
         {
             return false;
         }
-        
+
         try
         {
             return _smartFilter.ExcludeFolder(relativePath);
@@ -287,9 +278,9 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
     public List<FilterProfile> GetFilterProfiles()
     {
         var profiles = new List<FilterProfile>();
-        
+
         string[] profileNames = ["Minimal", "Standard", "Complete", "NoCache"];
-        
+
         foreach (var name in profileNames)
         {
             try
@@ -526,7 +517,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
     public List<ProductKey> ExtractProductKeys()
     {
         var keys = new List<ProductKey>();
-        
+
         try
         {
             // Windows Product Key from Registry
@@ -675,12 +666,12 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
     public List<DriverInfo> GetInstalledDrivers()
     {
         var drivers = new List<DriverInfo>();
-        
+
         try
         {
             // Use native C++ implementation via AdvancedSecurityService
             var nativeDrivers = AdvancedSecurityService.ListDrivers(includeInbox: false);
-            
+
             foreach (var driver in nativeDrivers)
             {
                 drivers.Add(driver);
@@ -689,26 +680,26 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Error in GetInstalledDrivers: {ex.Message}");
-            
+
             // Fallback to WMI if native implementation fails
             try
             {
                 using var searcher = new System.Management.ManagementObjectSearcher(
                     "SELECT * FROM Win32_PnPSignedDriver");
-                
+
                 foreach (System.Management.ManagementBaseObject driverBase in searcher.Get())
                 {
                     if (driverBase is not System.Management.ManagementObject driver)
                     {
                         continue;
                     }
-                        
+
                     try
                     {
                         var deviceName = driver["DeviceName"]?.ToString() ?? string.Empty;
                         var providerName = driver["DriverProviderName"]?.ToString() ?? "Unknown";
                         var driverVersion = driver["DriverVersion"]?.ToString() ?? string.Empty;
-                        
+
                         if (!string.IsNullOrEmpty(deviceName) && deviceName != "Unknown Device")
                         {
                             drivers.Add(new DriverInfo
@@ -834,7 +825,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
     public List<AppXInfo> GetInstalledApps()
     {
         var apps = new List<AppXInfo>();
-        
+
         try
         {
             // Use PowerShell to get AppX packages
@@ -914,19 +905,19 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
             {
                 _p2pConfig = config;
                 _p2pCancellation = new CancellationTokenSource();
-                
+
                 var endpoint = new System.Net.IPEndPoint(
-                    System.Net.IPAddress.Parse(config.BindIP), 
+                    System.Net.IPAddress.Parse(config.BindIP),
                     config.Port);
-                
+
                 _p2pListener = new System.Net.Sockets.TcpListener(endpoint);
                 _p2pListener.Start();
-                
+
                 IsP2PServerRunning = true;
-                
+
                 // Start accepting connections in background
                 _p2pServerTask = Task.Run(() => AcceptClientsAsync(_p2pCancellation.Token));
-                
+
                 return true;
             }
             catch (Exception ex)
@@ -945,7 +936,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
             while (!cancellationToken.IsCancellationRequested && _p2pListener != null)
             {
                 var client = await _p2pListener.AcceptTcpClientAsync(cancellationToken);
-                
+
                 // Handle each client in a separate task
                 _ = Task.Run(() => HandleClientAsync(client, cancellationToken), cancellationToken);
             }
@@ -975,12 +966,12 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
                 writer.Write(false); // Auth failed
                 return;
             }
-            
+
             writer.Write(true); // Auth success
 
             // Read command
             var command = reader.ReadString();
-            
+
             if (command == "SEND_PROFILE")
             {
                 await ReceiveProfileDataAsync(stream, reader, writer, cancellationToken);
@@ -1011,9 +1002,9 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
 
             // Create temp directory for received profile
             var tempPath = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(), 
+                System.IO.Path.GetTempPath(),
                 $"P2P_{profileName}_{Guid.NewGuid():N}");
-            
+
             System.IO.Directory.CreateDirectory(tempPath);
 
             writer.Write(true); // Ready to receive
@@ -1023,10 +1014,10 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
             {
                 var relativePath = reader.ReadString();
                 var fileSize = reader.ReadInt64();
-                
+
                 var fullPath = System.IO.Path.Combine(tempPath, relativePath);
                 var directory = System.IO.Path.GetDirectoryName(fullPath);
-                
+
                 if (!string.IsNullOrEmpty(directory))
                 {
                     System.IO.Directory.CreateDirectory(directory);
@@ -1041,12 +1032,12 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
                 {
                     var toRead = (int)Math.Min(buffer.Length, fileSize - bytesReceived);
                     var read = await stream.ReadAsync(buffer.AsMemory(0, toRead), cancellationToken);
-                    
+
                     if (read == 0)
                     {
                         break;
                     }
-                    
+
                     await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                     bytesReceived += read;
                 }
@@ -1077,12 +1068,12 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
                 _p2pCancellation?.Cancel();
                 _p2pListener?.Stop();
                 _p2pServerTask?.Wait(TimeSpan.FromSeconds(5));
-                
+
                 _p2pListener = null;
                 _p2pCancellation?.Dispose();
                 _p2pCancellation = null;
                 _p2pServerTask = null;
-                
+
                 IsP2PServerRunning = false;
             }
             catch (Exception ex)
@@ -1121,7 +1112,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
 
     public bool ConnectToP2PServer(string serverIP, int port, string password) => true;
 
-    public void DisconnectP2PServer() 
+    public void DisconnectP2PServer()
     {
         // No persistent connection to disconnect
     }
@@ -1171,7 +1162,7 @@ public class RealAdvancedCoreApiService : CoreApiService, IAdvancedCoreApiServic
     {
         // Stop P2P server if running
         StopP2PServer();
-        
+
         lock (_filterLock)
         {
             _smartFilter?.Dispose();

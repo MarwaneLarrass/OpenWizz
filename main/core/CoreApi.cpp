@@ -57,9 +57,9 @@ namespace MigrationTool {
         }
     }
 
-    static bool IsDomainSID(const std::wstring& sid) {
+    static bool IsDomainSID(std::wstring_view sid) {
         // Domain SIDs start with S-1-5-21-
-        return sid.length() > 9 && sid.substr(0, 9) == L"S-1-5-21-";
+        return sid.starts_with(L"S-1-5-21-");
     }
 
     /// <summary>
@@ -69,27 +69,25 @@ namespace MigrationTool {
     /// - Have email-style usernames (user@domain.com)
     /// - SIDs with specific Azure patterns
     /// </summary>
-    static bool IsAzureADAccount(const std::wstring& domain, const std::wstring& username, const std::wstring& profilePath) {
+    static bool IsAzureADAccount(const std::wstring& domain, std::wstring_view username, std::wstring_view profilePath) {
         // Check domain name
         if (_wcsicmp(domain.c_str(), L"AzureAD") == 0) {
             return true;
         }
-        
+
         // Check for email-style username (contains @)
-        if (username.find(L'@') != std::wstring::npos) {
+        if (username.contains(L'@')) {
             return true;
         }
-        
-        // Check profile path for Azure AD patterns
-        if (!profilePath.empty()) {
-            // Azure AD accounts often have paths like C:\Users\user_domain.com
-            if (profilePath.find(L"_") != std::wstring::npos && 
-                (profilePath.find(L".com") != std::wstring::npos ||
-                 profilePath.find(L".onmicrosoft") != std::wstring::npos)) {
-                return true;
-            }
+
+        // Check profile path for Azure AD patterns (merged guard)
+        // Azure AD accounts often have paths like C:\Users\user_domain.com
+        if (!profilePath.empty() &&
+            profilePath.contains(L"_") &&
+            (profilePath.contains(L".com") || profilePath.contains(L".onmicrosoft"))) {
+            return true;
         }
-        
+
         return false;
     }
 
@@ -99,16 +97,8 @@ namespace MigrationTool {
         
         // Built-in accounts: S-1-5-21-...-500 (Administrator), S-1-5-21-...-501 (Guest)
         // These are identified by the RID (last component) being 500 or 501
-        // Must check that -500 or -501 is at the END of the SID, not in the middle
-        if (sid.length() >= 4) {
-            // Check for Administrator (RID 500)
-            if (sid.length() >= 4 && sid.substr(sid.length() - 4) == L"-500") {
-                return true;
-            }
-            // Check for Guest (RID 501)
-            if (sid.length() >= 4 && sid.substr(sid.length() - 4) == L"-501") {
-                return true;
-            }
+        if (sid.ends_with(L"-500") || sid.ends_with(L"-501")) {
+            return true;
         }
         
         return false;
@@ -119,6 +109,32 @@ namespace MigrationTool {
     /// This properly handles domain accounts and returns the actual domain name
     /// With graceful handling when DC is unreachable
     /// </summary>
+
+    // Helper: determine account type after LookupAccountSid succeeds (S3776 extraction)
+    static void DetermineAccountType(
+        std::wstring& outDomain,
+        const std::wstring& outUsername,
+        const std::wstring& profilePath,
+        bool& outIsDomainAccount)
+    {
+        std::array<wchar_t, MAX_COMPUTERNAME_LENGTH + 1> computerName{};
+        DWORD size = static_cast<DWORD>(computerName.size());
+        if (!GetComputerNameW(computerName.data(), &size)) {
+            outIsDomainAccount = IsAzureADAccount(outDomain, outUsername, profilePath);
+            return;
+        }
+        if (IsAzureADAccount(outDomain, outUsername, profilePath)) {
+            outIsDomainAccount = true;
+            if (outDomain.empty() || _wcsicmp(outDomain.c_str(), computerName.data()) == 0) {
+                outDomain = L"AzureAD";
+            }
+        } else {
+            outIsDomainAccount = (_wcsicmp(outDomain.c_str(), computerName.data()) != 0 &&
+                                   outDomain != L"NT AUTHORITY" &&
+                                   outDomain != L"BUILTIN");
+        }
+    }
+
     static bool ResolveAccountFromSid(const std::wstring& sidStr, 
                                        std::wstring& outUsername, 
                                        std::wstring& outDomain,
@@ -141,8 +157,8 @@ namespace MigrationTool {
                 if (info.lastError != 0) {
                     auto* logger = OpLogger::Import();
                     if (logger) {
-                        logger->Debug(L"Cached lookup failed for SID: " + sidStr + 
-                            L", Error: " + std::to_wstring(info.lastError), L"CoreApi");
+                        logger->Debug(std::format(L"Cached lookup failed for SID: {}, Error: {}",
+                            sidStr, info.lastError), L"CoreApi");
                     }
                 }
                 return false;
@@ -153,54 +169,32 @@ namespace MigrationTool {
         PSID pSid = nullptr;
         if (!ConvertStringSidToSidW(sidStr.c_str(), &pSid)) {
             DWORD err = GetLastError();
-            OwLog::Debug(L"ConvertStringSidToSidW failed for " + sidStr + 
-                L", error: " + std::to_wstring(err), L"CoreApi");
+            OwLog::Debug(std::format(L"ConvertStringSidToSidW failed for {}, error: {}", sidStr, err), L"CoreApi");
             return false;
         }
 
         // Use RAII for cleanup
         struct SidDeleter {
-            void operator()(PSID p) { if (p) LocalFree(p); }
+            void operator()(PSID p) const { if (p) LocalFree(p); }
         };
         std::unique_ptr<void, SidDeleter> scopedSid(pSid);
 
-        WCHAR nameBuf[256] = {0};
-        DWORD cchName = 256;
-        WCHAR domainBuf[256] = {0};
-        DWORD cchDomain = 256;
-        SID_NAME_USE sidUse;
+        std::array<wchar_t, 256> nameBuf{};
+        DWORD cchName = static_cast<DWORD>(nameBuf.size());
+        std::array<wchar_t, 256> domainBuf{};
+        DWORD cchDomain = static_cast<DWORD>(domainBuf.size());
 
-        if (LookupAccountSidW(nullptr, pSid, nameBuf, &cchName, domainBuf, &cchDomain, &sidUse)) {
-            outUsername = nameBuf;
-            outDomain = domainBuf;
-            
-            // Determine if this is a domain account by comparing domain to computer name
-            wchar_t computerName[MAX_COMPUTERNAME_LENGTH + 1] = {0};
-            DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
-            
-            if (GetComputerNameW(computerName, &size)) {
-                // First check for Azure AD
-                if (IsAzureADAccount(outDomain, outUsername, profilePath)) {
-                    outIsDomainAccount = true;
-                    if (outDomain.empty() || _wcsicmp(outDomain.c_str(), computerName) == 0) {
-                        outDomain = L"AzureAD";
-                    }
-                } else {
-                    outIsDomainAccount = (_wcsicmp(outDomain.c_str(), computerName) != 0 &&
-                                           outDomain != L"NT AUTHORITY" &&
-                                           outDomain != L"BUILTIN");
-                }
-            } else {
-                outIsDomainAccount = IsAzureADAccount(outDomain, outUsername, profilePath);
-            }
-            
+        if (SID_NAME_USE sidUse{};
+            LookupAccountSidW(nullptr, pSid, nameBuf.data(), &cchName, domainBuf.data(), &cchDomain, &sidUse)) {
+            outUsername = nameBuf.data();
+            outDomain = domainBuf.data();
+            DetermineAccountType(outDomain, outUsername, profilePath, outIsDomainAccount);
             return true;
         }
         
         // Log the error for diagnostics
         DWORD err = GetLastError();
-        OwLog::Debug(L"LookupAccountSidW failed for " + sidStr + 
-            L", error: " + std::to_wstring(err), L"CoreApi");
+        OwLog::Debug(std::format(L"LookupAccountSidW failed for {}, error: {}", sidStr, err), L"CoreApi");
         
         // Try fallback from path
         if (!profilePath.empty()) {
@@ -236,7 +230,7 @@ namespace MigrationTool {
 
     static ProfileStatus DetermineProfileStatus(
         const std::wstring& sid,
-        const std::wstring& path,
+        [[maybe_unused]] const std::wstring& path,
         bool hasLocalProfile,
         int64_t lastUseTime) {
         
@@ -276,21 +270,26 @@ namespace MigrationTool {
         return ProfileStatus::Inactive;
     }
 
-    static uint64_t EstimateProfileSize(const std::wstring& path) {
+    // Helper for EstimateProfileSize: safely query a single entry size (S1141 extraction)
+    static uint64_t SafeEntrySize(const std::filesystem::directory_entry& entry) noexcept {
+        try {
+            return entry.is_regular_file() ? entry.file_size() : 0ULL;
+        } catch (const std::filesystem::filesystem_error&) {
+            return 0ULL; // permission denied or stale handle
+        }
+    }
+
+    static uint64_t EstimateProfileSize(const std::filesystem::path& path) {
         try {
             if (!std::filesystem::exists(path)) return 0;
-            
+
             uint64_t totalSize = 0;
             for (const auto& entry : std::filesystem::recursive_directory_iterator(
                 path, std::filesystem::directory_options::skip_permission_denied)) {
-                try {
-                    if (entry.is_regular_file()) {
-                        totalSize += entry.file_size();
-                    }
-                } catch (...) {}
+                totalSize += SafeEntrySize(entry);
             }
             return totalSize;
-        } catch (...) {
+        } catch (const std::filesystem::filesystem_error&) {
             return 0;
         }
     }
@@ -340,16 +339,12 @@ namespace MigrationTool {
     // ========================================================================
 
     struct CoreApi::Impl {
-        std::unique_ptr<VssHelper> vss;
-        std::unique_ptr<ProfileManager> profileMgr;
+        std::unique_ptr<VssHelper> vss = std::make_unique<VssHelper>();
+        std::unique_ptr<ProfileManager> profileMgr = std::make_unique<ProfileManager>();
         bool isInitialized = false;
         bool vssAvailable = false;
         ProgressCallback progressCallback;
         std::wstring logDirectory;
-
-        Impl() 
-            : vss(std::make_unique<VssHelper>())
-            , profileMgr(std::make_unique<ProfileManager>()) {}
     };
 
     // ========================================================================
@@ -362,7 +357,7 @@ namespace MigrationTool {
         Shutdown();
     }
 
-    void CoreApi::SetProgressCallback(ProgressCallback callback) {
+    void CoreApi::SetProgressCallback(const ProgressCallback& callback) {
         m_impl->progressCallback = callback;
         if (m_impl->profileMgr) {
             m_impl->profileMgr->SetProgressCallback(callback);
@@ -380,35 +375,34 @@ namespace MigrationTool {
         // =====================================================================
         try {
             // Get application directory
-            wchar_t exePath[MAX_PATH];
-            if (GetModuleFileNameW(NULL, exePath, MAX_PATH) > 0) {
-                std::wstring exeDir(exePath);
-                size_t pos = exeDir.find_last_of(L"\\/");
-                if (pos != std::wstring::npos) {
+            std::array<wchar_t, MAX_PATH> exePath{};
+            if (GetModuleFileNameW(nullptr, exePath.data(), MAX_PATH) > 0) {
+                std::wstring exeDir(exePath.data());
+                if (size_t pos = exeDir.find_last_of(L"\\/"); pos != std::wstring::npos) {
                     exeDir = exeDir.substr(0, pos);
                 }
                 m_impl->logDirectory = exeDir + L"\\logs";
             } else {
                 m_impl->logDirectory = L".\\logs";
             }
-            
+
             // Ensure logs directory exists
             std::filesystem::create_directories(m_impl->logDirectory);
-            
+
             // Initialize operation loggers
             OpLogger::Initialize(m_impl->logDirectory);
-            
+
             if (OpLogger::IsInitialized()) {
-                OwLog::Success(L"Operation logging initialized: " + m_impl->logDirectory, L"CoreApi");
+                OwLog::Success(std::format(L"Operation logging initialized: {}", m_impl->logDirectory), L"CoreApi");
                 OpLogger::Import()->Info(L"CoreApi initialized - import log ready", L"CoreApi");
                 OpLogger::Export()->Info(L"CoreApi initialized - export log ready", L"CoreApi");
                 OpLogger::Compression()->Info(L"CoreApi initialized - compression log ready", L"CoreApi");
                 OpLogger::UserAccount()->Info(L"CoreApi initialized - user account log ready", L"CoreApi");
             }
         }
-        catch (const std::exception& ex) {
-            OwLog::Warn(L"Could not initialize operation logging: " + 
-                std::wstring(ex.what(), ex.what() + strlen(ex.what())), L"CoreApi");
+        catch (const std::filesystem::filesystem_error& ex) {
+            OwLog::Warn(std::format(L"Could not initialize operation logging: {}",
+                std::wstring(ex.what(), ex.what() + strlen(ex.what()))), L"CoreApi");
         }
 
         // =====================================================================
@@ -424,9 +418,9 @@ namespace MigrationTool {
                 }
             }
         }
-        catch (const std::exception& ex) {
-            OwLog::Warn(L"Could not initialize domain cache: " + 
-                std::wstring(ex.what(), ex.what() + strlen(ex.what())), L"CoreApi");
+        catch (const std::system_error& ex) {
+            OwLog::Warn(std::format(L"Could not initialize domain cache: {}",
+                std::wstring(ex.what(), ex.what() + strlen(ex.what()))), L"CoreApi");
         }
 
         // Enable system privileges
@@ -446,12 +440,12 @@ namespace MigrationTool {
                 OpLogger::Export()->Info(L"VSS initialized - can copy locked files", L"CoreApi");
             }
         }
-        catch (const std::exception& ex) {
+        catch (const std::system_error& ex) {
             m_impl->vssAvailable = false;
             OwLog::Warn(L"VSS unavailable - running in degraded mode", L"CoreApi");
             if (OpLogger::IsInitialized()) {
-                OpLogger::Export()->Warn(L"VSS unavailable: " + 
-                    std::wstring(ex.what(), ex.what() + strlen(ex.what())), L"CoreApi");
+                OpLogger::Export()->Warn(std::format(L"VSS unavailable: {}",
+                    std::wstring(ex.what(), ex.what() + strlen(ex.what()))), L"CoreApi");
             }
         }
 
@@ -489,7 +483,33 @@ namespace MigrationTool {
         }
     }
 
-    std::vector<UserProfile> CoreApi::ScanProfiles() {
+    // Helper: read and expand ProfileImagePath from an open SID subkey (S3776 extraction)
+    static bool ReadProfilePath(HKEY hSubKey, std::wstring& outPath) {
+        std::array<wchar_t, MAX_PATH> profilePath{};
+        DWORD pathLen = static_cast<DWORD>(profilePath.size() * sizeof(wchar_t));
+        DWORD pathType = 0;
+
+        if (RegQueryValueExW(hSubKey, L"ProfileImagePath", nullptr, &pathType,
+            reinterpret_cast<LPBYTE>(profilePath.data()), &pathLen) != ERROR_SUCCESS) {
+            return false;
+        }
+        if (pathType != REG_EXPAND_SZ && pathType != REG_SZ) return false;
+
+        std::array<wchar_t, MAX_PATH> expandedPath{};
+        if (ExpandEnvironmentStringsW(profilePath.data(), expandedPath.data(), MAX_PATH) > 0) {
+            outPath = expandedPath.data();
+        } else {
+            outPath = profilePath.data();
+        }
+
+        // Strip trailing path separators stored in the registry
+        while (!outPath.empty() && (outPath.back() == L'\\' || outPath.back() == L'/')) {
+            outPath.pop_back();
+        }
+        return true;
+    }
+
+    std::vector<UserProfile> CoreApi::ScanProfiles() const {
         std::vector<UserProfile> profiles;
         profiles.reserve(20);
 
@@ -504,41 +524,27 @@ namespace MigrationTool {
         }
 
         DWORD index = 0;
-        wchar_t subkeyName[256];
+        std::array<wchar_t, 256> subkeyName{};
         DWORD subkeyNameLen;
 
         while (true) {
-            subkeyNameLen = _countof(subkeyName);
-            if (RegEnumKeyExW(hKey.Get(), index++, subkeyName, &subkeyNameLen,
-                nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+            subkeyNameLen = static_cast<DWORD>(subkeyName.size());
+            LSTATUS enumStatus = RegEnumKeyExW(hKey.Get(), index++, subkeyName.data(), &subkeyNameLen,
+                nullptr, nullptr, nullptr, nullptr);
+            if (enumStatus != ERROR_SUCCESS) break;
 
             // Only process user SIDs (S-1-5-21-...) and some special ones
-            if (wcsncmp(subkeyName, L"S-1-5-", 6) != 0) continue;
+            if (wcsncmp(subkeyName.data(), L"S-1-5-", 6) != 0) continue;
 
             RegistryKey hSubKey;
-            if (RegOpenKeyExW(hKey.Get(), subkeyName, 0, KEY_READ, 
+            if (RegOpenKeyExW(hKey.Get(), subkeyName.data(), 0, KEY_READ, 
                 hSubKey.GetAddress()) != ERROR_SUCCESS) continue;
 
             UserProfile profile;
-            profile.sid = subkeyName;
+            profile.sid = subkeyName.data();
 
-            // Get profile path
-            wchar_t profilePath[MAX_PATH] = {0};
-            DWORD pathLen = sizeof(profilePath);
-            DWORD pathType = 0;
-
-            if (RegQueryValueExW(hSubKey.Get(), L"ProfileImagePath", nullptr, &pathType,
-                reinterpret_cast<LPBYTE>(profilePath), &pathLen) == ERROR_SUCCESS 
-                && (pathType == REG_EXPAND_SZ || pathType == REG_SZ)) {
-                
-                // Expand environment variables if needed
-                wchar_t expandedPath[MAX_PATH];
-                if (ExpandEnvironmentStringsW(profilePath, expandedPath, MAX_PATH) > 0) {
-                    profile.path = expandedPath;
-                } else {
-                    profile.path = profilePath;
-                }
-            }
+            // Get profile path via extracted helper
+            if (!ReadProfilePath(hSubKey.Get(), profile.path)) continue;
 
             // Check if profile folder exists
             profile.hasLocalProfile = !profile.path.empty() && std::filesystem::exists(profile.path);
@@ -573,7 +579,8 @@ namespace MigrationTool {
             }
 
             // Get last use time
-            DWORD lastUseTimeLow = 0, lastUseTimeHigh = 0;
+            DWORD lastUseTimeLow = 0;
+            DWORD lastUseTimeHigh = 0;
             DWORD dataSize = sizeof(DWORD);
             RegQueryValueExW(hSubKey.Get(), L"LocalProfileLoadTimeLow", nullptr, nullptr,
                 reinterpret_cast<LPBYTE>(&lastUseTimeLow), &dataSize);
@@ -620,7 +627,7 @@ namespace MigrationTool {
         std::sort(profiles.begin(), profiles.end(), 
             [](const UserProfile& a, const UserProfile& b) {
                 if (a.status != b.status) {
-                    return static_cast<int>(a.status) < static_cast<int>(b.status);
+                    return std::to_underlying(a.status) < std::to_underlying(b.status);
                 }
                 return _wcsicmp(a.username.c_str(), b.username.c_str()) < 0;
             });

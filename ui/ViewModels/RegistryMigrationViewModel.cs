@@ -15,12 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.ObjectModel;
-using System.Threading;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using OpenWizz.Core;
 
 namespace OpenWizz.UI.ViewModels;
@@ -151,7 +145,8 @@ public sealed partial class RegistryMigrationViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanVerify))]
     private async Task VerifyKnownFoldersAsync()
     {
-        if (string.IsNullOrWhiteSpace(HivePath) || string.IsNullOrWhiteSpace(NewProfilePath)) return;
+        if (string.IsNullOrWhiteSpace(HivePath) || string.IsNullOrWhiteSpace(NewProfilePath))
+            return;
 
         try
         {
@@ -167,7 +162,8 @@ public sealed partial class RegistryMigrationViewModel : ObservableObject
             int misaligned = 0;
             foreach (var r in results)
             {
-                if (!r.IsAligned) misaligned++;
+                if (!r.IsAligned)
+                    misaligned++;
             }
 
             StatusText = misaligned == 0

@@ -15,7 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -143,7 +142,7 @@ public static class Utf8Interop
             // Get the bytes as Windows-1252 interpreted them
             Encoding windows1252 = Encoding.GetEncoding(1252);
             byte[] originalBytes = windows1252.GetBytes(garbledString);
-            
+
             // Re-decode as UTF-8
             return Encoding.UTF8.GetString(originalBytes);
         }

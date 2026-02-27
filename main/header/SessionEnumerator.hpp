@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // SessionEnumerator.hpp - Linker pragma pour Visual Studio
 // OpenWizz Profile Migration Tool
 //
@@ -57,23 +57,23 @@ namespace MigrationTool {
         ~SessionEnumerator();
 
         // Source de vérité #1 : Les profils présents dans le registre
-        std::vector<SessionInfo> EnumerateProfiles();
+        std::vector<SessionInfo> EnumerateProfiles() const;
 
         // Source de vérité #2 : Les utilisateurs actuellement connectés
         std::vector<UserSession> EnumerateActiveSessions();
 
         // Helpers de recherche
-        bool GetProfileBySid(const std::wstring& sid, SessionInfo& out);
+        bool GetProfileBySid(const std::wstring& sid, SessionInfo& out) const;
 
         // Helper utilitaire : Convertit un SID string en Nom/Domaine
-        static bool ResolveAccountFromSid(const std::wstring& sidStr, std::wstring& outName, std::wstring& outDomain);
+        bool ResolveAccountFromSid(const std::wstring& sidStr, std::wstring& outName, std::wstring& outDomain) const;
 
     private:
         // Helper interne pour nettoyer les chemins (retirer les nulls, etc.)
-        std::wstring CleanPath(const std::wstring& path);
+        std::wstring CleanPath(const std::wstring& path) const;
 
         // Helper interne pour filtrer les profils système
-        bool IsSystemProfile(const std::wstring& sidStr, const std::wstring& profilePath);
+        bool IsSystemProfile(const std::wstring& sidStr, const std::wstring& profilePath) const;
     };
 
 }

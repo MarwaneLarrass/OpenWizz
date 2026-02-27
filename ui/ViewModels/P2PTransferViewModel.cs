@@ -15,11 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using OpenWizz.Core;
 
 namespace OpenWizz.UI.ViewModels;
@@ -147,7 +142,8 @@ public sealed partial class P2PTransferViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendProfileAsync()
     {
-        if (string.IsNullOrWhiteSpace(ProfileUsername) || string.IsNullOrWhiteSpace(ProfilePath)) return;
+        if (string.IsNullOrWhiteSpace(ProfileUsername) || string.IsNullOrWhiteSpace(ProfilePath))
+            return;
 
         try
         {
@@ -192,7 +188,8 @@ public sealed partial class P2PTransferViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanConnect))]
     private async Task ConnectAsync()
     {
-        if (string.IsNullOrWhiteSpace(ServerIP)) return;
+        if (string.IsNullOrWhiteSpace(ServerIP))
+            return;
 
         try
         {
@@ -236,7 +233,8 @@ public sealed partial class P2PTransferViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanReceive))]
     private async Task ReceiveProfileAsync()
     {
-        if (string.IsNullOrWhiteSpace(TargetPath)) return;
+        if (string.IsNullOrWhiteSpace(TargetPath))
+            return;
 
         try
         {

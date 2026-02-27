@@ -17,116 +17,113 @@
 // You should have received a copy of the GNU General Public License
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
-using System.Windows;
 using OpenWizz.UI.Resources;
 using OpenWizz.UI.Views;
-using OpenWizz.UI.Services;
 
-namespace OpenWizz.UI.Services
+namespace OpenWizz.UI.Services;
+
+/// <summary>
+/// Merge options for profile import
+/// </summary>
+public enum ProfileMergeOption
 {
-    /// <summary>
-    /// Merge options for profile import
-    /// </summary>
-    public enum ProfileMergeOption
-    {
-        /// <summary>Replace entire existing profile</summary>
-        Overwrite,
-        /// <summary>Merge files (keep newer)</summary>
-        MergeKeepNewer,
-        /// <summary>Skip files that exist</summary>
-        SkipExisting,
-        /// <summary>Cancel operation</summary>
-        Cancel
-    }
+    /// <summary>Replace entire existing profile</summary>
+    Overwrite,
+    /// <summary>Merge files (keep newer)</summary>
+    MergeKeepNewer,
+    /// <summary>Skip files that exist</summary>
+    SkipExisting,
+    /// <summary>Cancel operation</summary>
+    Cancel
+}
+
+/// <summary>
+/// Result from merge detection dialog
+/// </summary>
+public class MergeDetectionResult
+{
+    public ProfileMergeOption SelectedOption { get; set; } = ProfileMergeOption.Cancel;
+    public bool RememberChoice { get; set; }
+    public bool Cancelled => SelectedOption == ProfileMergeOption.Cancel;
+}
+
+public interface IDialogService
+{
+    void ShowInfo(string message, string title = "");
+    void ShowWarning(string message, string title = "");
+    void ShowError(string message, string title = "");
+    bool ShowConfirmation(string message, string title = "");
 
     /// <summary>
-    /// Result from merge detection dialog
+    /// Show merge detection dialog when importing to existing profile
     /// </summary>
-    public class MergeDetectionResult
+    MergeDetectionResult ShowMergeDetectionDialog(ProfileConflictInfo conflictInfo, string archiveName);
+}
+
+public class DialogService : IDialogService
+{
+    private readonly LocalizationManager _loc = LocalizationManager.Instance;
+
+    public void ShowInfo(string message, string title = "")
     {
-        public ProfileMergeOption SelectedOption { get; set; } = ProfileMergeOption.Cancel;
-        public bool RememberChoice { get; set; }
-        public bool Cancelled => SelectedOption == ProfileMergeOption.Cancel;
+        var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Information"] : title;
+        ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    public interface IDialogService
+    public void ShowWarning(string message, string title = "")
     {
-        void ShowInfo(string message, string title = "");
-        void ShowWarning(string message, string title = "");
-        void ShowError(string message, string title = "");
-        bool ShowConfirmation(string message, string title = "");
-        
-        /// <summary>
-        /// Show merge detection dialog when importing to existing profile
-        /// </summary>
-        MergeDetectionResult ShowMergeDetectionDialog(ProfileConflictInfo conflictInfo, string archiveName);
+        var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Warning"] : title;
+        ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
-    public class DialogService : IDialogService
+    public void ShowError(string message, string title = "")
     {
-        private readonly LocalizationManager _loc = LocalizationManager.Instance;
+        var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Error"] : title;
+        ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Error);
+    }
 
-        public void ShowInfo(string message, string title = "")
+    public bool ShowConfirmation(string message, string title = "")
+    {
+        var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Confirm"] : title;
+        var result = ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.YesNo, MessageBoxImage.Question);
+        return result == MessageBoxResult.Yes;
+    }
+
+    public MergeDetectionResult ShowMergeDetectionDialog(ProfileConflictInfo conflictInfo, string archiveName)
+    {
+        string loadedText = conflictInfo.IsProfileLoaded
+            ? _loc["Shared.Dialog_ProfileExists_Loaded"]
+            : _loc["Shared.Dialog_ProfileExists_NotLoaded"];
+
+        string message = string.Format(
+            _loc["Shared.Dialog_ProfileExists_Message"],
+            conflictInfo.Username,
+            conflictInfo.ExistingProfilePath,
+            conflictInfo.FormattedSize,
+            conflictInfo.LastModifiedText,
+            loadedText,
+            archiveName);
+
+        // Show warning if profile is currently loaded
+        if (conflictInfo.IsProfileLoaded)
         {
-            var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Information"] : title;
-            ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowWarning(
+                string.Format(_loc["Shared.Dialog_ProfileInUse_Message"], conflictInfo.Username),
+                _loc["Shared.Dialog_ProfileInUse_Title"]);
         }
 
-        public void ShowWarning(string message, string title = "")
+        var result = ThemedMessageBoxWindow.Show(message, _loc["Shared.Dialog_ProfileExists_Title"],
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+
+        return new MergeDetectionResult
         {
-            var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Warning"] : title;
-            ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-
-        public void ShowError(string message, string title = "")
-        {
-            var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Error"] : title;
-            ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-
-        public bool ShowConfirmation(string message, string title = "")
-        {
-            var t = string.IsNullOrEmpty(title) ? _loc["Shared.Common_Confirm"] : title;
-            var result = ThemedMessageBoxWindow.Show(message, t, MessageBoxButton.YesNo, MessageBoxImage.Question);
-            return result == MessageBoxResult.Yes;
-        }
-
-        public MergeDetectionResult ShowMergeDetectionDialog(ProfileConflictInfo conflictInfo, string archiveName)
-        {
-            string loadedText = conflictInfo.IsProfileLoaded 
-                ? _loc["Shared.Dialog_ProfileExists_Loaded"] 
-                : _loc["Shared.Dialog_ProfileExists_NotLoaded"];
-
-            string message = string.Format(
-                _loc["Shared.Dialog_ProfileExists_Message"],
-                conflictInfo.Username,
-                conflictInfo.ExistingProfilePath,
-                conflictInfo.FormattedSize,
-                conflictInfo.LastModifiedText,
-                loadedText,
-                archiveName);
-
-            // Show warning if profile is currently loaded
-            if (conflictInfo.IsProfileLoaded)
+            SelectedOption = result switch
             {
-                ShowWarning(
-                    string.Format(_loc["Shared.Dialog_ProfileInUse_Message"], conflictInfo.Username),
-                    _loc["Shared.Dialog_ProfileInUse_Title"]);
-            }
-
-            var result = ThemedMessageBoxWindow.Show(message, _loc["Shared.Dialog_ProfileExists_Title"], 
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-
-            return new MergeDetectionResult
-            {
-                SelectedOption = result switch
-                {
-                    MessageBoxResult.Yes => ProfileMergeOption.Overwrite,
-                    MessageBoxResult.No => ProfileMergeOption.SkipExisting,
-                    _ => ProfileMergeOption.Cancel
-                },
-                RememberChoice = false
-            };
-        }
+                MessageBoxResult.Yes => ProfileMergeOption.Overwrite,
+                MessageBoxResult.No => ProfileMergeOption.SkipExisting,
+                _ => ProfileMergeOption.Cancel
+            },
+            RememberChoice = false
+        };
     }
 }

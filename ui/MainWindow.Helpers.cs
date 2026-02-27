@@ -16,137 +16,134 @@
 */
 
 
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
 using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI;
 
 public partial class MainWindow
 {
-        #region Status and Messaging
+    #region Status and Messaging
 
-        private void SetStatus(string text, bool working, bool error = false)
+    private void SetStatus(string text, bool working, bool error = false)
+    {
+        // Status bar removed from UI - log to debug instead
+        System.Diagnostics.Debug.WriteLine($"Status: {text} (working={working}, error={error})");
+    }
+
+    private void ShowInfo(string message)
+    {
+        ThemedMessageBoxWindow.Show(message, L("Shared.Message_Information"), MessageBoxButton.OK, MessageBoxImage.Information, this);
+    }
+
+    private void ShowError(string message)
+    {
+        ThemedMessageBoxWindow.Show(message, L("Shared.Message_Error"), MessageBoxButton.OK, MessageBoxImage.Error, this);
+    }
+
+    private void ShowWarning(string message)
+    {
+        ThemedMessageBoxWindow.Show(message, L("Shared.Message_Warning"), MessageBoxButton.OK, MessageBoxImage.Warning, this);
+    }
+
+    private void ShowSuccess(string message)
+    {
+        ThemedMessageBoxWindow.Show(message, L("Shared.Message_Success"), MessageBoxButton.OK, MessageBoxImage.Information, this);
+    }
+
+    private bool ShowConfirmation(string message)
+    {
+        var result = ThemedMessageBoxWindow.Show(message, L("Shared.Message_Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Question, this);
+        return result == MessageBoxResult.Yes;
+    }
+
+    #endregion
+
+    #region Formatting Helpers
+
+    private string FormatSize(long bytes)
+    {
+        const long KB = 1024;
+        const long MB = KB * 1024;
+        const long GB = MB * 1024;
+        const long TB = GB * 1024;
+
+        if (bytes >= TB)
         {
-            // Status bar removed from UI - log to debug instead
-            System.Diagnostics.Debug.WriteLine($"Status: {text} (working={working}, error={error})");
+            return $"{bytes / (double)TB:F1} TB";
         }
-
-        private void ShowInfo(string message)
+        if (bytes >= GB)
         {
-            ThemedMessageBoxWindow.Show(message, L("Shared.Message_Information"), MessageBoxButton.OK, MessageBoxImage.Information, this);
+            return $"{bytes / (double)GB:F1} GB";
         }
-
-        private void ShowError(string message)
+        if (bytes >= MB)
         {
-            ThemedMessageBoxWindow.Show(message, L("Shared.Message_Error"), MessageBoxButton.OK, MessageBoxImage.Error, this);
+            return $"{bytes / (double)MB:F0} MB";
         }
-
-        private void ShowWarning(string message)
+        if (bytes >= KB)
         {
-            ThemedMessageBoxWindow.Show(message, L("Shared.Message_Warning"), MessageBoxButton.OK, MessageBoxImage.Warning, this);
+            return $"{bytes / (double)KB:F0} KB";
         }
+        return $"{bytes} B";
+    }
 
-        private void ShowSuccess(string message)
+    private string FormatFileSize(long bytes)
+    {
+        return FormatSize(bytes);
+    }
+
+    #endregion
+
+    #region UI Helpers
+
+    private void SetCheckBox(string name, bool isChecked)
+    {
+        var checkbox = this.FindName(name) as CheckBox;
+        if (checkbox is not null)
         {
-            ThemedMessageBoxWindow.Show(message, L("Shared.Message_Success"), MessageBoxButton.OK, MessageBoxImage.Information, this);
+            checkbox.IsChecked = isChecked;
         }
+    }
 
-        private bool ShowConfirmation(string message)
+    private void UpdateValidationCheck(string iconName, string statusName, string icon, string status, bool success, string? brushName)
+    {
+        var iconElement = FindName(iconName) as TextBlock;
+        var statusElement = FindName(statusName) as TextBlock;
+
+        if (iconElement is not null)
         {
-            var result = ThemedMessageBoxWindow.Show(message, L("Shared.Message_Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Question, this);
-            return result == MessageBoxResult.Yes;
-        }
+            iconElement.Text = icon;
 
-        #endregion
-
-        #region Formatting Helpers
-
-        private string FormatSize(long bytes)
-        {
-            const long KB = 1024;
-            const long MB = KB * 1024;
-            const long GB = MB * 1024;
-            const long TB = GB * 1024;
-
-            if (bytes >= TB)
+            if (brushName is not null)
             {
-                return $"{bytes / (double)TB:F1} TB";
+                iconElement.Foreground = FindResource(brushName) as Brush ?? Brushes.Gray;
             }
-            if (bytes >= GB)
+            else if (success)
             {
-                return $"{bytes / (double)GB:F1} GB";
+                iconElement.Foreground = FindResource("SuccessBrush") as Brush ?? Brushes.Green;
             }
-            if (bytes >= MB)
+            else
             {
-                return $"{bytes / (double)MB:F0} MB";
-            }
-            if (bytes >= KB)
-            {
-                return $"{bytes / (double)KB:F0} KB";
-            }
-            return $"{bytes} B";
-        }
-
-        private string FormatFileSize(long bytes)
-        {
-            return FormatSize(bytes);
-        }
-
-        #endregion
-
-        #region UI Helpers
-
-        private void SetCheckBox(string name, bool isChecked)
-        {
-            var checkbox = this.FindName(name) as CheckBox;
-            if (checkbox is not null)
-            {
-                checkbox.IsChecked = isChecked;
+                iconElement.Foreground = FindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
             }
         }
 
-        private void UpdateValidationCheck(string iconName, string statusName, string icon, string status, bool success, string? brushName)
+        if (statusElement is not null)
         {
-            var iconElement = FindName(iconName) as TextBlock;
-            var statusElement = FindName(statusName) as TextBlock;
+            statusElement.Text = status;
 
-            if (iconElement is not null)
+            if (brushName is not null)
             {
-                iconElement.Text = icon;
-                
-                if (brushName is not null)
-                {
-                    iconElement.Foreground = FindResource(brushName) as Brush ?? Brushes.Gray;
-                }
-                else if (success)
-                {
-                    iconElement.Foreground = FindResource("SuccessBrush") as Brush ?? Brushes.Green;
-                }
-                else
-                {
-                    iconElement.Foreground = FindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
-                }
+                statusElement.Foreground = FindResource(brushName) as Brush ?? Brushes.Gray;
             }
-
-            if (statusElement is not null)
+            else if (success)
             {
-                statusElement.Text = status;
-                
-                if (brushName is not null)
-                {
-                    statusElement.Foreground = FindResource(brushName) as Brush ?? Brushes.Gray;
-                }
-                else if (success)
-                {
-                    statusElement.Foreground = FindResource("SuccessBrush") as Brush ?? Brushes.Green;
-                }
-                else
-                {
-                    statusElement.Foreground = FindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
-                }
+                statusElement.Foreground = FindResource("SuccessBrush") as Brush ?? Brushes.Green;
             }
+            else
+            {
+                statusElement.Foreground = FindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
+            }
+        }
     }
 
     #endregion

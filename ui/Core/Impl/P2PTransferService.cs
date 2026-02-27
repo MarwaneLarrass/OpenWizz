@@ -15,10 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Diagnostics;
-using System.Threading;
-using System.Threading.Tasks;
 using OpenWizz.UI.Interop;
 
 namespace OpenWizz.Core.Impl;
@@ -234,7 +230,8 @@ public sealed class P2PTransferService : IP2PTransferService
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         Stop();
     }

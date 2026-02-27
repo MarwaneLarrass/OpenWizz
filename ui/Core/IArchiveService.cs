@@ -15,12 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
-
 namespace OpenWizz.Core;
 
 /// <summary>
@@ -261,7 +255,7 @@ public static class ArchiveServiceExtensions
         {
             service.ProgressChanged += (_, e) => progress.Report(e.PercentComplete);
         }
-        
+
         return await service.CreateArchiveAsync(sourceDirectory, archivePath, options, cancellationToken);
     }
 
@@ -280,7 +274,7 @@ public static class ArchiveServiceExtensions
         {
             service.ProgressChanged += (_, e) => progress.Report(e.PercentComplete);
         }
-        
+
         await service.ExtractArchiveAsync(archivePath, destinationDirectory, password, cancellationToken);
     }
 
@@ -302,7 +296,7 @@ public static class ArchiveServiceExtensions
             Password = password,
             EncryptFileNames = true
         };
-        
+
         return service.CreateArchiveAsync(sourceDirectory, archivePath, options, cancellationToken);
     }
 }

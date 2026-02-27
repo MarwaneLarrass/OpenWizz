@@ -15,11 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using OpenWizz.Core;
 
 namespace OpenWizz.UI.ViewModels;
@@ -77,7 +72,8 @@ public sealed partial class TranswizImportViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanValidate))]
     private async Task ValidateAsync()
     {
-        if (string.IsNullOrWhiteSpace(ArchivePath)) return;
+        if (string.IsNullOrWhiteSpace(ArchivePath))
+            return;
 
         try
         {
@@ -130,7 +126,8 @@ public sealed partial class TranswizImportViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanImport))]
     private async Task ImportAsync()
     {
-        if (string.IsNullOrWhiteSpace(ArchivePath) || string.IsNullOrWhiteSpace(TargetUsername)) return;
+        if (string.IsNullOrWhiteSpace(ArchivePath) || string.IsNullOrWhiteSpace(TargetUsername))
+            return;
 
         try
         {

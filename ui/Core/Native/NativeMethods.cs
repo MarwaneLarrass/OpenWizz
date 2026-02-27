@@ -15,7 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
 using System.Runtime.InteropServices;
 
 namespace OpenWizz.Core.Native;
@@ -34,25 +33,25 @@ public unsafe struct NativeMigrationConfig
     public fixed char DestinationPath[520];     // Archive path or profile path
     public fixed char TempPath[520];            // Temp directory for staging
     public fixed char Password[256];            // Encryption password (empty = none)
-    
+
     // === Operation Type ===
     public int OperationType;                   // 0 = Export, 1 = Import
-    
+
     // === Export Options ===
     public int UseVssSnapshot;                  // 1 = Use VSS for locked files
     public int IncludeRegistry;                 // 1 = Include NTUSER.DAT
     public int CompressArchive;                 // 1 = Compress output
     public int CompressionLevel;                // 0-9
     public int VerifyAfterOperation;            // 1 = Verify integrity
-    
+
     // === Import Options ===
     public int MergeWithExisting;               // 1 = Merge, 0 = Replace
     public int ApplyPermissions;                // 1 = Restore ACLs
-    
+
     // === Thread Control ===
     public int ThreadCount;                     // 0 = Auto
     public int BufferSizeKb;                    // I/O buffer size (C++ internal)
-    
+
     // === Exclusion Patterns (semicolon-separated, handled by C++) ===
     public fixed char ExcludePatterns[2048];    // e.g., "*.tmp;*.log;Temp\\"
 }
@@ -67,25 +66,25 @@ public unsafe struct NativeMigrationStatus
     // === Phase Information ===
     public int Phase;                           // MigrationPhase enum value
     public int PercentComplete;                 // 0-100
-    
+
     // === Progress Counters ===
     public long BytesProcessed;
     public long TotalBytes;
     public int FilesProcessed;
     public int TotalFiles;
-    
+
     // === Timing ===
     public long ElapsedMilliseconds;
     public long EstimatedRemainingMilliseconds; // -1 if unknown
     public double SpeedBytesPerSecond;
-    
+
     // === Current Item (for UI display) ===
     public fixed char CurrentItem[520];         // Current file being processed
-    
+
     // === Error State ===
     public int ErrorCode;                       // 0 = OK, else Win32 error
     public fixed char ErrorMessage[512];
-    
+
     // === Flags ===
     public int IsCancelled;
     public int IsCompleted;
@@ -100,15 +99,15 @@ public unsafe struct NativeMigrationResult
 {
     public int Success;                         // 1 = success, 0 = failure
     public int FinalPhase;                      // MigrationPhase at completion
-    
+
     public long BytesProcessed;
     public int FilesProcessed;
     public long DurationMilliseconds;
-    
+
     public fixed char ArchivePath[520];         // Output archive path (export)
     public fixed char ErrorMessage[512];
     public int ErrorCode;
-    
+
     public int WarningCount;
     public int FailedFileCount;
 }
@@ -357,14 +356,15 @@ public static unsafe class NativeStructExtensions
     /// </summary>
     public static void CopyTo(this string? source, char* dest, int destLength)
     {
-        if (dest == null || destLength <= 0) return;
-        
+        if (dest == null || destLength <= 0)
+            return;
+
         if (string.IsNullOrEmpty(source))
         {
             dest[0] = '\0';
             return;
         }
-        
+
         int copyLength = Math.Min(source.Length, destLength - 1);
         for (int i = 0; i < copyLength; i++)
         {
@@ -378,14 +378,15 @@ public static unsafe class NativeStructExtensions
     /// </summary>
     public static string ReadString(char* source, int maxLength)
     {
-        if (source == null) return string.Empty;
-        
+        if (source == null)
+            return string.Empty;
+
         int length = 0;
         while (length < maxLength && source[length] != '\0')
         {
             length++;
         }
-        
+
         return length > 0 ? new string(source, 0, length) : string.Empty;
     }
 }

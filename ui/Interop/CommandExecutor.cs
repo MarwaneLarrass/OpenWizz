@@ -15,9 +15,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Text;
 using OpenWizz.Core.Native;
+using System.Text;
 
 namespace OpenWizz.UI.Interop;
 
@@ -76,11 +75,11 @@ public static class CommandExecutor
     private static CommandResult ExecuteNative(string command)
     {
         StringBuilder outputBuffer = new(OutputBufferSize);
-        
+
         int result = NativeMethods.OW_ExecuteCommand(command, outputBuffer, OutputBufferSize);
-        
+
         string output = outputBuffer.ToString();
-        
+
         // Check for clear signal
         if (output == "[CLEAR]")
         {
@@ -128,10 +127,10 @@ public static class CommandExecutor
 
     private static string GetVersionText()
     {
-        string compression = CompressionFactory.IsZstdAvailable 
-            ? "Zstd (high performance)" 
+        string compression = CompressionFactory.IsZstdAvailable
+            ? "Zstd (high performance)"
             : "Native ZIP (built-in)";
-        
+
         return $"""
             OpenWizz v1.0.0
             Runtime: .NET {Environment.Version}
@@ -152,7 +151,7 @@ public static class CommandExecutor
         sb.AppendLine($"Domain: {Environment.UserDomainName}");
         sb.AppendLine($"Zstd Available: {CompressionFactory.IsZstdAvailable}");
         sb.AppendLine($"Recommended Compression: {CompressionFactory.RecommendedAlgorithm}");
-        
+
         return sb.ToString();
     }
 
@@ -162,7 +161,7 @@ public static class CommandExecutor
         sb.AppendLine("=== Dependencies Status ===");
         sb.AppendLine($".NET Runtime: {Environment.Version}");
         sb.AppendLine($"Zstd Library: {(CompressionFactory.IsZstdAvailable ? "✓ Available" : "✗ Not found")}");
-        
+
         if (CompressionFactory.IsZstdAvailable)
         {
             try
@@ -182,9 +181,9 @@ public static class CommandExecutor
         {
             sb.AppendLine("  → Install libzstd.dll for improved compression");
         }
-        
+
         sb.AppendLine($"Compression Status: {CompressionFactory.GetStatusMessage()}");
-        
+
         return sb.ToString();
     }
 
@@ -197,7 +196,7 @@ public static class CommandExecutor
         {
             StringBuilder buffer = new(1024);
             int count = NativeMethods.OW_GetAvailableCommands(buffer, 1024);
-            
+
             if (count > 0)
             {
                 return buffer.ToString().Split('|', StringSplitOptions.RemoveEmptyEntries);
@@ -207,7 +206,7 @@ public static class CommandExecutor
         {
             // Fallback to static list
         }
-        
+
         return ["help", "version", "list", "diagnostics", "dependencies", "clear"];
     }
 }

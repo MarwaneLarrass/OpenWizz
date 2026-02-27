@@ -15,14 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Diagnostics;
-using System.IO;
-using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-
 namespace OpenWizz.UI;
 
 public partial class MainWindow
@@ -47,15 +39,15 @@ public partial class MainWindow
         // Run individual validation checks
         allPassed &= await ValidateArchiveAsync();
         await Task.Delay(300);
-        
+
         allPassed &= ValidateDiskSpace();
         await Task.Delay(300);
-        
+
         allPassed &= ValidateTargetUser();
         await Task.Delay(300);
-        
+
         // Conflict detection
-        UpdateValidationCheck("ValidationConflictIcon", "ValidationConflictStatus", 
+        UpdateValidationCheck("ValidationConflictIcon", "ValidationConflictStatus",
             "✓", "No conflicts detected", true, null);
 
         // Update summary
@@ -74,14 +66,14 @@ public partial class MainWindow
     {
         if (string.IsNullOrWhiteSpace(ImportArchiveBox?.Text))
         {
-            UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus, 
+            UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus,
                 "✗", "No archive selected", false, StringConstants.DangerBrush);
             return false;
         }
 
         if (!File.Exists(ImportArchiveBox.Text))
         {
-            UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus, 
+            UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus,
                 "✗", "File not found", false, StringConstants.DangerBrush);
             return false;
         }
@@ -90,21 +82,21 @@ public partial class MainWindow
         {
             var fileInfo = new FileInfo(ImportArchiveBox.Text);
             string ext = fileInfo.Extension.ToLower();
-            
+
             if (ext is ".zip" or StringConstants.WizzExtension or ".7z")
             {
-                UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus, 
+                UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus,
                     "✓", "Valid archive", true, null);
                 return true;
             }
-            
-            UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus, 
+
+            UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus,
                 "✗", "Invalid format", false, StringConstants.DangerBrush);
             return false;
         }
         catch
         {
-            UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus, 
+            UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus,
                 "✗", "Cannot read", false, StringConstants.DangerBrush);
             return false;
         }
@@ -120,21 +112,21 @@ public partial class MainWindow
             long requiredSpace = 5L * 1024 * 1024 * 1024; // 5 GB minimum
 
             double availableGB = availableSpace / (1024.0 * 1024 * 1024);
-            
+
             if (availableSpace > requiredSpace)
             {
-                UpdateValidationCheck(StringConstants.ValidationDiskIcon, StringConstants.ValidationDiskStatus, 
+                UpdateValidationCheck(StringConstants.ValidationDiskIcon, StringConstants.ValidationDiskStatus,
                     "✓", $"{availableGB:F1} GB free", true, null);
                 return true;
             }
-            
-            UpdateValidationCheck(StringConstants.ValidationDiskIcon, StringConstants.ValidationDiskStatus, 
+
+            UpdateValidationCheck(StringConstants.ValidationDiskIcon, StringConstants.ValidationDiskStatus,
                 "⚠", $"Low space ({availableGB:F1} GB)", false, "WarningBrush");
             return false;
         }
         catch
         {
-            UpdateValidationCheck(StringConstants.ValidationDiskIcon, StringConstants.ValidationDiskStatus, 
+            UpdateValidationCheck(StringConstants.ValidationDiskIcon, StringConstants.ValidationDiskStatus,
                 "✗", "Check failed", false, StringConstants.DangerBrush);
             return false;
         }
@@ -146,24 +138,24 @@ public partial class MainWindow
         {
             if (NewAccountNameBox is not null && !string.IsNullOrWhiteSpace(NewAccountNameBox.Text))
             {
-                UpdateValidationCheck(StringConstants.ValidationUserIcon, StringConstants.ValidationUserStatus, 
+                UpdateValidationCheck(StringConstants.ValidationUserIcon, StringConstants.ValidationUserStatus,
                     "✓", "Will create new", true, null);
                 return true;
             }
-            
-            UpdateValidationCheck(StringConstants.ValidationUserIcon, StringConstants.ValidationUserStatus, 
+
+            UpdateValidationCheck(StringConstants.ValidationUserIcon, StringConstants.ValidationUserStatus,
                 "✗", "Name required", false, StringConstants.DangerBrush);
             return false;
         }
-        
+
         if (ImportTargetCombo is not null && ImportTargetCombo.SelectedItem is not null)
         {
-            UpdateValidationCheck(StringConstants.ValidationUserIcon, StringConstants.ValidationUserStatus, 
+            UpdateValidationCheck(StringConstants.ValidationUserIcon, StringConstants.ValidationUserStatus,
                 "✓", "Ready", true, null);
             return true;
         }
-        
-        UpdateValidationCheck(StringConstants.ValidationUserIcon, StringConstants.ValidationUserStatus, 
+
+        UpdateValidationCheck(StringConstants.ValidationUserIcon, StringConstants.ValidationUserStatus,
             "✗", "No user selected", false, StringConstants.DangerBrush);
         return false;
     }
