@@ -15,11 +15,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Runtime.Versioning;
-using System.Threading;
-using System.Threading.Tasks;
 using OpenWizz.UI.Interop;
+using System.Runtime.Versioning;
 
 namespace OpenWizz.Core.Impl;
 
@@ -73,11 +70,11 @@ public sealed class ProfileMigrationService : IProfileMigrationService
 
             return new IdentityResolutionResult
             {
-                Success         = rc != 0 && native.Success != 0,
-                SidString       = native.SidString?.TrimEnd('\0') ?? string.Empty,
-                ResolvedDomain  = native.ResolvedDomain?.TrimEnd('\0') ?? string.Empty,
+                Success = rc != 0 && native.Success != 0,
+                SidString = native.SidString?.TrimEnd('\0') ?? string.Empty,
+                ResolvedDomain = native.ResolvedDomain?.TrimEnd('\0') ?? string.Empty,
                 ResolvedUsername = native.ResolvedUsername?.TrimEnd('\0') ?? string.Empty,
-                ErrorMessage    = native.ErrorMessage?.TrimEnd('\0')
+                ErrorMessage = native.ErrorMessage?.TrimEnd('\0')
             };
         }, cancellationToken);
     }
@@ -114,20 +111,20 @@ public sealed class ProfileMigrationService : IProfileMigrationService
             {
                 progress.Report(new ProfileMigrationProgress
                 {
-                    Phase           = (ProfileMigrationPhase)phase,
+                    Phase = (ProfileMigrationPhase)phase,
                     PercentComplete = percent,
-                    StatusMessage   = msg ?? string.Empty
+                    StatusMessage = msg ?? string.Empty
                 });
             };
 
         var nativeOptions = new NativeProfileMigOptions
         {
-            TargetAccountName  = options.TargetAccountName,
-            SourceProfilePath  = options.SourceProfilePath,
-            DomainController   = options.DomainController ?? string.Empty,
-            DryRun             = options.DryRun ? 1 : 0,
+            TargetAccountName = options.TargetAccountName,
+            SourceProfilePath = options.SourceProfilePath,
+            DomainController = options.DomainController ?? string.Empty,
+            DryRun = options.DryRun ? 1 : 0,
             ApplyAclRecursively = options.ApplyAclRecursively ? 1 : 0,
-            ValidateHive       = options.ValidateHive ? 1 : 0
+            ValidateHive = options.ValidateHive ? 1 : 0
         };
 
         int rc = ProfileMigrationNative.ProfileMig_Execute(
@@ -157,15 +154,15 @@ public sealed class ProfileMigrationService : IProfileMigrationService
 
         return new ProfileMigrationResult
         {
-            Success              = rc != 0 && native.Success != 0,
-            FinalPhase           = (ProfileMigrationPhase)native.FinalPhase,
-            Message              = native.Message?.TrimEnd('\0') ?? string.Empty,
-            ResolvedSid          = native.ResolvedSid?.TrimEnd('\0'),
-            BakKeyRemoved        = native.BakKeyRemoved != 0,
-            ProfileListUpdated   = native.ProfileListUpdated != 0,
-            AclItemsProcessed    = native.AclItemsProcessed,
+            Success = rc != 0 && native.Success != 0,
+            FinalPhase = (ProfileMigrationPhase)native.FinalPhase,
+            Message = native.Message?.TrimEnd('\0') ?? string.Empty,
+            ResolvedSid = native.ResolvedSid?.TrimEnd('\0'),
+            BakKeyRemoved = native.BakKeyRemoved != 0,
+            ProfileListUpdated = native.ProfileListUpdated != 0,
+            AclItemsProcessed = native.AclItemsProcessed,
             HiveValidationPassed = native.HiveValidationPassed != 0,
-            Warnings             = warnings
+            Warnings = warnings
         };
     }
 }

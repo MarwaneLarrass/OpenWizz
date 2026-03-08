@@ -24,6 +24,7 @@
 #include <sddl.h>
 #include <lm.h>
 #include <shlobj.h>
+#include <array>
 #include <string>
 #include <vector>
 #include <set>
@@ -44,12 +45,12 @@ namespace {
     constexpr const wchar_t* USER_SID_PREFIX = L"S-1-5-21-";
     
     // System accounts to skip
-    constexpr const wchar_t* SYSTEM_ACCOUNTS[] = {
+    constexpr std::array<const wchar_t*, 4> SYSTEM_ACCOUNTS = {{
         L"Guest",
         L"DefaultAccount",
         L"WDAGUtilityAccount",
         L"Administrator"  // Often disabled, skip for enumeration
-    };
+    }};
     
     // =========================================================================
     // Internal Helper Functions
@@ -75,8 +76,8 @@ namespace {
             return false;
         }
         
-        DWORD nameLen = static_cast<DWORD>(usernameSize);
-        DWORD domainLen = static_cast<DWORD>(domainSize);
+        auto nameLen = static_cast<DWORD>(usernameSize);
+        auto domainLen = static_cast<DWORD>(domainSize);
         SID_NAME_USE sidType;
         
         const BOOL result = LookupAccountSidW(
@@ -93,13 +94,13 @@ namespace {
     /// Check if NTUSER.DAT is locked (profile loaded)
     /// </summary>
     [[nodiscard]] bool IsNtuserDatLocked(const wchar_t* profilePath) noexcept {
-        wchar_t ntuserPath[MAX_PATH];
-        if (swprintf_s(ntuserPath, L"%s\\NTUSER.DAT", profilePath) < 0) {
+        std::array<wchar_t, MAX_PATH> ntuserPath{};
+        if (swprintf_s(ntuserPath.data(), ntuserPath.size(), L"%s\\NTUSER.DAT", profilePath) < 0) {
             return false;
         }
         
         const HANDLE hFile = CreateFileW(
-            ntuserPath,
+            ntuserPath.data(),
             GENERIC_READ,
             0,  // No sharing - exclusive access
             nullptr,
@@ -135,11 +136,9 @@ namespace {
         }
         
         // Check profile path for Azure AD patterns
-        if (profilePath) {
-            if (wcsstr(profilePath, L".com") != nullptr ||
-                wcsstr(profilePath, L".onmicrosoft") != nullptr) {
-                return true;
-            }
+        if (profilePath &&
+            (wcsstr(profilePath, L".com") != nullptr || wcsstr(profilePath, L".onmicrosoft") != nullptr)) {
+            return true;
         }
         
         return false;
@@ -250,7 +249,7 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
         }
         
         // Track usernames we've seen (for unconstructed account detection)
-        std::set<std::wstring> seenUsernames;
+        std::set<std::wstring, std::less<>> seenUsernames;
         int32_t profileCount = 0;
         
         // Enumerate registry subkeys (SIDs)
@@ -260,11 +259,10 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
         
         while (profileCount < maxProfiles) {
             sidSize = _countof(sidBuffer);
-            status = RegEnumKeyExW(hProfileList, index++, sidBuffer, &sidSize,
-                                   nullptr, nullptr, nullptr, nullptr);
-            
-            if (status == ERROR_NO_MORE_ITEMS) break;
-            if (status != ERROR_SUCCESS) continue;
+            LSTATUS enumSt = RegEnumKeyExW(hProfileList, index++, sidBuffer, &sidSize,
+                                           nullptr, nullptr, nullptr, nullptr);
+            if (enumSt == ERROR_NO_MORE_ITEMS) break;
+            if (enumSt != ERROR_SUCCESS) continue;
             
             // Skip non-user SIDs
             if (!IsUserSid(sidBuffer)) continue;
@@ -286,7 +284,7 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
             
             RegCloseKey(hSidKey);
             
-            if (status != ERROR_SUCCESS || pathType != REG_EXPAND_SZ && pathType != REG_SZ) {
+            if (status != ERROR_SUCCESS || (pathType != REG_EXPAND_SZ && pathType != REG_SZ)) {
                 continue;
             }
             
@@ -295,11 +293,19 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
             if (ExpandEnvironmentStringsW(profilePath, expandedPath, _countof(expandedPath)) == 0) {
                 wcsncpy_s(expandedPath, profilePath, _TRUNCATE);
             }
-            
+
+            // Strip trailing path separators stored in the registry
+            {
+                size_t len = wcsnlen(expandedPath, _countof(expandedPath));
+                while (len > 0 && (expandedPath[len - 1] == L'\\' || expandedPath[len - 1] == L'/')) {
+                    expandedPath[--len] = L'\0';
+                }
+            }
+
             // Resolve SID to username/domain
             wchar_t username[256] = {0};
             wchar_t domain[128] = {0};
-            
+
             if (!ResolveSidToName(sidBuffer, username, _countof(username),
                                   domain, _countof(domain))) {
                 // Fallback: extract username from path
@@ -311,7 +317,7 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
             
             // Track username
             if (username[0]) {
-                seenUsernames.insert(std::wstring(username));
+                seenUsernames.emplace(username);
             }
             
             // Fill profile info
@@ -333,56 +339,57 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
             
             const NET_API_STATUS netStatus = NetUserEnum(
                 nullptr, 0, FILTER_NORMAL_ACCOUNT,
-                reinterpret_cast<LPBYTE*>(&pUserBuf),
+                reinterpret_cast<LPBYTE*>(&pUserBuf),  // NetAPI requires LPBYTE*
                 MAX_PREFERRED_LENGTH,
                 &entriesRead, &totalEntries, &resumeHandle);
             
             if (netStatus == NERR_Success && pUserBuf) {
                 for (DWORD i = 0; i < entriesRead && profileCount < maxProfiles; i++) {
                     const wchar_t* localUsername = pUserBuf[i].usri0_name;
-                    
-                    // Skip if already have a profile
-                    if (seenUsernames.count(localUsername) > 0) continue;
-                    
-                    // Skip system accounts
+
+                    // Skip if already have a profile or system account
+                    if (seenUsernames.contains(localUsername)) continue;
                     if (IsSystemAccount(localUsername)) continue;
-                    
+
                     // Get SID for this user
-                    wchar_t sidStr[128] = {0};
-                    int32_t dummy = 0;
-                    if (ProfileMgmt_GetUserSid(localUsername, nullptr, sidStr, _countof(sidStr))) {
-                        // Create unconstructed profile entry
-                        NativeProfileInfo* profile = &profiles[profileCount];
-                        memset(profile, 0, sizeof(NativeProfileInfo));
-                        
-                        wcsncpy_s(profile->Username, localUsername, _TRUNCATE);
-                        wcsncpy_s(profile->Sid, sidStr, _TRUNCATE);
-                        
-                        // Build expected profile path
-                        wchar_t usersPath[MAX_PATH];
-                        if (SHGetFolderPathW(nullptr, CSIDL_PROFILE, nullptr, 0, usersPath) == S_OK) {
-                            // Go up one level to Users folder
-                            wchar_t* lastSlash = wcsrchr(usersPath, L'\\');
-                            if (lastSlash) {
-                                *lastSlash = L'\0';
-                                swprintf_s(profile->Path, L"%s\\%s", usersPath, localUsername);
-                            }
-                        }
-                        
-                        profile->Status = 3;  // NeverOpened
-                        profile->HasLocalProfile = 0;
-                        profile->IsLoaded = 0;
-                        profile->IsDomain = 0;
-                        
-                        // Get computer name as domain
-                        wchar_t computerName[MAX_COMPUTERNAME_LENGTH + 1] = {0};
-                        DWORD nameSize = _countof(computerName);
-                        if (GetComputerNameW(computerName, &nameSize)) {
-                            wcsncpy_s(profile->DomainName, computerName, _TRUNCATE);
-                        }
-                        
-                        profileCount++;
+                    std::array<wchar_t, 128> sidStr{};
+                    if (!ProfileMgmt_GetUserSid(localUsername, nullptr, sidStr.data(), static_cast<int32_t>(sidStr.size()))) {
+                        continue;
                     }
+
+                    // Create unconstructed profile entry
+                    NativeProfileInfo* profile = &profiles[profileCount];
+                    memset(profile, 0, sizeof(NativeProfileInfo));
+
+                    wcsncpy_s(profile->Username, _countof(profile->Username), localUsername, _TRUNCATE);
+                    wcsncpy_s(profile->Sid, _countof(profile->Sid), sidStr.data(), _TRUNCATE);
+
+                    // Build expected profile path
+                    if (std::array<wchar_t, MAX_PATH> usersPath{};
+                        SHGetFolderPathW(nullptr, CSIDL_PROFILE, nullptr, 0, usersPath.data()) == S_OK) {
+                        // Go up one level to Users folder
+                        wchar_t* lastSlash = wcsrchr(usersPath.data(), L'\\');
+                        if (lastSlash) {
+                            *lastSlash = L'\0';
+                            swprintf_s(profile->Path, L"%s\\%s", usersPath.data(), localUsername);
+                        }
+                    }
+
+                    profile->Status        = 3;  // NeverOpened
+                    profile->HasLocalProfile = 0;
+                    profile->IsLoaded      = 0;
+                    profile->IsDomain      = 0;
+
+                    // Get computer name as domain
+                    {
+                        std::array<wchar_t, MAX_COMPUTERNAME_LENGTH + 1> computerName{};
+                        DWORD nameSize = static_cast<DWORD>(computerName.size());
+                        if (GetComputerNameW(computerName.data(), &nameSize)) {
+                            wcsncpy_s(profile->DomainName, _countof(profile->DomainName), computerName.data(), _TRUNCATE);
+                        }
+                    }
+
+                    profileCount++;
                 }
                 NetApiBufferFree(pUserBuf);
             }
@@ -417,7 +424,7 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateLocalUsers(
             nullptr,
             1,  // Level 1 - includes more info
             FILTER_NORMAL_ACCOUNT,
-            reinterpret_cast<LPBYTE*>(&pUserBuf),
+            reinterpret_cast<LPBYTE*>(&pUserBuf),  // NetAPI requires LPBYTE*
             MAX_PREFERRED_LENGTH,
             &entriesRead, &totalEntries, &resumeHandle);
         
@@ -520,7 +527,7 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_GetUserSid(
         
         // Convert SID to string
         LPWSTR sidString = nullptr;
-        if (!ConvertSidToStringSidW(reinterpret_cast<PSID>(sidData), &sidString)) {
+        if (!ConvertSidToStringSidW(static_cast<PSID>(sidData), &sidString)) {
             return 0;
         }
         
@@ -557,37 +564,37 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_GetProfilePath(
     
     try {
         // Open ProfileList\{SID} key
-        wchar_t keyPath[512];
-        if (swprintf_s(keyPath, L"%s\\%s", PROFILE_LIST_KEY, sid) < 0) {
+        std::array<wchar_t, 512> keyPath{};
+        if (swprintf_s(keyPath.data(), keyPath.size(), L"%s\\%s", PROFILE_LIST_KEY, sid) < 0) {
             return 0;
         }
-        
+
         HKEY hKey = nullptr;
-        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyPath, 0, 
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyPath.data(), 0, 
                          KEY_READ | KEY_WOW64_64KEY, &hKey) != ERROR_SUCCESS) {
             return 0;
         }
-        
-        wchar_t profilePath[520] = {0};
-        DWORD pathSize = sizeof(profilePath);
+
+        std::array<wchar_t, 520> profilePath{};
+        DWORD pathSize = static_cast<DWORD>(profilePath.size() * sizeof(wchar_t));
         DWORD pathType = 0;
-        
-        const LSTATUS status = RegQueryValueExW(
+
+        const LSTATUS regStatus = RegQueryValueExW(
             hKey, L"ProfileImagePath", nullptr,
-            &pathType, reinterpret_cast<LPBYTE>(profilePath), &pathSize);
-        
+            &pathType, reinterpret_cast<LPBYTE>(profilePath.data()), &pathSize);
+
         RegCloseKey(hKey);
-        
-        if (status != ERROR_SUCCESS) {
+
+        if (regStatus != ERROR_SUCCESS) {
             return 0;
         }
-        
+
         // Expand environment variables
-        wchar_t expandedPath[520] = {0};
-        if (ExpandEnvironmentStringsW(profilePath, expandedPath, _countof(expandedPath)) == 0) {
-            wcsncpy_s(pathBuffer, bufferSize, profilePath, _TRUNCATE);
+        if (std::array<wchar_t, 520> expandedPath{};
+            ExpandEnvironmentStringsW(profilePath.data(), expandedPath.data(), static_cast<DWORD>(expandedPath.size())) > 0) {
+            wcsncpy_s(pathBuffer, bufferSize, expandedPath.data(), _TRUNCATE);
         } else {
-            wcsncpy_s(pathBuffer, bufferSize, expandedPath, _TRUNCATE);
+            wcsncpy_s(pathBuffer, bufferSize, profilePath.data(), _TRUNCATE);
         }
         
         return 1;

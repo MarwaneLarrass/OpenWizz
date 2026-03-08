@@ -24,8 +24,6 @@
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Security.Principal;
-using OpenWizz.UI.Helpers;
-using OpenWizz.UI.Models;
 
 namespace OpenWizz.UI.Services;
 
@@ -205,15 +203,22 @@ public sealed class SecurityService
         int score = 0;
 
         // Length
-        if (password.Length >= 8) { score += 25; }
-        if (password.Length >= 12) { score += 15; }
-        if (password.Length >= 16) { score += 10; }
+        if (password.Length >= 8)
+        { score += 25; }
+        if (password.Length >= 12)
+        { score += 15; }
+        if (password.Length >= 16)
+        { score += 10; }
 
         // Character classes
-        if (password.Any(char.IsUpper)) { score += 15; }
-        if (password.Any(char.IsLower)) { score += 10; }
-        if (password.Any(char.IsDigit)) { score += 15; }
-        if (password.Any(c => !char.IsLetterOrDigit(c))) { score += 10; }
+        if (password.Any(char.IsUpper))
+        { score += 15; }
+        if (password.Any(char.IsLower))
+        { score += 10; }
+        if (password.Any(char.IsDigit))
+        { score += 15; }
+        if (password.Any(c => !char.IsLetterOrDigit(c)))
+        { score += 10; }
 
         return Math.Min(score, 100);
     }

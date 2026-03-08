@@ -57,13 +57,13 @@ namespace MigrationTool {
         ~SessionEnumerator();
 
         // Source de vérité #1 : Les profils présents dans le registre
-        std::vector<SessionInfo> EnumerateProfiles();
+        std::vector<SessionInfo> EnumerateProfiles() const;
 
         // Source de vérité #2 : Les utilisateurs actuellement connectés
         std::vector<UserSession> EnumerateActiveSessions() const;
 
         // Helpers de recherche
-        bool GetProfileBySid(const std::wstring& sid, SessionInfo& out);
+        bool GetProfileBySid(const std::wstring& sid, SessionInfo& out) const;
 
         // Helper utilitaire : Convertit un SID string en Nom/Domaine
         bool ResolveAccountFromSid(const std::wstring& sidStr, std::wstring& outName, std::wstring& outDomain) const;

@@ -15,8 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System.Windows.Controls;
-using OpenWizz.UI.ViewModels;
 using WinForms = System.Windows.Forms;
 
 namespace OpenWizz.UI.Views;

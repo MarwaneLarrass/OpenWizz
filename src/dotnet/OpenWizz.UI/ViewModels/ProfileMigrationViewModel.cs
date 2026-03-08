@@ -15,12 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.ObjectModel;
-using System.Threading;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using OpenWizz.Core;
 
 namespace OpenWizz.UI.ViewModels;
@@ -297,7 +291,8 @@ public sealed partial class ProfileMigrationViewModel : ObservableObject
     /// </summary>
     public static string FormatWin32Error(int win32Error, string? nativeMessage = null)
     {
-        if (win32Error == 0) return string.Empty;
+        if (win32Error == 0)
+            return string.Empty;
 
         string systemMessage;
         try

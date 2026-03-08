@@ -15,8 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using CommunityToolkit.Mvvm.ComponentModel;
-
 namespace OpenWizz.UI.Models;
 
 /// <summary>
@@ -48,7 +46,7 @@ public partial class BatchImportEntry : ObservableObject
     public static string DeriveUsername(string archivePath)
     {
         var name = System.IO.Path.GetFileName(archivePath);
-        
+
         // Strip known extensions: .wizz.zst, .wizz.7z, .wizz, .zip, .7z
         if (name.EndsWith(".wizz.zst", System.StringComparison.OrdinalIgnoreCase))
             name = name[..^".wizz.zst".Length];

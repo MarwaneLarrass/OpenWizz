@@ -15,9 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using OpenWizz.UI.Interop;
 
 namespace OpenWizz.Core.Impl;
@@ -62,7 +59,7 @@ public sealed class PrivilegeManagerService : IPrivilegeManager
     {
         var nativeStates = PrivilegeManager.GetCorePrivilegesState();
         var result = new List<PrivilegeInfo>(nativeStates.Length);
-        
+
         foreach (var state in nativeStates)
         {
             result.Add(new PrivilegeInfo
@@ -72,7 +69,7 @@ public sealed class PrivilegeManagerService : IPrivilegeManager
                 IsEnabled = state.IsEnabled
             });
         }
-        
+
         return result;
     }
 

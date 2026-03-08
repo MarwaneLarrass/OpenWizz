@@ -15,7 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -31,23 +30,24 @@ public struct NativePrivilegeState
 {
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
     public string Name;
-    
+
     public int PresentInt;
     public int EnabledInt;
-    
+
     /// <summary>
     /// Is the privilege present in the token?
     /// </summary>
     public readonly bool IsPresent => PresentInt != 0;
-    
+
     /// <summary>
     /// Is the privilege enabled?
     /// </summary>
     public readonly bool IsEnabled => EnabledInt != 0;
-    
+
     public override readonly string ToString()
     {
-        if (!IsPresent) return $"{Name}: NOT PRESENT";
+        if (!IsPresent)
+            return $"{Name}: NOT PRESENT";
         return IsEnabled ? $"{Name}: ENABLED" : $"{Name}: DISABLED";
     }
 }
@@ -64,12 +64,12 @@ public struct NativePrivilegeResult
     public int RestorePrivilegeEnabledInt;
     public int DebugPrivilegeEnabledInt;
     public int TakeOwnershipEnabledInt;
-    
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
     public string ErrorMessage;
-    
+
     public int LastWin32Error;
-    
+
     // Helper properties
     public readonly bool Success => SuccessInt != 0;
     public readonly bool IsAdmin => IsAdminInt != 0;
@@ -77,10 +77,11 @@ public struct NativePrivilegeResult
     public readonly bool RestorePrivilegeEnabled => RestorePrivilegeEnabledInt != 0;
     public readonly bool DebugPrivilegeEnabled => DebugPrivilegeEnabledInt != 0;
     public readonly bool TakeOwnershipEnabled => TakeOwnershipEnabledInt != 0;
-    
+
     public readonly string GetFormattedError()
     {
-        if (Success) return string.Empty;
+        if (Success)
+            return string.Empty;
         return LastWin32Error != 0
             ? $"{ErrorMessage} (Win32 Error: {LastWin32Error})"
             : ErrorMessage ?? "Unknown error";
@@ -216,7 +217,7 @@ public static class PrivilegeManager
     public static PrivilegeResult EnableCorePrivilegesEx()
     {
         PrivilegeNative.Privilege_EnableCorePrivilegesEx(out NativePrivilegeResult native);
-        
+
         return new PrivilegeResult
         {
             Success = native.Success,
@@ -238,7 +239,7 @@ public static class PrivilegeManager
     {
         var states = new NativePrivilegeState[8]; // Max 8 privileges
         int count = PrivilegeNative.Privilege_GetCorePrivilegesState(states, states.Length);
-        
+
         var result = new PrivilegeState[count];
         for (int i = 0; i < count; i++)
         {
@@ -329,7 +330,8 @@ public sealed class PrivilegeState
 
     public override string ToString()
     {
-        if (!IsPresent) return $"{Name}: NOT PRESENT";
+        if (!IsPresent)
+            return $"{Name}: NOT PRESENT";
         return IsEnabled ? $"{Name}: ENABLED" : $"{Name}: DISABLED";
     }
 }

@@ -15,9 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.Generic;
-
 namespace OpenWizz.Core;
 
 #region Profile Models
@@ -50,7 +47,7 @@ public sealed record ProfileInfo
     public long SizeBytes { get; init; }
     public DateTime LastModified { get; init; }
     public string? DomainName { get; init; }
-    
+
     /// <summary>
     /// Full account name (DOMAIN\Username or .\Username)
     /// </summary>
@@ -84,12 +81,12 @@ public sealed record VssSnapshot : IDisposable
     public required string OriginalVolume { get; init; }
     public required string SnapshotDevicePath { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
-    
+
     private bool _disposed;
     private Action? _disposeCallback;
-    
+
     internal void SetDisposeCallback(Action callback) => _disposeCallback = callback;
-    
+
     public void Dispose()
     {
         if (!_disposed)
@@ -99,7 +96,7 @@ public sealed record VssSnapshot : IDisposable
         }
         GC.SuppressFinalize(this);
     }
-    
+
     ~VssSnapshot() => Dispose();
 }
 
@@ -165,12 +162,12 @@ public sealed record PrivilegeEnablementResult
     public bool RestorePrivilegeEnabled { get; init; }
     public string? ErrorMessage { get; init; }
     public int Win32ErrorCode { get; init; }
-    
+
     /// <summary>
     /// Can read files bypassing ACLs (required for export)
     /// </summary>
     public bool CanBypassReadAcl => BackupPrivilegeEnabled;
-    
+
     /// <summary>
     /// Can write files bypassing ACLs (required for import)
     /// </summary>

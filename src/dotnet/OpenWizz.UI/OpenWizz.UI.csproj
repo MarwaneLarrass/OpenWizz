@@ -368,6 +368,9 @@
     <!-- Info message if DLL not found -->
     <Message Text="â„¹ Native OpenWizz.dll not found for $(NativeArch) - UI will use mock data. Build the 'dll' project for the target architecture." Importance="low" Condition="!Exists('$(NativeDllDest)')" />
   </Target>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenWizz.UI.UnitTests" />
+  </ItemGroup>
 
 </Project>
 

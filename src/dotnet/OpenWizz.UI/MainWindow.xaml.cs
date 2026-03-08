@@ -62,7 +62,9 @@ public partial class MainWindow : Window
     private string L(string key, params object[] args)
     {
         var format = _loc[key];
-        try { return string.Format(format, args); } catch { return format; }
+        try
+        { return string.Format(format, args); }
+        catch { return format; }
     }
 
     #endregion
@@ -220,7 +222,7 @@ public partial class MainWindow : Window
 
         System.Diagnostics.Debug.WriteLine("[MainWindow] Constructor completed");
     }
-    
+
     /// <summary>
     /// Updates all localized strings in the UI when language changes
     /// </summary>
@@ -228,10 +230,10 @@ public partial class MainWindow : Window
     {
         // Update window title
         Title = L("App.Title");
-        
+
         // Refresh data grid to update status text
         ProfilesDataGrid?.Items.Refresh();
-        
+
         // Update selected profile text
         SelectedProfileText?.SetCurrentValue(System.Windows.Controls.TextBlock.TextProperty,
             _selectedProfile is not null
@@ -246,7 +248,7 @@ public partial class MainWindow : Window
     {
         _showSystemProfiles = showSystemProfiles;
         System.Diagnostics.Debug.WriteLine($"[MainWindow] ShowSystemProfiles changed to: {showSystemProfiles}");
-        
+
         // Refresh the profile display with new filter
         UpdateProfileDisplay();
     }

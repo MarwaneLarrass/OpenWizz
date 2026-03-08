@@ -15,7 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System.Linq;
 using Microsoft.Win32;
 using OpenWizz.Core;
 using OpenWizz.Core.Impl;

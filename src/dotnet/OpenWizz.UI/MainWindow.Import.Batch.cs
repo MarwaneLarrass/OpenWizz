@@ -15,12 +15,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System.IO;
-using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 using Microsoft.Win32;
-using OpenWizz.UI.Models;
 using OpenWizz.UI.Views;
 
 namespace OpenWizz.UI;
@@ -41,7 +36,7 @@ public partial class MainWindow
 
         if (dialog.ShowDialog() == true)
         {
-            foreach (var file in dialog.FileNames.Where(f => 
+            foreach (var file in dialog.FileNames.Where(f =>
                 _batchEntries.All(entry => entry.FilePath != f)))
             {
                 _batchEntries.Add(new BatchImportEntry
@@ -138,8 +133,8 @@ public partial class MainWindow
     {
         if (BatchFilesPanel is not null)
         {
-            BatchFilesPanel.Visibility = _batchEntries.Count == 0 
-                ? Visibility.Collapsed 
+            BatchFilesPanel.Visibility = _batchEntries.Count == 0
+                ? Visibility.Collapsed
                 : Visibility.Visible;
         }
 

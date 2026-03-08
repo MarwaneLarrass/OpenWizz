@@ -18,16 +18,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using OpenWizz.UI.Models;
-using OpenWizz.UI.Services;
-
 namespace OpenWizz.UI.ViewModels;
 
 /// <summary>

@@ -18,13 +18,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Interop;
 
 namespace OpenWizz.UI.ViewModels;
@@ -375,7 +368,7 @@ public partial class ImportViewModel
             string domainName = System.Net.NetworkInformation.IPGlobalProperties
                 .GetIPGlobalProperties().DomainName;
 
-            if (!string.IsNullOrWhiteSpace(domainName) && 
+            if (!string.IsNullOrWhiteSpace(domainName) &&
                 domainName != Environment.MachineName)
             {
                 AvailableDomains.Add(domainName);

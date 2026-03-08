@@ -19,8 +19,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System.Windows;
-
 namespace OpenWizz.UI;
 
 /// <summary>

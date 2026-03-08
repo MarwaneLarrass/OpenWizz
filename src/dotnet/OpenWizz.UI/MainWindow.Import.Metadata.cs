@@ -15,10 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Diagnostics;
-using System.IO;
-using System.Windows;
 using OpenWizz.UI.Resources;
 
 namespace OpenWizz.UI;
@@ -32,13 +28,13 @@ public partial class MainWindow
         try
         {
             _archiveMetadata.Clear();
-            
+
             // Basic file information
             var fileInfo = new FileInfo(archivePath);
             _archiveMetadata["Size"] = FormatSize(fileInfo.Length);
             _archiveMetadata["Created"] = fileInfo.CreationTime.ToString("yyyy-MM-dd HH:mm");
             _archiveMetadata["Modified"] = fileInfo.LastWriteTime.ToString("yyyy-MM-dd HH:mm");
-            
+
             // Detect archive format and estimate processing time
             var fileName = Path.GetFileName(archivePath).ToLowerInvariant();
             if (fileName.EndsWith(".7z") || fileName.EndsWith(".wizz.7z"))
@@ -64,7 +60,7 @@ public partial class MainWindow
                 _archiveMetadata[StringConstants.Format] = "Unknown";
                 _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "unknown");
             }
-            
+
             // Try to extract username from filename (e.g., "JohnDoe.wizz.zip")
             var fileNameWithoutExt = Path.GetFileNameWithoutExtension(archivePath);
             if (fileNameWithoutExt.Contains(StringConstants.WizzExtension))
@@ -75,7 +71,7 @@ public partial class MainWindow
                     _archiveMetadata["Source User"] = parts[0];
                 }
             }
-            
+
             UpdateArchiveMetadataDisplay();
         }
         catch (Exception ex)
@@ -95,7 +91,7 @@ public partial class MainWindow
             {
                 ArchiveSizeText.Text = size;
             }
-            
+
             // Update Archive Format - show time estimation instead of just format
             if (ArchiveFormatText is not null)
             {
@@ -108,18 +104,18 @@ public partial class MainWindow
                     ArchiveFormatText.Text = format;
                 }
             }
-            
+
             // Update Source Account (detected from filename)
             if (DetectedAccountText is not null && _archiveMetadata.TryGetValue("Source User", out var sourceUser))
             {
                 DetectedAccountText.Text = sourceUser;
             }
-            
+
             // Show/hide password indicator
             if (_archiveMetadata.TryGetValue("Password", out var passwordStatus))
             {
                 bool requiresPassword = passwordStatus == "Required";
-                PasswordIndicatorPanel?.SetValue(VisibilityProperty, 
+                PasswordIndicatorPanel?.SetValue(VisibilityProperty,
                     requiresPassword ? Visibility.Visible : Visibility.Collapsed);
             }
         }
@@ -132,34 +128,34 @@ public partial class MainWindow
     private void ClearArchiveMetadata()
     {
         _archiveMetadata.Clear();
-        
+
         // Clear UI displays
         if (ArchiveSizeText is not null)
         {
             ArchiveSizeText.Text = "-";
         }
-        
+
         if (ArchiveFormatText is not null)
         {
             ArchiveFormatText.Text = "-";
         }
-        
+
         if (DetectedAccountText is not null)
         {
             DetectedAccountText.Text = "-";
         }
-        
+
         PasswordIndicatorPanel?.SetValue(VisibilityProperty, Visibility.Collapsed);
-        
+
         // Clear domain and username fields
         ClearDomainField();
-        
+
         if (NewAccountNameBox is not null)
         {
             NewAccountNameBox.Text = string.Empty;
         }
     }
-    
+
     /// <summary>
     /// Clears the domain name field and resets its state
     /// </summary>
@@ -182,7 +178,7 @@ public partial class MainWindow
         // ZIP: ~100 MB/s decompression
         // 7-Zip: ~50 MB/s decompression (with password checking)
         double sizeMB = sizeBytes / (1024.0 * 1024.0);
-        
+
         double speedMBps = format.ToLower() switch
         {
             "zst" => 500.0,  // Zstandard is very fast
@@ -190,9 +186,9 @@ public partial class MainWindow
             "7z" => 50.0,    // 7-Zip with encryption is slower
             _ => 100.0       // Default estimate
         };
-        
+
         double estimatedSeconds = sizeMB / speedMBps;
-        
+
         if (estimatedSeconds < 1)
             return LocalizationManager.Instance["Import.Import_EstimateLessThanSecond"];
         else if (estimatedSeconds < 60)

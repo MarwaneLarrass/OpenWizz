@@ -15,10 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-
 namespace OpenWizz.Core;
 
 /// <summary>
@@ -151,7 +147,7 @@ public static class PrivilegeManagerExtensions
     public static void RequireMigrationPrivileges(this IPrivilegeManager manager)
     {
         manager.RequireAdministrator();
-        
+
         if (!manager.AreCorePrivilegesEnabled)
         {
             var result = manager.EnableCorePrivileges();
@@ -177,7 +173,7 @@ public sealed class PrivilegeScope : IDisposable
     {
         _manager = manager;
         _wasEnabled = manager.AreCorePrivilegesEnabled;
-        
+
         if (!_wasEnabled)
         {
             var result = manager.EnableCorePrivileges();

@@ -18,11 +18,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.IO;
-using CommunityToolkit.Mvvm.Input;
-using OpenWizz.UI.Helpers;
-
 namespace OpenWizz.UI.ViewModels;
 
 public partial class ImportViewModel
@@ -164,7 +159,7 @@ public partial class ImportViewModel
     {
         if (!string.IsNullOrEmpty(ArchivePath) && File.Exists(ArchivePath))
         {
-            return Path.GetDirectoryName(ArchivePath) ?? 
+            return Path.GetDirectoryName(ArchivePath) ??
                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         }
 

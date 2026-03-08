@@ -19,100 +19,95 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Net.Http;
-using System.Threading;
-using System.Threading.Tasks;
 
-namespace OpenWizz.UI.Services
+namespace OpenWizz.UI.Services;
+
+/// <summary>
+/// Represents an external tool that the application may require
+/// </summary>
+public enum ExternalToolType
 {
-    /// <summary>
-    /// Represents an external tool that the application may require
-    /// </summary>
-    public enum ExternalToolType
-    {
-        SevenZip,
-        Tar
-    }
+    SevenZip,
+    Tar
+}
+
+/// <summary>
+/// Result of a dependency check
+/// </summary>
+public class DependencyCheckResult
+{
+    public ExternalToolType Type { get; init; }
+    public bool IsAvailable { get; init; }
+    public string? FoundPath { get; init; }
+    public string? Version { get; init; }
+    public bool IsPortable { get; init; }
+    public string? ErrorMessage { get; init; }
+}
+
+/// <summary>
+/// Download progress information
+/// </summary>
+public class DownloadProgress
+{
+    public long BytesDownloaded { get; set; }
+    public long TotalBytes { get; set; }
+    public int PercentComplete => TotalBytes > 0 ? (int)((BytesDownloaded * 100) / TotalBytes) : 0;
+    public string Status { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Service for checking and managing application dependencies
+/// </summary>
+public class DependencyCheckerService
+{
+    // 7-Zip download URLs (7zr.exe is standalone console version, ~600KB)
+    private const string SevenZipDownloadUrl64 = "https://www.7-zip.org/a/7zr.exe";
+    private const string SevenZipAlternateUrl64 = "https://github.com/ip7z/7zip/releases/download/24.09/7zr.exe";
+
+    // Expected file sizes for validation (approximate)
+    private const long MinSevenZipSize = 500_000;  // ~500KB minimum
+    private const long MaxSevenZipSize = 2_000_000; // ~2MB maximum
+
+    private static readonly Lazy<DependencyCheckerService> _instance = new(() => new DependencyCheckerService());
 
     /// <summary>
-    /// Result of a dependency check
+    /// Singleton instance
     /// </summary>
-    public class DependencyCheckResult
-    {
-        public ExternalToolType Type { get; init; }
-        public bool IsAvailable { get; init; }
-        public string? FoundPath { get; init; }
-        public string? Version { get; init; }
-        public bool IsPortable { get; init; }
-        public string? ErrorMessage { get; init; }
-    }
+    public static DependencyCheckerService Instance => _instance.Value;
 
     /// <summary>
-    /// Download progress information
+    /// Get the application's bin directory for portable dependencies
     /// </summary>
-    public class DownloadProgress
+    public string PortableBinDirectory
     {
-        public long BytesDownloaded { get; set; }
-        public long TotalBytes { get; set; }
-        public int PercentComplete => TotalBytes > 0 ? (int)((BytesDownloaded * 100) / TotalBytes) : 0;
-        public string Status { get; set; } = string.Empty;
-    }
-
-    /// <summary>
-    /// Service for checking and managing application dependencies
-    /// </summary>
-    public class DependencyCheckerService
-    {
-        // 7-Zip download URLs (7zr.exe is standalone console version, ~600KB)
-        private const string SevenZipDownloadUrl64 = "https://www.7-zip.org/a/7zr.exe";
-        private const string SevenZipAlternateUrl64 = "https://github.com/ip7z/7zip/releases/download/24.09/7zr.exe";
-        
-        // Expected file sizes for validation (approximate)
-        private const long MinSevenZipSize = 500_000;  // ~500KB minimum
-        private const long MaxSevenZipSize = 2_000_000; // ~2MB maximum
-        
-        private static readonly Lazy<DependencyCheckerService> _instance = new(() => new DependencyCheckerService());
-        
-        /// <summary>
-        /// Singleton instance
-        /// </summary>
-        public static DependencyCheckerService Instance => _instance.Value;
-        
-        /// <summary>
-        /// Get the application's bin directory for portable dependencies
-        /// </summary>
-        public string PortableBinDirectory
+        get
         {
-            get
-            {
-                var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                return Path.Combine(baseDir, "bin");
-            }
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            return Path.Combine(baseDir, "bin");
         }
+    }
 
-        /// <summary>
-        /// Check if 7-Zip is available (portable or system)
-        /// </summary>
-        public DependencyCheckResult Check7Zip()
+    /// <summary>
+    /// Check if 7-Zip is available (portable or system)
+    /// </summary>
+    public DependencyCheckResult Check7Zip()
+    {
+        // Check portable locations first
+        var portablePaths = new[]
         {
-            // Check portable locations first
-            var portablePaths = new[]
-            {
-                Path.Combine(PortableBinDirectory, "7z.exe"),
-                Path.Combine(PortableBinDirectory, "7zr.exe"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "7z.exe"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "7zr.exe"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "7z.exe"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "7zr.exe"),
-            };
+            Path.Combine(PortableBinDirectory, "7z.exe"),
+            Path.Combine(PortableBinDirectory, "7zr.exe"),
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "7z.exe"),
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "7zr.exe"),
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "7z.exe"),
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "7zr.exe"),
+        };
 
-            foreach (var path in portablePaths)
+        foreach (var path in portablePaths)
+        {
+            if (File.Exists(path))
             {
-                if (File.Exists(path))
-                {
                 return new DependencyCheckResult
                 {
                     Type = ExternalToolType.SevenZip,
@@ -121,278 +116,279 @@ namespace OpenWizz.UI.Services
                     IsPortable = true,
                     Version = GetFileVersion(path)
                 };
-                }
             }
+        }
 
-            // Check system PATH
-            var systemPath = SearchInPath("7z.exe") ?? SearchInPath("7zr.exe");
-            if (!string.IsNullOrEmpty(systemPath))
+        // Check system PATH
+        var systemPath = SearchInPath("7z.exe") ?? SearchInPath("7zr.exe");
+        if (!string.IsNullOrEmpty(systemPath))
+        {
+            return new DependencyCheckResult
+            {
+                Type = ExternalToolType.SevenZip,
+                IsAvailable = true,
+                FoundPath = systemPath,
+                IsPortable = false,
+                Version = GetFileVersion(systemPath)
+            };
+        }
+
+        // Check common installation paths
+        var installPaths = new[]
+        {
+            @"C:\Program Files\7-Zip\7z.exe",
+            @"C:\Program Files (x86)\7-Zip\7z.exe",
+            Environment.ExpandEnvironmentVariables(@"%PROGRAMFILES%\7-Zip\7z.exe"),
+        };
+
+        foreach (var path in installPaths)
+        {
+            if (File.Exists(path))
             {
                 return new DependencyCheckResult
                 {
                     Type = ExternalToolType.SevenZip,
                     IsAvailable = true,
-                    FoundPath = systemPath,
+                    FoundPath = path,
                     IsPortable = false,
-                    Version = GetFileVersion(systemPath)
+                    Version = GetFileVersion(path)
                 };
             }
-
-            // Check common installation paths
-            var installPaths = new[]
-            {
-                @"C:\Program Files\7-Zip\7z.exe",
-                @"C:\Program Files (x86)\7-Zip\7z.exe",
-                Environment.ExpandEnvironmentVariables(@"%PROGRAMFILES%\7-Zip\7z.exe"),
-            };
-
-            foreach (var path in installPaths)
-            {
-                if (File.Exists(path))
-                {
-                    return new DependencyCheckResult
-                    {
-                        Type = ExternalToolType.SevenZip,
-                        IsAvailable = true,
-                        FoundPath = path,
-                        IsPortable = false,
-                        Version = GetFileVersion(path)
-                    };
-                }
-            }
-
-            return new DependencyCheckResult
-            {
-                Type = ExternalToolType.SevenZip,
-                IsAvailable = false,
-                ErrorMessage = "7-Zip not found. Install 7-Zip or place 7z.exe/7zr.exe in the application's bin folder."
-            };
         }
 
-        /// <summary>
-        /// Check if Windows tar.exe is available
-        /// </summary>
-        public DependencyCheckResult CheckTar()
+        return new DependencyCheckResult
         {
-            var tarPath = SearchInPath("tar.exe");
-            
-            if (!string.IsNullOrEmpty(tarPath))
-            {
-                return new DependencyCheckResult
-                {
-                    Type = ExternalToolType.Tar,
-                    IsAvailable = true,
-                    FoundPath = tarPath,
-                    IsPortable = false
-                };
-            }
+            Type = ExternalToolType.SevenZip,
+            IsAvailable = false,
+            ErrorMessage = "7-Zip not found. Install 7-Zip or place 7z.exe/7zr.exe in the application's bin folder."
+        };
+    }
 
-            // Check System32 explicitly
-            var system32Tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
-            if (File.Exists(system32Tar))
-            {
-                return new DependencyCheckResult
-                {
-                    Type = ExternalToolType.Tar,
-                    IsAvailable = true,
-                    FoundPath = system32Tar,
-                    IsPortable = false
-                };
-            }
+    /// <summary>
+    /// Check if Windows tar.exe is available
+    /// </summary>
+    public DependencyCheckResult CheckTar()
+    {
+        var tarPath = SearchInPath("tar.exe");
 
+        if (!string.IsNullOrEmpty(tarPath))
+        {
             return new DependencyCheckResult
             {
                 Type = ExternalToolType.Tar,
-                IsAvailable = false,
-                ErrorMessage = "tar.exe not found. This is included in Windows 10 1803 and later."
+                IsAvailable = true,
+                FoundPath = tarPath,
+                IsPortable = false
             };
         }
 
-        /// <summary>
-        /// Check all dependencies and return results
-        /// </summary>
-        public Dictionary<ExternalToolType, DependencyCheckResult> CheckAllDependencies()
+        // Check System32 explicitly
+        var system32Tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
+        if (File.Exists(system32Tar))
         {
-            return new Dictionary<ExternalToolType, DependencyCheckResult>
+            return new DependencyCheckResult
             {
-                { ExternalToolType.SevenZip, Check7Zip() },
-                { ExternalToolType.Tar, CheckTar() }
+                Type = ExternalToolType.Tar,
+                IsAvailable = true,
+                FoundPath = system32Tar,
+                IsPortable = false
             };
         }
 
-        /// <summary>
-        /// Download 7-Zip portable (7zr.exe) to the application's bin directory
-        /// </summary>
-        public async Task<(bool Success, string? FilePath, string? ErrorMessage)> Download7ZipAsync(
-            IProgress<DownloadProgress>? progress = null,
-            CancellationToken cancellationToken = default)
+        return new DependencyCheckResult
         {
-            var binDir = PortableBinDirectory;
-            var targetPath = Path.Combine(binDir, "7zr.exe");
+            Type = ExternalToolType.Tar,
+            IsAvailable = false,
+            ErrorMessage = "tar.exe not found. This is included in Windows 10 1803 and later."
+        };
+    }
 
-            try
-            {
-                // Create bin directory if it doesn't exist
-                if (!Directory.Exists(binDir))
-                {
-                    Directory.CreateDirectory(binDir);
-                }
-
-                // Try primary URL first, then alternate
-                var urls = new[] { SevenZipDownloadUrl64, SevenZipAlternateUrl64 };
-                Exception? lastException = null;
-
-                foreach (var url in urls)
-                {
-                    try
-                    {
-                        progress?.Report(new DownloadProgress { Status = $"Connecting to {new Uri(url).Host}..." });
-
-                        using var httpClient = new HttpClient();
-                        httpClient.Timeout = TimeSpan.FromMinutes(5);
-                        httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("OpenWizz/1.0");
-
-                        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                        response.EnsureSuccessStatusCode();
-
-                        var totalBytes = response.Content.Headers.ContentLength ?? -1;
-                        
-                        progress?.Report(new DownloadProgress 
-                        { 
-                            Status = "Downloading 7zr.exe...",
-                            TotalBytes = totalBytes
-                        });
-
-                        // Download to temp file first
-                        var tempPath = targetPath + ".tmp";
-                        
-                        await using (var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken))
-                        await using (var fileStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
-                        {
-                            var buffer = new byte[8192];
-                            long bytesDownloaded = 0;
-                            int bytesRead;
-
-                            while ((bytesRead = await contentStream.ReadAsync(buffer, cancellationToken)) > 0)
-                            {
-                                await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
-                                bytesDownloaded += bytesRead;
-                                
-                                progress?.Report(new DownloadProgress
-                                {
-                                    BytesDownloaded = bytesDownloaded,
-                                    TotalBytes = totalBytes,
-                                    Status = $"Downloading... {bytesDownloaded / 1024:N0} KB"
-                                });
-                            }
-                        }
-
-                        // Validate downloaded file
-                        var fileInfo = new FileInfo(tempPath);
-                        if (fileInfo.Length < MinSevenZipSize || fileInfo.Length > MaxSevenZipSize)
-                        {
-                            File.Delete(tempPath);
-                            throw new InvalidOperationException($"Downloaded file size ({fileInfo.Length}) is outside expected range");
-                        }
-
-                        // Move to final location
-                        if (File.Exists(targetPath))
-                        {
-                            File.Delete(targetPath);
-                        }
-                        File.Move(tempPath, targetPath);
-
-                        progress?.Report(new DownloadProgress
-                        {
-                            BytesDownloaded = fileInfo.Length,
-                            TotalBytes = fileInfo.Length,
-                            Status = "Download complete!"
-                        });
-
-                        return (true, targetPath, null);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        lastException = ex;
-                        System.Diagnostics.Debug.WriteLine($"Download from {url} failed: {ex.Message}");
-                        // Try next URL
-                    }
-                }
-
-                // All URLs failed
-                return (false, null, $"Failed to download 7-Zip: {lastException?.Message}");
-            }
-            catch (OperationCanceledException)
-            {
-                // Clean up partial download
-                var tempPath = targetPath + ".tmp";
-                if (File.Exists(tempPath))
-                {
-                    try { File.Delete(tempPath); } catch { }
-                }
-                return (false, null, "Download cancelled");
-            }
-            catch (Exception ex)
-            {
-                return (false, null, $"Failed to download 7-Zip: {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// Check if an archive requires 7-Zip (based on extension)
-        /// </summary>
-        public bool ArchiveRequires7Zip(string archivePath)
+    /// <summary>
+    /// Check all dependencies and return results
+    /// </summary>
+    public Dictionary<ExternalToolType, DependencyCheckResult> CheckAllDependencies()
+    {
+        return new Dictionary<ExternalToolType, DependencyCheckResult>
         {
-            if (string.IsNullOrEmpty(archivePath))
-                return false;
+            { ExternalToolType.SevenZip, Check7Zip() },
+            { ExternalToolType.Tar, CheckTar() }
+        };
+    }
 
-            var fileName = Path.GetFileName(archivePath).ToLowerInvariant();
-            return fileName.EndsWith(".7z") || 
-                   fileName.EndsWith(".wizz.7z");
-        }
+    /// <summary>
+    /// Download 7-Zip portable (7zr.exe) to the application's bin directory
+    /// </summary>
+    public async Task<(bool Success, string? FilePath, string? ErrorMessage)> Download7ZipAsync(
+        IProgress<DownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var binDir = PortableBinDirectory;
+        var targetPath = Path.Combine(binDir, "7zr.exe");
 
-        /// <summary>
-        /// Search for an executable in the system PATH
-        /// </summary>
-        private static string? SearchInPath(string fileName)
+        try
         {
-            var pathEnv = Environment.GetEnvironmentVariable("PATH");
-            if (string.IsNullOrEmpty(pathEnv))
-                return null;
+            // Create bin directory if it doesn't exist
+            if (!Directory.Exists(binDir))
+            {
+                Directory.CreateDirectory(binDir);
+            }
 
-            var paths = pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-            
-            foreach (var path in paths)
+            // Try primary URL first, then alternate
+            var urls = new[] { SevenZipDownloadUrl64, SevenZipAlternateUrl64 };
+            Exception? lastException = null;
+
+            foreach (var url in urls)
             {
                 try
                 {
-                    var fullPath = Path.Combine(path.Trim(), fileName);
-                    if (File.Exists(fullPath))
-                        return fullPath;
+                    progress?.Report(new DownloadProgress { Status = $"Connecting to {new Uri(url).Host}..." });
+
+                    using var httpClient = new HttpClient();
+                    httpClient.Timeout = TimeSpan.FromMinutes(5);
+                    httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("OpenWizz/1.0");
+
+                    using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    response.EnsureSuccessStatusCode();
+
+                    var totalBytes = response.Content.Headers.ContentLength ?? -1;
+
+                    progress?.Report(new DownloadProgress
+                    {
+                        Status = "Downloading 7zr.exe...",
+                        TotalBytes = totalBytes
+                    });
+
+                    // Download to temp file first
+                    var tempPath = targetPath + ".tmp";
+
+                    await using (var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken))
+                    await using (var fileStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
+                    {
+                        var buffer = new byte[8192];
+                        long bytesDownloaded = 0;
+                        int bytesRead;
+
+                        while ((bytesRead = await contentStream.ReadAsync(buffer, cancellationToken)) > 0)
+                        {
+                            await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                            bytesDownloaded += bytesRead;
+
+                            progress?.Report(new DownloadProgress
+                            {
+                                BytesDownloaded = bytesDownloaded,
+                                TotalBytes = totalBytes,
+                                Status = $"Downloading... {bytesDownloaded / 1024:N0} KB"
+                            });
+                        }
+                    }
+
+                    // Validate downloaded file
+                    var fileInfo = new FileInfo(tempPath);
+                    if (fileInfo.Length < MinSevenZipSize || fileInfo.Length > MaxSevenZipSize)
+                    {
+                        File.Delete(tempPath);
+                        throw new InvalidOperationException($"Downloaded file size ({fileInfo.Length}) is outside expected range");
+                    }
+
+                    // Move to final location
+                    if (File.Exists(targetPath))
+                    {
+                        File.Delete(targetPath);
+                    }
+                    File.Move(tempPath, targetPath);
+
+                    progress?.Report(new DownloadProgress
+                    {
+                        BytesDownloaded = fileInfo.Length,
+                        TotalBytes = fileInfo.Length,
+                        Status = "Download complete!"
+                    });
+
+                    return (true, targetPath, null);
                 }
-                catch
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    // Invalid path, continue
+                    lastException = ex;
+                    System.Diagnostics.Debug.WriteLine($"Download from {url} failed: {ex.Message}");
+                    // Try next URL
                 }
             }
 
-            return null;
+            // All URLs failed
+            return (false, null, $"Failed to download 7-Zip: {lastException?.Message}");
         }
+        catch (OperationCanceledException)
+        {
+            // Clean up partial download
+            var tempPath = targetPath + ".tmp";
+            if (File.Exists(tempPath))
+            {
+                try
+                { File.Delete(tempPath); }
+                catch { }
+            }
+            return (false, null, "Download cancelled");
+        }
+        catch (Exception ex)
+        {
+            return (false, null, $"Failed to download 7-Zip: {ex.Message}");
+        }
+    }
 
-        /// <summary>
-        /// Get file version information
-        /// </summary>
-        private static string? GetFileVersion(string filePath)
+    /// <summary>
+    /// Check if an archive requires 7-Zip (based on extension)
+    /// </summary>
+    public bool ArchiveRequires7Zip(string archivePath)
+    {
+        if (string.IsNullOrEmpty(archivePath))
+            return false;
+
+        var fileName = Path.GetFileName(archivePath).ToLowerInvariant();
+        return fileName.EndsWith(".7z") ||
+               fileName.EndsWith(".wizz.7z");
+    }
+
+    /// <summary>
+    /// Search for an executable in the system PATH
+    /// </summary>
+    private static string? SearchInPath(string fileName)
+    {
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrEmpty(pathEnv))
+            return null;
+
+        var paths = pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var path in paths)
         {
             try
             {
-                var versionInfo = System.Diagnostics.FileVersionInfo.GetVersionInfo(filePath);
-                return versionInfo.FileVersion;
+                var fullPath = Path.Combine(path.Trim(), fileName);
+                if (File.Exists(fullPath))
+                    return fullPath;
             }
             catch
             {
-                return null;
+                // Invalid path, continue
             }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Get file version information
+    /// </summary>
+    private static string? GetFileVersion(string filePath)
+    {
+        try
+        {
+            var versionInfo = System.Diagnostics.FileVersionInfo.GetVersionInfo(filePath);
+            return versionInfo.FileVersion;
+        }
+        catch
+        {
+            return null;
         }
     }
 }

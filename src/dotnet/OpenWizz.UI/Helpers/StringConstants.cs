@@ -23,35 +23,35 @@ namespace OpenWizz.UI.Helpers;
 /// </summary>
 public static class StringConstants
 {
-        // Archive file extension
-        public const string WizzExtension = ".wizz";
-        
-        // Localization keys
-        public const string MessageError = "Shared.Message_Error";
-        public const string ProfilesDeleteFailed = "Profiles.Profiles_DeleteFailed";
-        
-        // Dictionary/Metadata keys
-        public const string Format = "Format";
-        
-        // UI Element names - Validation
-        public const string ValidationArchiveIcon = "ValidationArchiveIcon";
-        public const string ValidationArchiveStatus = "ValidationArchiveStatus";
-        public const string ValidationDiskIcon = "ValidationDiskIcon";
-        public const string ValidationDiskStatus = "ValidationDiskStatus";
-        public const string ValidationUserIcon = "ValidationUserIcon";
-        public const string ValidationUserStatus = "ValidationUserStatus";
-        
-        // Resource/Brush keys
-        public const string DangerBrush = "DangerBrush";
-        public const string SuccessBrush = "SuccessBrush";
-        
-        // Status messages
+    // Archive file extension
+    public const string WizzExtension = ".wizz";
+
+    // Localization keys
+    public const string MessageError = "Shared.Message_Error";
+    public const string ProfilesDeleteFailed = "Profiles.Profiles_DeleteFailed";
+
+    // Dictionary/Metadata keys
+    public const string Format = "Format";
+
+    // UI Element names - Validation
+    public const string ValidationArchiveIcon = "ValidationArchiveIcon";
+    public const string ValidationArchiveStatus = "ValidationArchiveStatus";
+    public const string ValidationDiskIcon = "ValidationDiskIcon";
+    public const string ValidationDiskStatus = "ValidationDiskStatus";
+    public const string ValidationUserIcon = "ValidationUserIcon";
+    public const string ValidationUserStatus = "ValidationUserStatus";
+
+    // Resource/Brush keys
+    public const string DangerBrush = "DangerBrush";
+    public const string SuccessBrush = "SuccessBrush";
+
+    // Status messages
     public const string StatusChecking = "Checking...";
     public const string Unknown = "Unknown";
-    
+
     // DLL name
     public const string OpenWizzDll = "OpenWizz.dll";
-    
+
     // Folder names
     public const string LanguagesFolder = "Languages";
 }

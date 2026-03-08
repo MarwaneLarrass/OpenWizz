@@ -15,13 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows;
-
 namespace OpenWizz.UI.ViewModels;
 
 public partial class ProfilesViewModel : ObservableObject
@@ -39,7 +32,7 @@ public partial class ProfilesViewModel : ObservableObject
         SelectedProfiles = [];
     }
 
-        // --- Propriétés Bindables ---
+    // --- Propriétés Bindables ---
 
     [ObservableProperty]
     private ObservableCollection<UserProfile> _filteredProfiles = [];
@@ -53,29 +46,29 @@ public partial class ProfilesViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(AddToExportQueueCommand))]
     private UserProfile? _selectedProfile; // Pour la sélection simple ou le dernier sélectionné
 
-        // --- Propriétés de Stats ---
+    // --- Propriétés de Stats ---
     [ObservableProperty] private int _totalProfiles;
     [ObservableProperty] private int _activeProfiles;
     [ObservableProperty] private int _domainProfiles;
     [ObservableProperty] private string _totalSize = "0 GB";
 
-        // --- Filtres ---
+    // --- Filtres ---
     [ObservableProperty]
     private string _searchText = "";
 
     [ObservableProperty]
     private int _filterIndex = 0;
 
-        // Trigger automatique quand SearchText ou FilterIndex changent
+    // Trigger automatique quand SearchText ou FilterIndex changent
     partial void OnSearchTextChanged(string value) => ApplyFilter();
     partial void OnFilterIndexChanged(int value) => ApplyFilter();
 
-        // UI Helpers
+    // UI Helpers
     public string SelectedProfileStatusText => SelectedProfiles?.Count > 0
         ? $"{SelectedProfiles.Count} profil(s) sélectionné(s)"
         : "Aucune sélection";
 
-        // --- Commandes ---
+    // --- Commandes ---
 
     [RelayCommand]
     private async Task RefreshAsync()
@@ -137,7 +130,7 @@ public partial class ProfilesViewModel : ObservableObject
 
     private bool CanModifyProfiles() => SelectedProfiles != null && SelectedProfiles.Count > 0;
 
-        // --- Méthodes Métier ---
+    // --- Méthodes Métier ---
 
     /// <summary>
     /// Recompute dashboard statistics from the cached profile list in a single pass
@@ -149,8 +142,10 @@ public partial class ProfilesViewModel : ObservableObject
         long totalBytes = 0;
         foreach (var p in _allProfiles)
         {
-            if (p.IsActive) active++;
-            if (p.IsDomain) domain++;
+            if (p.IsActive)
+                active++;
+            if (p.IsDomain)
+                domain++;
             totalBytes += p.ProfileSize;
         }
         ActiveProfiles = active;

@@ -19,203 +19,197 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using OpenWizz.UI.Helpers;
 using OpenWizz.UI.Resources;
-using OpenWizz.UI.Services;
-using System;
-using System.Collections.ObjectModel;
-using System.Threading.Tasks;
 
-namespace OpenWizz.UI.ViewModels
+namespace OpenWizz.UI.ViewModels;
+
+/// <summary>
+/// ViewModel for Dead Disk Recovery feature.
+/// Allows recovery of user profiles from non-bootable Windows disks.
+/// </summary>
+public partial class DeadDiskRecoveryViewModel(IAdvancedCoreApiService coreApi) : ObservableObject
 {
-    /// <summary>
-    /// ViewModel for Dead Disk Recovery feature.
-    /// Allows recovery of user profiles from non-bootable Windows disks.
-    /// </summary>
-    public partial class DeadDiskRecoveryViewModel(IAdvancedCoreApiService coreApi) : ObservableObject
+    private readonly IAdvancedCoreApiService _coreApi = coreApi;
+    private readonly LocalizationManager _localization = LocalizationManager.Instance;
+
+    [ObservableProperty]
+    private ObservableCollection<DiskInfo> _availableDisks = [];
+
+    [ObservableProperty]
+    private DiskInfo? _selectedDisk;
+
+    [ObservableProperty]
+    private ObservableCollection<OfflineProfile> _offlineProfiles = [];
+
+    [ObservableProperty]
+    private OfflineProfile? _selectedProfile;
+
+    [ObservableProperty]
+    private string _destinationPath = string.Empty;
+
+    [ObservableProperty]
+    private bool _isScanning;
+
+    [ObservableProperty]
+    private bool _isExporting;
+
+    [ObservableProperty]
+    private string _statusText = "Select a disk to scan";
+
+    [ObservableProperty]
+    private int _progress;
+
+    [ObservableProperty]
+    private bool _includeRegistry = true;
+
+    [ObservableProperty]
+    private bool _includeWiFi = true;
+
+    public bool CanScan => SelectedDisk != null && !IsScanning && !IsExporting;
+    public bool CanExport => SelectedProfile != null && !string.IsNullOrEmpty(DestinationPath) && !IsScanning && !IsExporting;
+
+    public string InitialStatus => _localization["DeadDisk.SelectDisk"];
+
+    [RelayCommand]
+    private async Task RefreshDisksAsync()
     {
-        private readonly IAdvancedCoreApiService _coreApi = coreApi;
-        private readonly LocalizationManager _localization = LocalizationManager.Instance;
-
-        [ObservableProperty]
-        private ObservableCollection<DiskInfo> _availableDisks = [];
-
-        [ObservableProperty]
-        private DiskInfo? _selectedDisk;
-
-        [ObservableProperty]
-        private ObservableCollection<OfflineProfile> _offlineProfiles = [];
-
-        [ObservableProperty]
-        private OfflineProfile? _selectedProfile;
-
-        [ObservableProperty]
-        private string _destinationPath = string.Empty;
-
-        [ObservableProperty]
-        private bool _isScanning;
-
-        [ObservableProperty]
-        private bool _isExporting;
-
-        [ObservableProperty]
-        private string _statusText = "Select a disk to scan";
-
-        [ObservableProperty]
-        private int _progress;
-
-        [ObservableProperty]
-        private bool _includeRegistry = true;
-
-        [ObservableProperty]
-        private bool _includeWiFi = true;
-
-        public bool CanScan => SelectedDisk != null && !IsScanning && !IsExporting;
-        public bool CanExport => SelectedProfile != null && !string.IsNullOrEmpty(DestinationPath) && !IsScanning && !IsExporting;
-
-        public string InitialStatus => _localization["DeadDisk.SelectDisk"];
-
-        [RelayCommand]
-        private async Task RefreshDisksAsync()
+        try
         {
-            try
+            StatusText = _localization["DeadDisk.ScanningDisks"];
+
+            var disks = await Task.Run(() => _coreApi.ListAvailableDisks());
+
+            AvailableDisks.Clear();
+            foreach (var disk in disks)
             {
-                StatusText = _localization["DeadDisk.ScanningDisks"];
-                
-                var disks = await Task.Run(() => _coreApi.ListAvailableDisks());
-                
-                AvailableDisks.Clear();
-                foreach (var disk in disks)
-                {
-                    AvailableDisks.Add(disk);
-                }
-                
-                
-                StatusText = string.Format(_localization["DeadDisk.FoundDisks"], AvailableDisks.Count);
+                AvailableDisks.Add(disk);
             }
-            catch (Exception ex)
-            {
-                StatusText = $"{_localization["Status.Error"]}: {ex.Message}";
-            }
+
+
+            StatusText = string.Format(_localization["DeadDisk.FoundDisks"], AvailableDisks.Count);
         }
-
-        [RelayCommand(CanExecute = nameof(CanScan))]
-        private async Task ScanDiskAsync()
+        catch (Exception ex)
         {
-            if (SelectedDisk == null) return;
-
-            try
-            {
-                IsScanning = true;
-                StatusText = string.Format(_localization["DeadDisk.ScanningProfiles"], SelectedDisk.DriveLetter);
-                Progress = 0;
-
-                var profiles = await Task.Run(() => 
-                    _coreApi.ScanOfflineProfiles(SelectedDisk.DriveLetter + "\\"));
-
-                OfflineProfiles.Clear();
-                foreach (var profile in profiles)
-                {
-                    OfflineProfiles.Add(profile);
-                }
-
-
-                StatusText = string.Format(_localization["DeadDisk.FoundProfiles"], OfflineProfiles.Count, SelectedDisk.DriveLetter);
-                Progress = 100;
-            }
-            catch (Exception ex)
-            {
-                StatusText = $"{_localization["Status.Error"]}: {ex.Message}";
-            }
-            finally
-            {
-                IsScanning = false;
-            }
-        }
-
-        [RelayCommand(CanExecute = nameof(CanExport))]
-        private async Task ExportProfileAsync()
-        {
-            if (SelectedProfile == null || string.IsNullOrEmpty(DestinationPath)) return;
-
-            try
-            {
-                IsExporting = true;
-                StatusText = string.Format(_localization["DeadDisk.Exporting"], SelectedProfile.Username);
-                Progress = 0;
-
-                var result = await Task.Run(() => 
-                    _coreApi.ExportOfflineProfile(SelectedProfile, DestinationPath));
-
-                if (result.Success)
-                {
-                    StatusText = string.Format(_localization["DeadDisk.ExportSuccess"], SelectedProfile.Username);
-                    Progress = 100;
-                }
-                else
-                {
-                    StatusText = $"{_localization["DeadDisk.ExportFailed"]}: {result.ErrorMessage}";
-                }
-            }
-            catch (Exception ex)
-            {
-                StatusText = $"{_localization["Status.Error"]}: {ex.Message}";
-            }
-            finally
-            {
-                IsExporting = false;
-            }
-        }
-
-        [RelayCommand]
-        private void BrowseDestination()
-        {
-            // Generate proper default filename for dead disk recovery
-            string defaultFileName = "recovery.wizz";
-            if (SelectedProfile != null && !string.IsNullOrEmpty(SelectedProfile.Username))
-            {
-                defaultFileName = ArchiveSettings.GetExportFileName(SelectedProfile.Username);
-            }
-
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Title = _localization["DeadDisk.SelectDestination"],
-                FileName = defaultFileName,
-                Filter = ArchiveSettings.FileFilter,
-                AddExtension = true,
-                OverwritePrompt = true
-            };
-
-            if (dialog.ShowDialog() == true)
-            {
-                var folder = System.IO.Path.GetDirectoryName(dialog.FileName);
-                if (!string.IsNullOrEmpty(folder))
-                {
-                    DestinationPath = folder;
-                }
-            }
-        }
-
-        partial void OnSelectedDiskChanged(DiskInfo? value)
-        {
-            OnPropertyChanged(nameof(CanScan));
-            OfflineProfiles.Clear();
-            SelectedProfile = null;
-        }
-
-        partial void OnSelectedProfileChanged(OfflineProfile? value)
-        {
-            OnPropertyChanged(nameof(CanExport));
-        }
-
-        partial void OnDestinationPathChanged(string value)
-        {
-            OnPropertyChanged(nameof(CanExport));
+            StatusText = $"{_localization["Status.Error"]}: {ex.Message}";
         }
     }
 
-    // Backward compatibility alias
-    public class ForensicModeViewModel(IAdvancedCoreApiService coreApi) : DeadDiskRecoveryViewModel(coreApi);
+    [RelayCommand(CanExecute = nameof(CanScan))]
+    private async Task ScanDiskAsync()
+    {
+        if (SelectedDisk == null)
+            return;
+
+        try
+        {
+            IsScanning = true;
+            StatusText = string.Format(_localization["DeadDisk.ScanningProfiles"], SelectedDisk.DriveLetter);
+            Progress = 0;
+
+            var profiles = await Task.Run(() =>
+                _coreApi.ScanOfflineProfiles(SelectedDisk.DriveLetter + "\\"));
+
+            OfflineProfiles.Clear();
+            foreach (var profile in profiles)
+            {
+                OfflineProfiles.Add(profile);
+            }
+
+
+            StatusText = string.Format(_localization["DeadDisk.FoundProfiles"], OfflineProfiles.Count, SelectedDisk.DriveLetter);
+            Progress = 100;
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"{_localization["Status.Error"]}: {ex.Message}";
+        }
+        finally
+        {
+            IsScanning = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    private async Task ExportProfileAsync()
+    {
+        if (SelectedProfile == null || string.IsNullOrEmpty(DestinationPath))
+            return;
+
+        try
+        {
+            IsExporting = true;
+            StatusText = string.Format(_localization["DeadDisk.Exporting"], SelectedProfile.Username);
+            Progress = 0;
+
+            var result = await Task.Run(() =>
+                _coreApi.ExportOfflineProfile(SelectedProfile, DestinationPath));
+
+            if (result.Success)
+            {
+                StatusText = string.Format(_localization["DeadDisk.ExportSuccess"], SelectedProfile.Username);
+                Progress = 100;
+            }
+            else
+            {
+                StatusText = $"{_localization["DeadDisk.ExportFailed"]}: {result.ErrorMessage}";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"{_localization["Status.Error"]}: {ex.Message}";
+        }
+        finally
+        {
+            IsExporting = false;
+        }
+    }
+
+    [RelayCommand]
+    private void BrowseDestination()
+    {
+        // Generate proper default filename for dead disk recovery
+        string defaultFileName = "recovery.wizz";
+        if (SelectedProfile != null && !string.IsNullOrEmpty(SelectedProfile.Username))
+        {
+            defaultFileName = ArchiveSettings.GetExportFileName(SelectedProfile.Username);
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = _localization["DeadDisk.SelectDestination"],
+            FileName = defaultFileName,
+            Filter = ArchiveSettings.FileFilter,
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            var folder = System.IO.Path.GetDirectoryName(dialog.FileName);
+            if (!string.IsNullOrEmpty(folder))
+            {
+                DestinationPath = folder;
+            }
+        }
+    }
+
+    partial void OnSelectedDiskChanged(DiskInfo? value)
+    {
+        OnPropertyChanged(nameof(CanScan));
+        OfflineProfiles.Clear();
+        SelectedProfile = null;
+    }
+
+    partial void OnSelectedProfileChanged(OfflineProfile? value)
+    {
+        OnPropertyChanged(nameof(CanExport));
+    }
+
+    partial void OnDestinationPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanExport));
+    }
 }
+
+// Backward compatibility alias
+public class ForensicModeViewModel(IAdvancedCoreApiService coreApi) : DeadDiskRecoveryViewModel(coreApi);

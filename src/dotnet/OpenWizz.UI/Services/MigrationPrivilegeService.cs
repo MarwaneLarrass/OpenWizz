@@ -15,8 +15,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Threading.Tasks;
 using OpenWizz.UI.Interop;
 
 namespace OpenWizz.UI.Services;
@@ -59,12 +57,12 @@ public interface IMigrationPrivilegeService
     /// Check and enable all required privileges for migration
     /// </summary>
     Task<PrivilegeInitResult> InitializePrivilegesAsync();
-    
+
     /// <summary>
     /// Check current privilege status without enabling
     /// </summary>
     PrivilegeInitResult CheckPrivilegeStatus();
-    
+
     /// <summary>
     /// Get detailed diagnostics about privilege state
     /// </summary>
@@ -121,7 +119,7 @@ public sealed class MigrationPrivilegeService : IMigrationPrivilegeService
                     VssAvailable = vssAvailable,
                     BackupPrivilegeEnabled = _lastResult.BackupPrivilegeEnabled,
                     RestorePrivilegeEnabled = _lastResult.RestorePrivilegeEnabled,
-                    ErrorMessage = _lastResult.Success 
+                    ErrorMessage = _lastResult.Success
                         ? (vssAvailable ? null : "Volume Shadow Copy Service is not available. Some locked files may not be copied.")
                         : _lastResult.ErrorMessage,
                     Diagnostics = PrivilegeManager.GetDiagnostics()

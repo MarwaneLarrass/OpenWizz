@@ -15,13 +15,9 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System.Text;
-using System.Windows.Input;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using OpenWizz.UI.Interop;
 using OpenWizz.UI.Resources;
-using OpenWizz.UI.Services;
+using System.Text;
 
 namespace OpenWizz.UI.ViewModels;
 
@@ -51,7 +47,7 @@ public sealed partial class AdvancedViewModel : ObservableObject
     public AdvancedViewModel(ICoreApiService? coreApi)
     {
         _coreApi = coreApi ?? new CoreApiService();
-        
+
         InitializeOutput();
     }
 
@@ -91,7 +87,7 @@ public sealed partial class AdvancedViewModel : ObservableObject
         }
     }
 
-    private bool CanExecuteCommand() => 
+    private bool CanExecuteCommand() =>
         !IsExecuting && !string.IsNullOrWhiteSpace(CommandText);
 
     /// <summary>
@@ -154,7 +150,7 @@ public sealed partial class AdvancedViewModel : ObservableObject
 
         // Use native command executor for other commands
         var result = CommandExecutor.Execute(command);
-        
+
         if (result.ShouldClear)
         {
             ClearOutput();
@@ -191,13 +187,13 @@ public sealed partial class AdvancedViewModel : ObservableObject
             AppendOutput($"  {profile.Username} {status}{domain}");
             AppendOutput($"    Path: {profile.Path}");
             AppendOutput($"    SID: {profile.Sid}");
-            
+
             if (profile.ProfileSize > 0)
             {
                 var sizeMB = profile.ProfileSize / (1024.0 * 1024.0);
                 AppendOutput($"    Size: {sizeMB:F2} MB");
             }
-            
+
             AppendOutput("");
         }
     }
@@ -211,7 +207,7 @@ public sealed partial class AdvancedViewModel : ObservableObject
         }
 
         AppendOutput($"Exporting profile '{username}' to '{destinationPath}'...");
-        
+
         int lastReported = 0;
         var progress = new Progress<int>(percent =>
         {
@@ -245,7 +241,7 @@ public sealed partial class AdvancedViewModel : ObservableObject
         }
 
         AppendOutput($"Importing profile from '{archivePath}' as '{username}'...");
-        
+
         int lastReported = 0;
         var progress = new Progress<int>(percent =>
         {

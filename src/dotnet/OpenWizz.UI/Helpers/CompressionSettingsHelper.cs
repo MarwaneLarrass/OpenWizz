@@ -32,7 +32,7 @@ public static class CompressionSettingsHelper
     {
         return true;
     }
-    
+
     /// <summary>
     /// Get recommended compression setting based on availability
     /// Default to enabled since zstd is required for all operations
@@ -41,7 +41,7 @@ public static class CompressionSettingsHelper
     {
         return true;
     }
-    
+
     /// <summary>
     /// Check if zstd compression can be used.
     /// Always returns true since zstd is a required library installed by default.
@@ -50,7 +50,7 @@ public static class CompressionSettingsHelper
     {
         return true;
     }
-    
+
     /// <summary>
     /// Get user-friendly message about compression status.
     /// </summary>
@@ -58,7 +58,7 @@ public static class CompressionSettingsHelper
     {
         return "Zstd compression ready. Select compression level to balance speed vs file size.";
     }
-    
+
     /// <summary>
     /// Get the appropriate file extension
     /// Always returns .wizz.zst since all exports use zstd format
@@ -68,14 +68,14 @@ public static class CompressionSettingsHelper
         // Always use .wizz.zst - zstd is the only supported format
         return ArchiveSettings.Extension;
     }
-    
+
     /// <summary>
     /// Get display name for export format
     /// </summary>
     public static string GetFormatDisplayName(bool compressionEnabled, bool useZstd)
     {
-        return compressionEnabled 
-            ? "Compressed Profile (.wizz.zst)" 
+        return compressionEnabled
+            ? "Compressed Profile (.wizz.zst)"
             : "Profile Archive (.wizz.zst - store mode)";
     }
 }

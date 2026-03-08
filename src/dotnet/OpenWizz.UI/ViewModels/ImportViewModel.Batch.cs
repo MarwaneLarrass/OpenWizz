@@ -18,13 +18,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.Input;
-using OpenWizz.UI.Helpers;
-
 namespace OpenWizz.UI.ViewModels;
 
 public partial class ImportViewModel
@@ -134,7 +127,7 @@ public partial class ImportViewModel
     [RelayCommand]
     private void ClearBatchFiles()
     {
-        if (BatchArchiveFiles.Count > 0 && 
+        if (BatchArchiveFiles.Count > 0 &&
             _dialogService.ShowConfirmation($"Clear all {BatchArchiveFiles.Count} files from batch queue?"))
         {
             BatchArchiveFiles.Clear();

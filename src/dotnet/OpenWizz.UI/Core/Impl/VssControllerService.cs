@@ -15,11 +15,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using OpenWizz.UI;
-using OpenWizz.UI.Interop;
 
 namespace OpenWizz.Core.Impl;
 
@@ -52,7 +48,7 @@ public sealed class VssControllerService : IVssController
         try
         {
             bool available = ManagedVssEnforcer.IsAvailable;
-            
+
             return new VssAvailabilityResult
             {
                 IsAvailable = available,
@@ -76,7 +72,7 @@ public sealed class VssControllerService : IVssController
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        
+
         if (_activeSnapshot != null)
         {
             throw new InvalidOperationException("A snapshot is already active. Delete it first.");
@@ -85,9 +81,9 @@ public sealed class VssControllerService : IVssController
         return await Task.Run(() =>
         {
             _vssEnforcer = new ManagedVssEnforcer();
-            
+
             var nativeInfo = _vssEnforcer.CreateSnapshot(volumePath);
-            
+
             _activeSnapshot = new VssSnapshot
             {
                 SnapshotId = nativeInfo.SnapshotId,
@@ -96,10 +92,10 @@ public sealed class VssControllerService : IVssController
                 SnapshotDevicePath = nativeInfo.SnapshotDeviceObject,
                 CreatedAt = nativeInfo.CreationTime
             };
-            
+
             // Set dispose callback to clean up
             _activeSnapshot.SetDisposeCallback(() => DeleteSnapshot(_activeSnapshot.SnapshotId));
-            
+
             return _activeSnapshot;
         }, cancellationToken);
     }
@@ -115,7 +111,7 @@ public sealed class VssControllerService : IVssController
                 _vssEnforcer.Dispose();
                 _vssEnforcer = null;
             }
-            
+
             _activeSnapshot = null;
             return true;
         }

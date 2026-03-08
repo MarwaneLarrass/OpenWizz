@@ -18,9 +18,6 @@
 // along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
-using System;
-using System.Diagnostics;
-using System.IO;
 using Microsoft.Win32;
 
 namespace OpenWizz.UI.ViewModels;
@@ -184,7 +181,7 @@ public partial class ImportViewModel
         try
         {
             string usersFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), 
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 "..");
             return Path.Combine(usersFolder, targetUsername, "Desktop");
         }
@@ -211,7 +208,7 @@ public partial class ImportViewModel
                 try
                 {
                     var fileInfo = new FileInfo(logFile);
-                    
+
                     // Only delete files created in the last hour
                     if (fileInfo.LastWriteTime > cutoffTime)
                     {
@@ -393,9 +390,8 @@ public partial class ImportViewModel
                 {
                     foreach (var valueName in runOnce.GetValueNames())
                     {
-                        string? command = runOnce.GetValue(valueName) as string;
                         // Remove entries related to personalization/customization setup
-                        if (command != null && (
+                        if (runOnce.GetValue(valueName) is string command && (
                             command.Contains("mctadmin", StringComparison.OrdinalIgnoreCase) ||
                             command.Contains("personalization", StringComparison.OrdinalIgnoreCase) ||
                             command.Contains("ActiveSetup", StringComparison.OrdinalIgnoreCase)))

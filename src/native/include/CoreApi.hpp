@@ -111,12 +111,12 @@ namespace MigrationTool {
         /// <summary>
         /// Enumerates all user profiles with detailed status information
         /// </summary>
-        std::vector<UserProfile> ScanProfiles();
+        std::vector<UserProfile> ScanProfiles() const;
 
         /// <summary>
         /// Set progress callback for export/import operations
         /// </summary>
-        void SetProgressCallback(ProgressCallback callback);
+        void SetProgressCallback(const ProgressCallback& callback);
 
         /// <summary>
         /// Exports a user profile
