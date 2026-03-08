@@ -64,7 +64,7 @@ namespace MigrationTool {
         ScopedWtsFree(const ScopedWtsFree&) = delete;
         ScopedWtsFree& operator=(const ScopedWtsFree&) = delete;
     private:
-        LPVOID m_ptr;
+        PVOID m_ptr;
     };
 
     // =========================================================
@@ -84,6 +84,11 @@ namespace MigrationTool {
             clean.pop_back();
         }
 
+        // Trim trailing path separators (registry may store paths with a trailing backslash)
+        while (!clean.empty() && (clean.back() == L'\\' || clean.back() == L'/')) {
+            clean.pop_back();
+        }
+
         return clean;
     }
 
@@ -92,7 +97,7 @@ namespace MigrationTool {
         if (!ConvertStringSidToSidW(sidStr.c_str(), &pSid)) {
             return false;
         }
-        ScopedLocalFree scopedSid(pSid); // Auto cleanup
+        ScopedLocalFree scopedSid(pSid);
 
         std::wstring nameBuf(256, L'\0');
         auto cchName = static_cast<DWORD>(nameBuf.size());
@@ -131,10 +136,29 @@ namespace MigrationTool {
             return true;
         }
 
-        return false;
+    // Helper: classify account as local or domain after SID resolution (S3776 extraction)
+    static void ClassifyAccount(
+        SessionInfo& info,
+        const std::wstring& domain)
+    {
+        std::array<wchar_t, MAX_COMPUTERNAME_LENGTH + 1> computerName{};
+        DWORD size = static_cast<DWORD>(computerName.size());
+        if (!GetComputerNameW(computerName.data(), &size)) {
+            info.accountType  = L"LOCAL";
+            info.isLocalAccount = true;
+            return;
+        }
+        if (_wcsicmp(domain.c_str(), computerName.data()) == 0 ||
+            domain == L"NT AUTHORITY" || domain == L"BUILTIN") {
+            info.accountType  = L"LOCAL";
+            info.isLocalAccount = true;
+        } else {
+            info.accountType  = L"DOMAIN";
+            info.isLocalAccount = false;
+        }
     }
 
-    std::vector<SessionInfo> SessionEnumerator::EnumerateProfiles() {
+    std::vector<SessionInfo> SessionEnumerator::EnumerateProfiles() const {
         std::vector<SessionInfo> profiles;
         ScopedRegKey hKeyProfileList;
 
@@ -147,12 +171,8 @@ namespace MigrationTool {
             hKeyProfileList.GetAddress()
         );
 
-        if (lRes != ERROR_SUCCESS) {
+        if (lRes != ERROR_SUCCESS || !hKeyProfileList.IsValid()) {
             std::wcerr << L"[ERROR] Cannot open ProfileList key. Error: " << lRes << std::endl;
-            return profiles;
-        }
-
-        if (!hKeyProfileList.IsValid()) {
             return profiles;
         }
 
@@ -160,7 +180,6 @@ namespace MigrationTool {
         static constexpr DWORD MAX_SUBKEY_NAME = 256;
         WCHAR subKeyName[MAX_SUBKEY_NAME];
         DWORD cchSubKey;
-
         int internalIdCounter = 1;
 
         // 2. Itérer sur les SIDs
@@ -173,12 +192,10 @@ namespace MigrationTool {
             if (lRes == ERROR_NO_MORE_ITEMS) break;
             if (lRes != ERROR_SUCCESS) continue;
 
-            std::wstring sidStr = subKeyName;
+            std::wstring sidStr = subKeyName.data();
 
             // Basic filtering: User accounts typically start with S-1-5-21-
-            if (sidStr.length() < 10 || sidStr.find(L"S-1-5-21-") != 0) {
-                continue;
-            }
+            if (sidStr.length() < 10 || !sidStr.starts_with(L"S-1-5-21-")) continue;
 
             // Ouvrir la sous-clé du profil
             ScopedRegKey hKeyProfile;
@@ -208,7 +225,7 @@ namespace MigrationTool {
             while (!pathBuf.empty() && pathBuf.back() == L'\0') pathBuf.pop_back();
 
             SessionInfo info;
-            info.id = internalIdCounter++;
+            info.id  = internalIdCounter++;
             info.sid = sidStr;
 
             // Gérer les chemins avec variables d'environnement (%SystemDrive%)
@@ -237,66 +254,32 @@ namespace MigrationTool {
                 continue;
             }
 
-            // Filter system profiles BEFORE checking filesystem
-            if (IsSystemProfile(info.sid, info.profilePath)) {
-                continue;
-            }
+            if (info.profilePath.empty() || IsSystemProfile(info.sid, info.profilePath)) continue;
 
-            // Ne pas lister si le dossier n'existe plus
             try {
-                if (!fs::exists(info.profilePath)) {
-                    continue;
-                }
-            }
-            catch (const fs::filesystem_error&) {
-                // Path might be invalid or inaccessible
+                if (!fs::exists(info.profilePath)) continue;
+            } catch (const fs::filesystem_error&) {
                 continue;
             }
 
-            // Résoudre le nom d'utilisateur et le domaine proprement via le SID
+            // Résoudre le nom d'utilisateur et le domaine via le SID
             if (ResolveAccountFromSid(info.sid, info.username, info.domain)) {
-                // Détection Local vs Domaine
-                WCHAR computerName[MAX_COMPUTERNAME_LENGTH + 1] = { 0 };
-                DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
-
-                if (GetComputerNameW(computerName, &size)) {
-                    if (_wcsicmp(info.domain.c_str(), computerName) == 0 ||
-                        info.domain == L"NT AUTHORITY" ||
-                        info.domain == L"BUILTIN") {
-                        info.accountType = L"LOCAL";
-                        info.isLocalAccount = true;
-                    }
-                    else {
-                        info.accountType = L"DOMAIN";
-                        info.isLocalAccount = false;
-                    }
-                }
-                else {
-                    // Failed to get computer name, assume local
-                    info.accountType = L"LOCAL";
-                    info.isLocalAccount = true;
-                }
-            }
-            else {
-                // Fallback : Déduire du chemin (moins fiable mais utile si le DC est HS)
+                ClassifyAccount(info, info.domain);
+            } else {
+                // Fallback: déduire du chemin
                 try {
                     info.username = fs::path(info.profilePath).filename().wstring();
-                    if (info.username.empty()) {
-                        info.username = L"UNKNOWN";
-                    }
-                }
-                catch (...) {
+                    if (info.username.empty()) info.username = L"UNKNOWN";
+                } catch (...) {
                     info.username = L"UNKNOWN";
                 }
-                info.domain = L"UNKNOWN";
-                info.accountType = L"UNKNOWN";
-                info.isLocalAccount = true; // Assume local when unknown
+                info.domain       = L"UNKNOWN";
+                info.accountType  = L"UNKNOWN";
+                info.isLocalAccount = true;
             }
 
             // Skip if username is still empty after all attempts
-            if (info.username.empty() || info.username == L"UNKNOWN") {
-                continue;
-            }
+            if (info.username.empty() || info.username == L"UNKNOWN") continue;
 
             profiles.emplace_back(std::move(info));
         }
@@ -322,19 +305,17 @@ namespace MigrationTool {
         // Get current session ID once
         DWORD currentSessionId = 0;
         if (!ProcessIdToSessionId(GetCurrentProcessId(), &currentSessionId)) {
-            currentSessionId = 0xFFFFFFFF; // Invalid marker
+            currentSessionId = 0xFFFFFFFF;
         }
 
         for (DWORD i = 0; i < count; i++) {
             UserSession us;
-            us.sessionId = pSessionInfo[i].SessionId;
-            us.state = pSessionInfo[i].State;
+            us.sessionId        = pSessionInfo[i].SessionId;
+            us.state            = pSessionInfo[i].State;
             us.isCurrentSession = (us.sessionId == currentSessionId);
 
             // Skip Console session (session 0) and Services session
-            if (us.sessionId == 0) {
-                continue;
-            }
+            if (us.sessionId == 0) continue;
 
             // Récupérer le nom d'utilisateur
             LPWSTR buffer = nullptr;
@@ -349,17 +330,14 @@ namespace MigrationTool {
             }
 
             // Skip empty usernames (system sessions)
-            if (us.username.empty()) {
-                continue;
-            }
+            if (us.username.empty()) continue;
 
             // Récupérer le domaine
-            if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, us.sessionId, WTSDomainName, &buffer, &bytes)) {
-                if (buffer && bytes > 0) {
-                    us.domain = buffer;
-                }
-                WTSFreeMemory(buffer);
+            if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, us.sessionId, WTSDomainName, &buffer, &bytes)
+                && buffer && bytes > 0) {
+                us.domain = buffer;
             }
+            if (buffer) WTSFreeMemory(buffer);
 
             sessions.emplace_back(std::move(us));
         }
@@ -367,7 +345,7 @@ namespace MigrationTool {
         return sessions;
     }
 
-    bool SessionEnumerator::GetProfileBySid(const std::wstring& sid, SessionInfo& out) {
+    bool SessionEnumerator::GetProfileBySid(const std::wstring& sid, SessionInfo& out) const {
         if (sid.empty()) {
             return false;
         }
