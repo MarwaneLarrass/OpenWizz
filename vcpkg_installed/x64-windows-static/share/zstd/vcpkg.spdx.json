@@ -3,13 +3,13 @@
   "spdxVersion": "SPDX-2.2",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "documentNamespace": "https://spdx.org/spdxdocs/zstd-x64-windows-static-1.5.7-62b9c289-1e62-4441-b99f-5cba0fbb021c",
-  "name": "zstd:x64-windows-static@1.5.7 c5a777af19d2017f56ce3cbe502cf00aa49933cb3f469d42a38fa0ed1f095690",
+  "documentNamespace": "https://spdx.org/spdxdocs/zstd-x64-windows-static-1.5.7-18d97796-8bd0-4d82-851a-ad4ee957b28c",
+  "name": "zstd:x64-windows-static@1.5.7 c4e22dfbe2afaf58765784bcd1555955d53013824431e49fbce0c8a86445f01c",
   "creationInfo": {
     "creators": [
-      "Tool: vcpkg-2025-12-16-44bb3ce006467fc13ba37ca099f64077b8bbf84d"
+      "Tool: vcpkg-2026-03-04-4b3e4c276b5b87a649e66341e11553e8c577459c"
     ],
-    "created": "2026-02-07T01:20:47Z"
+    "created": "2026-03-07T12:44:07Z"
   },
   "relationships": [
     {
@@ -144,7 +144,7 @@
     {
       "name": "zstd:x64-windows-static",
       "SPDXID": "SPDXRef-binary",
-      "versionInfo": "c5a777af19d2017f56ce3cbe502cf00aa49933cb3f469d42a38fa0ed1f095690",
+      "versionInfo": "c4e22dfbe2afaf58765784bcd1555955d53013824431e49fbce0c8a86445f01c",
       "downloadLocation": "NONE",
       "licenseConcluded": "(BSD-3-Clause OR GPL-2.0-only)",
       "licenseDeclared": "NOASSERTION",
@@ -269,7 +269,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "1ed81e43a6d26dd31e24ac5967c8ee7a3b3034b4e4193ecf02ab9927efdb9d74"
+          "checksumValue": "5a0a31b18ff130d49d57c7b4df4771b1935d01406decd99835ea3ed4cf711b4e"
         }
       ],
       "licenseConcluded": "NOASSERTION",
@@ -329,7 +329,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "a902bf7d50a6b0cd5e5babd15c6a86b564714bca95f37e82798ce7278f2d86e1"
+          "checksumValue": "e3a2047f249cd101eb27cfa278c70feeefeee1b0c13a0a3b50d8f2143ab3576f"
         }
       ],
       "licenseConcluded": "NOASSERTION",
@@ -413,7 +413,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "71a99144810cdc3f22f5e90a35ef420c6aea6f106cb6cd46a3a33b451a5be469"
+          "checksumValue": "6ae450b69c3f30c681602201998de146569d2333a16cb0e3dcb9e65460c69059"
         }
       ],
       "licenseConcluded": "NOASSERTION",

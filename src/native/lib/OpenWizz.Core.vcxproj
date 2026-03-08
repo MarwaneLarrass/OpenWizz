@@ -1,0 +1,338 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- OpenWizz.Core - Static Library for Shared Code -->
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}</ProjectGuid>
+    <RootNamespace>OpenWizzCore</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>$(SolutionDir)Win32\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Win32\$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <TargetName>OpenWizz.Core</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>$(SolutionDir)Win32\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Win32\$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <TargetName>OpenWizz.Core</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>$(SolutionDir)x64\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)x64\$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <TargetName>OpenWizz.Core</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>$(SolutionDir)x64\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)x64\$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <TargetName>OpenWizz.Core</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)src\native\lib;$(SolutionDir)src\native;$(SolutionDir)src\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <Lib>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>false</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)src\native\lib;$(SolutionDir)src\native;$(SolutionDir)src\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor /fp:fast /GL /Gw /Gy %(AdditionalOptions)</AdditionalOptions>
+      <Optimization>MaxSpeed</Optimization>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <OmitFramePointers>true</OmitFramePointers>
+      <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
+      <StringPooling>true</StringPooling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Lib>
+      <LinkTimeCodeGeneration>true</LinkTimeCodeGeneration>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)src\native\lib;$(SolutionDir)src\native;$(SolutionDir)src\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <Lib>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>false</SDLCheck>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)src\native\lib;$(SolutionDir)src\native;$(SolutionDir)src\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/Zc:__cplusplus /permissive- /Zc:preprocessor /fp:fast /GL /Gw /Gy %(AdditionalOptions)</AdditionalOptions>
+      <Optimization>MaxSpeed</Optimization>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <OmitFramePointers>true</OmitFramePointers>
+      <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
+      <StringPooling>true</StringPooling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Lib>
+      <LinkTimeCodeGeneration>true</LinkTimeCodeGeneration>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="pch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="..\core\CoreApi.cpp" />
+    <ClCompile Include="..\core\ProfileManager.cpp" />
+    <ClCompile Include="..\core\SessionEnumerator.cpp" />
+    <ClCompile Include="..\core\OperationCallback.cpp" />
+    <ClCompile Include="..\core\UserAccountCore.cpp" />
+    <ClCompile Include="..\core\UserAccountGroups.cpp" />
+    <ClCompile Include="..\core\UserAccountSecurity.cpp" />
+    <ClCompile Include="..\core\UserAccountPermissions.cpp" />
+    <ClCompile Include="..\core\UserAccountLogonRights.cpp" />
+    <ClCompile Include="..\core\UserAccountProfileSetup.cpp" />
+    <ClCompile Include="..\core\UserManifest.cpp" />
+    <ClCompile Include="..\core\UserManifest_Manifest.cpp" />
+    <ClCompile Include="..\core\UserManifest_Serialization.cpp" />
+    <ClCompile Include="..\core\ProfileHelpers.cpp" />
+    <ClCompile Include="..\core\FileOperations.cpp" />
+    <ClCompile Include="..\core\RegistryOperations.cpp" />
+    <ClCompile Include="..\core\ProfileSizeCalculator.cpp" />
+    <ClCompile Include="..\core\CompressionEngine.cpp" />
+    <ClCompile Include="..\core\ProgressReporting.cpp" />
+    <ClCompile Include="..\core\ConflictResolution.cpp" />
+    <ClCompile Include="..\core\ArchiveVerification.cpp" />
+    <ClCompile Include="..\core\IncrementalBackup.cpp" />
+    <ClCompile Include="..\core\ArchivePreview.cpp" />
+    <ClCompile Include="..\core\ParallelOperations.cpp" />
+    <ClCompile Include="..\system\FileSystemCopier.cpp" />
+    <ClCompile Include="..\system\Privileges.cpp" />
+    <ClCompile Include="..\system\RegistryEngine.cpp" />
+    <ClCompile Include="..\system\RegistryRemapping.cpp" />
+    <ClCompile Include="..\system\SecurityValidator.cpp" />
+    <ClCompile Include="..\system\SecurityUtils.cpp" />
+    <ClCompile Include="..\system\ProfileSecurityManager.cpp" />
+    <ClCompile Include="..\system\ShellFolderRedirection.cpp" />
+    <ClCompile Include="..\system\SidTranslation.cpp" />
+    <ClCompile Include="..\system\TranswizMigration.cpp" />
+    <ClCompile Include="..\system\VssManager.cpp" />
+    <ClCompile Include="..\system\WifiExporter.cpp" />
+    <ClCompile Include="..\system\NetworkDriveExporter.cpp" />
+    <ClCompile Include="..\system\P2PTransfer.cpp" />
+    <ClCompile Include="..\system\MigrationAuditor.cpp" />
+    <ClCompile Include="..\io\Compression.cpp" />
+    <ClCompile Include="..\io\CompressionUtils.cpp" />
+    <ClCompile Include="..\io\ArchiveValidation.cpp" />
+    <ClCompile Include="..\io\Config.cpp" />
+    <ClCompile Include="..\io\DependencyManager.cpp" />
+    <ClCompile Include="..\io\Paths.cpp" />
+    <ClCompile Include="..\io\AsyncFileOperations.cpp" />
+    <ClCompile Include="..\io\ProcessRunner.cpp" />
+    <ClCompile Include="..\io\AsyncCopyEngine.cpp" />
+    <ClCompile Include="..\io\ZstdStream.cpp" />
+    <ClCompile Include="..\util\ErrorHandling.cpp" />
+    <ClCompile Include="..\util\ForensicMode.cpp" />
+    <ClCompile Include="..\util\Logging.cpp" />
+    <ClCompile Include="..\util\MigrationReportGenerator.cpp" />
+    <ClCompile Include="..\util\PerformanceMonitor.cpp" />
+    <ClCompile Include="..\util\RegistryExporter.cpp" />
+    <ClCompile Include="..\util\SettingsManager.cpp" />
+    <ClCompile Include="..\util\SmartFilter.cpp" />
+    <ClCompile Include="..\util\StringUtils.cpp" />
+    <ClCompile Include="..\util\SystemEssentials.cpp" />
+    <ClCompile Include="..\util\ValidationUtils.cpp" />
+    <ClCompile Include="..\util\OperationLogger.cpp" />
+    <ClCompile Include="..\util\DomainResolutionCache.cpp" />
+    <ClCompile Include="..\ui\UIHelper.cpp" />
+    <ClCompile Include="..\cpu\CpuFeatures.cpp" />
+    <ClCompile Include="..\cpu\SimdOperations.cpp" />
+    <ClCompile Include="..\interop\CoreApiInterop.cpp" />
+    <ClCompile Include="..\crypto\CryptoEngine.cpp" />
+    <ClCompile Include="..\integrity\IntegrityVerifier.cpp" />
+    <ClCompile Include="..\privacy\SanitizationFilter.cpp" />
+    <ClCompile Include="..\system\VssEnforcer.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="pch.h" />
+    <ClInclude Include="..\include\AsyncCopyEngine.hpp" />
+    <ClInclude Include="..\include\AsyncFileOperations.hpp" />
+    <ClInclude Include="..\include\ArchiveValidation.hpp" />
+    <ClInclude Include="..\include\Common.hpp" />
+    <ClInclude Include="..\include\Compression.hpp" />
+    <ClInclude Include="..\include\CompressionEngine.hpp" />
+    <ClInclude Include="..\include\CompressionUtils.hpp" />
+    <ClInclude Include="..\include\Config.hpp" />
+    <ClInclude Include="..\include\CoreApi.hpp" />
+    <ClInclude Include="..\include\CoreApiInterop.hpp" />
+    <ClInclude Include="..\include\CpuFeatures.hpp" />
+    <ClInclude Include="..\include\CryptoEngine.hpp" />
+    <ClInclude Include="..\include\DependencyManager.hpp" />
+    <ClInclude Include="..\include\DirectIoUtils.hpp" />
+    <ClInclude Include="..\include\DomainResolutionCache.hpp" />
+    <ClInclude Include="..\include\ErrorHandling.hpp" />
+    <ClInclude Include="..\include\FileOperations.hpp" />
+    <ClInclude Include="..\include\FileSystemCopier.hpp" />
+    <ClInclude Include="..\include\ForensicMode.hpp" />
+    <ClInclude Include="..\include\IntegrityVerifier.hpp" />
+    <ClInclude Include="..\include\Logging.hpp" />
+    <ClInclude Include="..\include\MigrationAuditor.hpp" />
+    <ClInclude Include="..\include\MigrationReportGenerator.hpp" />
+    <ClInclude Include="..\include\NetworkDriveExporter.hpp" />
+    <ClInclude Include="..\include\OperationCallback.hpp" />
+    <ClInclude Include="..\include\OperationLogger.hpp" />
+    <ClInclude Include="..\include\P2PTransfer.hpp" />
+    <ClInclude Include="..\include\Paths.hpp" />
+    <ClInclude Include="..\include\PerformanceMonitor.hpp" />
+    <ClInclude Include="..\include\Privileges.hpp" />
+    <ClInclude Include="..\include\ProcessRunner.hpp" />
+    <ClInclude Include="..\include\ProfileManager.hpp" />
+    <ClInclude Include="..\include\ProfileSecurityManager.hpp" />
+    <ClInclude Include="..\include\ProfileSizeCalculator.hpp" />
+    <ClInclude Include="..\include\ProgressCallback.hpp" />
+    <ClInclude Include="..\include\ProgressTracking.hpp" />
+    <ClInclude Include="..\include\RegistryEngine.hpp" />
+    <ClInclude Include="..\include\RegistryExporter.hpp" />
+    <ClInclude Include="..\include\RegistryOperations.hpp" />
+    <ClInclude Include="..\include\RegistryRemapping.hpp" />
+    <ClInclude Include="..\include\SanitizationFilter.hpp" />
+    <ClInclude Include="..\include\ScopedHandle.hpp" />
+    <ClInclude Include="..\include\SecurityUtils.hpp" />
+    <ClInclude Include="..\include\SecurityValidator.hpp" />
+    <ClInclude Include="..\include\SessionEnumerator.hpp" />
+    <ClInclude Include="..\include\SettingsManager.hpp" />
+    <ClInclude Include="..\include\ShellFolderRedirection.hpp" />
+    <ClInclude Include="..\include\SidTranslation.hpp" />
+    <ClInclude Include="..\include\SimdCompat.hpp" />
+    <ClInclude Include="..\include\SimdOperations.hpp" />
+    <ClInclude Include="..\include\SmartFilter.hpp" />
+    <ClInclude Include="..\include\StringUtils.hpp" />
+    <ClInclude Include="..\include\SystemEssentials.hpp" />
+    <ClInclude Include="..\include\TranswizMigration.hpp" />
+    <ClInclude Include="..\include\Types.hpp" />
+    <ClInclude Include="..\include\UIHelper.hpp" />
+    <ClInclude Include="..\include\UserAccountManager.hpp" />
+    <ClInclude Include="..\include\UserManifest.hpp" />
+    <ClInclude Include="..\include\ValidationUtils.hpp" />
+    <ClInclude Include="..\include\VssEnforcer.hpp" />
+    <ClInclude Include="..\include\VssHelper.hpp" />
+    <ClInclude Include="..\include\WifiExportResult.hpp" />
+    <ClInclude Include="..\include\WifiExporter.hpp" />
+    <ClInclude Include="..\include\ZstdStream.hpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

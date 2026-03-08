@@ -358,10 +358,23 @@ BenchmarkDotNet.Artifacts/
 *.swp
 *~
 
-# Ensure project & solution files are tracked (prevent accidental ignores)
-# Some broader rules may match project files in the future; explicitly allow these
+# vcpkg build artifacts (contain vendored .sln/.vcxproj that must not appear in VS)
+vcpkg/buildtrees/
+vcpkg/downloads/
+vcpkg/packages/
+
+# Temp/scratch scripts (prefixed with _)
+scripts/_*.ps1
+scripts/_*.bat
+_*.ps1
+
+# Ensure project & solution files are tracked (prevent accidental ignores).
+# Note: vcpkg/buildtrees/ above is an ignored *directory*, so git cannot
+# un-ignore files inside it even with !**/*.sln — those files stay ignored
+# regardless of the rules below.  The !**/*.sln here only affects files
+# outside ignored directories.
 !/*.sln
-!**/*.sln
+!/*.slnx
 !**/*.csproj
 !**/*.wixproj
 !**/*.xaml

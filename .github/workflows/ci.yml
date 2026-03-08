@@ -54,28 +54,28 @@ jobs:
           /d:sonar.verbose=true
 
       - name: Restore packages
-        run: dotnet restore ui/OpenWizz.UI.csproj -r win-x64
+        run: dotnet restore src/dotnet/OpenWizz.UI/OpenWizz.UI.csproj -r win-x64
 
       - name: Build UI project (${{ matrix.configuration }})
         run: >
-          dotnet build ui/OpenWizz.UI.csproj
+          dotnet build src/dotnet/OpenWizz.UI/OpenWizz.UI.csproj
           -c ${{ matrix.configuration }}
           -r win-x64
           --no-restore
 
       - name: Restore test project
-        run: dotnet restore tests/OpenWizz.Tests/OpenWizz.Tests.csproj -r win-x64
+        run: dotnet restore tests/dotnet/OpenWizz.Tests/OpenWizz.Tests.csproj -r win-x64
 
       - name: Build test project
         run: >
-          dotnet build tests/OpenWizz.Tests/OpenWizz.Tests.csproj
+          dotnet build tests/dotnet/OpenWizz.Tests/OpenWizz.Tests.csproj
           -c ${{ matrix.configuration }}
           -r win-x64
           --no-restore
 
       - name: Run .NET tests
         run: >
-          dotnet test tests/OpenWizz.Tests/OpenWizz.Tests.csproj
+          dotnet test tests/dotnet/OpenWizz.Tests/OpenWizz.Tests.csproj
           -c ${{ matrix.configuration }}
           -r win-x64
           --no-build
@@ -203,7 +203,7 @@ jobs:
 
       - name: Publish self-contained
         run: >
-          dotnet publish ui/OpenWizz.UI.csproj
+          dotnet publish src/dotnet/OpenWizz.UI/OpenWizz.UI.csproj
           -c Release
           -r win-x64
           -o ./publish/OpenWizz
