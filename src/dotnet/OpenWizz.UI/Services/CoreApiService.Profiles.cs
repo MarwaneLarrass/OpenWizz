@@ -67,6 +67,7 @@ public partial class CoreApiService
             }
 
             AppendOrphanedProfiles(profiles);
+            RemoveNonStandardProfiles(profiles);
 
             _cachedProfiles = profiles;
             _cacheTimestamp = DateTime.UtcNow;
@@ -91,14 +92,8 @@ public partial class CoreApiService
     {
         try
         {
-            // Trim trailing separator first: if the registry stores the path with a trailing
-            // backslash (e.g. "C:\Users\username\"), Path.GetDirectoryName would return
-            // "C:\Users\username" instead of "C:\Users", causing all sub-folders of the
-            // current user's profile to be treated as orphaned profiles.
-            var userProfilePath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-                                             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            var profilesRoot = Path.GetDirectoryName(userProfilePath) ?? @"C:\Users";
-            if (!Directory.Exists(profilesRoot))
+            var profilesRoot = GetProfilesRootDirectory();
+            if (string.IsNullOrEmpty(profilesRoot) || !Directory.Exists(profilesRoot))
                 return;
 
             var existingPaths = new HashSet<string>(
@@ -147,6 +142,62 @@ public partial class CoreApiService
     }
 
     /// <summary>
+    /// Gets the official Windows profiles root directory (typically C:\Users)
+    /// from the registry ProfilesDirectory value. Never derives it from the
+    /// current user's profile path, which may be polluted by test artifacts.
+    /// Result is cached for the process lifetime — the profiles root never changes.
+    /// </summary>
+    private static readonly Lazy<string> _profilesRoot = new(static () =>
+    {
+        try
+        {
+            const string profileListKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+            using var regKey = Registry.LocalMachine.OpenSubKey(profileListKey);
+            var profilesDir = regKey?.GetValue("ProfilesDirectory") as string;
+            if (!string.IsNullOrEmpty(profilesDir))
+            {
+                return Environment.ExpandEnvironmentVariables(profilesDir);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[CoreApiService] Error reading ProfilesDirectory: {ex.Message}");
+        }
+
+        // Hardcoded fallback — standard on all Windows versions
+        return @"C:\Users";
+    });
+
+    private static string GetProfilesRootDirectory() => _profilesRoot.Value;
+
+    /// <summary>
+    /// Filters out profiles whose path is not a direct child of the
+    /// standard profiles root directory.  This prevents temp directories,
+    /// AppData sub-folders and other non-profile paths from polluting the
+    /// profile list (e.g. after a migration test that modified the registry).
+    /// </summary>
+    private static void RemoveNonStandardProfiles(List<UserProfile> profiles)
+    {
+        var profilesRoot = GetProfilesRootDirectory()
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        profiles.RemoveAll(p =>
+        {
+            if (string.IsNullOrEmpty(p.Path))
+                return false; // keep entries without a path (unconstructed accounts)
+
+            var normalized = p.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            // Must be a direct child of profilesRoot  (e.g. C:\Users\Jean)
+            var parent = Path.GetDirectoryName(normalized);
+            if (parent == null)
+                return true; // malformed path
+
+            return !parent.Equals(profilesRoot, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    /// <summary>
     /// Fallback profile listing when main native API is unavailable.
     /// Uses ProfileManagementApi for fast native enumeration (~10x faster).
     /// Falls back to managed registry enumeration only if native enum also unavailable.
@@ -182,6 +233,7 @@ public partial class CoreApiService
                 }).ToList();
 
                 AppendOrphanedProfiles(profiles);
+                RemoveNonStandardProfiles(profiles);
 
                 _cachedProfiles = profiles;
                 _cacheTimestamp = DateTime.UtcNow;
@@ -357,6 +409,7 @@ public partial class CoreApiService
             }
 
             AppendOrphanedProfiles(profiles);
+            RemoveNonStandardProfiles(profiles);
 
             _cachedProfiles = profiles;
             _cacheTimestamp = DateTime.UtcNow;

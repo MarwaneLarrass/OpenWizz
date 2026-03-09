@@ -1,24 +1,19 @@
 // ============================================================================
-// PerformanceBenchmarks.cpp
-// Performance Benchmarking Suite for OpenWizz Native Code
+// Copyright (C) 2026 OpenWizz Contributors
+// This file is part of OpenWizz.
 //
-// ITERATION 3 OPTIMIZATIONS:
-// - SIMD-style batch operations for file hash
-// - Local accumulator pattern to reduce atomic contention
-// - Improved cache locality in hash calculations
-// - Work-stealing approach for better load balancing
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
 //
-// ITERATION 4 OPTIMIZATIONS:
-// - SSD/HDD detection for adaptive parallelism
-// - Sequential scanning for rotational drives (HDD)
-// - Parallel scanning only for solid-state drives (SSD/NVMe)
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
 //
-// ITERATION 6 OPTIMIZATIONS:
-// - Path string interning to reduce allocations
-// - Cached directory results for repeated scans
-// - Optimized thread pool with priority queue
-//
-// Copyright (c) 2025-2026 OpenWizz
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
 #include "pch.h"

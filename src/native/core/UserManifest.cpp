@@ -1047,7 +1047,48 @@ namespace MigrationTool {
         if (result == ERROR_SUCCESS) {
             logger->Debug(L"Set Flags = 0", L"RegisterProfileInRegistry");
         }
-        
+
+        // Set FullProfile = 1
+        // Windows ProfSvc requires this to be 1 to treat the entry as a
+        // fully-initialised profile.  Without it, ProfSvc marks the profile
+        // as temporary (State = 0x8000) the first time the user logs in.
+        DWORD fullProfile = 1;
+        RegSetValueExW(
+            hUserProfile,
+            L"FullProfile",
+            0,
+            REG_DWORD,
+            reinterpret_cast<const BYTE*>(&fullProfile),
+            sizeof(DWORD));
+        logger->Debug(L"Set FullProfile = 1", L"RegisterProfileInRegistry");
+
+        // Write the binary Sid value.
+        // ProfSvc reads this for fast SID lookup; without it the service falls
+        // back to parsing the key name which can fail and trigger a temp profile.
+        PSID pSid = nullptr;
+        if (ConvertStringSidToSidW(sid.c_str(), &pSid) && pSid) {
+            DWORD sidLen = GetLengthSid(pSid);
+            RegSetValueExW(
+                hUserProfile,
+                L"Sid",
+                0,
+                REG_BINARY,
+                reinterpret_cast<const BYTE*>(pSid),
+                sidLen);
+            LocalFree(pSid);
+            logger->Debug(L"Set Sid (binary)", L"RegisterProfileInRegistry");
+        } else {
+            logger->Warn(L"Could not convert SID string to binary", L"RegisterProfileInRegistry");
+        }
+
+        // Zero-out the timestamp fields so ProfSvc fills them on first login.
+        DWORD zero = 0;
+        RegSetValueExW(hUserProfile, L"LocalProfileLoadTimeLow",  0, REG_DWORD, reinterpret_cast<const BYTE*>(&zero), sizeof(DWORD));
+        RegSetValueExW(hUserProfile, L"LocalProfileLoadTimeHigh", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&zero), sizeof(DWORD));
+        RegSetValueExW(hUserProfile, L"ProfileLoadTimeLow",       0, REG_DWORD, reinterpret_cast<const BYTE*>(&zero), sizeof(DWORD));
+        RegSetValueExW(hUserProfile, L"ProfileLoadTimeHigh",      0, REG_DWORD, reinterpret_cast<const BYTE*>(&zero), sizeof(DWORD));
+        logger->Debug(L"Initialised profile timestamp values to 0", L"RegisterProfileInRegistry");
+
         OwLog::Success(L"Profile registered in registry: " + username + L" -> " + profilePath, L"RegisterProfileInRegistry");
         logger->Success(L"Profile registration complete", L"RegisterProfileInRegistry");
 

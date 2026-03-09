@@ -1,8 +1,5 @@
-﻿// ============================================================================
-// pch.cpp - pch.cpp: source file corresponding to the pre-compiled header
-// OpenWizz Profile Migration Tool
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
+// ============================================================================
+// Copyright (C) 2026 OpenWizz Contributors
 // This file is part of OpenWizz.
 //
 // OpenWizz is free software: you can redistribute it and/or modify
@@ -11,7 +8,7 @@
 // (at your option) any later version.
 //
 // OpenWizz is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //

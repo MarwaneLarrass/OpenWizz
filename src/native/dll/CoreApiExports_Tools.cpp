@@ -1,13 +1,19 @@
 // ============================================================================
-// CoreApiExports_Tools.cpp
-// DLL exports for the four tool modules:
-//   1. Network Drives (Export/Import)
-//   2. P2P Transfer (Server/Client)
-//   3. Registry Migration & SID Translation (TranswizEngine / ProfSvcManager)
-//   4. Transwiz Compatibility (Archive Import)
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
+// Copyright (C) 2026 OpenWizz Contributors
 // This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
 #include "pch.h"

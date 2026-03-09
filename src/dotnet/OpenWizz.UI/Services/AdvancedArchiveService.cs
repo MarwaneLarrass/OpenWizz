@@ -190,6 +190,8 @@ public class AdvancedArchiveService : IDisposable
         string archivePath,
         VerificationLevel level = VerificationLevel.Standard)
     {
+        ArgumentNullException.ThrowIfNull(archivePath);
+
         return await Task.Run(() =>
         {
             try
@@ -290,6 +292,23 @@ public class AdvancedArchiveService : IDisposable
     }
 
     /// <summary>
+    /// Scan a buffer for the Zstd magic number within the first 1024 bytes.
+    /// </summary>
+    private static bool ScanForZstdMagic(ReadOnlySpan<byte> buffer)
+    {
+        int scanLimit = Math.Min(buffer.Length, 1024);
+        for (int i = 0; i <= scanLimit - 4; i++)
+        {
+            uint magic = BitConverter.ToUInt32(buffer.Slice(i, 4));
+            if (magic == ZstdMagicNumber)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Managed fallback for archive verification.
     /// Validates file readability, checks for zstd magic (possibly after a custom header),
     /// computes a SHA-256 checksum over the entire file to verify data integrity,
@@ -328,30 +347,16 @@ public class AdvancedArchiveService : IDisposable
             // Full read + checksum: read the entire file through SHA-256 to verify
             // that every byte is readable and to detect on-disk corruption.
             using var fs = File.OpenRead(archivePath);
-            bool foundZstdMagic = false;
-            int zstdMagicOffset = -1;
-
             using var sha256 = System.Security.Cryptography.SHA256.Create();
             byte[] buffer = new byte[81920]; // 80 KB read buffer
             long totalBytesRead = 0;
-            int read;
 
             // Read first chunk to scan for zstd magic
-            read = fs.Read(buffer, 0, buffer.Length);
+            int read = fs.Read(buffer, 0, buffer.Length);
+            bool foundZstdMagic = read > 0 && ScanForZstdMagic(buffer.AsSpan(0, read));
+
             if (read > 0)
             {
-                int scanLimit = Math.Min(read, 1024);
-                for (int i = 0; i <= scanLimit - 4; i++)
-                {
-                    uint magic = BitConverter.ToUInt32(buffer, i);
-                    if (magic == ZstdMagicNumber)
-                    {
-                        foundZstdMagic = true;
-                        zstdMagicOffset = i;
-                        break;
-                    }
-                }
-
                 sha256.TransformBlock(buffer, 0, read, null, 0);
                 totalBytesRead += read;
             }
@@ -375,7 +380,6 @@ public class AdvancedArchiveService : IDisposable
 
             // Verify we read the expected number of bytes
             bool sizeMatch = (ulong)totalBytesRead == archiveSize;
-            int checksumMismatch = sizeMatch ? 0 : 1;
 
             sw.Stop();
 

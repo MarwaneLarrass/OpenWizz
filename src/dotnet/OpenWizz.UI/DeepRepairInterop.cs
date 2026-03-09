@@ -1,19 +1,20 @@
-/*
-    Copyright (C) 2026 Sartome
-
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>.
-*/
+// ============================================================================
+// Copyright (C) 2026 OpenWizz Contributors
+// This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
+// ============================================================================
 
 using System.Runtime.InteropServices;
 
@@ -79,11 +80,11 @@ public struct DeepRepairResult
 
 /// <summary>
 /// P/Invoke definitions for Deep Registry Repair functions.
-/// Requires: OpenWizz.Core.dll
+/// Requires: OpenWizz.dll
 /// </summary>
 public static class DeepRepairInterop
 {
-    private const string DllName = "OpenWizz.Core.dll";
+    private const string DllName = "OpenWizz.dll";
     private const CallingConvention CallConv = CallingConvention.StdCall;
 
     /// <summary>
@@ -105,25 +106,9 @@ public static class DeepRepairInterop
     /// <param name="result">Output structure with detailed results</param>
     /// <returns>1 on success, 0 on failure</returns>
     [DllImport(DllName, CallingConvention = CallConv, CharSet = CharSet.Unicode)]
-    private static extern int DeepRepairUserProfile(
+    private static extern int OW_Security_DeepRepairProfile(
         [MarshalAs(UnmanagedType.LPWStr)] string targetUsername,
         ref DeepRepairResult result);
-
-    /// <summary>
-    /// Simplified deep repair (all-in-one solution).
-    /// 
-    /// This function combines:
-    /// - Deep registry repair (internal ACLs)
-    /// - File-level ACL repair (NTUSER.DAT, profile folder)
-    /// - ProfileList registry verification
-    /// 
-    /// Use this for production code where you just need success/failure.
-    /// </summary>
-    /// <param name="targetUsername">Username or SID string</param>
-    /// <returns>1 on success, 0 on failure</returns>
-    [DllImport(DllName, CallingConvention = CallConv, CharSet = CharSet.Unicode)]
-    private static extern int DeepRepairUserProfile_Simple(
-        [MarshalAs(UnmanagedType.LPWStr)] string targetUsername);
 
     // ====================================================================
     // Public API (Wrapped for better C# experience)
@@ -141,7 +126,7 @@ public static class DeepRepairInterop
             throw new ArgumentNullException(nameof(username), "Username cannot be null or empty");
 
         var result = new DeepRepairResult();
-        DeepRepairUserProfile(username, ref result);
+        OW_Security_DeepRepairProfile(username, ref result);
         return result;
     }
 
@@ -156,7 +141,9 @@ public static class DeepRepairInterop
         if (string.IsNullOrWhiteSpace(username))
             throw new ArgumentNullException(nameof(username), "Username cannot be null or empty");
 
-        return DeepRepairUserProfile_Simple(username) == 1;
+        var result = new DeepRepairResult();
+        OW_Security_DeepRepairProfile(username, ref result);
+        return result.Success == 1;
     }
 
     /// <summary>

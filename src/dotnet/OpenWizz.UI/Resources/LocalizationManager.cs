@@ -68,15 +68,41 @@ public sealed class LocalizationManager : INotifyPropertyChanged
         }
     }
 
+    // Cached set of known culture names. Built once — the OS culture list never
+    // changes at runtime. Used in SetCulture to reject unknown/custom cultures.
+    private static readonly Lazy<FrozenSet<string>> _knownCultureNames = new(static () =>
+        CultureInfo.GetCultures(CultureTypes.AllCultures)
+                   .Select(c => c.Name)
+                   .ToFrozenSet(StringComparer.OrdinalIgnoreCase));
+
     /// <summary>
     /// Change la langue de l'application
     /// </summary>
     /// <param name="cultureName">Code de culture (ex: "en", "fr", "de", "es")</param>
     public void SetCulture(string cultureName)
     {
+        ArgumentNullException.ThrowIfNull(cultureName);
+
+        if (string.IsNullOrWhiteSpace(cultureName))
+        {
+            System.Diagnostics.Debug.WriteLine($"[LocalizationManager] Ignoring empty/whitespace culture name.");
+            return;
+        }
+
         try
         {
             var culture = CultureInfo.GetCultureInfo(cultureName);
+
+            // .NET 10 no longer throws CultureNotFoundException for unknown names —
+            // it creates a custom CultureInfo instead. Reject cultures whose
+            // IETF tag doesn't round-trip through the known-culture table.
+            if (culture.CultureTypes.HasFlag(CultureTypes.UserCustomCulture)
+                && !_knownCultureNames.Value.Contains(cultureName))
+            {
+                System.Diagnostics.Debug.WriteLine($"[LocalizationManager] Culture '{cultureName}' is not a recognized culture. Ignoring.");
+                return;
+            }
+
             CurrentCulture = culture;
         }
         catch (CultureNotFoundException ex)
@@ -120,7 +146,7 @@ public sealed class LocalizationManager : INotifyPropertyChanged
         }
     }
 
-    private static readonly FrozenDictionary<string, ResourceManager> ResourceManagers = new Dictionary<string, ResourceManager>
+    private static readonly FrozenDictionary<string, ResourceManager> _resourceManagers = new Dictionary<string, ResourceManager>
     {
         ["Shared"] = Shared.SharedStrings.ResourceManager,
         ["Profiles"] = Profiles.ProfilesStrings.ResourceManager,
@@ -133,7 +159,7 @@ public sealed class LocalizationManager : INotifyPropertyChanged
 
     private static ResourceManager? GetResourceManager(string moduleName)
     {
-        if (ResourceManagers.TryGetValue(moduleName, out var manager))
+        if (_resourceManagers.TryGetValue(moduleName, out var manager))
         {
             return manager;
         }

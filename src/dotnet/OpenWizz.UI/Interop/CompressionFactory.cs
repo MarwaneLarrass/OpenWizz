@@ -104,71 +104,46 @@ public static class CompressionFactory
     {
         if (IsZstdAvailable)
         {
-            return "Zstd compression available - optimal performance enabled";
+            return "Zstd compression available (statically linked) - optimal performance enabled";
         }
         else
         {
-            return "Zstd not found - using built-in ZIP compression. Install libzstd.dll for better performance.";
+            return "Zstd not available - OpenWizz.dll may not be loaded correctly.";
         }
     }
 
     /// <summary>
-    /// Checks if the Zstd library DLL exists and can be loaded.
+    /// Checks if Zstd is available by probing ZSTD_versionNumber inside OpenWizz.dll.
+    /// Zstd is statically linked into OpenWizz.dll, so no separate libzstd.dll is needed.
     /// </summary>
     private static bool CheckZstdAvailability()
     {
-        string[] possibleNames = ["libzstd.dll", "zstd.dll"];
+        // Zstd is compiled statically into OpenWizz.dll via vcpkg (x64-windows-static).
+        // Verify availability by looking for the exported ZSTD symbol in OpenWizz.dll.
         string appDir = AppDomain.CurrentDomain.BaseDirectory;
+        string openWizzDll = Path.Combine(appDir, "OpenWizz.dll");
 
-        foreach (string dllName in possibleNames)
+        if (!File.Exists(openWizzDll))
         {
-            string dllPath = Path.Combine(appDir, dllName);
-            if (!File.Exists(dllPath))
-            {
-                continue;
-            }
-
-            IntPtr handle = IntPtr.Zero;
-            bool shouldFreeHandle = true;
-
-            try
-            {
-                // Try to load the DLL to verify it's valid
-                if (!NativeLibrary.TryLoad(dllPath, out handle) || handle == IntPtr.Zero)
-                {
-                    continue;
-                }
-
-                // Check for essential function
-                if (NativeLibrary.TryGetExport(handle, "ZSTD_versionNumber", out _))
-                {
-                    // Keep it loaded for later use
-                    shouldFreeHandle = false;
-                    return true;
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Failed to load {dllName}: {ex.Message}");
-            }
-            finally
-            {
-                // Free handle only if we didn't successfully validate the library
-                if (shouldFreeHandle && handle != IntPtr.Zero)
-                {
-                    try
-                    {
-                        NativeLibrary.Free(handle);
-                    }
-                    catch
-                    {
-                        // Ignore free errors
-                    }
-                }
-            }
+            return false;
         }
 
-        return false;
+        try
+        {
+            if (!NativeLibrary.TryLoad(openWizzDll, out IntPtr handle) || handle == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            // ZSTD_versionNumber is exported by the static zstd code linked into OpenWizz.dll.
+            // Its presence confirms that zstd was linked in at build time.
+            return NativeLibrary.TryGetExport(handle, "ZSTD_versionNumber", out _);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"CheckZstdAvailability: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>

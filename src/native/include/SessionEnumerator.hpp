@@ -69,9 +69,6 @@ namespace MigrationTool {
         bool ResolveAccountFromSid(const std::wstring& sidStr, std::wstring& outName, std::wstring& outDomain) const;
 
     private:
-        // Helper interne pour nettoyer les chemins (retirer les nulls, etc.)
-        std::wstring CleanPath(const std::wstring& path) const;
-
         // Helper interne pour filtrer les profils système
         bool IsSystemProfile(const std::wstring& sidStr, const std::wstring& profilePath) const;
     };

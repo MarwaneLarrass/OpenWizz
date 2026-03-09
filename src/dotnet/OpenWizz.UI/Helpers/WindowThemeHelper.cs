@@ -1,8 +1,5 @@
 // ============================================================================
-// WindowThemeHelper.cs
-// Helper class for Windows 11 dark mode title bar support
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
+// Copyright (C) 2026 OpenWizz Contributors
 // This file is part of OpenWizz.
 //
 // OpenWizz is free software: you can redistribute it and/or modify
@@ -11,7 +8,7 @@
 // (at your option) any later version.
 //
 // OpenWizz is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
@@ -37,11 +34,6 @@ public static class WindowThemeHelper
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, DwmWindowAttribute dwAttribute, ref uint pvAttribute, int cbAttribute);
-
-    // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Windows 11 22000+)
-    // DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19 (Windows 10 before 20H1)
-    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-    private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
 
     private enum DwmWindowAttribute : int
     {
@@ -111,7 +103,7 @@ public static class WindowThemeHelper
             // Try Windows 11 attribute first (build 22000+)
             if (IsWindows11OrGreater())
             {
-                result = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref attributeValue, sizeof(int));
+                result = DwmSetWindowAttribute(hwnd, (int)DwmWindowAttribute.DWMWA_USE_IMMERSIVE_DARK_MODE, ref attributeValue, sizeof(int));
 
                 if (result == 0)
                 {
@@ -127,7 +119,7 @@ public static class WindowThemeHelper
             }
 
             // Fallback to Windows 10 attribute
-            result = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref attributeValue, sizeof(int));
+            result = DwmSetWindowAttribute(hwnd, (int)DwmWindowAttribute.DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref attributeValue, sizeof(int));
 
             if (result == 0)
             {

@@ -442,23 +442,33 @@ std::vector<CompressedBlock> ZstdStream::CompressBlocks(
         futures.push_back(std::async(std::launch::async, workerFunc));
     }
     
-    // Wait for completion
+    // Wait for completion — use get() so any worker exception is rethrown here
     for (auto& f : futures) {
-        f.wait();
+        f.get();
     }
-    
+
     // Sort results by block index
     std::sort(results.begin(), results.end(), 
         [](const CompressedBlock& a, const CompressedBlock& b) {
             return a.blockIndex < b.blockIndex;
         });
-    
+
+    // Detect silently dropped blocks: if any worker returned early without adding
+    // its block, the archive would be missing data and produce a corrupt output.
+    if (results.size() != numBlocks) {
+        m_lastError = std::format(L"Compression failed: {}/{} blocks succeeded",
+            results.size(), numBlocks);
+        OwLog::Error(m_lastError, L"ZstdStream");
+        results.clear(); // empty = failure signal for CompressFile
+        return results;
+    }
+
     // Update statistics
     for (const auto& block : results) {
         m_bytesIn += block.originalSize;
         m_bytesOut += block.compressedSize;
     }
-    
+
     return results;
 }
 
@@ -531,23 +541,48 @@ bool ZstdStream::CompressFile(
                     static_cast<const std::byte*>(mappedView),
                     static_cast<size_t>(fileSize.QuadPart));
 
-                // Compress blocks
+                // Compress blocks — empty result means one or more blocks failed
                 auto blocks = CompressBlocks(inputSpan, options);
 
-                // Write header: block count, original size
-                uint64_t header[2] = { blocks.size(), static_cast<uint64_t>(fileSize.QuadPart) };
-                DWORD written;
-                WriteFile(hOutput.Get(), header, sizeof(header), &written, nullptr);
+                if (blocks.empty()) {
+                    success = false;
+                    if (m_lastError.empty()) {
+                        m_lastError = L"Compression produced no output";
+                    }
+                } else {
+                    // Write header: block count, original size
+                    uint64_t header[2] = { blocks.size(), static_cast<uint64_t>(fileSize.QuadPart) };
+                    DWORD written = 0;
+                    if (!WriteFile(hOutput.Get(), header, sizeof(header), &written, nullptr)
+                        || written != sizeof(header)) {
+                        success = false;
+                        m_lastError = L"Failed to write archive header";
+                    }
 
-                // Write each block: compressed size, original size, is_compressed flag, data
-                for (const auto& block : blocks) {
-                    uint64_t blockHeader[3] = { 
-                        block.compressedSize, 
-                        block.originalSize, 
-                        block.isCompressed ? 1ULL : 0ULL 
-                    };
-                    WriteFile(hOutput.Get(), blockHeader, sizeof(blockHeader), &written, nullptr);
-                    WriteFile(hOutput.Get(), block.data.RawPtr(), static_cast<DWORD>(block.data.Size()), &written, nullptr);
+                    // Write each block: compressed size, original size, is_compressed flag, data
+                    for (const auto& block : blocks) {
+                        if (!success) break;
+
+                        uint64_t blockHeader[3] = { 
+                            block.compressedSize, 
+                            block.originalSize, 
+                            block.isCompressed ? 1ULL : 0ULL 
+                        };
+                        if (!WriteFile(hOutput.Get(), blockHeader, sizeof(blockHeader), &written, nullptr)
+                            || written != sizeof(blockHeader)) {
+                            success = false;
+                            m_lastError = L"Failed to write block header";
+                            break;
+                        }
+
+                        const DWORD dataSize = static_cast<DWORD>(block.data.Size());
+                        if (!WriteFile(hOutput.Get(), block.data.RawPtr(), dataSize, &written, nullptr)
+                            || written != dataSize) {
+                            success = false;
+                            m_lastError = L"Failed to write block data";
+                            break;
+                        }
+                    }
                 }
 
                 UnmapViewOfFile(mappedView);
@@ -560,6 +595,12 @@ bool ZstdStream::CompressFile(
             success = false;
             m_lastError = L"Failed to create file mapping";
         }
+    }
+
+    // On failure, remove the (potentially partial) output file to avoid leaving
+    // a corrupt archive that might be mistaken for a valid one.
+    if (!success) {
+        DeleteFileW(outputPath.c_str());
     }
 
     // Handles are auto-closed by ScopedHandle destructors
@@ -655,8 +696,9 @@ bool ZstdStream::DecompressFile(
 
         // Read block header
         uint64_t blockHeader[3];
-        if (!ReadFile(hInput.Get(), blockHeader, sizeof(blockHeader), &bytesRead, nullptr)) {
-            m_lastError = L"Failed to read block header";
+        if (!ReadFile(hInput.Get(), blockHeader, sizeof(blockHeader), &bytesRead, nullptr)
+            || bytesRead != sizeof(blockHeader)) {
+            m_lastError = L"Failed to read block header (truncated or I/O error)";
             success = false;
             break;
         }
@@ -682,8 +724,11 @@ bool ZstdStream::DecompressFile(
             break;
         }
 
-        if (!ReadFile(hInput.Get(), compressedData.RawPtr(), static_cast<DWORD>(compressedSize), &bytesRead, nullptr)) {
-            m_lastError = L"Failed to read block data";
+        const DWORD expectedRead = static_cast<DWORD>(compressedSize);
+        if (!ReadFile(hInput.Get(), compressedData.RawPtr(), expectedRead, &bytesRead, nullptr)
+            || bytesRead != expectedRead) {
+            m_lastError = std::format(L"Block {} data truncated: expected {} bytes, got {}",
+                i, compressedSize, bytesRead);
             success = false;
             break;
         }
@@ -710,12 +755,24 @@ bool ZstdStream::DecompressFile(
             }
 
             // Write decompressed data
-            DWORD written;
-            WriteFile(hOutput.Get(), decompressedData.RawPtr(), static_cast<DWORD>(result), &written, nullptr);
+            DWORD written = 0;
+            const DWORD writeSize = static_cast<DWORD>(result);
+            if (!WriteFile(hOutput.Get(), decompressedData.RawPtr(), writeSize, &written, nullptr)
+                || written != writeSize) {
+                m_lastError = L"Failed to write decompressed block data";
+                success = false;
+                break;
+            }
         } else {
             // Write uncompressed data
-            DWORD written;
-            WriteFile(hOutput.Get(), compressedData.RawPtr(), static_cast<DWORD>(compressedSize), &written, nullptr);
+            DWORD written = 0;
+            const DWORD writeSize = static_cast<DWORD>(compressedSize);
+            if (!WriteFile(hOutput.Get(), compressedData.RawPtr(), writeSize, &written, nullptr)
+                || written != writeSize) {
+                m_lastError = L"Failed to write uncompressed block data";
+                success = false;
+                break;
+            }
         }
 
         // Progress callback

@@ -1,8 +1,5 @@
 // ============================================================================
-// ProfileManagement_Enum.cpp
-// Native profile enumeration - Registry and user account scanning
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
+// Copyright (C) 2026 OpenWizz Contributors
 // This file is part of OpenWizz.
 //
 // OpenWizz is free software: you can redistribute it and/or modify
@@ -11,7 +8,7 @@
 // (at your option) any later version.
 //
 // OpenWizz is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
@@ -149,13 +146,70 @@ namespace {
     /// </summary>
     [[nodiscard]] bool IsSystemAccount(const wchar_t* username) noexcept {
         if (!username) return true;
-        
+
         for (const auto& sysAccount : SYSTEM_ACCOUNTS) {
             if (_wcsicmp(username, sysAccount) == 0) {
                 return true;
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// Read the official Windows ProfilesDirectory from the registry.
+    /// Returns true and fills buffer with e.g. "C:\Users".
+    /// </summary>
+    [[nodiscard]] bool GetProfilesRootDirectory(wchar_t* buf, size_t bufLen) noexcept {
+        HKEY hKey = nullptr;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, PROFILE_LIST_KEY, 0,
+                          KEY_READ | KEY_WOW64_64KEY, &hKey) != ERROR_SUCCESS) {
+            return false;
+        }
+
+        wchar_t raw[MAX_PATH]{};
+        DWORD cbRaw = sizeof(raw);
+        DWORD type  = 0;
+        LSTATUS st = RegQueryValueExW(hKey, L"ProfilesDirectory", nullptr,
+                                      &type, reinterpret_cast<LPBYTE>(raw), &cbRaw);
+        RegCloseKey(hKey);
+
+        if (st != ERROR_SUCCESS) { return false; }
+
+        if (type == REG_EXPAND_SZ) {
+            return ExpandEnvironmentStringsW(raw, buf, static_cast<DWORD>(bufLen)) != 0;
+        }
+        wcsncpy_s(buf, bufLen, raw, _TRUNCATE);
+        return true;
+    }
+
+    /// <summary>
+    /// Returns true if expandedPath is a direct child of the profiles root.
+    /// Rejects paths inside %TEMP%, %APPDATA% etc.
+    /// </summary>
+    [[nodiscard]] bool IsStandardProfilePath(const wchar_t* expandedPath) noexcept {
+        if (!expandedPath || !expandedPath[0]) { return false; }
+
+        wchar_t root[MAX_PATH]{};
+        if (!GetProfilesRootDirectory(root, _countof(root))) {
+            // Fallback: accept anything under X:\Users
+            return wcsstr(expandedPath, L":\\Users\\") != nullptr;
+        }
+
+        // Strip trailing separators from root
+        size_t rootLen = wcsnlen(root, _countof(root));
+        while (rootLen > 0 && (root[rootLen - 1] == L'\\' || root[rootLen - 1] == L'/')) {
+            root[--rootLen] = L'\0';
+        }
+
+        // expandedPath must start with root + backslash
+        if (_wcsnicmp(expandedPath, root, rootLen) != 0) { return false; }
+        if (expandedPath[rootLen] != L'\\') { return false; }
+
+        // Must be a direct child (no more backslashes after root\username)
+        const wchar_t* afterRoot = expandedPath + rootLen + 1;
+        const wchar_t* nextSlash = wcschr(afterRoot, L'\\');
+        // Allow trailing backslash but nothing deeper
+        return nextSlash == nullptr || nextSlash[1] == L'\0';
     }
 
     /// <summary>
@@ -301,6 +355,10 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
                     expandedPath[--len] = L'\0';
                 }
             }
+
+            // Skip profiles whose path is not a direct child of the profiles
+            // root (e.g. paths inside %TEMP% left by migration tests).
+            if (!IsStandardProfilePath(expandedPath)) continue;
 
             // Resolve SID to username/domain
             wchar_t username[256] = {0};

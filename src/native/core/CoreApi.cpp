@@ -511,7 +511,6 @@ namespace MigrationTool {
 
     std::vector<UserProfile> CoreApi::ScanProfiles() const {
         std::vector<UserProfile> profiles;
-        profiles.reserve(20);
 
         OwLog::Info(L"Scanning user profiles (enhanced detection)", L"Discovery");
 
@@ -522,6 +521,37 @@ namespace MigrationTool {
             OwLog::Error(L"Failed to open ProfileList registry", L"Discovery");
             return profiles;
         }
+
+        // Reserve using the real sub-key count to avoid reallocations.
+        {
+            DWORD dwSubKeys = 0;
+            if (RegQueryInfoKeyW(hKey.Get(), nullptr, nullptr, nullptr, &dwSubKeys,
+                    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS
+                && dwSubKeys > 0) {
+                profiles.reserve(dwSubKeys);
+            } else {
+                profiles.reserve(8);
+            }
+        }
+
+        // Read ProfilesDirectory once from the already-open key.
+        // This replaces the per-SID registry open that was inside the loop.
+        wchar_t profilesRoot[MAX_PATH]{};
+        {
+            wchar_t raw[MAX_PATH]{};
+            DWORD cb = sizeof(raw), type = 0;
+            if (RegQueryValueExW(hKey.Get(), L"ProfilesDirectory", nullptr, &type,
+                    reinterpret_cast<LPBYTE>(raw), &cb) == ERROR_SUCCESS) {
+                if (type == REG_EXPAND_SZ)
+                    ExpandEnvironmentStringsW(raw, profilesRoot, MAX_PATH);
+                else
+                    wcsncpy_s(profilesRoot, raw, _TRUNCATE);
+            }
+            size_t len = wcsnlen(profilesRoot, MAX_PATH);
+            while (len > 0 && (profilesRoot[len-1] == L'\\' || profilesRoot[len-1] == L'/'))
+                profilesRoot[--len] = L'\0';
+        }
+        const size_t profilesRootLen = wcsnlen(profilesRoot, MAX_PATH);
 
         DWORD index = 0;
         std::array<wchar_t, 256> subkeyName{};
@@ -545,6 +575,20 @@ namespace MigrationTool {
 
             // Get profile path via extracted helper
             if (!ReadProfilePath(hSubKey.Get(), profile.path)) continue;
+
+            // Skip profiles whose path is not under the standard profiles root.
+            // profilesRoot was read once before this loop.
+            if (profilesRootLen > 0) {
+                bool isValid = _wcsnicmp(profile.path.c_str(), profilesRoot, profilesRootLen) == 0
+                           && profile.path.size() > profilesRootLen
+                           && profile.path[profilesRootLen] == L'\\';
+                if (isValid) {
+                    auto rest = profile.path.substr(profilesRootLen + 1);
+                    auto pos  = rest.find(L'\\');
+                    isValid   = (pos == std::wstring::npos || pos == rest.size() - 1);
+                }
+                if (!isValid) continue;
+            }
 
             // Check if profile folder exists
             profile.hasLocalProfile = !profile.path.empty() && std::filesystem::exists(profile.path);

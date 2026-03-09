@@ -1,15 +1,19 @@
 // ============================================================================
-// ProfileMigrationExports.cpp
-// Full AD profile migration pipeline — native C++ backend
+// Copyright (C) 2026 OpenWizz Contributors
+// This file is part of OpenWizz.
 //
-// All 4 phases execute inside the DLL so the C# layer is a thin P/Invoke call:
-//   Phase 1  SID resolution   LookupAccountNameW (with optional DC)
-//   Phase 2  Registry cleanup  .bak removal, ProfileList create/update, flag reset
-//   Phase 3  Filesystem ACLs  ownership transfer + GENERIC_ALL DACL (recursive)
-//   Phase 4  Hive validation  RegLoadKeyW test-load with log-repair fallback
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
 //
-// Copyright (C) 2026 Sartome / OpenWizz Contributors
-// SPDX-License-Identifier: GPL-3.0-or-later
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
 #include "pch.h"

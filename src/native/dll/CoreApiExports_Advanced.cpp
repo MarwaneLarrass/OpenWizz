@@ -1,9 +1,19 @@
 // ============================================================================
-// CoreApiExports_Advanced.cpp
-// Advanced API exports for the "C++ First" architecture
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
+// Copyright (C) 2026 OpenWizz Contributors
 // This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
 #include "pch.h"
@@ -14,6 +24,10 @@
 #include <chrono>
 #include <filesystem>
 #include <array>
+#include <vector>
+#include <functional>
+#include <sddl.h>
+#include <aclapi.h>
 #include <SetupAPI.h>
 #include <devguid.h>
 
@@ -747,6 +761,283 @@ __declspec(dllexport) int32_t __stdcall OW_System_ExportDrivers(
     
     if (callback) callback(L"Driver export complete", 100);
     return 1;
+}
+
+// ============================================================================
+// Deep Profile Repair
+// ============================================================================
+
+__declspec(dllexport) int32_t __stdcall OW_Security_DeepRepairProfile(
+    const wchar_t*       username,
+    OW_DeepRepairResult* result)
+{
+    if (!result) return 0;
+    std::memset(result, 0, sizeof(*result));
+
+    if (!username || username[0] == L'\0') {
+        result->lastWin32Error = ERROR_INVALID_PARAMETER;
+        wcsncpy_s(result->errorDetails, L"Username cannot be empty", _TRUNCATE);
+        return 0;
+    }
+
+    // Enable required privileges (SeBackup, SeRestore, SeTakeOwnership)
+    OpenWizz::Security::EnableSecurityPrivileges();
+
+    // ── Phase 1: Resolve SID ────────────────────────────────────────────────
+    DWORD cbSid = 0, cchDomain = 0;
+    SID_NAME_USE sidUse{};
+    ::LookupAccountNameW(nullptr, username, nullptr, &cbSid, nullptr, &cchDomain, &sidUse);
+    if (cbSid == 0) {
+        result->lastWin32Error = ::GetLastError();
+        _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                     L"LookupAccountNameW failed for '%s'", username);
+        return 0;
+    }
+
+    std::vector<BYTE> sidBuf(cbSid);
+    std::vector<wchar_t> domBuf(cchDomain);
+    if (!::LookupAccountNameW(nullptr, username,
+                              reinterpret_cast<PSID>(sidBuf.data()), &cbSid,
+                              domBuf.data(), &cchDomain, &sidUse)) {
+        result->lastWin32Error = ::GetLastError();
+        _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                     L"SID lookup failed for '%s'", username);
+        return 0;
+    }
+
+    wchar_t* strSid = nullptr;
+    if (!::ConvertSidToStringSidW(reinterpret_cast<PSID>(sidBuf.data()), &strSid)) {
+        result->lastWin32Error = ::GetLastError();
+        wcsncpy_s(result->errorDetails, L"ConvertSidToStringSidW failed", _TRUNCATE);
+        return 0;
+    }
+    std::wstring sidStr(strSid);
+    ::LocalFree(strSid);
+
+    // ── Phase 2: Resolve profile path from registry ─────────────────────────
+    std::wstring regPath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + sidStr;
+    HKEY hKey = nullptr;
+    if (::RegOpenKeyExW(HKEY_LOCAL_MACHINE, regPath.c_str(), 0, KEY_READ, &hKey) != ERROR_SUCCESS) {
+        result->lastWin32Error = ::GetLastError();
+        _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                     L"ProfileList key not found for SID %s", sidStr.c_str());
+        return 0;
+    }
+
+    wchar_t profilePath[MAX_PATH] = {};
+    DWORD sz = sizeof(profilePath), type = 0;
+    LONG rc = ::RegQueryValueExW(hKey, L"ProfileImagePath", nullptr, &type,
+                                 reinterpret_cast<LPBYTE>(profilePath), &sz);
+    ::RegCloseKey(hKey);
+
+    if (rc != ERROR_SUCCESS || profilePath[0] == L'\0') {
+        result->lastWin32Error = (rc != ERROR_SUCCESS) ? static_cast<DWORD>(rc) : ERROR_NOT_FOUND;
+        wcsncpy_s(result->errorDetails, L"ProfileImagePath not found in registry", _TRUNCATE);
+        return 0;
+    }
+
+    // Expand environment variables if needed
+    if (type == REG_EXPAND_SZ) {
+        wchar_t expanded[MAX_PATH] = {};
+        if (::ExpandEnvironmentStringsW(profilePath, expanded, MAX_PATH) > 0)
+            wcsncpy_s(profilePath, expanded, _TRUNCATE);
+    }
+
+    wcsncpy_s(result->actualProfilePath, profilePath, _TRUNCATE);
+    result->profilePathResolved = 1;
+
+    // ── Phase 3: Clear HIDDEN/SYSTEM on NTUSER.DAT ──────────────────────────
+    wchar_t ntuserPath[MAX_PATH] = {};
+    _snwprintf_s(ntuserPath, _countof(ntuserPath), _TRUNCATE, L"%s\\NTUSER.DAT", profilePath);
+
+    DWORD attrs = ::GetFileAttributesW(ntuserPath);
+    if (attrs != INVALID_FILE_ATTRIBUTES) {
+        constexpr DWORD badAttrs = FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
+        if ((attrs & badAttrs) != 0) {
+            DWORD cleaned = attrs & ~badAttrs;
+            if (cleaned == 0) cleaned = FILE_ATTRIBUTE_NORMAL;
+            if (::SetFileAttributesW(ntuserPath, cleaned))
+                result->attributesCleared = 1;
+        } else {
+            result->attributesCleared = 1; // nothing to clear — already clean
+        }
+    }
+
+    // ── Phase 4: Load hive under a temp key ─────────────────────────────────
+    constexpr wchar_t TEMP_KEY[] = L"OW_DEEPREPAIR_TEMP";
+    // Unload any stale mount first (best-effort)
+    ::RegUnLoadKeyW(HKEY_LOCAL_MACHINE, TEMP_KEY);
+
+    if (::RegLoadKeyW(HKEY_LOCAL_MACHINE, TEMP_KEY, ntuserPath) != ERROR_SUCCESS) {
+        result->lastWin32Error = ::GetLastError();
+        _snwprintf_s(result->errorDetails, _countof(result->errorDetails), _TRUNCATE,
+                     L"RegLoadKeyW failed (Win32=%lu). Check privileges and that the user is logged out.",
+                     result->lastWin32Error);
+        return 0;
+    }
+    result->hiveLoaded = 1;
+
+    // ── Phase 5: Repair ACLs on all sub-keys recursively ────────────────────
+    PSID userSid  = reinterpret_cast<PSID>(sidBuf.data());
+    OpenWizz::Security::UniqueLocalPtr systemSid(OpenWizz::Security::GetWellKnownSid(WinLocalSystemSid), OpenWizz::Security::LocalMemoryDeleter{});
+    OpenWizz::Security::UniqueLocalPtr adminsSid(OpenWizz::Security::GetWellKnownSid(WinBuiltinAdministratorsSid), OpenWizz::Security::LocalMemoryDeleter{});
+
+    std::function<void(HKEY)> repairKey = [&](HKEY hParent) {
+        // Repair current key
+        PACL pAcl = OpenWizz::Security::BuildFullControlAcl(
+            userSid, systemSid.get(), adminsSid.get(), true);
+        if (pAcl) {
+            DWORD err = ::SetSecurityInfo(hParent, SE_REGISTRY_KEY,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                nullptr, nullptr, pAcl, nullptr);
+            ::LocalFree(pAcl);
+            result->keysProcessed++;
+            if (err == ERROR_SUCCESS) result->keysSucceeded++;
+        }
+
+        // Recurse into sub-keys
+        DWORD subCount = 0;
+        ::RegQueryInfoKeyW(hParent, nullptr, nullptr, nullptr, &subCount,
+                           nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        for (DWORD i = 0; i < subCount; ++i) {
+            wchar_t subName[256] = {};
+            DWORD subNameLen = _countof(subName);
+            if (::RegEnumKeyExW(hParent, i, subName, &subNameLen,
+                                nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS)
+                continue;
+
+            HKEY hSub = nullptr;
+            if (::RegOpenKeyExW(hParent, subName, 0,
+                                READ_CONTROL | WRITE_DAC, &hSub) == ERROR_SUCCESS) {
+                repairKey(hSub);
+                ::RegCloseKey(hSub);
+            }
+        }
+    };
+
+    HKEY hHive = nullptr;
+    if (::RegOpenKeyExW(HKEY_LOCAL_MACHINE, TEMP_KEY, 0,
+                        READ_CONTROL | WRITE_DAC | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE,
+                        &hHive) == ERROR_SUCCESS) {
+        repairKey(hHive);
+        ::RegCloseKey(hHive);
+    }
+
+    // ── Phase 6: Unload hive ─────────────────────────────────────────────────
+    if (::RegUnLoadKeyW(HKEY_LOCAL_MACHINE, TEMP_KEY) == ERROR_SUCCESS)
+        result->hiveUnloaded = 1;
+
+    result->success = (result->keysSucceeded > 0 || result->keysProcessed == 0) ? 1 : 0;
+    if (result->success == 0) {
+        result->lastWin32Error = ::GetLastError();
+        wcsncpy_s(result->errorDetails, L"ACL repair completed with errors — see keysSucceeded/keysProcessed", _TRUNCATE);
+    }
+
+    return result->success;
+}
+
+// ============================================================================
+// Registry ACL Repair (WOW64-aware)
+// ============================================================================
+
+__declspec(dllexport) int32_t __stdcall OW_Security_RepairRegistryAcls(
+    const wchar_t*           username,
+    int32_t                  registryView,
+    OW_RegistryRepairResult* result)
+{
+    if (!result) return 0;
+    std::memset(result, 0, sizeof(*result));
+
+    if (!username || username[0] == L'\0') {
+        result->lastWin32Error = ERROR_INVALID_PARAMETER;
+        wcsncpy_s(result->errorMessage, L"Username cannot be empty", _TRUNCATE);
+        return 0;
+    }
+
+    OpenWizz::Security::EnableSecurityPrivileges();
+
+    // Resolve user SID
+    OpenWizz::Security::UniqueLocalPtr userSid(
+        OpenWizz::Security::GetUserSid(username), OpenWizz::Security::LocalMemoryDeleter{});
+    if (!userSid) {
+        result->lastWin32Error = ::GetLastError();
+        _snwprintf_s(result->errorMessage, _countof(result->errorMessage), _TRUNCATE,
+                     L"Failed to resolve SID for '%s'", username);
+        return 0;
+    }
+
+    OpenWizz::Security::UniqueLocalPtr systemSid(
+        OpenWizz::Security::GetWellKnownSid(WinLocalSystemSid), OpenWizz::Security::LocalMemoryDeleter{});
+    OpenWizz::Security::UniqueLocalPtr adminsSid(
+        OpenWizz::Security::GetWellKnownSid(WinBuiltinAdministratorsSid), OpenWizz::Security::LocalMemoryDeleter{});
+
+    // Choose registry view flags
+    REGSAM viewFlags = (registryView == 1) ? KEY_WOW64_32KEY
+                     : (registryView == 2) ? KEY_WOW64_64KEY
+                     : 0;
+
+    // Roots to repair: HKCU-equivalent keys in HKEY_USERS
+    wchar_t sidString[128] = {};
+    {
+        PSID rawSid = static_cast<PSID>(userSid.get());
+        wchar_t* tmp = nullptr;
+        if (::ConvertSidToStringSidW(rawSid, &tmp)) {
+            wcsncpy_s(sidString, tmp, _TRUNCATE);
+            ::LocalFree(tmp);
+        }
+    }
+    if (sidString[0] == L'\0') {
+        result->lastWin32Error = ERROR_INVALID_SID;
+        wcsncpy_s(result->errorMessage, L"Could not convert SID to string", _TRUNCATE);
+        return 0;
+    }
+
+    std::function<void(HKEY)> repairTree = [&](HKEY hParent) {
+        PACL pAcl = OpenWizz::Security::BuildFullControlAcl(
+            static_cast<PSID>(userSid.get()), systemSid.get(), adminsSid.get(), true);
+        if (pAcl) {
+            DWORD err = ::SetSecurityInfo(hParent, SE_REGISTRY_KEY,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                nullptr, nullptr, pAcl, nullptr);
+            ::LocalFree(pAcl);
+            result->keysProcessed++;
+            if (err == ERROR_SUCCESS) result->keysRepaired++;
+            else { result->keysFailed++; result->lastWin32Error = err; }
+        }
+
+        DWORD subCount = 0;
+        ::RegQueryInfoKeyW(hParent, nullptr, nullptr, nullptr, &subCount,
+                           nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        for (DWORD i = 0; i < subCount; ++i) {
+            wchar_t name[256] = {};
+            DWORD nameLen = _countof(name);
+            if (::RegEnumKeyExW(hParent, i, name, &nameLen,
+                                nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) continue;
+            HKEY hSub = nullptr;
+            REGSAM access = READ_CONTROL | WRITE_DAC | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE;
+            if (viewFlags) access |= viewFlags;
+            if (::RegOpenKeyExW(hParent, name, 0, access, &hSub) == ERROR_SUCCESS) {
+                repairTree(hSub);
+                ::RegCloseKey(hSub);
+            }
+        }
+    };
+
+    HKEY hUserRoot = nullptr;
+    REGSAM rootAccess = READ_CONTROL | WRITE_DAC | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE;
+    if (viewFlags) rootAccess |= viewFlags;
+
+    if (::RegOpenKeyExW(HKEY_USERS, sidString, 0, rootAccess, &hUserRoot) == ERROR_SUCCESS) {
+        repairTree(hUserRoot);
+        ::RegCloseKey(hUserRoot);
+    }
+
+    result->success = (result->keysFailed == 0) ? 1 : 0;
+    if (!result->success)
+        _snwprintf_s(result->errorMessage, _countof(result->errorMessage), _TRUNCATE,
+                     L"%d key(s) failed ACL repair", result->keysFailed);
+
+    return result->success;
 }
 
 } // extern "C"

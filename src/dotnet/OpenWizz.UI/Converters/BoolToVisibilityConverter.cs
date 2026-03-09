@@ -1,8 +1,5 @@
 // ============================================================================
-// BoolToVisibilityConverter.cs
-// Converter for bool to Visibility binding
-//
-// Copyright (C) 2024-2026 OpenWizz Contributors
+// Copyright (C) 2026 OpenWizz Contributors
 // This file is part of OpenWizz.
 //
 // OpenWizz is free software: you can redistribute it and/or modify

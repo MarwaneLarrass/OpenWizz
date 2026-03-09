@@ -59,12 +59,12 @@ namespace MigrationTool {
 
     class ScopedWtsFree {
     public:
-        explicit ScopedWtsFree(LPVOID ptr) : m_ptr(ptr) {}
+        explicit ScopedWtsFree(WTS_SESSION_INFOW* ptr) : m_ptr(ptr) {}
         ~ScopedWtsFree() { if (m_ptr) WTSFreeMemory(m_ptr); }
         ScopedWtsFree(const ScopedWtsFree&) = delete;
         ScopedWtsFree& operator=(const ScopedWtsFree&) = delete;
     private:
-        PVOID m_ptr;
+        WTS_SESSION_INFOW* m_ptr;
     };
 
     // =========================================================
@@ -74,7 +74,8 @@ namespace MigrationTool {
     SessionEnumerator::SessionEnumerator() = default;
     SessionEnumerator::~SessionEnumerator() = default;
 
-    std::wstring SessionEnumerator::CleanPath(const std::wstring& path) const {
+    // File-local helper: clean registry paths (remove nulls, trailing whitespace/separators)
+    static std::wstring CleanPath(const std::wstring& path) {
         std::wstring clean = path;
         // Supprimer les null terminators qui trainent parfois dans le registre
         std::erase(clean, L'\0');
@@ -99,17 +100,16 @@ namespace MigrationTool {
         }
         ScopedLocalFree scopedSid(pSid);
 
-        std::wstring nameBuf(256, L'\0');
-        auto cchName = static_cast<DWORD>(nameBuf.size());
-        std::wstring domainBuf(256, L'\0');
-        auto cchDomain = static_cast<DWORD>(domainBuf.size());
+        // Use stack arrays to avoid heap allocation for typical name sizes.
+        wchar_t nameBuf[256]{};
+        DWORD cchName = static_cast<DWORD>(std::size(nameBuf));
+        wchar_t domainBuf[256]{};
+        DWORD cchDomain = static_cast<DWORD>(std::size(domainBuf));
         SID_NAME_USE sidUse;
 
-        if (LookupAccountSidW(nullptr, pSid, nameBuf.data(), &cchName, domainBuf.data(), &cchDomain, &sidUse)) {
-            nameBuf.resize(cchName);
-            domainBuf.resize(cchDomain);
-            outName = nameBuf;
-            outDomain = domainBuf;
+        if (LookupAccountSidW(nullptr, pSid, nameBuf, &cchName, domainBuf, &cchDomain, &sidUse)) {
+            outName   = { nameBuf,   cchName   };
+            outDomain = { domainBuf, cchDomain };
             return true;
         }
 
@@ -136,19 +136,31 @@ namespace MigrationTool {
             return true;
         }
 
+        return false;
+    }
+
     // Helper: classify account as local or domain after SID resolution (S3776 extraction)
     static void ClassifyAccount(
         SessionInfo& info,
         const std::wstring& domain)
     {
-        std::array<wchar_t, MAX_COMPUTERNAME_LENGTH + 1> computerName{};
-        DWORD size = static_cast<DWORD>(computerName.size());
-        if (!GetComputerNameW(computerName.data(), &size)) {
+        // Cache computer name — it never changes within a process.
+        // Static local initialization is thread-safe since C++11.
+        static const std::wstring s_computerName = []() -> std::wstring {
+            std::array<wchar_t, MAX_COMPUTERNAME_LENGTH + 1> buf{};
+            DWORD size = static_cast<DWORD>(buf.size());
+            if (GetComputerNameW(buf.data(), &size)) {
+                return { buf.data(), size };
+            }
+            return {};
+        }();
+
+        if (s_computerName.empty()) {
             info.accountType  = L"LOCAL";
             info.isLocalAccount = true;
             return;
         }
-        if (_wcsicmp(domain.c_str(), computerName.data()) == 0 ||
+        if (_wcsicmp(domain.c_str(), s_computerName.c_str()) == 0 ||
             domain == L"NT AUTHORITY" || domain == L"BUILTIN") {
             info.accountType  = L"LOCAL";
             info.isLocalAccount = true;
@@ -158,128 +170,131 @@ namespace MigrationTool {
         }
     }
 
+    // ---- Helpers extracted from EnumerateProfiles to reduce cognitive complexity (S3776) ----
+
+    /// Read ProfileImagePath from an open profile registry key.
+    /// Returns the raw path string and its registry type, or empty on failure.
+    static std::wstring ReadProfileImagePath(HKEY hKeyProfile, DWORD& outType) {
+        std::wstring pathBuf(MAX_PATH, L'\0');
+        auto cbPath = static_cast<DWORD>(pathBuf.size() * sizeof(wchar_t));
+        outType = 0;
+
+        if (RegQueryValueExW(hKeyProfile, L"ProfileImagePath", nullptr, &outType,
+            reinterpret_cast<LPBYTE>(pathBuf.data()), &cbPath) != ERROR_SUCCESS) { // NOSONAR S3630
+            return {};
+        }
+
+        if (cbPath == 0 || cbPath >= MAX_PATH * sizeof(wchar_t)) {
+            return {};
+        }
+        pathBuf.resize(cbPath / sizeof(wchar_t));
+        while (!pathBuf.empty() && pathBuf.back() == L'\0') {
+            pathBuf.pop_back();
+        }
+        return pathBuf;
+    }
+
+    /// Expand environment variables (REG_EXPAND_SZ) and clean the path.
+    static std::wstring ExpandAndCleanPath(
+        const std::wstring& rawPath,
+        DWORD regType)
+    {
+        if (regType == REG_EXPAND_SZ) {
+            std::wstring expanded(MAX_PATH, L'\0');
+            DWORD len = ExpandEnvironmentStringsW(rawPath.c_str(), expanded.data(), MAX_PATH);
+            if (len != 0 && len <= MAX_PATH) {
+                expanded.resize(len > 0 ? len - 1 : 0);
+                return CleanPath(expanded);
+            }
+            return CleanPath(rawPath);
+        }
+        if (regType == REG_SZ) {
+            return CleanPath(rawPath);
+        }
+        return {};  // Unexpected type
+    }
+
+    /// Assign fallback username / domain when SID lookup failed.
+    static void AssignAccountFallback(SessionInfo& info) {
+        try {
+            info.username = fs::path(info.profilePath).filename().wstring();
+            if (info.username.empty()) {
+                info.username = L"UNKNOWN";
+            }
+        } catch (...) {
+            info.username = L"UNKNOWN";
+        }
+        info.domain        = L"UNKNOWN";
+        info.accountType   = L"UNKNOWN";
+        info.isLocalAccount = true;
+    }
+
+    // ---- End helpers ----
+
     std::vector<SessionInfo> SessionEnumerator::EnumerateProfiles() const {
         std::vector<SessionInfo> profiles;
         ScopedRegKey hKeyProfileList;
 
-        // 1. Ouvrir HKLM\...\ProfileList
         LONG lRes = RegOpenKeyExW(
             HKEY_LOCAL_MACHINE,
             L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
-            0,
-            KEY_READ,
-            hKeyProfileList.GetAddress()
-        );
+            0, KEY_READ, hKeyProfileList.GetAddress());
 
         if (lRes != ERROR_SUCCESS || !hKeyProfileList.IsValid()) {
             std::wcerr << L"[ERROR] Cannot open ProfileList key. Error: " << lRes << std::endl;
             return profiles;
         }
 
-        DWORD dwIndex = 0;
         static constexpr DWORD MAX_SUBKEY_NAME = 256;
-        WCHAR subKeyName[MAX_SUBKEY_NAME];
-        DWORD cchSubKey;
+        std::array<wchar_t, MAX_SUBKEY_NAME> subKeyName{};
+        DWORD cchSubKey = 0;
         int internalIdCounter = 1;
 
-        // 2. Itérer sur les SIDs
-        while (true) {
+        for (DWORD dwIndex = 0; ; ++dwIndex) {
             cchSubKey = MAX_SUBKEY_NAME;
-            ZeroMemory(subKeyName, sizeof(subKeyName));
+            subKeyName.fill(L'\0');
 
-            lRes = RegEnumKeyExW(static_cast<HKEY>(hKeyProfileList), dwIndex++, subKeyName, &cchSubKey, nullptr, nullptr, nullptr, nullptr);
+            lRes = RegEnumKeyExW(
+                static_cast<HKEY>(hKeyProfileList), dwIndex,
+                subKeyName.data(), &cchSubKey,
+                nullptr, nullptr, nullptr, nullptr);
 
-            if (lRes == ERROR_NO_MORE_ITEMS) break;
-            if (lRes != ERROR_SUCCESS) continue;
+            if (lRes == ERROR_NO_MORE_ITEMS) { break; }
+            if (lRes != ERROR_SUCCESS) { continue; }
 
-            std::wstring sidStr = subKeyName.data();
+            std::wstring sidStr(subKeyName.data(), cchSubKey);
+            if (sidStr.length() < 10 || !sidStr.starts_with(L"S-1-5-21-")) { continue; }
 
-            // Basic filtering: User accounts typically start with S-1-5-21-
-            if (sidStr.length() < 10 || !sidStr.starts_with(L"S-1-5-21-")) continue;
-
-            // Ouvrir la sous-clé du profil
             ScopedRegKey hKeyProfile;
-            if (RegOpenKeyExW(static_cast<HKEY>(hKeyProfileList), subKeyName, 0, KEY_READ, hKeyProfile.GetAddress()) != ERROR_SUCCESS) {
+            if (RegOpenKeyExW(static_cast<HKEY>(hKeyProfileList), subKeyName.data(),
+                              0, KEY_READ, hKeyProfile.GetAddress()) != ERROR_SUCCESS
+                || !hKeyProfile.IsValid()) {
                 continue;
             }
 
-            if (!hKeyProfile.IsValid()) {
-                continue;
-            }
-
-            std::wstring pathBuf(MAX_PATH, L'\0');
-            auto cbPath = static_cast<DWORD>(pathBuf.size() * sizeof(wchar_t));
-            DWORD type = 0;
-
-            // Lire ProfileImagePath
-            if (RegQueryValueExW(static_cast<HKEY>(hKeyProfile), L"ProfileImagePath", nullptr, &type,
-                reinterpret_cast<LPBYTE>(pathBuf.data()), &cbPath) != ERROR_SUCCESS) { // NOSONAR S3630
-                continue;
-            }
-
-            // CRITICAL FIX: Check if buffer size is valid
-            if (cbPath == 0 || cbPath >= MAX_PATH * sizeof(wchar_t)) {
-                continue;
-            }
-            pathBuf.resize(cbPath / sizeof(wchar_t));
-            while (!pathBuf.empty() && pathBuf.back() == L'\0') pathBuf.pop_back();
+            DWORD regType = 0;
+            std::wstring rawPath = ReadProfileImagePath(static_cast<HKEY>(hKeyProfile), regType);
+            if (rawPath.empty()) { continue; }
 
             SessionInfo info;
             info.id  = internalIdCounter++;
             info.sid = sidStr;
+            info.profilePath = ExpandAndCleanPath(rawPath, regType);
 
-            // Gérer les chemins avec variables d'environnement (%SystemDrive%)
-            std::wstring expandedPath(MAX_PATH, L'\0');
-            if (type == REG_EXPAND_SZ) {
-                DWORD expandResult = ExpandEnvironmentStringsW(pathBuf.c_str(), expandedPath.data(), MAX_PATH);
-                if (expandResult == 0 || expandResult > MAX_PATH) {
-                    // Expansion failed, use original
-                    info.profilePath = CleanPath(pathBuf);
-                }
-                else {
-                    expandedPath.resize(expandResult > 0 ? expandResult - 1 : 0);
-                    info.profilePath = CleanPath(expandedPath);
-                }
-            }
-            else if (type == REG_SZ) {
-                info.profilePath = CleanPath(pathBuf);
-            }
-            else {
-                // Unexpected type
-                continue;
-            }
-
-            // Validate path is not empty after cleaning
-            if (info.profilePath.empty()) {
-                continue;
-            }
-
-            if (info.profilePath.empty() || IsSystemProfile(info.sid, info.profilePath)) continue;
+            if (info.profilePath.empty() || IsSystemProfile(info.sid, info.profilePath)) { continue; }
 
             try {
-                if (!fs::exists(info.profilePath)) continue;
+                if (!fs::exists(info.profilePath)) { continue; }
             } catch (const fs::filesystem_error&) {
                 continue;
             }
 
-            // Résoudre le nom d'utilisateur et le domaine via le SID
             if (ResolveAccountFromSid(info.sid, info.username, info.domain)) {
                 ClassifyAccount(info, info.domain);
             } else {
-                // Fallback: déduire du chemin
-                try {
-                    info.username = fs::path(info.profilePath).filename().wstring();
-                    if (info.username.empty()) info.username = L"UNKNOWN";
-                } catch (...) {
-                    info.username = L"UNKNOWN";
-                }
-                info.domain       = L"UNKNOWN";
-                info.accountType  = L"UNKNOWN";
-                info.isLocalAccount = true;
+                AssignAccountFallback(info);
             }
-
-            // Skip if username is still empty after all attempts
-            if (info.username.empty() || info.username == L"UNKNOWN") continue;
+            if (info.username.empty() || info.username == L"UNKNOWN") { continue; }
 
             profiles.emplace_back(std::move(info));
         }
@@ -363,4 +378,4 @@ namespace MigrationTool {
         return false;
     }
 
-} // namespace MigrationTool} // namespace MigrationTool
+} // namespace MigrationTool

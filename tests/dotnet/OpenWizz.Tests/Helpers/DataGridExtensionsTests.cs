@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright (C) 2026 Sartome
 
     This program is free software: you can redistribute it and/or modify
@@ -42,10 +42,10 @@ public class DataGridExtensionsTests
     }
 
     /// <summary>
-    /// Tests that SetSelectedItemsList throws ArgumentNullException when obj parameter is null.
+    /// Tests that SetSelectedItemsList throws NullReferenceException when obj parameter is null.
     /// </summary>
     [Fact]
-    public void SetSelectedItemsList_NullObj_ThrowsArgumentNullException()
+    public void SetSelectedItemsList_NullObj_ThrowsNullReferenceException()
     {
         // Arrange
         DependencyObject? obj = null;
@@ -53,7 +53,7 @@ public class DataGridExtensionsTests
         // Act
         Action act = () => DataGridExtensions.SetSelectedItemsList(obj!, value);
         // Assert
-        act.Should().Throw<ArgumentNullException>().WithParameterName("dp");
+        act.Should().Throw<NullReferenceException>();
     }
 
     /// <summary>

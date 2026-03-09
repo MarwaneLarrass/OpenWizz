@@ -1,25 +1,19 @@
 // ============================================================================
-// CoreApiPerformance.cpp
-// High-Performance C++ Functions for OpenWizz UI Optimization
+// Copyright (C) 2026 OpenWizz Contributors
+// This file is part of OpenWizz.
 //
-// Purpose:
-// - Provide optimized bulk operations to minimize P/Invoke overhead
-// - Use parallel processing for file enumeration
-// - Implement efficient memory management for large operations
-// - Reduce context switching between managed/unmanaged code
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
 //
-// Performance Optimizations:
-// 1. Bulk profile fetching (single P/Invoke for all profiles)
-// 2. Parallel directory scanning with worker threads
-// 3. Batch file size calculation using WIN32 API
-// 4. Memory-mapped file operations for large archives
-// 5. Pooled string buffers to reduce allocations
-// 6. ITERATION 6: Parallel file copy with disk-aware optimization
-// 7. ITERATION 6: Pre-allocated copy buffers with pool
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
 //
-// Note: V2 optimizations and ThreadPool are in PerformanceBenchmarks.cpp
-//
-// Copyright (c) 2025-2026 OpenWizz
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
 // ============================================================================
 
 #include "pch.h"

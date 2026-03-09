@@ -2,6 +2,22 @@
 // ProfileManager.cpp - User Profile Migration Manager
 // OpenWizz Profile Migration Tool
 //
+// Copyright (C) 2026 OpenWizz Contributors
+// This file is part of OpenWizz.
+//
+// OpenWizz is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// OpenWizz is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY, without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with OpenWizz.  If not, see <https://www.gnu.org/licenses/>.
+//
 // Helper functions have been extracted to ProfileHelpers.cpp for better
 // organization and reduced file size.
 // ============================================================================
@@ -1495,21 +1511,55 @@ namespace MigrationTool {
                 OwLog::Success(L"Profile access verified", L"Import");
             }
 
-            // ================================================================
+             // ================================================================
             // STEP 9: GENERATE MIGRATION REPORT (NEW)
             // ================================================================
             ReportProgress(98, L"Generating migration report...");
-            
+
+            // CRITICAL FIX: Reset ProfileList State to 0 now that NTUSER.DAT
+            // and all profile files are in place.
+            //
+            // Two problems are solved here:
+            //
+            // 1. Windows ProfSvc overwrites State to 0x8000 ("temporary profile")
+            //    during account creation (step 2.5) because no NTUSER.DAT exists
+            //    yet at that point.  If we leave State=0x8000, Windows ignores the
+            //    migrated profile on every login and creates a fresh temporary one.
+            //
+            // 2. If the user logged in while a previous import attempt was in
+            //    progress (or if a prior failed import left the profile half-built),
+            //    ProfSvc renames the {SID} key to {SID}.bak and sets State=0x8000.
+            //    Subsequent logins find no bare {SID} entry and create a temp
+            //    profile.  We clean those stale .bak entries before re-registering.
+            if (!importResult.targetSid.empty()) {
+                // Remove any stale {SID}.bak or other conflicting entries that
+                // point to the same profile folder before we write the clean entry.
+                CleanupConflictingProfileEntries(
+                    importResult.targetSid,
+                    profilePath.wstring());
+
+                if (RegisterProfileInRegistry(targetUser, importResult.targetSid, profilePath.wstring())) {
+                    OwLog::Success(L"Profile state reset (State=0) - Windows will use migrated profile on next login", L"Import");
+                } else {
+                    OwLog::Warn(L"Could not reset profile state - user may get a temporary profile on first login", L"Import");
+                    importResult.warnings.emplace_back(L"Profile state reset failed - login may create a temporary profile");
+                }
+            }
+
+            // Mark import as successful before generating the report so the
+            // report file reflects the real outcome.
+            importResult.success = true;
+
             // Copy password info from user creation result
             importResult.passwordWasReset = userResult.passwordReset;
             importResult.defaultPasswordUsed = userResult.passwordUsed;
             importResult.passwordExpireSet = userResult.mustChangePassword;
-            
+
             // Populate skipped data info from manifest
             importResult.originalProfileSize = manifest.integrity.originalProfileSize;
             importResult.skippedSize = manifest.integrity.skipped.totalSkippedSize;
             importResult.skippedExplanation = manifest.integrity.GetSizeDifferenceExplanation();
-            
+
             // Generate the report
             MigrationReport report = MigrationReportGenerator::CreateImportReport(
                 manifest, importResult, profilePath.wstring());
@@ -1555,9 +1605,7 @@ namespace MigrationTool {
                 OwLog::Info(std::format(L"Note: {} MB were intentionally skipped (cache/temp files)",
                     importResult.skippedSize / 1024 / 1024), L"Import");
             }
-            
-            importResult.success = true;
-            
+
             // ================================================================
             // CRITICAL: Return password info ONLY if temp password was used
             // This happens when password policy rejects empty password AND

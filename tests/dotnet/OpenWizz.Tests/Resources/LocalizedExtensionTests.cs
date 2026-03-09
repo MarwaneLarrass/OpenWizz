@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright (C) 2026 Sartome
 
     This program is free software: you can redistribute it and/or modify
@@ -461,7 +461,7 @@ namespace OpenWizz.UI.Resources.UnitTests
             var serviceProvider = Substitute.For<IServiceProvider>();
             var provideValueTarget = Substitute.For<IProvideValueTarget>();
             provideValueTarget.TargetObject.Returns((object?)null);
-            provideValueTarget.TargetProperty.Returns(Substitute.For<DependencyProperty>());
+            provideValueTarget.TargetProperty.Returns(System.Windows.Controls.TextBlock.TextProperty);
             serviceProvider.GetService(typeof(IProvideValueTarget)).Returns(provideValueTarget);
 
             // Act
@@ -503,7 +503,7 @@ namespace OpenWizz.UI.Resources.UnitTests
             var serviceProvider = Substitute.For<IServiceProvider>();
             var provideValueTarget = Substitute.For<IProvideValueTarget>();
             provideValueTarget.TargetObject.Returns(new object());
-            provideValueTarget.TargetProperty.Returns(Substitute.For<DependencyProperty>());
+            provideValueTarget.TargetProperty.Returns(System.Windows.Controls.TextBlock.TextProperty);
             serviceProvider.GetService(typeof(IProvideValueTarget)).Returns(provideValueTarget);
 
             // Act
@@ -758,30 +758,16 @@ namespace OpenWizz.UI.Resources.UnitTests
         /// <summary>
         /// Tests that the Localized constructor handles strings with only a key (no module)
         /// and sets Module to null and Key to the entire input.
+        /// Also covers edge cases where dot is at invalid positions (start, end, or alone).
         /// </summary>
         [Theory]
         [InlineData("JustAKey")]
         [InlineData("AnotherKeyWithoutModule")]
         [InlineData("Key_With_Underscores")]
-        public void Localized_KeyWithoutModule_SetsKeyAndModuleIsNull(string fullKey)
-        {
-            // Arrange & Act
-            var sut = new Localized(fullKey);
-
-            // Assert
-            sut.Module.Should().BeNull();
-            sut.Key.Should().Be(fullKey);
-        }
-
-        /// <summary>
-        /// Tests that the Localized constructor handles edge case where dot is at invalid positions
-        /// (start or end) and treats the entire string as the key.
-        /// </summary>
-        [Theory]
         [InlineData(".")]
         [InlineData(".StartWithDot")]
         [InlineData("EndWithDot.")]
-        public void Localized_DotAtInvalidPosition_TreatsEntireStringAsKey(string fullKey)
+        public void Localized_KeyWithoutModule_SetsKeyAndModuleIsNull(string fullKey)
         {
             // Arrange & Act
             var sut = new Localized(fullKey);
