@@ -390,3 +390,4 @@ _*.ps1
 # Notes:
 # - User-specific/IDE files are still ignored (eg. *.user, .vs/, .vscode/)
 # - Build outputs (bin/ obj/) are ignored.
+*.txt
