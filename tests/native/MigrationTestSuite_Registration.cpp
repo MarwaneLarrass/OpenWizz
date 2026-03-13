@@ -47,6 +47,71 @@ namespace MigrationTool::Tests {
     TestResult Test_Integrity_AppDataACL();
     TestResult Test_Integrity_NoProfileTemp();
 
+    // -- Compression (Block-based) --
+    TestResult Test_Zstd_BlockParallelCompression();
+    TestResult Test_Zstd_HugeBlockSize();
+
+    // -- CompressionEngine types --
+    TestResult Test_CompressionEngine_DefaultOptions();
+    TestResult Test_CompressionEngine_ResultFactory_Success();
+    TestResult Test_CompressionEngine_ResultFactory_Failed();
+    TestResult Test_CompressionEngine_ArchiveEntry_Defaults();
+    TestResult Test_CompressionEngine_Progress_Defaults();
+    TestResult Test_CompressionEngine_ResultFactory_ZeroRatio();
+
+    // -- ArchiveValidation & ArchiveVerification --
+    TestResult Test_ArchiveValidation_DetectFormat_WizzZst();
+    TestResult Test_ArchiveValidation_DetectFormat_Zst();
+    TestResult Test_ArchiveValidation_DetectFormat_UnknownFallback();
+    TestResult Test_ArchiveValidation_Integrity_NonExistent();
+    TestResult Test_ArchiveValidation_Integrity_Directory();
+    TestResult Test_ArchiveVerifier_HasErrors_Logic();
+    TestResult Test_ArchiveVerifier_DefaultResult();
+    TestResult Test_ArchiveVerifier_FileVerifyResult_Defaults();
+
+    // -- AsyncCopyEngine & AsyncFileOperations --
+    TestResult Test_AsyncCopy_IoConstants();
+    TestResult Test_AsyncCopy_EngineOptions_Defaults();
+    TestResult Test_AsyncCopy_Result_Defaults();
+    TestResult Test_AsyncCopy_Progress_Defaults();
+    TestResult Test_AsyncFileOps_Progress_Defaults();
+    TestResult Test_AsyncFileOps_Result_Defaults();
+    TestResult Test_AsyncCopy_AlignedBuffer_Math();
+    TestResult Test_AsyncCopy_AlignedBuffer_Lifecycle();
+
+    // -- ProfileSizeCalculator & SessionEnumerator --
+    TestResult Test_ProfileSizeCalculator_ResultFactory();
+    TestResult Test_ProfileSizeCalculator_DefaultOptions();
+    TestResult Test_ProfileSizeCalculator_EmptyDir();
+    TestResult Test_ProfileSizeCalculator_KnownFiles();
+    TestResult Test_ProfileSizeCalculator_NonExistentPath();
+    TestResult Test_SessionEnumerator_SessionInfoDefaults();
+    TestResult Test_SessionEnumerator_EnumerateProfiles();
+    TestResult Test_SessionEnumerator_EnumerateActiveSessions();
+
+    // -- ParallelOperations --
+    TestResult Test_ParallelOps_OperationDefaults();
+    TestResult Test_ParallelOps_QueueStatsDefaults();
+    TestResult Test_ParallelOps_ConfigDefaults();
+    TestResult Test_ParallelOps_Manager_Lifecycle();
+
+    // -- ConflictResolution --
+    TestResult Test_ConflictResolution_FileConflictHelpers();
+    TestResult Test_ConflictResolution_ResolutionResultDefaults();
+    TestResult Test_ConflictResolution_ScanNoConflicts();
+    TestResult Test_ConflictResolution_ScanDetectsConflict();
+
+    // -- IncrementalBackup --
+    TestResult Test_IncrementalBackup_GenerateBackupId_Unique();
+    TestResult Test_IncrementalBackup_BackupManifest_InMemory();
+    TestResult Test_IncrementalBackup_DiffResult_Arithmetic();
+
+    // -- LogonSession (dry run) --
+    TestResult Test_LogonSession_NoStaleBackKeys();
+    TestResult Test_LogonSession_LoadUserProfile_DryRun();
+    TestResult Test_LogonSession_WrongPassword_Rejected();
+    TestResult Test_LogonSession_ProfileImagePath_Coherence();
+
     // =========================================================================
     // Test Registration
     // =========================================================================
@@ -943,6 +1008,418 @@ namespace MigrationTool::Tests {
             nullptr, nullptr,
             {L"integrity", L"profiletemp", L"bak"},
             true
+        });
+
+        // =====================================================================
+        // Zstd Block-Based Compression (nouveaux)
+        // =====================================================================
+
+        RegisterTest({
+            L"Zstd_BlockParallelCompression",
+            L"Parallel block compress with CompressBlocks() - 8 MB, 1 MB blocks",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_Zstd_BlockParallelCompression(); },
+            nullptr, nullptr, {L"compression", L"zstd", L"parallel"}, true
+        });
+
+        RegisterTest({
+            L"Zstd_HugeBlockSize",
+            L"Block size larger than input should produce exactly one block",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_Zstd_HugeBlockSize(); },
+            nullptr, nullptr, {L"compression", L"zstd", L"edge"}, true
+        });
+
+        // =====================================================================
+        // CompressionEngine types
+        // =====================================================================
+
+        RegisterTest({
+            L"CompressionEngine_DefaultOptions",
+            L"CompressionOptions default field values match documented spec",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_CompressionEngine_DefaultOptions(); },
+            nullptr, nullptr, {L"compression", L"engine", L"options"}, true
+        });
+
+        RegisterTest({
+            L"CompressionEngine_ResultFactory_Success",
+            L"CompressionResult::Success() fills all fields correctly",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_CompressionEngine_ResultFactory_Success(); },
+            nullptr, nullptr, {L"compression", L"engine", L"factory"}, true
+        });
+
+        RegisterTest({
+            L"CompressionEngine_ResultFactory_Failed",
+            L"CompressionResult::Failed() fills errorMessage and sets success=false",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_CompressionEngine_ResultFactory_Failed(); },
+            nullptr, nullptr, {L"compression", L"engine", L"factory"}, true
+        });
+
+        RegisterTest({
+            L"CompressionEngine_ArchiveEntry_Defaults",
+            L"ArchiveEntry zero-initialises sizes and flags correctly",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_CompressionEngine_ArchiveEntry_Defaults(); },
+            nullptr, nullptr, {L"compression", L"engine"}, true
+        });
+
+        RegisterTest({
+            L"CompressionEngine_Progress_Defaults",
+            L"CompressionProgress zero-initialises counters correctly",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_CompressionEngine_Progress_Defaults(); },
+            nullptr, nullptr, {L"compression", L"engine"}, true
+        });
+
+        RegisterTest({
+            L"CompressionEngine_ResultFactory_ZeroRatio",
+            L"CompressionResult::Success() with origSize=0 does not divide by zero",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_CompressionEngine_ResultFactory_ZeroRatio(); },
+            nullptr, nullptr, {L"compression", L"engine", L"edge"}, true
+        });
+
+        // =====================================================================
+        // ArchiveValidation & ArchiveVerification
+        // =====================================================================
+
+        RegisterTest({
+            L"ArchiveValidation_DetectFormat_WizzZst",
+            L"DetectArchiveFormat returns WizzSecure for .wizz.zst extension",
+            TestCategory::Unit, TestSeverity::Critical,
+            []() { return Test_ArchiveValidation_DetectFormat_WizzZst(); },
+            nullptr, nullptr, {L"archive", L"validation", L"format"}, true
+        });
+
+        RegisterTest({
+            L"ArchiveValidation_DetectFormat_Zst",
+            L"DetectArchiveFormat returns WizzSecure for plain .zst extension",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ArchiveValidation_DetectFormat_Zst(); },
+            nullptr, nullptr, {L"archive", L"validation", L"format"}, true
+        });
+
+        RegisterTest({
+            L"ArchiveValidation_DetectFormat_UnknownFallback",
+            L"DetectArchiveFormat defaults to WizzFolder for unknown extensions",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ArchiveValidation_DetectFormat_UnknownFallback(); },
+            nullptr, nullptr, {L"archive", L"validation", L"format", L"edge"}, true
+        });
+
+        RegisterTest({
+            L"ArchiveValidation_Integrity_NonExistent",
+            L"ValidateArchiveIntegrity returns false for non-existent path",
+            TestCategory::Unit, TestSeverity::Critical,
+            []() { return Test_ArchiveValidation_Integrity_NonExistent(); },
+            nullptr, nullptr, {L"archive", L"validation", L"integrity"}, true
+        });
+
+        RegisterTest({
+            L"ArchiveValidation_Integrity_Directory",
+            L"ValidateArchiveIntegrity returns true for a real directory (.wizz folder)",
+            TestCategory::Unit, TestSeverity::Critical,
+            []() { return Test_ArchiveValidation_Integrity_Directory(); },
+            nullptr, nullptr, {L"archive", L"validation", L"integrity"}, true
+        });
+
+        RegisterTest({
+            L"ArchiveVerifier_HasErrors_Logic",
+            L"ArchiveVerifyResult::HasErrors() and ErrorCount() logic verification",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ArchiveVerifier_HasErrors_Logic(); },
+            nullptr, nullptr, {L"archive", L"verifier", L"logic"}, true
+        });
+
+        RegisterTest({
+            L"ArchiveVerifier_DefaultResult",
+            L"ArchiveVerifyResult default-constructs with all counters at zero",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_ArchiveVerifier_DefaultResult(); },
+            nullptr, nullptr, {L"archive", L"verifier"}, true
+        });
+
+        RegisterTest({
+            L"ArchiveVerifier_FileVerifyResult_Defaults",
+            L"FileVerifyResult default status is OK and sizes are zero",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_ArchiveVerifier_FileVerifyResult_Defaults(); },
+            nullptr, nullptr, {L"archive", L"verifier"}, true
+        });
+
+        // =====================================================================
+        // AsyncCopyEngine & AsyncFileOperations
+        // =====================================================================
+
+        RegisterTest({
+            L"AsyncCopy_IoConstants",
+            L"IoConstants buffer sizes are within expected IOCP-safe ranges",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_AsyncCopy_IoConstants(); },
+            nullptr, nullptr, {L"async", L"copy", L"constants"}, true
+        });
+
+        RegisterTest({
+            L"AsyncCopy_EngineOptions_Defaults",
+            L"AsyncCopyEngineOptions default values match documented spec",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_AsyncCopy_EngineOptions_Defaults(); },
+            nullptr, nullptr, {L"async", L"copy", L"options"}, true
+        });
+
+        RegisterTest({
+            L"AsyncCopy_Result_Defaults",
+            L"AsyncCopyResult zero-initialises all counters",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_AsyncCopy_Result_Defaults(); },
+            nullptr, nullptr, {L"async", L"copy"}, true
+        });
+
+        RegisterTest({
+            L"AsyncCopy_Progress_Defaults",
+            L"AsyncCopyProgress default values are safe for UI binding",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_AsyncCopy_Progress_Defaults(); },
+            nullptr, nullptr, {L"async", L"copy", L"progress"}, true
+        });
+
+        RegisterTest({
+            L"AsyncFileOps_Progress_Defaults",
+            L"FileOperationProgress default values are safe for UI binding",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_AsyncFileOps_Progress_Defaults(); },
+            nullptr, nullptr, {L"async", L"fileops", L"progress"}, true
+        });
+
+        RegisterTest({
+            L"AsyncFileOps_Result_Defaults",
+            L"FileOperationResult zero-initialises correctly",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_AsyncFileOps_Result_Defaults(); },
+            nullptr, nullptr, {L"async", L"fileops"}, true
+        });
+
+        RegisterTest({
+            L"AsyncCopy_AlignedBuffer_Math",
+            L"AlignedBuffer::AlignUp and IsAligned constexpr math",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_AsyncCopy_AlignedBuffer_Math(); },
+            nullptr, nullptr, {L"async", L"copy", L"buffer", L"alignment"}, true
+        });
+
+        RegisterTest({
+            L"AsyncCopy_AlignedBuffer_Lifecycle",
+            L"AlignedBuffer Allocate / SetSize / Free lifecycle (heap only)",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_AsyncCopy_AlignedBuffer_Lifecycle(); },
+            nullptr, nullptr, {L"async", L"copy", L"buffer"}, true
+        });
+
+        // =====================================================================
+        // ProfileSizeCalculator & SessionEnumerator
+        // =====================================================================
+
+        RegisterTest({
+            L"ProfileSizeCalculator_ResultFactory",
+            L"ProfileSizeResult::Success() and ::Failed() factory correctness",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ProfileSizeCalculator_ResultFactory(); },
+            nullptr, nullptr, {L"profile", L"size", L"factory"}, true
+        });
+
+        RegisterTest({
+            L"ProfileSizeCalculator_DefaultOptions",
+            L"SizeCalculationOptions defaults are safe for profile scanning",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ProfileSizeCalculator_DefaultOptions(); },
+            nullptr, nullptr, {L"profile", L"size", L"options"}, true
+        });
+
+        RegisterTest({
+            L"ProfileSizeCalculator_EmptyDir",
+            L"CalculateDirectorySize returns 0 bytes for a freshly created empty dir",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ProfileSizeCalculator_EmptyDir(); },
+            nullptr, nullptr, {L"profile", L"size", L"filesystem"}, true
+        });
+
+        RegisterTest({
+            L"ProfileSizeCalculator_KnownFiles",
+            L"CalculateDirectorySize reports correct count for 3 known files",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ProfileSizeCalculator_KnownFiles(); },
+            nullptr, nullptr, {L"profile", L"size", L"filesystem"}, true
+        });
+
+        RegisterTest({
+            L"ProfileSizeCalculator_NonExistentPath",
+            L"CalculateDirectorySize fails gracefully for non-existent path",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ProfileSizeCalculator_NonExistentPath(); },
+            nullptr, nullptr, {L"profile", L"size", L"edge"}, true
+        });
+
+        RegisterTest({
+            L"SessionEnumerator_SessionInfoDefaults",
+            L"SessionInfo struct zero-initialises fields correctly",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_SessionEnumerator_SessionInfoDefaults(); },
+            nullptr, nullptr, {L"session", L"enumerator"}, true
+        });
+
+        RegisterTest({
+            L"SessionEnumerator_EnumerateProfiles",
+            L"EnumerateProfiles reads registry ProfileList without modification",
+            TestCategory::Integration, TestSeverity::Major,
+            []() { return Test_SessionEnumerator_EnumerateProfiles(); },
+            nullptr, nullptr, {L"session", L"enumerator", L"registry"}, true
+        });
+
+        RegisterTest({
+            L"SessionEnumerator_EnumerateActiveSessions",
+            L"EnumerateActiveSessions reads WTS without modification (read-only)",
+            TestCategory::Integration, TestSeverity::Minor,
+            []() { return Test_SessionEnumerator_EnumerateActiveSessions(); },
+            nullptr, nullptr, {L"session", L"enumerator", L"wts"}, true
+        });
+
+        // =====================================================================
+        // ParallelOperations
+        // =====================================================================
+
+        RegisterTest({
+            L"ParallelOps_OperationDefaults",
+            L"ParallelOperation default fields and priority operator<",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ParallelOps_OperationDefaults(); },
+            nullptr, nullptr, {L"parallel", L"ops"}, true
+        });
+
+        RegisterTest({
+            L"ParallelOps_QueueStatsDefaults",
+            L"QueueStats zero-initialises all counters",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_ParallelOps_QueueStatsDefaults(); },
+            nullptr, nullptr, {L"parallel", L"ops", L"stats"}, true
+        });
+
+        RegisterTest({
+            L"ParallelOps_ConfigDefaults",
+            L"ParallelConfig default values match documented spec",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ParallelOps_ConfigDefaults(); },
+            nullptr, nullptr, {L"parallel", L"ops", L"config"}, true
+        });
+
+        RegisterTest({
+            L"ParallelOps_Manager_Lifecycle",
+            L"ParallelOperationsManager Init / GetStats / Shutdown lifecycle (no real ops)",
+            TestCategory::Integration, TestSeverity::Major,
+            []() { return Test_ParallelOps_Manager_Lifecycle(); },
+            nullptr, nullptr, {L"parallel", L"ops", L"manager"}, true
+        });
+
+        // =====================================================================
+        // ConflictResolution
+        // =====================================================================
+
+        RegisterTest({
+            L"ConflictResolution_FileConflictHelpers",
+            L"FileConflict::IsSourceNewer, IsSourceLarger, IsSameSize helpers",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_ConflictResolution_FileConflictHelpers(); },
+            nullptr, nullptr, {L"conflict", L"resolution"}, true
+        });
+
+        RegisterTest({
+            L"ConflictResolution_ResolutionResultDefaults",
+            L"ConflictResolutionResult zero-initialises all counters",
+            TestCategory::Unit, TestSeverity::Minor,
+            []() { return Test_ConflictResolution_ResolutionResultDefaults(); },
+            nullptr, nullptr, {L"conflict", L"resolution"}, true
+        });
+
+        RegisterTest({
+            L"ConflictResolution_ScanNoConflicts",
+            L"ConflictResolver::ScanForConflicts on disjoint dirs returns 0 conflicts",
+            TestCategory::Integration, TestSeverity::Major,
+            []() { return Test_ConflictResolution_ScanNoConflicts(); },
+            nullptr, nullptr, {L"conflict", L"resolution", L"scan"}, true
+        });
+
+        RegisterTest({
+            L"ConflictResolution_ScanDetectsConflict",
+            L"ConflictResolver detects a conflict when the same file exists in both dirs",
+            TestCategory::Integration, TestSeverity::Major,
+            []() { return Test_ConflictResolution_ScanDetectsConflict(); },
+            nullptr, nullptr, {L"conflict", L"resolution", L"scan"}, true
+        });
+
+        // =====================================================================
+        // IncrementalBackup
+        // =====================================================================
+
+        RegisterTest({
+            L"IncrementalBackup_GenerateBackupId_Unique",
+            L"GenerateBackupId returns non-empty unique IDs across 10 calls",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_IncrementalBackup_GenerateBackupId_Unique(); },
+            nullptr, nullptr, {L"incremental", L"backup", L"id"}, true
+        });
+
+        RegisterTest({
+            L"IncrementalBackup_BackupManifest_InMemory",
+            L"BackupManifest AddEntry / HasFile / GetEntry in-memory (no disk I/O)",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_IncrementalBackup_BackupManifest_InMemory(); },
+            nullptr, nullptr, {L"incremental", L"backup", L"manifest"}, true
+        });
+
+        RegisterTest({
+            L"IncrementalBackup_DiffResult_Arithmetic",
+            L"DiffResult::TotalChanges() and DeltaBytes() arithmetic",
+            TestCategory::Unit, TestSeverity::Major,
+            []() { return Test_IncrementalBackup_DiffResult_Arithmetic(); },
+            nullptr, nullptr, {L"incremental", L"backup", L"diff"}, true
+        });
+
+        // =====================================================================
+        // LogonSession (Dry Run)
+        // =====================================================================
+
+        RegisterTest({
+            L"LogonSession_NoStaleBackKeys",
+            L"ProfileList ne contient aucune cle SID.bak orpheline (root cause profil temporaire)",
+            TestCategory::Security, TestSeverity::Critical,
+            []() { return Test_LogonSession_NoStaleBackKeys(); },
+            nullptr, nullptr, {L"logon", L"session", L"registry", L"profilelist"}, true
+        });
+
+        RegisterTest({
+            L"LogonSession_LoadUserProfile_DryRun",
+            L"LogonUser + LoadUserProfile : verifie que le chemin charge n est pas TEMP (necessite Admin)",
+            TestCategory::Security, TestSeverity::Critical,
+            []() { return Test_LogonSession_LoadUserProfile_DryRun(); },
+            nullptr, nullptr, {L"logon", L"session", L"profile", L"dryrun"}, true
+        });
+
+        RegisterTest({
+            L"LogonSession_WrongPassword_Rejected",
+            L"LogonUser rejette un mauvais mot de passe (ERROR_LOGON_FAILURE)",
+            TestCategory::Security, TestSeverity::Critical,
+            []() { return Test_LogonSession_WrongPassword_Rejected(); },
+            nullptr, nullptr, {L"logon", L"session", L"security"}, true
+        });
+
+        RegisterTest({
+            L"LogonSession_ProfileImagePath_Coherence",
+            L"Chaque ProfileImagePath dans le registre correspond a un dossier existant sur disque",
+            TestCategory::Security, TestSeverity::Major,
+            []() { return Test_LogonSession_ProfileImagePath_Coherence(); },
+            nullptr, nullptr, {L"logon", L"session", L"registry", L"coherence"}, true
         });
 
         OwLog::Info(std::format(L"Registered {} tests", m_registeredTests.size()), L"TestSuite");

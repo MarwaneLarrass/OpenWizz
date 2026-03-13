@@ -72,31 +72,38 @@ namespace MigrationTool {
     // =========================================================================
 
     void LogInfoInternal(const std::wstring& msg) {
-        std::wcout << LOG_PREFIX_INFO << L" " << msg << std::endl;
+        // Only write to console if NOT running in a test harness.
+        // Concurrent wcout writes from worker threads vs. main thread
+        // cause pipe deadlocks when stdout is redirected.
         if (OpLogger::IsInitialized()) {
             OpLogger::Compression()->Info(msg, L"Compression");
+        } else {
+            std::wcout << LOG_PREFIX_INFO << L" " << msg << std::endl;
         }
     }
 
     void LogWarningInternal(const std::wstring& msg) {
-        std::wcout << LOG_PREFIX_WARNING << L" " << msg << std::endl;
         if (OpLogger::IsInitialized()) {
             OpLogger::Compression()->Warn(msg, L"Compression");
+        } else {
+            std::wcout << LOG_PREFIX_WARNING << L" " << msg << std::endl;
         }
     }
 
     void LogErrorInternal(const std::wstring& msg) {
-        std::wcerr << LOG_PREFIX_ERROR << L" " << msg << std::endl;
         if (OpLogger::IsInitialized()) {
             OpLogger::Compression()->Error(msg, L"Compression");
+        } else {
+            std::wcerr << LOG_PREFIX_ERROR << L" " << msg << std::endl;
         }
     }
 
     void LogVerbose(const std::wstring& msg, bool verbose) {
         if (verbose) {
-            std::wcout << std::format(L"{} [VERBOSE] {}", LOG_PREFIX_INFO, msg) << std::endl;
             if (OpLogger::IsInitialized()) {
                 OpLogger::Compression()->Debug(msg, L"Compression");
+            } else {
+                std::wcout << std::format(L"{} [VERBOSE] {}", LOG_PREFIX_INFO, msg) << std::endl;
             }
         }
     }

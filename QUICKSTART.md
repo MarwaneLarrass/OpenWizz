@@ -7,8 +7,8 @@
 git clone https://github.com/Sartome/OpenWizz
 cd OpenWizz
 
-# 2. Run setup (installs vcpkg, zstd, and builds)
-.\setup-build.ps1
+# 2. Run setup (installs vcpkg, MSBuild integration, NuGet packages)
+.\setup.ps1
 
 # 3. Open in Visual Studio
 OpenWizz.sln
@@ -62,22 +62,23 @@ Get-Item "ui\bin\Debug\net10.0-windows10.0.17763.0\win-x64\OpenWizz.dll"
 
 ```
 OpenWizz/
-├── lib/                  # Core static library (.lib)
-├── dll/                  # Native DLL project
-├── ui/                   # .NET 10 UI application
-├── main/                 # Source files
-│   ├── header/          # Header files
-│   └── src/             # Implementation files
-├── vcpkg/               # vcpkg tool
-├── vcpkg_installed/     # Dependencies (zstd, etc.)
-└── setupx64/            # WiX installer projects
+├── src/native/lib/       # Core static library (C++)
+├── src/native/app/       # CLI executable (C++)
+├── src/native/dll/       # DLL P/Invoke exports (C++)
+├── src/dotnet/           # WPF UI (.NET 10)
+├── tests/native/         # C++ tests
+├── tests/dotnet/         # xUnit tests
+├── scripts/              # Build & utility scripts
+├── vcpkg/                # vcpkg tool (cloned by setup.ps1)
+├── vcpkg_installed/      # Compiled dependencies (zstd)
+└── OpenWizz.sln          # Visual Studio solution
 ```
 
 ## Troubleshooting
 
 ### "vcpkg not found"
 ```powershell
-.\install-vcpkg.ps1
+.\setup.ps1
 ```
 
 ### "zstd.lib not found"
@@ -89,7 +90,7 @@ OpenWizz/
 ```powershell
 # Clean and rebuild
 msbuild OpenWizz.sln /t:Clean
-.\setup-build.ps1
+.\setup.ps1 -Force
 ```
 
 ### Visual Studio can't find dependencies

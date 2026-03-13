@@ -144,8 +144,8 @@ public partial class MainWindow
                 return;
             }
 
-            // Validate using ArchiveSettings (supports both .wizz folders and .wizz.zst files)
-            if (!ArchiveSettings.IsValidArchive(archivePath))
+            // Validate using IsValidImportSource (supports .wizz folders, .wizz.zst, .zip, .7z, .transwiz)
+            if (!ArchiveSettings.IsValidImportSource(archivePath))
             {
                 ShowWarning(L("Shared.Validation_ArchiveNotFound"));
                 return;

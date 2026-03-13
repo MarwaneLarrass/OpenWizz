@@ -36,10 +36,19 @@ public static class ArchiveSettings
         "OpenWizz Profiles (*.wizz.zst)|*.wizz.zst|" +
         "All Files (*.*)|*.*";
 
-    // Valid extensions for archive validation
+    // Valid extensions for archive validation (export format)
     private static readonly HashSet<string> _validExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".zst"  // Path.GetExtension returns .zst for .wizz.zst files
+    };
+
+    // All extensions accepted as import sources (superset of export format)
+    private static readonly HashSet<string> _validImportExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".zst",       // .wizz.zst (native format)
+        ".zip",       // ZIP archive
+        ".7z",        // 7-Zip archive
+        ".transwiz",  // ForensIT TransWiz compatibility
     };
 
     /// <summary>
@@ -86,5 +95,38 @@ public static class ArchiveSettings
         // Secondary check: Accept raw .zst files
         var ext = Path.GetExtension(filePath);
         return _validExtensions.Contains(ext);
+    }
+
+    /// <summary>
+    /// Validates whether the specified path is a valid import source.
+    /// Accepts all supported import formats: compressed archives (.wizz.zst, .zst, .zip, .7z,
+    /// .transwiz) and uncompressed profile folders (.wizz directory or any directory containing
+    /// a known profile manifest).
+    /// </summary>
+    /// <param name="path">File or folder path to validate</param>
+    /// <returns>True if the path is a recognised import source</returns>
+    public static bool IsValidImportSource(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        // --- File-based archives ---
+        if (File.Exists(path))
+        {
+            var fileName = Path.GetFileName(path);
+
+            // .wizz.zst (native export format)
+            if (fileName.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var ext = Path.GetExtension(path);
+            return _validImportExtensions.Contains(ext);
+        }
+
+        // --- Folder-based archives ---
+        if (Directory.Exists(path))
+            return ArchiveValidationHelper.IsValidProfileFolder(path);
+
+        return false;
     }
 }

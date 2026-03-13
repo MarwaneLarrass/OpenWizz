@@ -46,8 +46,9 @@ OpenWizz is a high-performance, open-source tool for migrating Windows user prof
 git clone https://github.com/Sartome/OpenWizz.git
 cd OpenWizz
 
-# 2. Install vcpkg dependencies
-.\scripts\install-vcpkg.ps1
+# 2. Install all dependencies (vcpkg, MSBuild integration, NuGet packages)
+Set-ExecutionPolicy RemoteSigned # Allow running local scripts
+.\setup.ps1
 
 # 3. Open in Visual Studio
 start OpenWizz.sln

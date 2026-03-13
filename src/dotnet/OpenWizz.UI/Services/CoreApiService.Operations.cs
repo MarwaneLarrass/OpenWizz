@@ -272,14 +272,12 @@ public partial class CoreApiService
         ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationUser);
 
-        if (!File.Exists(archivePath))
+        if (!ArchiveSettings.IsValidImportSource(archivePath))
         {
-            return OperationResult.Failed($"Archive file not found: {archivePath}");
-        }
-
-        if (!ArchiveSettings.IsValidArchive(archivePath))
-        {
-            return OperationResult.Failed($"Invalid archive format: {archivePath}");
+            bool exists = File.Exists(archivePath) || Directory.Exists(archivePath);
+            return exists
+                ? OperationResult.Failed($"Unsupported archive format: {archivePath}")
+                : OperationResult.Failed($"Archive not found: {archivePath}");
         }
 
         if (_fallbackMode != FallbackMode.None)

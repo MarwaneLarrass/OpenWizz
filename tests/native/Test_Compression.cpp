@@ -6,8 +6,8 @@
 // - Single-shot compress / decompress round-trip
 // - Streaming compress / decompress round-trip
 // - Context pool acquire / release
-// - Block-based parallel compression
-// - Edge cases (empty input, huge block size)
+// - Block-based parallel compression    [Test_Zstd_BlockParallelCompression]
+// - Edge cases (empty input, huge block size) [Test_Zstd_EmptyInput, Test_Zstd_HugeBlockSize]
 //
 // Copyright (C) 2024-2026 OpenWizz Contributors
 // ============================================================================
@@ -292,6 +292,153 @@ namespace MigrationTool::Tests {
         result.passedAssertions = a1.passed ? 1 : 0;
         result.failedAssertions = a1.passed ? 0 : 1;
         result.status = a1.passed ? TestStatus::Passed : TestStatus::Failed;
+        result.endTime = std::chrono::system_clock::now();
+        result.duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+            result.endTime - result.startTime);
+        return result;
+    }
+
+    // ========================================================================
+    // Test: Block-based parallel compression
+    // ========================================================================
+
+    TestResult Test_Zstd_BlockParallelCompression() {
+        TestResult result;
+        result.testName = L"Zstd_BlockParallelCompression";
+        result.testDescription = L"Parallel block compress with CompressBlocks() - 8 MB, 1 MB blocks";
+        result.category = TestCategory::Unit;
+        result.severity = TestSeverity::Major;
+        result.startTime = std::chrono::system_clock::now();
+
+        auto original = MakeCompressibleData(8 * 1024 * 1024); // 8 MB
+
+        ZstdStream stream;
+        ZstdStreamOptions opts;
+        opts.level      = ZstdCompressionLevel::Fast;
+        opts.blockSize  = 1 * 1024 * 1024; // 1 MB → expect ~8 blocks
+        opts.threadCount = 2;
+        opts.enableChecksum = true;
+
+        std::vector<CompressedBlock> blocks;
+        bool crashed = false;
+        try {
+            blocks = stream.CompressBlocks(
+                std::span<const std::byte>(original), opts);
+        } catch (...) {
+            crashed = true;
+        }
+
+        TestAssertion a1;
+        a1.description = L"CompressBlocks should not throw";
+        a1.expected = L"no exception";
+        a1.actual = crashed ? L"exception thrown" : L"ok";
+        a1.passed = !crashed;
+        result.assertions.push_back(a1);
+
+        TestAssertion a2;
+        a2.description = L"Should produce at least one block";
+        a2.expected = L">= 1";
+        a2.actual = std::to_wstring(blocks.size());
+        a2.passed = !blocks.empty();
+        result.assertions.push_back(a2);
+
+        size_t compressedTotal = 0;
+        for (const auto& b : blocks) compressedTotal += b.compressedSize;
+
+        TestAssertion a3;
+        a3.description = L"Total compressed size should be smaller than original (compressible data)";
+        a3.expected = L"< " + std::to_wstring(original.size());
+        a3.actual = std::to_wstring(compressedTotal);
+        a3.passed = compressedTotal > 0 && compressedTotal < original.size();
+        result.assertions.push_back(a3);
+
+        bool indicesOk = true;
+        for (size_t i = 0; i < blocks.size(); ++i) {
+            if (blocks[i].blockIndex != i) { indicesOk = false; break; }
+        }
+
+        TestAssertion a4;
+        a4.description = L"Block indices must be sequential starting from 0";
+        a4.expected = L"sequential";
+        a4.actual = indicesOk ? L"ok" : L"out-of-order";
+        a4.passed = indicesOk;
+        result.assertions.push_back(a4);
+
+        result.passedAssertions = 0; result.failedAssertions = 0;
+        for (const auto& a : result.assertions) {
+            if (a.passed) result.passedAssertions++; else result.failedAssertions++;
+        }
+        result.status = (result.failedAssertions == 0) ? TestStatus::Passed : TestStatus::Failed;
+        result.endTime = std::chrono::system_clock::now();
+        result.duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+            result.endTime - result.startTime);
+        return result;
+    }
+
+    // ========================================================================
+    // Test: Huge block size (block > input)
+    // ========================================================================
+
+    TestResult Test_Zstd_HugeBlockSize() {
+        TestResult result;
+        result.testName = L"Zstd_HugeBlockSize";
+        result.testDescription = L"Block size larger than input should produce exactly one block";
+        result.category = TestCategory::Unit;
+        result.severity = TestSeverity::Minor;
+        result.startTime = std::chrono::system_clock::now();
+
+        auto original = MakeCompressibleData(64 * 1024); // 64 KB input
+
+        ZstdStream stream;
+        ZstdStreamOptions opts;
+        opts.level     = ZstdCompressionLevel::Default;
+        opts.blockSize = 4 * 1024 * 1024; // 4 MB block >> 64 KB input
+        opts.threadCount = 1;
+
+        std::vector<CompressedBlock> blocks;
+        bool crashed = false;
+        try {
+            blocks = stream.CompressBlocks(
+                std::span<const std::byte>(original), opts);
+        } catch (...) {
+            crashed = true;
+        }
+
+        TestAssertion a1;
+        a1.description = L"Should not throw on oversized block";
+        a1.expected = L"no exception";
+        a1.actual = crashed ? L"exception" : L"ok";
+        a1.passed = !crashed;
+        result.assertions.push_back(a1);
+
+        TestAssertion a2;
+        a2.description = L"Should produce exactly 1 block when input < blockSize";
+        a2.expected = L"1";
+        a2.actual = std::to_wstring(blocks.size());
+        a2.passed = blocks.size() == 1;
+        result.assertions.push_back(a2);
+
+        if (!blocks.empty()) {
+            TestAssertion a3;
+            a3.description = L"Block.originalSize should equal input size";
+            a3.expected = std::to_wstring(original.size());
+            a3.actual = std::to_wstring(blocks[0].originalSize);
+            a3.passed = blocks[0].originalSize == original.size();
+            result.assertions.push_back(a3);
+
+            TestAssertion a4;
+            a4.description = L"Compressed data must be non-empty";
+            a4.expected = L"> 0";
+            a4.actual = std::to_wstring(blocks[0].compressedSize);
+            a4.passed = blocks[0].compressedSize > 0;
+            result.assertions.push_back(a4);
+        }
+
+        result.passedAssertions = 0; result.failedAssertions = 0;
+        for (const auto& a : result.assertions) {
+            if (a.passed) result.passedAssertions++; else result.failedAssertions++;
+        }
+        result.status = (result.failedAssertions == 0) ? TestStatus::Passed : TestStatus::Failed;
         result.endTime = std::chrono::system_clock::now();
         result.duration = std::chrono::duration_cast<std::chrono::milliseconds>(
             result.endTime - result.startTime);

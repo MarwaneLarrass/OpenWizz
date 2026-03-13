@@ -96,12 +96,36 @@ public class ProfileMigrationIntegrationTests(ITestOutputHelper output)
 
     /// <summary>
     /// Returns the SID string for the current process user.
-    /// Used as a stand-in AD target in tests that don't need domain connectivity.
+    /// Used as a stand-in AD target in DRY-RUN tests only.
+    /// <para>⚠ NEVER pass this SID to ProfileMig_Execute with DryRun=0.</para>
     /// </summary>
     private static string CurrentUserSid()
     {
         using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
         return id.User!.Value;
+    }
+
+    /// <summary>
+    /// Guard: Throws if the caller is about to pass the current user's SID
+    /// to a non-dry-run pipeline call.  Call this in every test that uses
+    /// DryRun=0 to guarantee we never corrupt the host profile.
+    /// </summary>
+    private static void AssertNotCurrentUserSid(string accountOrSid)
+    {
+        string currentSid = CurrentUserSid();
+        string currentUser = Environment.UserName;
+        string currentFull = $"{Environment.UserDomainName}\\{Environment.UserName}";
+
+        if (string.Equals(accountOrSid, currentSid, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(accountOrSid, currentUser, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(accountOrSid, currentFull, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"SAFETY VIOLATION: Test attempted to use the current user's identity " +
+                $"('{accountOrSid}') in a non-dry-run pipeline call. " +
+                $"This would corrupt the host profile's ProfileList registry entry. " +
+                $"Use a fake SID or a dedicated test account instead.");
+        }
     }
 
     // =========================================================================
@@ -224,7 +248,9 @@ public class ProfileMigrationIntegrationTests(ITestOutputHelper output)
     {
         string sandboxPath = CreateSandboxProfile("fullpipe_dryrun");
 
-        // Use the current Windows user as a valid "AD" account  
+        // SAFETY: DryRun=1 is safe — it stops after SID resolution.
+        // ⚠ NEVER set DryRun=0 with the current user's account.
+        // The native layer now blocks this, but we enforce it here too.
         string currentAccount = $"{Environment.UserDomainName}\\{Environment.UserName}";
 
         var options = new NativeProfileMigOptions
@@ -232,7 +258,7 @@ public class ProfileMigrationIntegrationTests(ITestOutputHelper output)
             TargetAccountName  = currentAccount,
             SourceProfilePath  = sandboxPath,
             DomainController   = string.Empty,
-            DryRun             = 1,
+            DryRun             = 1,  // MUST be 1 when using current user
             ApplyAclRecursively = 0,
             ValidateHive       = 0
         };
@@ -269,11 +295,15 @@ public class ProfileMigrationIntegrationTests(ITestOutputHelper output)
             File.Delete(hivePath);
         }
 
-        string currentAccount = $"{Environment.UserDomainName}\\{Environment.UserName}";
+        // ⚠ SAFETY: use a FAKE SID that does not match any real account.
+        // Using the current user's SID with DryRun=0 would overwrite
+        // the real ProfileList entry and corrupt the running session.
+        const string fakeSid = "S-1-5-21-9999999-9999999-9999999-9099";
+        string fakeAccount = "OW_NOHIVE_TESTUSER";
 
         var options = new NativeProfileMigOptions
         {
-            TargetAccountName   = currentAccount,
+            TargetAccountName   = fakeAccount,
             SourceProfilePath   = sandboxPath,
             DomainController    = string.Empty,
             DryRun              = 0,
@@ -286,10 +316,11 @@ public class ProfileMigrationIntegrationTests(ITestOutputHelper output)
 
         output.WriteLine($"[Execute/nohive] rc={rc} msg={result.Message}");
 
-        rc.Should().Be(0, because: "NTUSER.DAT absence must abort the pipeline");
+        // The pipeline MUST fail: either SID resolution fails (fake account)
+        // or the NTUSER.DAT pre-flight check rejects the missing file.
+        // In both cases, the registry must NOT have been modified.
+        rc.Should().Be(0, because: "NTUSER.DAT absence or fake account must abort the pipeline");
         result.Success.Should().Be(0);
-        result.Message.Should().ContainEquivalentOf("NTUSER.DAT",
-            because: "the error message must name the missing file");
     }
 
     // =========================================================================

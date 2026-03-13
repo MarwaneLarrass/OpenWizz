@@ -127,60 +127,85 @@ void PrintTestList(const std::vector<TestCase>& tests) {
     std::wcout << L"\n";
 }
 
+// Detect once whether stdout is a real console (supports \r progress bars)
+static bool IsConsoleOutput() {
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    return (h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode));
+}
+static const bool s_isConsole = IsConsoleOutput();
+
 void PrintProgressBar(int current, int total) {
+    if (!s_isConsole) return;  // skip progress bars when redirected
     const int barWidth = 40;
     float progress = static_cast<float>(current) / total;
     int pos = static_cast<int>(barWidth * progress);
 
     std::wcout << L"[";
     for (int i = 0; i < barWidth; ++i) {
-        if (i < pos) std::wcout << L"?";
-        else if (i == pos) std::wcout << L"?";
-        else std::wcout << L"?";
+        if (i < pos) std::wcout << L"\u2588";
+        else if (i == pos) std::wcout << L"\u2592";
+        else std::wcout << L"\u2591";
     }
     std::wcout << L"] " << current << L"/" << total;
 }
 
 void PrintTestProgress(const std::wstring& testName, int index, int total, TestStatus status) {
-    std::wcout << L"\r";
-    PrintProgressBar(index, total);
-    
-    std::wcout << L" ";
-    switch (status) {
-        case TestStatus::Running:
-            PrintColored(L"? ", FOREGROUND_BLUE | FOREGROUND_INTENSITY);
-            break;
-        case TestStatus::Passed:
-            PrintColored(L"? ", FOREGROUND_GREEN | FOREGROUND_INTENSITY);
-            break;
-        case TestStatus::Failed:
-            PrintColored(L"? ", FOREGROUND_RED | FOREGROUND_INTENSITY);
-            break;
-        case TestStatus::Warning:
-            PrintColored(L"? ", FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY);
-            break;
-        case TestStatus::Skipped:
-            PrintColored(L"? ", FOREGROUND_INTENSITY);
-            break;
-        default:
-            std::wcout << L"  ";
-            break;
+    if (s_isConsole) {
+        std::wcout << L"\r";
+        PrintProgressBar(index, total);
+
+        std::wcout << L" ";
+        switch (status) {
+            case TestStatus::Running:
+                PrintColored(L"\u25B6 ", FOREGROUND_BLUE | FOREGROUND_INTENSITY);
+                break;
+            case TestStatus::Passed:
+                PrintColored(L"\u2714 ", FOREGROUND_GREEN | FOREGROUND_INTENSITY);
+                break;
+            case TestStatus::Failed:
+                PrintColored(L"\u2718 ", FOREGROUND_RED | FOREGROUND_INTENSITY);
+                break;
+            case TestStatus::Warning:
+                PrintColored(L"\u26A0 ", FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY);
+                break;
+            case TestStatus::Skipped:
+                PrintColored(L"\u23ED ", FOREGROUND_INTENSITY);
+                break;
+            default:
+                std::wcout << L"  ";
+                break;
+        }
+
+        // Truncate test name if too long
+        std::wstring displayName = testName;
+        if (displayName.length() > 30) {
+            displayName = displayName.substr(0, 27) + L"...";
+        }
+        std::wcout << displayName;
+
+        // Clear rest of line
+        std::wcout << L"                    ";
+
+        if (status != TestStatus::Running) {
+            std::wcout << L"\n";
+        }
+    } else {
+        // Redirected mode: simple one-line output per completed test
+        if (status != TestStatus::Running) {
+            const wchar_t* sym = L"?";
+            switch (status) {
+                case TestStatus::Passed:  sym = L"PASS"; break;
+                case TestStatus::Failed:  sym = L"FAIL"; break;
+                case TestStatus::Warning: sym = L"WARN"; break;
+                case TestStatus::Skipped: sym = L"SKIP"; break;
+                default: break;
+            }
+            std::wcout << L"[" << sym << L"] " << index << L"/" << total
+                       << L" " << testName << L"\n";
+        }
     }
-    
-    // Truncate test name if too long
-    std::wstring displayName = testName;
-    if (displayName.length() > 30) {
-        displayName = displayName.substr(0, 27) + L"...";
-    }
-    std::wcout << displayName;
-    
-    // Clear rest of line
-    std::wcout << L"                    ";
-    
-    if (status != TestStatus::Running) {
-        std::wcout << L"\n";
-    }
-    
+
     std::wcout.flush();
 }
 
@@ -458,9 +483,13 @@ TestCategory ParseCategory(const std::wstring& cat) {
 // ============================================================================
 
 int wmain(int argc, wchar_t* argv[]) {
-    // Enable Unicode console output
-    (void)_setmode(_fileno(stdout), _O_U16TEXT);
-    (void)_setmode(_fileno(stderr), _O_U16TEXT);
+    // Enable Unicode console output only when attached to a real console.
+    // _O_U16TEXT on a redirected pipe causes the reader to receive raw UTF-16
+    // bytes interpreted as ASCII/UTF-8 → pipe buffer fills → deadlock.
+    if (s_isConsole) {
+        (void)_setmode(_fileno(stdout), _O_U16TEXT);
+        (void)_setmode(_fileno(stderr), _O_U16TEXT);
+    }
 
     // Set console title
     SetConsoleTitleW(L"OpenWizz Test Runner");
@@ -497,8 +526,12 @@ int wmain(int argc, wchar_t* argv[]) {
     // Set progress callback
     testSuite.SetProgressCallback(PrintTestProgress);
 
-    // Initialize logging
-    std::wstring logPath = L"C:\\Windows\\Temp\\OpenWizz_TestRunner.log";
+    // Initialize logging — use %TEMP% (user-writable) with fallback
+    wchar_t tempBuf[MAX_PATH]{};
+    DWORD tempLen = GetTempPathW(MAX_PATH, tempBuf);
+    std::wstring logPath = (tempLen > 0) 
+        ? std::wstring(tempBuf, tempLen) + L"OpenWizz_TestRunner.log"
+        : L"OpenWizz_TestRunner.log";
     OwLog::Initialize(logPath, false, false, true);
 
     // Log configuration

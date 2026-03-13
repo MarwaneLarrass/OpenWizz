@@ -70,6 +70,99 @@ void AppendWarning(NativeProfileMigResult* r, const wchar_t* msg) noexcept {
               msg, _TRUNCATE);
 }
 
+// ============================================================================
+// Safety: detect if a SID belongs to the currently logged-on process user
+// ============================================================================
+
+[[nodiscard]] bool IsCurrentProcessUserSid(const wchar_t* sidString) noexcept {
+    if (!sidString || !sidString[0]) return false;
+
+    HANDLE hToken = nullptr;
+    if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &hToken))
+        return false;
+
+    DWORD needed = 0;
+    ::GetTokenInformation(hToken, TokenUser, nullptr, 0, &needed);
+    auto buf = std::make_unique<BYTE[]>(needed);
+    bool match = false;
+
+    if (::GetTokenInformation(hToken, TokenUser, buf.get(), needed, &needed)) {
+        auto* tu = reinterpret_cast<TOKEN_USER*>(buf.get());
+        wchar_t* currentSidStr = nullptr;
+        if (::ConvertSidToStringSidW(tu->User.Sid, &currentSidStr)) {
+            match = (_wcsicmp(sidString, currentSidStr) == 0);
+            ::LocalFree(currentSidStr);
+        }
+    }
+    ::CloseHandle(hToken);
+    return match;
+}
+
+// ============================================================================
+// RAII ProfileList backup/restore guard
+// Saves the current ProfileImagePath before any modification and restores it
+// if the caller signals a rollback (or on destruction if armed).
+// ============================================================================
+
+class ProfileListGuard {
+public:
+    ProfileListGuard(const wchar_t* sidString) noexcept
+        : m_armed(false), m_hadKey(false) {
+        if (!sidString || !sidString[0]) return;
+        m_sidKeyPath = std::wstring(PROFILE_LIST_KEY) + L"\\" + sidString;
+
+        HKEY hKey = nullptr;
+        if (::RegOpenKeyExW(HKEY_LOCAL_MACHINE, m_sidKeyPath.c_str(),
+                            0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+            m_hadKey = true;
+            wchar_t buf[MAX_PATH]{};
+            DWORD sz = sizeof(buf);
+            DWORD type = 0;
+            if (::RegQueryValueExW(hKey, L"ProfileImagePath", nullptr, &type,
+                                   reinterpret_cast<LPBYTE>(buf), &sz) == ERROR_SUCCESS) {
+                m_originalPath.assign(buf);
+                m_originalType = type;
+            }
+            ::RegCloseKey(hKey);
+        }
+    }
+
+    /// Arm the guard — if Rollback() is not explicitly called, the destructor
+    /// will automatically restore on scope exit.
+    void Arm() noexcept { m_armed = true; }
+
+    /// Disarm after a successful pipeline run — no rollback needed.
+    void Disarm() noexcept { m_armed = false; }
+
+    /// Explicitly restore the original ProfileImagePath (idempotent).
+    void Rollback() noexcept {
+        if (!m_hadKey || m_originalPath.empty()) return;
+        HKEY hKey = nullptr;
+        if (::RegOpenKeyExW(HKEY_LOCAL_MACHINE, m_sidKeyPath.c_str(),
+                            0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
+            ::RegSetValueExW(hKey, L"ProfileImagePath", 0, m_originalType,
+                             reinterpret_cast<const BYTE*>(m_originalPath.c_str()),
+                             static_cast<DWORD>((m_originalPath.size() + 1) * sizeof(wchar_t)));
+            ::RegCloseKey(hKey);
+        }
+        m_armed = false;
+    }
+
+    ~ProfileListGuard() noexcept {
+        if (m_armed) Rollback();
+    }
+
+    ProfileListGuard(const ProfileListGuard&) = delete;
+    ProfileListGuard& operator=(const ProfileListGuard&) = delete;
+
+private:
+    std::wstring m_sidKeyPath;
+    std::wstring m_originalPath;
+    DWORD        m_originalType = REG_EXPAND_SZ;
+    bool         m_armed;
+    bool         m_hadKey;
+};
+
 void Report(
     ProfileMigProgressCallback cb,
     Phase phase,
@@ -580,11 +673,50 @@ __declspec(dllexport) int32_t __stdcall ProfileMig_Execute(
     }
 
     // ==================================================================
-    // Phase 2 — Registry Cleanup
+    // SAFETY: block modification of the currently logged-on user's profile
+    // ==================================================================
+    if (IsCurrentProcessUserSid(result->ResolvedSid)) {
+        _snwprintf_s(result->Message, _countof(result->Message), _TRUNCATE,
+                     L"BLOCKED: SID %s is the current process user. "
+                     L"Modifying the active profile's ProfileList entry would "
+                     L"corrupt the running session. Use a dedicated test account.",
+                     result->ResolvedSid);
+        result->FinalPhase = static_cast<int32_t>(Phase::Failed);
+        return 0;
+    }
+
+    // ==================================================================
+    // PRE-FLIGHT: verify NTUSER.DAT exists BEFORE touching the registry
+    // ==================================================================
+    std::wstring ntuserPath =
+        std::wstring(options->SourceProfilePath) + L"\\NTUSER.DAT";
+    if (::GetFileAttributesW(ntuserPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        _snwprintf_s(result->Message, _countof(result->Message), _TRUNCATE,
+                     L"NTUSER.DAT not found at '%s'. Migration aborted "
+                     L"(registry was NOT modified).",
+                     ntuserPath.c_str());
+        result->FinalPhase = static_cast<int32_t>(Phase::Failed);
+        return 0;
+    }
+
+    // Verify source profile directory itself exists
+    if (::GetFileAttributesW(options->SourceProfilePath) == INVALID_FILE_ATTRIBUTES) {
+        _snwprintf_s(result->Message, _countof(result->Message), _TRUNCATE,
+                     L"Source profile path '%s' does not exist. Migration aborted.",
+                     options->SourceProfilePath);
+        result->FinalPhase = static_cast<int32_t>(Phase::Failed);
+        return 0;
+    }
+
+    // ==================================================================
+    // Phase 2 — Registry Cleanup (with RAII rollback guard)
     // ==================================================================
     result->FinalPhase = static_cast<int32_t>(Phase::RegistryCleanup);
     Report(progressCallback, Phase::RegistryCleanup, 25,
            L"Cleaning ProfileList registry entries...");
+
+    // RAII guard: saves ProfileImagePath and auto-restores if we fail later
+    ProfileListGuard regGuard(result->ResolvedSid);
 
     result->BakKeyRemoved = RemoveBakKey(result->ResolvedSid) ? 1 : 0;
 
@@ -597,8 +729,11 @@ __declspec(dllexport) int32_t __stdcall ProfileMig_Execute(
         _snwprintf_s(result->Message, _countof(result->Message), _TRUNCATE,
                      L"ProfileList entry update failed (Win32: %lu)", regErr);
         result->FinalPhase = static_cast<int32_t>(Phase::Failed);
-        return 0;
+        return 0;  // guard not armed — no rollback needed (write failed)
     }
+
+    // Arm the guard: if anything fails from now on, the registry will be restored
+    regGuard.Arm();
 
     result->ProfileListUpdated = 1;
     Report(progressCallback, Phase::RegistryCleanup, 50,
@@ -611,17 +746,6 @@ __declspec(dllexport) int32_t __stdcall ProfileMig_Execute(
     Report(progressCallback, Phase::FileSystemAcl, 50,
            L"Updating ownership and ACLs...");
 
-    // Verify NTUSER.DAT exists (critical check)
-    std::wstring ntuserPath =
-        std::wstring(options->SourceProfilePath) + L"\\NTUSER.DAT";
-    if (::GetFileAttributesW(ntuserPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        _snwprintf_s(result->Message, _countof(result->Message), _TRUNCATE,
-                     L"NTUSER.DAT not found at '%s'. Migration aborted.",
-                     ntuserPath.c_str());
-        result->FinalPhase = static_cast<int32_t>(Phase::Failed);
-        return 0;
-    }
-
     // Resolve SIDs for ACL building
     UniqueLocalPtr targetSidPtr(GetSidFromString(result->ResolvedSid), LocalMemoryDeleter{});
     UniqueLocalPtr systemSidPtr(GetWellKnownSid(WinLocalSystemSid),    LocalMemoryDeleter{});
@@ -632,6 +756,7 @@ __declspec(dllexport) int32_t __stdcall ProfileMig_Execute(
         wcsncpy_s(result->Message,
                   L"Failed to resolve SIDs for ACL building.", _TRUNCATE);
         result->FinalPhase = static_cast<int32_t>(Phase::Failed);
+        // regGuard is armed — destructor will auto-rollback ProfileImagePath
         return 0;
     }
 
@@ -685,8 +810,10 @@ __declspec(dllexport) int32_t __stdcall ProfileMig_Execute(
     }
 
     // ==================================================================
-    // Success
+    // Success — disarm the registry guard (changes are intentional)
     // ==================================================================
+    regGuard.Disarm();
+
     result->Success    = 1;
     result->FinalPhase = static_cast<int32_t>(Phase::Completed);
     _snwprintf_s(result->Message, _countof(result->Message), _TRUNCATE,

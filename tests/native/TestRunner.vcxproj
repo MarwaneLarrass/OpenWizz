@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -124,7 +124,7 @@
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
-      <IgnoreSpecificDefaultLibraries>LIBCMT</IgnoreSpecificDefaultLibraries>
+      <IgnoreSpecificDefaultLibraries>LIBCMTD</IgnoreSpecificDefaultLibraries>
       <SubSystem>Console</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
@@ -168,7 +168,7 @@
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
-      <IgnoreSpecificDefaultLibraries>LIBCMT</IgnoreSpecificDefaultLibraries>
+      <IgnoreSpecificDefaultLibraries>LIBCMTD</IgnoreSpecificDefaultLibraries>
       <SubSystem>Console</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
@@ -201,6 +201,12 @@
     <ClCompile Include="Test_UserManagement.cpp" />
     <ClCompile Include="Test_InteropContract.cpp" />
     <ClCompile Include="Test_VssSnapshot.cpp" />
+    <ClCompile Include="Test_CompressionEngine.cpp" />
+    <ClCompile Include="Test_ArchiveValidation.cpp" />
+    <ClCompile Include="Test_AsyncOperations.cpp" />
+    <ClCompile Include="Test_ProfileUtils.cpp" />
+    <ClCompile Include="Test_ParallelOperations.cpp" />
+    <ClCompile Include="Test_LogonSession.cpp" />
   </ItemGroup>
   <!-- Header Files (for IntelliSense) -->
   <ItemGroup>
@@ -256,3 +262,4 @@
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>
+

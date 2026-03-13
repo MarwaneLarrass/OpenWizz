@@ -3,7 +3,7 @@ $ErrorActionPreference="Stop"
 $global:AllTestsPassed=$true
 if ($ExtraArgs -contains "--all") { $All = $true }
 if ($All) { $SkipCpp = $false; $SkipCSharp = $false }
-$RepoRoot=$PSScriptRoot
+$RepoRoot=Split-Path $PSScriptRoot -Parent
 $CppTestRunner=Join-Path $RepoRoot "x64\$Configuration\TestRunner.exe"
 $CSharpTestProject=Join-Path $RepoRoot "tests\dotnet\OpenWizz.Tests\OpenWizz.Tests.csproj"
 function Write-SectionHeader { param([string]$Title); Write-Host ""; Write-Host "===============================================================" -ForegroundColor Cyan; Write-Host "  $Title" -ForegroundColor Cyan; Write-Host "===============================================================" -ForegroundColor Cyan; Write-Host "" }

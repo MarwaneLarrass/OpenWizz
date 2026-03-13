@@ -159,7 +159,7 @@ namespace MigrationTool::Tests {
         // Timeouts
         int exportTimeoutSeconds = 300;      // 5 minutes
         int importTimeoutSeconds = 300;      // 5 minutes
-        int testTimeoutSeconds = 60;         // 1 minute per test
+        int testTimeoutSeconds = 15;         // 15 seconds per test (was 60)
     };
 
     // =========================================================================

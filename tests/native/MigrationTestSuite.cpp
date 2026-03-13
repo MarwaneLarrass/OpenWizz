@@ -30,6 +30,7 @@
 #include "../../src/native/include/UserManifest.hpp"
 #include "../../src/native/include/MigrationAuditor.hpp"
 #include "../../src/native/include/Logging.hpp"
+#include "../../src/native/include/OperationLogger.hpp"
 
 #include <Windows.h>
 #include <lm.h>
@@ -486,6 +487,10 @@ namespace MigrationTool::Tests {
             return false;
         }
 
+        // Initialize operation loggers so modules (Compression, etc.) log to files
+        // instead of writing directly to std::wcout from worker threads.
+        OpLogger::Initialize(m_tempDirectory + L"\\Logs");
+
         m_testUserName = std::format(L"OWTestUser_{}", tickCount % 10000);
 
         if (!CreateTestFiles((fs::path(m_tempDirectory) / L"TestData").wstring(), 50, 10)) {
@@ -498,6 +503,9 @@ namespace MigrationTool::Tests {
 
     void MigrationTestSuite::TeardownTestEnvironment() {
         OwLog::Info(L"Cleaning up test environment...", L"TestSuite");
+
+        // Shut down operation loggers before deleting temp directory
+        OpLogger::Shutdown();
 
         if (m_testUserCreated && !m_testUserName.empty()) {
             if (NET_API_STATUS status = NetUserDel(nullptr, m_testUserName.c_str()); status == NERR_Success) {

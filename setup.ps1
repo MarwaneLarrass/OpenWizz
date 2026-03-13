@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     OpenWizz one-shot setup — run this once after cloning.
 
@@ -6,11 +6,13 @@
     Installs and verifies every dependency required to build OpenWizz:
       1. Git          (required to clone/update vcpkg)
       2. .NET 10 SDK  (required for OpenWizz.UI and tests)
-      3. Visual Studio 2022 C++ workload (v145 toolset + Windows 10 SDK)
+      3. Visual Studio 2022/2026 C++ workload (v145 toolset + Windows 10 SDK)
       4. vcpkg        (cloned into ./vcpkg and bootstrapped)
       5. zstd         (x64-windows-static via vcpkg manifest)
+      6. vcpkg MSBuild integration (vcpkg integrate install)
+      7. NuGet packages (dotnet restore)
 
-    After a successful run you can open OpenWizz.sln in VS 2022 and build.
+    After a successful run you can open OpenWizz.sln in Visual Studio and build.
 
 .PARAMETER Force
     Re-clone/re-bootstrap vcpkg and reinstall zstd even if already present.
@@ -87,7 +89,7 @@ if (-not $SkipPrereqCheck) {
         Fail ".NET SDK not found. Install from https://dotnet.microsoft.com/download"
     }
 
-    # VS 2022 / MSVC v145 toolset
+    # VS 2022/2026 / MSVC v145 toolset
     $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (Test-Path $vsWhere) {
         $vsInfo = & $vsWhere -latest -requires Microsoft.VisualStudio.Workload.NativeDesktop -property displayName 2>&1
@@ -95,7 +97,7 @@ if (-not $SkipPrereqCheck) {
             $vsVer = & $vsWhere -latest -property catalog_productDisplayVersion 2>&1
             Write-OK "Visual Studio: $vsInfo ($vsVer)"
         } else {
-            Fail "Visual Studio 2022 with C++ Desktop workload not found."
+            Fail "Visual Studio 2022 or 2026 with C++ Desktop workload not found."
             Write-Info "Install 'Desktop development with C++' from https://visualstudio.microsoft.com"
         }
     } else {
@@ -217,9 +219,59 @@ if (Test-Path $orphan) {
     Write-OK "Removed."
 }
 
-# ── Step 4 – Validate project references ─────────────────────────────────────
+# ── Step 4 – vcpkg MSBuild integration ───────────────────────────────────────
 
-Write-Header "Step 4 – Validate vcxproj source references"
+Write-Header "Step 4 – vcpkg MSBuild Integration"
+
+if (Test-Path $VcpkgExe) {
+    Write-Info "Running: vcpkg integrate install..."
+    # $ErrorActionPreference = "Stop" can fire on vcpkg warnings sent to stderr.
+    # Capture output without throwing, then check the real exit code.
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $integrateOutput = & $VcpkgExe integrate install --vcpkg-root $VcpkgDir 2>&1
+    $integrateExit   = $LASTEXITCODE
+    $ErrorActionPreference = $prevEAP
+
+    $integrateOutput | ForEach-Object { Write-Info "$_" }
+
+    if ($integrateExit -ne 0) {
+        Fail "vcpkg integrate install exited with code $integrateExit."
+    } else {
+        Write-OK "vcpkg MSBuild integration installed (include/lib paths auto-configured)."
+    }
+} else {
+    Write-Warn "vcpkg.exe not found — skipping MSBuild integration (run step 2 first)."
+}
+
+# ── Step 5 – NuGet restore ───────────────────────────────────────────────────
+
+Write-Header "Step 5 – NuGet Packages (dotnet restore)"
+
+$UiProject = Join-Path $Root "src\dotnet\OpenWizz.UI\OpenWizz.UI.csproj"
+$TestProject = Join-Path $Root "tests\dotnet\OpenWizz.Tests\OpenWizz.Tests.csproj"
+
+foreach ($proj in @($UiProject, $TestProject)) {
+    if (Test-Path $proj) {
+        $name = Split-Path $proj -Leaf
+        Write-Info "Restoring $name..."
+        try {
+            dotnet restore $proj --locked-mode 2>&1 | ForEach-Object { Write-Info $_ }
+            if ($LASTEXITCODE -ne 0) {
+                Fail "dotnet restore failed for $name (exit code $LASTEXITCODE)."
+            } else {
+                Write-OK "$name — NuGet packages restored."
+            }
+        } catch {
+            Fail "dotnet restore threw an exception for ${name}: $_"
+        }
+    } else {
+        Write-Warn "Project not found, skipping restore: $proj"
+    }
+}
+
+# ── Step 6 – Validate project references ─────────────────────────────────────
+Write-Header "Step 6 – Validate vcxproj source references"
 
 $checkScript = Join-Path $Root "scripts\check-project-refs.ps1"
 if (Test-Path $checkScript) {
@@ -236,7 +288,7 @@ if ($script:Failures -eq 0) {
     Write-OK "Everything is installed and ready."
     Write-Host ""
     Write-Host "  Next steps:" -ForegroundColor White
-    Write-Host "    1. Open  OpenWizz.sln  in Visual Studio 2022" -ForegroundColor Gray
+    Write-Host "    1. Open  OpenWizz.sln  in Visual Studio 2022 or 2026" -ForegroundColor Gray
     Write-Host "    2. Set configuration: x64 | Debug (or Release)" -ForegroundColor Gray
     Write-Host "    3. Build Solution  (Ctrl+Shift+B)" -ForegroundColor Gray
     Write-Host "    4. Run tests:  .\scripts\RunAllTests.ps1" -ForegroundColor Gray
