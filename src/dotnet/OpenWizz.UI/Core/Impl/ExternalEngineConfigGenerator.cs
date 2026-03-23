@@ -70,7 +70,7 @@ internal static class ExternalEngineConfigGenerator
         using (var writer = XmlWriter.Create(stringWriter, settings))
         {
             writer.WriteStartDocument();
-            writer.WriteStartElement("ExternalEngineConfig");
+            writer.WriteStartElement("TranswizConfig");
 
             // Core mandatory settings
             WriteElement(writer, "Silent", config.Silent);
@@ -101,7 +101,13 @@ internal static class ExternalEngineConfigGenerator
                     break;
             }
 
-            writer.WriteEndElement(); // </ExternalEngineConfig>
+            // Target mapping
+            if (!string.IsNullOrWhiteSpace(config.AssignTo))
+            {
+                writer.WriteElementString("AssignTo", config.AssignTo);
+            }
+
+            writer.WriteEndElement(); // </TranswizConfig>
             writer.WriteEndDocument();
         }
 

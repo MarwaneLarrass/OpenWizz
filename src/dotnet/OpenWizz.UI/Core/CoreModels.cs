@@ -793,6 +793,9 @@ public sealed record ExternalEngineConfig
 
     /// <summary>Optional encryption key for domain admin passwords.</summary>
     public string? EncryptionKey { get; init; }
+
+    /// <summary>Optional target account name (tells the engine to map SIDs to this new user).</summary>
+    public string? AssignTo { get; init; }
 }
 
 /// <summary>
@@ -835,6 +838,12 @@ public sealed record ExternalEngineRestoreOptions
 
     /// <summary>Domain admin password (encrypted via /KEY).</summary>
     public string? DomainPassword { get; init; }
+
+    /// <summary>
+    /// Target account name (e.g., "test1").
+    /// If specified, the orchestrator tells the engine to map the source SIDs to this new user.
+    /// </summary>
+    public string? TargetAccountName { get; init; }
 }
 
 /// <summary>
@@ -899,6 +908,9 @@ public sealed record PostRestoreHealingResult
 
     /// <summary>Whether OneDrive Known Folder redirection was detected and handled.</summary>
     public bool OneDriveRedirectionChecked { get; init; }
+
+    /// <summary>Whether the ProfileList registry entry was successfully repaired.</summary>
+    public bool ProfileRegistryRepaired { get; init; }
 
     /// <summary>Warnings from healing routines.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];

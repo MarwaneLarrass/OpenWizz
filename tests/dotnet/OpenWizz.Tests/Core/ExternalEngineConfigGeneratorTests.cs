@@ -101,6 +101,33 @@ public class ExternalEngineConfigGeneratorTests
 
     #endregion
 
+    #region Target Mapping
+
+    [Fact]
+    public void WhenAssignToSpecifiedThenXmlContainsAssignTo()
+    {
+        var config = CreateDefaultConfig() with
+        {
+            AssignTo = "test1"
+        };
+
+        string xml = ExternalEngineConfigGenerator.BuildXml(config);
+
+        xml.Should().Contain("<AssignTo>test1</AssignTo>");
+    }
+
+    [Fact]
+    public void WhenAssignToNotSpecifiedThenXmlDoesNotContainAssignTo()
+    {
+        var config = CreateDefaultConfig(); // default has AssignTo = null
+
+        string xml = ExternalEngineConfigGenerator.BuildXml(config);
+
+        xml.Should().NotContain("AssignTo");
+    }
+
+    #endregion
+
     #region Encoding
 
     [Fact]

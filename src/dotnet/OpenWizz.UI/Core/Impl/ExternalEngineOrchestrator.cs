@@ -239,7 +239,7 @@ public sealed class ExternalEngineOrchestrator : IExternalEngineOrchestrator
                 "Running post-restore healing routines...");
 
             var healingResult = await RunPostRestoreHealingAsync(
-                cancellationToken).ConfigureAwait(false);
+                options.TargetAccountName, cancellationToken).ConfigureAwait(false);
 
             warnings.AddRange(healingResult.Warnings);
 
@@ -499,13 +499,31 @@ public sealed class ExternalEngineOrchestrator : IExternalEngineOrchestrator
     /// Run critical post-restore healing routines after Transwiz import.
     /// </summary>
     private static async Task<PostRestoreHealingResult> RunPostRestoreHealingAsync(
+        string? targetAccountName,
         CancellationToken cancellationToken)
     {
         var warnings = new List<string>();
         bool usrClassHandled = false;
         bool oneDriveChecked = false;
+        bool registryRepaired = false;
 
-        // Healing 1: Handle UsrClass.dat
+        // Healing 1: Ensure Registry ProfileList is correctly attributed
+        // Transwiz sometimes fails to clean State or map .bak keys for the target SIDs
+        if (!string.IsNullOrWhiteSpace(targetAccountName))
+        {
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                registryRepaired = await Task.Run(() => HealProfileList(targetAccountName, warnings), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                warnings.Add($"ProfileList registry healing failed: {ex.Message}");
+            }
+        }
+
+        // Healing 2: Handle UsrClass.dat
         // Without this, Office Add-ins (Zoom, etc.) crash with 0xc0000409
         // via Win32WebViewHost.exe
         try
@@ -539,6 +557,7 @@ public sealed class ExternalEngineOrchestrator : IExternalEngineOrchestrator
         {
             UsrClassDatHandled = usrClassHandled,
             OneDriveRedirectionChecked = oneDriveChecked,
+            ProfileRegistryRepaired = registryRepaired,
             Warnings = warnings
         };
     }
@@ -608,6 +627,39 @@ public sealed class ExternalEngineOrchestrator : IExternalEngineOrchestrator
     }
 
     /// <summary>
+    /// Ensure the target user has a clean, active ProfileList entry pointing to their new profile.
+    /// This fixes infinite temporary profile loops.
+    /// </summary>
+    private static bool HealProfileList(string targetAccountName, List<string> warnings)
+    {
+        try
+        {
+            string? targetSid = ResolveUserSid(targetAccountName);
+            string? targetProfilePath = ResolveProfilePath(targetAccountName);
+
+            if (string.IsNullOrWhiteSpace(targetSid) || string.IsNullOrWhiteSpace(targetProfilePath))
+            {
+                warnings.Add($"Profile registry healing skipped: unable to resolve SID or profile path for '{targetAccountName}'.");
+                return false;
+            }
+
+            int rc = UI.Interop.RegistryMigrationNativeMethods.ProfSvc_EnsureProfileListEntry(targetSid, targetProfilePath);
+            if (rc != 0)
+            {
+                _ = UI.Interop.RegistryMigrationNativeMethods.ProfSvc_ResetSessionState(targetSid);
+                return true;
+            }
+
+            return false;
+        }
+        catch (Exception ex)
+        {
+            warnings.Add($"ProfileList registry healing error: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Detect if OneDrive Known Folder redirection was active on the source machine.
     /// If active, the restored profile will have cloud-only stubs instead of real files.
     /// </summary>
@@ -669,6 +721,49 @@ public sealed class ExternalEngineOrchestrator : IExternalEngineOrchestrator
     // Helpers
     // =====================================================================
 
+    /// <summary>
+    /// Resolve a username to its SID using LookupAccountNameW via native interop.
+    /// </summary>
+    private static string? ResolveUserSid(string username)
+    {
+        try
+        {
+            var account = new System.Security.Principal.NTAccount(username);
+            var sid = (System.Security.Principal.SecurityIdentifier)
+                account.Translate(typeof(System.Security.Principal.SecurityIdentifier));
+            return sid.Value;
+        }
+        catch (System.Security.Principal.IdentityNotMappedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Resolve a username to its profile folder path (e.g. C:\Users\&lt;username&gt;).
+    /// </summary>
+    private static string? ResolveProfilePath(string username)
+    {
+        try
+        {
+            string usersRoot = Path.GetDirectoryName(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))!;
+
+            // Handle domain usernames (e.g., "Mydomain\test1" -> "test1" or "test1.Mydomain")
+            string simpleName = username.Contains('\\')
+                ? username[(username.IndexOf('\\') + 1)..]
+                : username;
+
+            string candidate = Path.Combine(usersRoot, simpleName);
+            return Directory.Exists(candidate) ? candidate : null;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[ExternalEngineOrchestrator] ResolveProfilePath failed for '{username}': {ex.Message}");
+            return null;
+        }
+    }
+
     private static ExternalEngineConfig CreateDefaultConfig(ExternalEngineExportOptions options)
     {
         return new ExternalEngineConfig
@@ -681,7 +776,8 @@ public sealed class ExternalEngineOrchestrator : IExternalEngineOrchestrator
     {
         return new ExternalEngineConfig
         {
-            TranswizExePath = FindTranswizExe() ?? string.Empty
+            TranswizExePath = FindTranswizExe() ?? string.Empty,
+            AssignTo = options.TargetAccountName
         };
     }
 
