@@ -304,70 +304,34 @@
     <None Include="Installer\BootstrapperStrings.wxl" />
   </ItemGroup>
 
-  <!-- Post-build event to copy native DLL based on platform -->
+  <!-- Post-build: copy native OpenWizz.dll next to the managed exe.
+
+       dll.vcxproj (x64) outputs to: bin\x64\{Config}\{TFM}\OpenWizz.dll
+       With RuntimeIdentifier=win-x64 the exe lands in: bin\x64\{Config}\{TFM}\win-x64\
+       This target copies from the TFM folder into OutDir (which includes win-x64 subdir). -->
   <Target Name="CopyNativeDLL" AfterTargets="Build">
     <PropertyGroup>
-      <!-- Determine native DLL architecture folder based on platform -->
-      <NativeArch Condition="'$(PlatformTarget)'=='x86' OR '$(Platform)'=='x86'">x86</NativeArch>
-      <NativeArch Condition="'$(PlatformTarget)'=='x64' OR '$(Platform)'=='x64'">x64</NativeArch>
-      <NativeArch Condition="'$(NativeArch)'==''">x64</NativeArch>
-      
-      <!-- Native C++ DLL build output paths -->
-      <!-- The dll project outputs to src\dotnet\OpenWizz.UI\bin\Debug\net10.0-windows...\win-x64\ -->
-      <DllProjectOutput>$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\win-$(NativeArch)\OpenWizz.dll</DllProjectOutput>
-
-      <!-- Legacy paths for fallback -->
-      <Win32Output>$(SolutionDir)Win32\$(Configuration)\OpenWizz.dll</Win32Output>
-      <X64Output>$(SolutionDir)x64\$(Configuration)\OpenWizz.dll</X64Output>
-
-      <!-- .NET application output path (with RuntimeIdentifier) -->
-      <NativeDllDest>$(OutDir)OpenWizz.dll</NativeDllDest>
+      <_NativeDllSameCfg>$(MSBuildProjectDirectory)\bin\x64\$(Configuration)\$(TargetFramework)\OpenWizz.dll</_NativeDllSameCfg>
+      <_NativeDllRelease>$(MSBuildProjectDirectory)\bin\x64\Release\$(TargetFramework)\OpenWizz.dll</_NativeDllRelease>
+      <_NativeDllDebug>$(MSBuildProjectDirectory)\bin\x64\Debug\$(TargetFramework)\OpenWizz.dll</_NativeDllDebug>
+      <_NativeDllDest>$(OutDir)OpenWizz.dll</_NativeDllDest>
     </PropertyGroup>
-    
-    <PropertyGroup>
-      <MessageImportance Condition="'$(BuildVerbosity)' == 'detailed' OR '$(BuildVerbosity)' == 'diagnostic'">high</MessageImportance>
-      <MessageImportance Condition="'$(BuildVerbosity)' != 'detailed' AND '$(BuildVerbosity)' != 'diagnostic'">low</MessageImportance>
-    </PropertyGroup>
-    
-    <!-- Copy from DLL project output (primary location) -->
-    <Copy SourceFiles="$(DllProjectOutput)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="Exists('$(DllProjectOutput)')">
-      <Output TaskParameter="CopiedFiles" ItemName="CopiedDll" />
+    <Copy SourceFiles="$(_NativeDllSameCfg)" DestinationFiles="$(_NativeDllDest)" SkipUnchangedFiles="true" Condition="Exists('$(_NativeDllSameCfg)') AND '$(_NativeDllSameCfg)' != '$(_NativeDllDest)'">
+      <Output TaskParameter="CopiedFiles" ItemName="_CopiedSame" />
     </Copy>
-    <Message Text="[CopyNativeDLL] Copied from dll project output" Importance="$(MessageImportance)" Condition="'@(CopiedDll)' != ''" />
-
-    <!-- Copy from x64 folder for 64-bit builds (fallback) -->
-    <Copy SourceFiles="$(X64Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x64' AND !Exists('$(DllProjectOutput)') AND Exists('$(X64Output)')">
-      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllX64" />
+    <Message Text="[NativeDLL] Copied $(Configuration) build to output directory." Importance="low" Condition="'@(_CopiedSame)' != ''" />
+    <Copy SourceFiles="$(_NativeDllRelease)" DestinationFiles="$(_NativeDllDest)" SkipUnchangedFiles="true" Condition="!Exists('$(_NativeDllDest)') AND Exists('$(_NativeDllRelease)')">
+      <Output TaskParameter="CopiedFiles" ItemName="_CopiedRelease" />
     </Copy>
-    <Message Text="[CopyNativeDLL] Copied from x64 folder (fallback)" Importance="$(MessageImportance)" Condition="'@(CopiedDllX64)' != ''" />
-    
-    <!-- Copy from Win32 folder for 32-bit builds -->
-    <Copy SourceFiles="$(Win32Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x86' AND Exists('$(Win32Output)')">
-      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllWin32" />
+    <Message Text="[NativeDLL] Copied Release build (cross-config fallback)." Importance="normal" Condition="'@(_CopiedRelease)' != ''" />
+    <Copy SourceFiles="$(_NativeDllDebug)" DestinationFiles="$(_NativeDllDest)" SkipUnchangedFiles="true" Condition="!Exists('$(_NativeDllDest)') AND Exists('$(_NativeDllDebug)')">
+      <Output TaskParameter="CopiedFiles" ItemName="_CopiedDebug" />
     </Copy>
-    <Message Text="Copied native OpenWizz.dll from Win32 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllWin32)' != ''" />
-    
-    <!-- Success message when DLL is found -->
-    <Message Text="âœ“ Copied native OpenWizz.dll ($(NativeArch)) from DLL project" Importance="$(MessageImportance)" Condition="'@(CopiedDll)' != ''" />
-    
-    <!-- Fallback to Win32 folder for x86 -->
-    <Copy SourceFiles="$(Win32Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x86' AND !Exists('$(DllProjectOutput)') AND Exists('$(Win32Output)')">
-      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllWin32" />
-    </Copy>
-    <Message Text="âœ“ Copied native OpenWizz.dll from Win32 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllWin32)' != ''" />
-    
-    <!-- Fallback to x64 folder -->
-    <Copy SourceFiles="$(X64Output)" DestinationFiles="$(NativeDllDest)" SkipUnchangedFiles="true" Condition="'$(NativeArch)'=='x64' AND !Exists('$(DllProjectOutput)') AND Exists('$(X64Output)')">
-      <Output TaskParameter="CopiedFiles" ItemName="CopiedDllX64" />
-    </Copy>
-    <Message Text="âœ“ Copied native OpenWizz.dll from x64 folder" Importance="$(MessageImportance)" Condition="'@(CopiedDllX64)' != ''" />
-    
-    <!-- Success message when DLL is found -->
-    <Message Text="âœ“ Native library ready ($(NativeArch))" Importance="low" Condition="Exists('$(NativeDllDest)')" />
-    
-    <!-- Info message if DLL not found -->
-    <Message Text="â„¹ Native OpenWizz.dll not found for $(NativeArch) - UI will use mock data. Build the 'dll' project for the target architecture." Importance="low" Condition="!Exists('$(NativeDllDest)')" />
+    <Message Text="[NativeDLL] Copied Debug build (cross-config fallback)." Importance="normal" Condition="'@(_CopiedDebug)' != ''" />
+    <Message Text="[NativeDLL] Ready: $(_NativeDllDest)" Importance="low" Condition="Exists('$(_NativeDllDest)')" />
+    <Warning Text="[NativeDLL] OpenWizz.dll not found. Build the dll C++ project in Release|x64 first." Condition="!Exists('$(_NativeDllDest)')" />
   </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="OpenWizz.UI.UnitTests" />
   </ItemGroup>

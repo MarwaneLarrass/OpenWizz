@@ -165,8 +165,10 @@ public interface ICoreApiService : IDisposable
     /// <param name="destinationPath">Destination folder</param>
     /// <param name="progress">Progress callback</param>
     /// <param name="password">Optional encryption password (null = no encryption)</param>
+    /// <param name="statusCallback">Optional status message callback</param>
+    /// <param name="fullCopy">True to disable all exclusions for a 1:1 copy</param>
     /// <returns>Operation result</returns>
-    OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null, string? password = null, Action<string>? statusCallback = null);
+    OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null, string? password = null, Action<string>? statusCallback = null, bool fullCopy = false);
 
     /// <summary>
     /// Import profile from archive
@@ -503,26 +505,43 @@ public partial class CoreApiService : ICoreApiService
         if (File.Exists(dllPath))
             return dllPath;
 
+        // Cross-configuration sibling lookup:
+        // When running Debug, the native DLL may only have been built in Release (and vice versa).
+        // Structure: bin\x64\{Config}\net10.0-windows...\
+        // Go up 2 levels to reach bin\x64\, then probe all sibling config folders.
+        var tfmFolder = Path.GetFileName(baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        foreach (var config in new[] { "Release", "Debug" })
+        {
+            try
+            {
+                var siblingPath = Path.GetFullPath(Path.Combine(baseDir, "..", "..", config, tfmFolder, DllName));
+                searchedPaths.Add(siblingPath);
+                if (File.Exists(siblingPath))
+                    return siblingPath;
+            }
+            catch { /* ignore */ }
+        }
+
         // Development paths - handle both classic and .NET 10 RID-specific output structures
         // .NET 10 with RID creates deep paths like: bin/x64/Debug/net10.0-windows.../win-x64/
         // We need to go up more levels to reach the solution root
         string[] possiblePaths = [
             // .NET 10 RID-specific paths (go up from win-x64/net10.0-.../Debug/x64/bin/)
-            Path.Combine(baseDir, "..", "..", "..", "..", "..", "x64", "Debug", DllName),      // 5 levels up
+            Path.Combine(baseDir, "..", "..", "..", "..", "..", "x64", "Debug", DllName),
             Path.Combine(baseDir, "..", "..", "..", "..", "..", "x64", "Release", DllName),
             Path.Combine(baseDir, "..", "..", "..", "..", "..", "dll", "x64", "Debug", DllName),
             Path.Combine(baseDir, "..", "..", "..", "..", "..", "dll", "x64", "Release", DllName),
-            
+
             // .NET 10 RID-specific with 6 levels (some build configs)
             Path.Combine(baseDir, "..", "..", "..", "..", "..", "..", "x64", "Debug", DllName),
             Path.Combine(baseDir, "..", "..", "..", "..", "..", "..", "x64", "Release", DllName),
-            
+
             // Classic .NET paths (3 levels up from bin/Debug/net10.0/)
             Path.Combine(baseDir, "..", "..", "..", "dll", "x64", "Release", DllName),
             Path.Combine(baseDir, "..", "..", "..", "dll", "x64", "Debug", DllName),
             Path.Combine(baseDir, "..", "..", "..", "x64", "Release", DllName),
             Path.Combine(baseDir, "..", "..", "..", "x64", "Debug", DllName),
-            
+
             // Additional common development paths
             Path.Combine(baseDir, "x64", "Release", DllName),
             Path.Combine(baseDir, "x64", "Debug", DllName),

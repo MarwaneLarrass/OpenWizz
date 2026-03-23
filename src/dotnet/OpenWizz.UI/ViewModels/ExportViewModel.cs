@@ -152,7 +152,7 @@ public partial class ExportViewModel(ICoreApiService coreApi, QueueManager? queu
 
                 // Pass folder to C++ API (it generates the filename automatically)
                 var result = await Task.Run(() =>
-                    _coreApi.ExportProfile(profile, destinationFolder, progressReporter, password));
+                    _coreApi.ExportProfile(profile, destinationFolder, progressReporter, password, fullCopy: FullCopy));
 
                 string? finalArchivePath = null;
 
@@ -398,7 +398,7 @@ public partial class ExportViewModel(ICoreApiService coreApi, QueueManager? queu
             {
                 try
                 {
-                    _queueManager.AddExportOperation(profile, DestinationPath, 0);
+                    _queueManager.AddExportOperation(profile, DestinationPath, 0, fullCopy: FullCopy);
                     addedCount++;
                 }
                 catch (InvalidOperationException ex)

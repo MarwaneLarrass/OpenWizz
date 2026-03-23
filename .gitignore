@@ -314,6 +314,9 @@ MigrationBackup/
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
 
+# Test runner output files (from manual runs)
+test_*.txt
+
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 

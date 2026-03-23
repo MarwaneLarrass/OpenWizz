@@ -295,10 +295,9 @@ public class ProfileMigrationIntegrationTests(ITestOutputHelper output)
             File.Delete(hivePath);
         }
 
-        // ⚠ SAFETY: use a FAKE SID that does not match any real account.
-        // Using the current user's SID with DryRun=0 would overwrite
-        // the real ProfileList entry and corrupt the running session.
-        const string fakeSid = "S-1-5-21-9999999-9999999-9999999-9099";
+        // ⚠ SAFETY: use a FAKE account that does not match any real user.
+        // The native layer resolves the SID from the account name; using
+        // a non-existent account guarantees no real profile is touched.
         string fakeAccount = "OW_NOHIVE_TESTUSER";
 
         var options = new NativeProfileMigOptions

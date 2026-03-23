@@ -216,7 +216,7 @@ public partial class CoreApiService
         return 0;
     }
 
-    public virtual OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null, string? password = null, Action<string>? statusCallback = null)
+    public virtual OperationResult ExportProfile(string username, string destinationPath, IProgress<int>? progress = null, string? password = null, Action<string>? statusCallback = null, bool fullCopy = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(username);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
@@ -247,7 +247,8 @@ public partial class CoreApiService
                         progress.Report(percent);
                         statusCallback?.Invoke(status);
                     },
-                    password);
+                    password,
+                    fullCopy);
             }
             else
             {

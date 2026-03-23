@@ -184,6 +184,7 @@ namespace MigrationTool::Tests {
         TestTeardownFunction teardown;
         std::vector<std::wstring> tags;
         bool enabled = true;
+        bool directExec = false;  // Run on main thread (skip detached-thread harness)
     };
 
     // =========================================================================

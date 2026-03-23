@@ -72,7 +72,7 @@ public partial class MainWindow
             return false;
         }
 
-        if (!File.Exists(ImportArchiveBox.Text))
+        if (!ArchiveValidationHelper.ArchiveExists(ImportArchiveBox.Text))
         {
             UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus,
                 "✗", "File not found", false, StringConstants.DangerBrush);
@@ -81,10 +81,9 @@ public partial class MainWindow
 
         try
         {
-            var fileInfo = new FileInfo(ImportArchiveBox.Text);
-            string ext = fileInfo.Extension.ToLower();
-
-            if (ext is ".zip" or StringConstants.WizzExtension or ".7z")
+            // Use ArchiveSettings.IsValidImportSource which handles all supported formats:
+            // .wizz.zst, .zst, .zip, .7z, .transwiz, and .wizz profile folders
+            if (ArchiveSettings.IsValidImportSource(ImportArchiveBox.Text))
             {
                 UpdateValidationCheck(StringConstants.ValidationArchiveIcon, StringConstants.ValidationArchiveStatus,
                     "✓", "Valid archive", true, null);
@@ -135,7 +134,8 @@ public partial class MainWindow
 
     private bool ValidateTargetUser()
     {
-        if (_newAccountMode)
+        // Use the radio button state (not the legacy _newAccountMode field)
+        if (CreateNewAccountRadio?.IsChecked == true)
         {
             if (NewAccountNameBox is not null && !string.IsNullOrWhiteSpace(NewAccountNameBox.Text))
             {

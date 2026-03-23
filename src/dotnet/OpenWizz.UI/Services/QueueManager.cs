@@ -163,7 +163,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
     /// <summary>
     /// Add an export operation to the queue
     /// </summary>
-    public void AddExportOperation(string username, string? destinationPath, long profileSize, string? archivePassword = null)
+    public void AddExportOperation(string username, string? destinationPath, long profileSize, string? archivePassword = null, bool fullCopy = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(username);
 
@@ -183,7 +183,8 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             Username = username,
             DestinationPath = destinationPath, // Can be null - will be set before execution
             ProfileSize = profileSize,
-            ArchivePassword = archivePassword
+            ArchivePassword = archivePassword,
+            FullCopy = fullCopy
         };
 
         _queue.Add(operation);
@@ -915,7 +916,7 @@ public partial class QueueManager(ICoreApiService coreApi) : INotifyPropertyChan
             }
 
             return await Task.Run(() =>
-                _coreApi.ExportProfile(expOp.Username, expOp.DestinationPath!, progress, password, statusCallback),
+                _coreApi.ExportProfile(expOp.Username, expOp.DestinationPath!, progress, password, statusCallback, expOp.FullCopy),
                 cancellationToken);
         }
 

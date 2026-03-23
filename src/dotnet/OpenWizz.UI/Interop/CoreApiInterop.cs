@@ -629,8 +629,13 @@ internal static partial class CoreApiNative
     }
 
     /// <summary>
-    /// Ensures the native DLL is loaded from the correct location
-    /// Handles architecture-specific loading (x86 vs x64)
+    /// Ensures the native DLL is loaded from the correct location.
+    /// Probes (in order):
+    ///   1. The assembly directory itself (same-config full build — DLL copied by CopyNativeDLL).
+    ///   2. The parent directory of the assembly dir (handles RuntimeIdentifier subfolder, e.g.
+    ///      exe is in …/win-x64/ but dll.vcxproj outputs one level up in …/net10.0-windows…/).
+    ///   3. Sibling Release / Debug folders under bin\x64\ (cross-config fallback).
+    ///   4. Architecture-specific subdirectory (legacy fallback).
     /// </summary>
     private static void EnsureDllLoaded()
     {
@@ -644,40 +649,106 @@ internal static partial class CoreApiNative
 
             string? assemblyDir = System.IO.Path.GetDirectoryName(
                 System.Reflection.Assembly.GetExecutingAssembly().Location);
+
+            // 1. Primary: same directory as the managed assembly (CopyNativeDLL puts it here)
             string dllPath = System.IO.Path.Combine(assemblyDir ?? string.Empty, DllName);
-
-            if (!System.IO.File.Exists(dllPath))
+            if (System.IO.File.Exists(dllPath))
             {
-                // Try architecture-specific subdirectory
-                string archDir = ArchitectureInfo.ProcessArchitecture;
-                string archDllPath = System.IO.Path.Combine(
-                    assemblyDir ?? string.Empty, archDir, DllName);
+                _dllLoaded = true;
+                return;
+            }
 
-                if (System.IO.File.Exists(archDllPath))
+            // 2. Parent directory: exe lives in …/win-x64/ but native DLL is one level up in …/{TFM}/
+            //    This is the case when RuntimeIdentifier is set and CopyNativeDLL hasn't run yet.
+            string? parentDir = System.IO.Path.GetDirectoryName(assemblyDir?.TrimEnd(
+                System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+            if (parentDir != null)
+            {
+                var parentCandidate = System.IO.Path.Combine(parentDir, DllName);
+                if (System.IO.File.Exists(parentCandidate))
                 {
-                    // Copy to main directory or adjust PATH
-                    try
-                    {
-                        System.IO.File.Copy(archDllPath, dllPath, overwrite: false);
-                    }
-                    catch (System.IO.IOException)
-                    {
-                        // File might already exist or be in use - that's OK
-                    }
-                }
-                else
-                {
-                    throw new System.IO.FileNotFoundException(
-                        $"Native library not found: {dllPath}\n\n" +
-                        $"Current process architecture: {ArchitectureInfo.ProcessArchitecture}\n" +
-                        $"IntPtr.Size: {IntPtr.Size} bytes\n\n" +
-                        $"Please ensure OpenWizz.dll ({ArchitectureInfo.ProcessArchitecture}) is in the application directory.\n" +
-                        $"Build the native DLL project for {ArchitectureInfo.ProcessArchitecture} Release before running the UI.",
-                        DllName);
+                    // Copy into the assembly directory so the P/Invoke loader finds it normally
+                    try { System.IO.File.Copy(parentCandidate, dllPath, overwrite: true); }
+                    catch (System.IO.IOException) { AddDirectoryToPath(parentDir); }
+                    _dllLoaded = true;
+                    return;
                 }
             }
 
-            _dllLoaded = true;
+            // 3. Cross-configuration sibling lookup:
+            //    Structure: bin\x64\{Config}\{TFM}\[win-x64\]
+            //    The TFM folder is 2 or 3 levels up depending on whether RID is set.
+            //    Try going up from assemblyDir through up to 3 parent directories.
+            string? found = null;
+            foreach (var configs in new[] { "Release", "Debug" })
+            {
+                foreach (var stepsUp in new[] { 2, 3 })
+                {
+                    try
+                    {
+                        var up = assemblyDir;
+                        for (int i = 0; i < stepsUp; i++)
+                            up = System.IO.Path.GetDirectoryName(up?.TrimEnd(
+                                System.IO.Path.DirectorySeparatorChar,
+                                System.IO.Path.AltDirectorySeparatorChar));
+
+                        // up is now bin\x64\ — look in {Config}\{TFM}\OpenWizz.dll
+                        // We don't know the TFM folder name, so scan subdirectories
+                        if (up == null) continue;
+                        var configDir = System.IO.Path.Combine(up, configs);
+                        if (!System.IO.Directory.Exists(configDir)) continue;
+                        foreach (var tfmDir in System.IO.Directory.EnumerateDirectories(configDir))
+                        {
+                            var candidate = System.IO.Path.Combine(tfmDir, DllName);
+                            if (System.IO.File.Exists(candidate)) { found = candidate; break; }
+                        }
+                        if (found != null) break;
+                    }
+                    catch { /* ignore invalid paths */ }
+                }
+                if (found != null) break;
+            }
+
+            if (found != null)
+            {
+                try { System.IO.File.Copy(found, dllPath, overwrite: true); }
+                catch (System.IO.IOException) { AddDirectoryToPath(System.IO.Path.GetDirectoryName(found)); }
+                _dllLoaded = true;
+                return;
+            }
+
+            // 4. Architecture-specific subdirectory (legacy fallback)
+            string archDir = ArchitectureInfo.ProcessArchitecture;
+            string archDllPath = System.IO.Path.Combine(assemblyDir ?? string.Empty, archDir, DllName);
+            if (System.IO.File.Exists(archDllPath))
+            {
+                try { System.IO.File.Copy(archDllPath, dllPath, overwrite: false); }
+                catch (System.IO.IOException) { /* already exists or in use — OK */ }
+                _dllLoaded = true;
+                return;
+            }
+
+            throw new System.IO.FileNotFoundException(
+                $"Native library not found: {dllPath}\n\n" +
+                $"Current process architecture: {ArchitectureInfo.ProcessArchitecture}\n" +
+                $"IntPtr.Size: {IntPtr.Size} bytes\n\n" +
+                $"Build the 'dll' C++ project in Release|x64 then rebuild the solution.",
+                DllName);
+        }
+    }
+
+    /// <summary>
+    /// Prepends a directory to the process PATH so the P/Invoke loader can find the DLL.
+    /// </summary>
+    private static void AddDirectoryToPath(string? directory)
+    {
+        if (string.IsNullOrEmpty(directory))
+            return;
+
+        var current = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        if (!current.Contains(directory, StringComparison.OrdinalIgnoreCase))
+        {
+            Environment.SetEnvironmentVariable("PATH", directory + System.IO.Path.PathSeparator + current);
         }
     }
 
@@ -772,6 +843,20 @@ internal static partial class CoreApiNative
         string username,
         string destinationPath,
         string? password,
+        delegate* unmanaged[Stdcall]<char*, int, void> progressCallback,
+        out NativeResult result);
+
+    /// <summary>
+    /// Export with password, progress, and fullCopy flag (v3.1+)
+    /// </summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf16)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
+    public static unsafe partial int CoreApi_ExportProfileFullEx(
+        IntPtr handle,
+        string username,
+        string destinationPath,
+        string? password,
+        int fullCopy,
         delegate* unmanaged[Stdcall]<char*, int, void> progressCallback,
         out NativeResult result);
 
@@ -1041,10 +1126,10 @@ public sealed class ManagedCoreApi : IDisposable
     }
 
     /// <summary>
-    /// Export profile with progress callback and optional encryption password
-    /// Uses function pointers for optimal interop performance
+    /// Export profile with progress callback, optional encryption password, and fullCopy flag.
+    /// Uses function pointers for optimal interop performance.
     /// </summary>
-    public NativeResult ExportProfileWithProgress(string username, string destinationPath, Action<string, int>? progressCallback, string? password = null)
+    public NativeResult ExportProfileWithProgress(string username, string destinationPath, Action<string, int>? progressCallback, string? password = null, bool fullCopy = false)
     {
         ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrWhiteSpace(username);
@@ -1064,7 +1149,18 @@ public sealed class ManagedCoreApi : IDisposable
 
                     try
                     {
-                        // Try password version first
+                        // Try fullEx version first (v3.1+ with fullCopy support)
+                        try
+                        {
+                            _ = CoreApiNative.CoreApi_ExportProfileFullEx(_handle, username, destinationPath, password, fullCopy ? 1 : 0, functionPointer, out result);
+                            return result;
+                        }
+                        catch (EntryPointNotFoundException)
+                        {
+                            // Fall through to older entry points
+                        }
+
+                        // Try password version
                         if (!string.IsNullOrEmpty(password))
                         {
                             try

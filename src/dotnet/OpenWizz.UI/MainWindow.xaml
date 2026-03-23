@@ -644,7 +644,7 @@ WindowStartupLocation="CenterScreen"
                                             </Grid.ColumnDefinitions>
                                             
                                             <RadioButton x:Name="CreateNewAccountRadio" Grid.Column="0"
-                                                         GroupName="AccountMode" IsChecked="True"
+                                                         GroupName="AccountMode"
                                                          Checked="AccountModeChanged">
                                                 <RadioButton.Template>
                                                     <ControlTemplate TargetType="RadioButton">
@@ -681,7 +681,7 @@ WindowStartupLocation="CenterScreen"
                                             </RadioButton>
                                             
                                             <RadioButton x:Name="UseExistingAccountRadio" Grid.Column="1"
-                                                         GroupName="AccountMode"
+                                                         GroupName="AccountMode" IsChecked="True"
                                                          Checked="AccountModeChanged">
                                                 <RadioButton.Template>
                                                     <ControlTemplate TargetType="RadioButton">
@@ -719,7 +719,7 @@ WindowStartupLocation="CenterScreen"
                                         </Grid>
 
                                         <!-- Create New Account Panel -->
-                                        <Border x:Name="NewAccountPanel" Visibility="Visible"
+                                        <Border x:Name="NewAccountPanel" Visibility="Collapsed"
                                                 Background="{DynamicResource SurfaceBrush}" 
                                                 CornerRadius="6" 
                                                 Padding="12">
@@ -796,7 +796,7 @@ WindowStartupLocation="CenterScreen"
                                         </Border>
 
                                         <!-- Existing Account Selection Panel -->
-                                        <Border x:Name="ExistingAccountPanel" Visibility="Collapsed"
+                                        <Border x:Name="ExistingAccountPanel" Visibility="Visible"
                                                 Background="{DynamicResource SurfaceBrush}" 
                                                 CornerRadius="6" 
                                                 Padding="12">

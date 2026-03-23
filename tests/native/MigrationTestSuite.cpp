@@ -264,33 +264,41 @@ namespace MigrationTool::Tests {
             try {
                 auto startTime = std::chrono::steady_clock::now();
 
-                TestExecutionResult execResult = RunTestWithTimeout(
-                    test.testFunc, 
-                    config.testTimeoutSeconds);
+                if (test.directExec) {
+                    // Run directly on the calling thread (no detached thread).
+                    // Needed for tests that use types with static-init or
+                    // DLL-load dependencies incompatible with detached threads.
+                    result = test.testFunc();
+                }
+                else {
+                    TestExecutionResult execResult = RunTestWithTimeout(
+                        test.testFunc, 
+                        config.testTimeoutSeconds);
+
+                    if (execResult.timedOut) {
+                        result = execResult.testResult;
+                        result.testName = test.name;
+                        OwLog::Error(std::format(L"  TIMEOUT after {}s - thread abandoned, continuing...",
+                            config.testTimeoutSeconds), L"TestSuite");
+                    }
+                    else if (execResult.sehCode != 0) {
+                        result = execResult.testResult;
+                        result.testName = test.name;
+                        result.status = TestStatus::Failed;
+                        result.errorMessage = std::format(L"SEH exception 0x{:08X} ({})",
+                            execResult.sehCode,
+                            execResult.sehCode == EXCEPTION_ACCESS_VIOLATION ? L"ACCESS_VIOLATION" :
+                            execResult.sehCode == EXCEPTION_STACK_OVERFLOW ? L"STACK_OVERFLOW" :
+                            L"OTHER");
+                    }
+                    else {
+                        result = execResult.testResult;
+                    }
+                }
 
                 auto endTime = std::chrono::steady_clock::now();
                 result.duration = std::chrono::duration_cast<std::chrono::milliseconds>(
                     endTime - startTime);
-
-                if (execResult.timedOut) {
-                    result = execResult.testResult;
-                    result.testName = test.name;
-                    OwLog::Error(std::format(L"  TIMEOUT after {}s - thread abandoned, continuing...",
-                        config.testTimeoutSeconds), L"TestSuite");
-                }
-                else if (execResult.sehCode != 0) {
-                    result = execResult.testResult;
-                    result.testName = test.name;
-                    result.status = TestStatus::Failed;
-                    result.errorMessage = std::format(L"SEH exception 0x{:08X} ({})",
-                        execResult.sehCode,
-                        execResult.sehCode == EXCEPTION_ACCESS_VIOLATION ? L"ACCESS_VIOLATION" :
-                        execResult.sehCode == EXCEPTION_STACK_OVERFLOW ? L"STACK_OVERFLOW" :
-                        L"OTHER");
-                }
-                else {
-                    result = execResult.testResult;
-                }
             }
             catch (const std::exception& e) {
                 result.testName = test.name;
@@ -439,17 +447,23 @@ namespace MigrationTool::Tests {
             if (_wcsicmp(test.name.c_str(), testName.c_str()) == 0) {
                 SetupTestEnvironment();
 
-                auto execResult = RunTestWithTimeout(test.testFunc, config.testTimeoutSeconds);
-                TestResult result = execResult.testResult;
-                result.testName = test.name;
+                TestResult result;
+                if (test.directExec) {
+                    result = test.testFunc();
+                }
+                else {
+                    auto execResult = RunTestWithTimeout(test.testFunc, config.testTimeoutSeconds);
+                    result = execResult.testResult;
 
-                if (execResult.timedOut) {
-                    OwLog::Error(std::format(L"Test timed out after {}s", config.testTimeoutSeconds), L"TestSuite");
+                    if (execResult.timedOut) {
+                        OwLog::Error(std::format(L"Test timed out after {}s", config.testTimeoutSeconds), L"TestSuite");
+                    }
+                    else if (execResult.sehCode != 0) {
+                        result.status = TestStatus::Failed;
+                        result.errorMessage = std::format(L"SEH exception 0x{:08X}", execResult.sehCode);
+                    }
                 }
-                else if (execResult.sehCode != 0) {
-                    result.status = TestStatus::Failed;
-                    result.errorMessage = std::format(L"SEH exception 0x{:08X}", execResult.sehCode);
-                }
+                result.testName = test.name;
 
                 if (config.cleanupAfterTests) {
                     TeardownTestEnvironment();

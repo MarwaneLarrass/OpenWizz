@@ -355,6 +355,63 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithPasswordAndProg
     }
 }
 
+/// <summary>
+/// Export profile with password, progress, and fullCopy flag
+/// This is the most complete export entry point (v3.1+)
+/// </summary>
+__declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileFullEx(
+    void* handle,
+    const wchar_t* username,
+    const wchar_t* destinationPath,
+    const wchar_t* password,
+    int32_t fullCopy,
+    SimpleProgressCallback progressCallback,
+    ExportedResult* result)
+{
+    if (!handle || !username || !destinationPath || !result) return 0;
+
+    memset(result, 0, sizeof(ExportedResult));
+
+    try {
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) return 0;
+
+        CoreApi* api = apiHandle->get();
+
+        if (progressCallback != nullptr) {
+            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
+                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
+            });
+        }
+
+        ExportOptions opts;
+        opts.password = password ? password : L"";
+        opts.fullCopy = fullCopy != 0;
+        auto owResult = api->StartExport(username, destinationPath, opts);
+        api->SetProgressCallback(nullptr);
+
+        ConvertResult(owResult, result);
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+
+        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
+        wcsncpy_s(result->error.message, _countof(result->error.message), 
+                 msg.c_str(), _TRUNCATE);
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileFullEx");
+        return 0;
+    }
+    catch (...) {
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileFullEx");
+        return 0;
+    }
+}
+
 // =========================================================================
 // Import Operations
 // =========================================================================

@@ -407,6 +407,11 @@ public sealed class ExportOperation : QueuedOperation
     /// </summary>
     public string? ArchivePassword { get; set; }
 
+    /// <summary>
+    /// Full copy mode — disables all exclusions for a 1:1 backup (temp, cache, logs included)
+    /// </summary>
+    public bool FullCopy { get; set; }
+
     /// <inheritdoc/>
     public override OperationType Type => OperationType.Export;
 

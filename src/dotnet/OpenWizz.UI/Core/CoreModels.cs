@@ -749,3 +749,159 @@ public sealed record ProfileMigrationResult
 }
 
 #endregion
+
+#region External Engine Orchestrator Models
+
+/// <summary>
+/// Overwrite behavior when restoring a profile via Transwiz.exe.
+/// </summary>
+public enum ExternalEngineOverwriteMode
+{
+    /// <summary>Overwrite existing profile data in-place.</summary>
+    Overwrite,
+
+    /// <summary>Non-destructive: place data in "Transferred Documents" subfolder.</summary>
+    NonDestructive
+}
+
+/// <summary>
+/// Configuration for a Transwiz.exe operation.
+/// The orchestrator generates Transwiz.config XML from this record before each run.
+/// </summary>
+public sealed record ExternalEngineConfig
+{
+    /// <summary>Full path to the Transwiz.exe executable.</summary>
+    public required string TranswizExePath { get; init; }
+
+    /// <summary>Silent mode — hides the GUI during execution.</summary>
+    public bool Silent { get; init; } = true;
+
+    /// <summary>Prevent Transwiz from rebooting the machine.</summary>
+    public bool NoReboot { get; init; } = true;
+
+    /// <summary>
+    /// Glob patterns for files to exclude from the archive.
+    /// Always includes "*.ost" to avoid crashes with locked Outlook caches.
+    /// </summary>
+    public IReadOnlyList<string> ExcludePatterns { get; init; } = ["*.ost"];
+
+    /// <summary>Monolithic Zip64 archive (no spanning).</summary>
+    public bool SpanDisabled { get; init; } = true;
+
+    /// <summary>Overwrite behavior for restore operations.</summary>
+    public ExternalEngineOverwriteMode OverwriteMode { get; init; } = ExternalEngineOverwriteMode.NonDestructive;
+
+    /// <summary>Optional encryption key for domain admin passwords.</summary>
+    public string? EncryptionKey { get; init; }
+}
+
+/// <summary>
+/// Options for a Transwiz backup (export) operation.
+/// </summary>
+public sealed record ExternalEngineExportOptions
+{
+    /// <summary>
+    /// Account name as it appears in the registry ProfileList
+    /// (Domain\Username format, never a local path).
+    /// </summary>
+    public required string SourceAccount { get; init; }
+
+    /// <summary>Full path for the output .trans.zip archive.</summary>
+    public required string TransferFilePath { get; init; }
+
+    /// <summary>Full path for the Transwiz log file.</summary>
+    public required string LogFilePath { get; init; }
+
+    /// <summary>Configuration overrides for this operation.</summary>
+    public ExternalEngineConfig? Config { get; init; }
+}
+
+/// <summary>
+/// Options for a Transwiz restore (import) operation.
+/// </summary>
+public sealed record ExternalEngineRestoreOptions
+{
+    /// <summary>Full path to the .trans.zip archive to restore.</summary>
+    public required string TransferFilePath { get; init; }
+
+    /// <summary>Full path for the Transwiz log file.</summary>
+    public required string LogFilePath { get; init; }
+
+    /// <summary>Configuration overrides for this operation.</summary>
+    public ExternalEngineConfig? Config { get; init; }
+
+    /// <summary>Domain admin account for domain-join scenarios.</summary>
+    public string? DomainAdmin { get; init; }
+
+    /// <summary>Domain admin password (encrypted via /KEY).</summary>
+    public string? DomainPassword { get; init; }
+}
+
+/// <summary>
+/// Mapped result of a Transwiz process exit code.
+/// </summary>
+public sealed record ExternalEngineExitInfo
+{
+    /// <summary>Raw process exit code.</summary>
+    public int ExitCode { get; init; }
+
+    /// <summary>Win32 error category name (e.g., "ERROR_ACCESS_DENIED").</summary>
+    public string CategoryName { get; init; } = string.Empty;
+
+    /// <summary>Human-readable explanation of the exit code.</summary>
+    public string Description { get; init; } = string.Empty;
+
+    /// <summary>Whether the operation completed successfully.</summary>
+    public bool IsSuccess { get; init; }
+}
+
+/// <summary>
+/// Result of parsing a Transwiz log file.
+/// </summary>
+public sealed record ExternalEngineLogAnalysis
+{
+    /// <summary>Whether the log confirms SID merge success ("Merge complete!").</summary>
+    public bool MergeCompleted { get; init; }
+
+    /// <summary>Error lines extracted from the log.</summary>
+    public IReadOnlyList<string> ErrorLines { get; init; } = [];
+
+    /// <summary>Warning lines extracted from the log.</summary>
+    public IReadOnlyList<string> WarningLines { get; init; } = [];
+
+    /// <summary>Total number of lines parsed.</summary>
+    public int TotalLinesParsed { get; init; }
+}
+
+/// <summary>
+/// Combined result of a Transwiz orchestrator operation.
+/// </summary>
+public sealed record ExternalEngineOperationResult
+{
+    public bool Success { get; init; }
+    public string Message { get; init; } = string.Empty;
+    public ExternalEngineExitInfo ExitInfo { get; init; } = new();
+    public ExternalEngineLogAnalysis? LogAnalysis { get; init; }
+    public TimeSpan Duration { get; init; }
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>Post-restore healing results (null for export operations).</summary>
+    public PostRestoreHealingResult? HealingResult { get; init; }
+}
+
+/// <summary>
+/// Result of the post-restore healing routines.
+/// </summary>
+public sealed record PostRestoreHealingResult
+{
+    /// <summary>Whether the UsrClass.dat file was successfully handled.</summary>
+    public bool UsrClassDatHandled { get; init; }
+
+    /// <summary>Whether OneDrive Known Folder redirection was detected and handled.</summary>
+    public bool OneDriveRedirectionChecked { get; init; }
+
+    /// <summary>Warnings from healing routines.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
+
+#endregion

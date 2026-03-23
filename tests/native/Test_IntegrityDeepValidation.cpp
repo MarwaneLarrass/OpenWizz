@@ -18,6 +18,7 @@
 #include <Windows.h>
 #include <Sddl.h>
 #include <userenv.h>
+#include <shlobj.h>
 #include <filesystem>
 #include <format>
 
@@ -84,6 +85,12 @@ namespace MigrationTool::Tests {
         result.category = TestCategory::Security;
         result.severity = TestSeverity::Critical;
         result.status = TestStatus::Running;
+
+        if (!IsUserAnAdmin()) {
+            result.status = TestStatus::Skipped;
+            result.errorMessage = L"Requires Administrator privileges (RegLoadKeyW needs SE_BACKUP/SE_RESTORE)";
+            return result;
+        }
 
         auto start = std::chrono::steady_clock::now();
 
