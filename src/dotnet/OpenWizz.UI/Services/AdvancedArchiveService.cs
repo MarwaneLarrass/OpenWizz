@@ -181,6 +181,59 @@ public class AdvancedArchiveService : IDisposable
     // Zstd frame magic number (little-endian)
     private const uint ZstdMagicNumber = 0xFD2FB528;
 
+    protected virtual int NativeArchiveVerifierVerify(
+        string archivePath,
+        int verificationLevel,
+        out NativeAdvancedFeatures.ExportedVerifyResult result)
+    {
+        return NativeAdvancedFeatures.ArchiveVerifier_Verify(archivePath, verificationLevel, out result);
+    }
+
+    protected virtual int NativeArchiveVerifierTestExtraction(
+        string archivePath,
+        string? password,
+        out NativeAdvancedFeatures.ExportedVerifyResult result)
+    {
+        return NativeAdvancedFeatures.ArchiveVerifier_TestExtraction(archivePath, password, out result);
+    }
+
+    protected virtual int NativeIncrementalBackupCreateManifest(
+        string sourcePath,
+        string profileName,
+        string outputPath)
+    {
+        return NativeAdvancedFeatures.IncrementalBackup_CreateManifest(sourcePath, profileName, outputPath);
+    }
+
+    protected virtual int NativeIncrementalBackupCreateIncremental(
+        string sourcePath,
+        string destPath,
+        string previousManifestPath,
+        out NativeAdvancedFeatures.ExportedIncrementalResult result)
+    {
+        return NativeAdvancedFeatures.IncrementalBackup_CreateIncremental(
+            sourcePath,
+            destPath,
+            previousManifestPath,
+            out result);
+    }
+
+    private static IncrementalBackupResult CreateFailedIncrementalResult(string errorMessage)
+    {
+        return new IncrementalBackupResult(
+            false,
+            string.Empty,
+            string.Empty,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            errorMessage);
+    }
+
     #region Archive Verification
 
     /// <summary>
@@ -196,7 +249,7 @@ public class AdvancedArchiveService : IDisposable
         {
             try
             {
-                if (NativeAdvancedFeatures.ArchiveVerifier_Verify(
+                if (NativeArchiveVerifierVerify(
                     archivePath,
                     (int)level,
                     out var result) != 0)
@@ -247,11 +300,28 @@ public class AdvancedArchiveService : IDisposable
         string archivePath,
         string? password = null)
     {
+        if (string.IsNullOrWhiteSpace(archivePath))
+        {
+            return new ArchiveVerifyResult(
+                Success: false,
+                TotalFiles: 0,
+                VerifiedOK: 0,
+                Missing: 0,
+                Corrupted: 1,
+                SizeMismatch: 0,
+                ChecksumMismatch: 0,
+                ArchiveSize: 0,
+                UncompressedSize: 0,
+                CompressionRatio: 0,
+                VerificationTimeMs: 0,
+                ErrorMessage: "Archive path is empty");
+        }
+
         return await Task.Run(() =>
         {
             try
             {
-                if (NativeAdvancedFeatures.ArchiveVerifier_TestExtraction(
+                if (NativeArchiveVerifierTestExtraction(
                     archivePath,
                     password,
                     out var result) != 0)
@@ -438,9 +508,28 @@ public class AdvancedArchiveService : IDisposable
         string profileName,
         string outputPath)
     {
+        if (string.IsNullOrWhiteSpace(sourcePath) ||
+            string.IsNullOrWhiteSpace(profileName) ||
+            string.IsNullOrWhiteSpace(outputPath))
+        {
+            return false;
+        }
+
         return await Task.Run(() =>
-            NativeAdvancedFeatures.IncrementalBackup_CreateManifest(
-                sourcePath, profileName, outputPath) != 0);
+        {
+            try
+            {
+                return NativeIncrementalBackupCreateManifest(
+                    sourcePath,
+                    profileName,
+                    outputPath) != 0;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[AdvancedArchiveService] Native create manifest failed: {ex.Message}");
+                return false;
+            }
+        });
     }
 
     /// <summary>
@@ -479,30 +568,52 @@ public class AdvancedArchiveService : IDisposable
         string destPath,
         string previousManifestPath)
     {
+        if (string.IsNullOrWhiteSpace(sourcePath))
+        {
+            return CreateFailedIncrementalResult("Source path is required");
+        }
+
+        if (string.IsNullOrWhiteSpace(destPath))
+        {
+            return CreateFailedIncrementalResult("Destination path is required");
+        }
+
+        if (string.IsNullOrWhiteSpace(previousManifestPath))
+        {
+            return CreateFailedIncrementalResult("Previous manifest path is required");
+        }
+
         return await Task.Run(() =>
         {
-            if (NativeAdvancedFeatures.IncrementalBackup_CreateIncremental(
-                sourcePath,
-                destPath,
-                previousManifestPath,
-                out var result) != 0)
+            try
             {
-                return new IncrementalBackupResult(
-                    result.Success != 0,
-                    result.BackupId,
-                    result.ArchivePath,
-                    result.FilesAdded,
-                    result.FilesModified,
-                    result.FilesUnchanged,
-                    result.TotalBytes,
-                    result.DeltaBytes,
-                    result.ArchiveBytes,
-                    result.SpaceSavingsPercent,
-                    result.ErrorMessage);
+                if (NativeIncrementalBackupCreateIncremental(
+                    sourcePath,
+                    destPath,
+                    previousManifestPath,
+                    out var result) != 0)
+                {
+                    return new IncrementalBackupResult(
+                        result.Success != 0,
+                        result.BackupId,
+                        result.ArchivePath,
+                        result.FilesAdded,
+                        result.FilesModified,
+                        result.FilesUnchanged,
+                        result.TotalBytes,
+                        result.DeltaBytes,
+                        result.ArchiveBytes,
+                        result.SpaceSavingsPercent,
+                        result.ErrorMessage);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[AdvancedArchiveService] Native incremental backup failed: {ex.Message}");
+                return CreateFailedIncrementalResult($"Incremental backup failed: {ex.Message}");
             }
 
-            return new IncrementalBackupResult(
-                false, "", "", 0, 0, 0, 0, 0, 0, 0, "Failed to create incremental backup");
+            return CreateFailedIncrementalResult("Failed to create incremental backup");
         });
     }
 

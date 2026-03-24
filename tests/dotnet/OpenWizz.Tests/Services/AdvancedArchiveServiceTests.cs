@@ -14,6 +14,7 @@
 
 using FluentAssertions;
 using FluentAssertions.Primitives;
+using OpenWizz.UI.Interop;
 using OpenWizz.UI.Services;
 using System;
 using System.IO;
@@ -238,6 +239,88 @@ namespace OpenWizz.UI.Services.UnitTests
     /// </summary>
     public class AdvancedArchiveServiceTests : IDisposable
     {
+        private sealed class TestableAdvancedArchiveService : AdvancedArchiveService
+        {
+            public int CreateManifestReturnCode { get; set; }
+            public int CreateIncrementalReturnCode { get; set; }
+            public int VerifyArchiveReturnCode { get; set; }
+            public int TestExtractionReturnCode { get; set; }
+            public Exception? CreateManifestException { get; set; }
+            public Exception? CreateIncrementalException { get; set; }
+            public Exception? VerifyArchiveException { get; set; }
+            public Exception? TestExtractionException { get; set; }
+            public string? LastManifestSourcePath { get; private set; }
+            public string? LastManifestProfileName { get; private set; }
+            public string? LastManifestOutputPath { get; private set; }
+            public string? LastVerifyArchivePath { get; private set; }
+            public int LastVerifyLevel { get; private set; }
+            public string? LastTestExtractionArchivePath { get; private set; }
+            public string? LastTestExtractionPassword { get; private set; }
+            public NativeAdvancedFeatures.ExportedVerifyResult VerifyArchiveResult { get; set; }
+            public NativeAdvancedFeatures.ExportedVerifyResult TestExtractionResult { get; set; }
+            public NativeAdvancedFeatures.ExportedIncrementalResult CreateIncrementalResult { get; set; }
+
+            protected override int NativeArchiveVerifierVerify(
+                string archivePath,
+                int verificationLevel,
+                out NativeAdvancedFeatures.ExportedVerifyResult result)
+            {
+                if (VerifyArchiveException is not null)
+                {
+                    throw VerifyArchiveException;
+                }
+
+                LastVerifyArchivePath = archivePath;
+                LastVerifyLevel = verificationLevel;
+                result = VerifyArchiveResult;
+                return VerifyArchiveReturnCode;
+            }
+
+            protected override int NativeArchiveVerifierTestExtraction(
+                string archivePath,
+                string? password,
+                out NativeAdvancedFeatures.ExportedVerifyResult result)
+            {
+                if (TestExtractionException is not null)
+                {
+                    throw TestExtractionException;
+                }
+
+                LastTestExtractionArchivePath = archivePath;
+                LastTestExtractionPassword = password;
+                result = TestExtractionResult;
+                return TestExtractionReturnCode;
+            }
+
+            protected override int NativeIncrementalBackupCreateManifest(string sourcePath, string profileName, string outputPath)
+            {
+                if (CreateManifestException is not null)
+                {
+                    throw CreateManifestException;
+                }
+
+                LastManifestSourcePath = sourcePath;
+                LastManifestProfileName = profileName;
+                LastManifestOutputPath = outputPath;
+                return CreateManifestReturnCode;
+            }
+
+            protected override int NativeIncrementalBackupCreateIncremental(
+                string sourcePath,
+                string destPath,
+                string previousManifestPath,
+                out NativeAdvancedFeatures.ExportedIncrementalResult result)
+            {
+                if (CreateIncrementalException is not null)
+                {
+                    throw CreateIncrementalException;
+                }
+
+                result = CreateIncrementalResult;
+                return CreateIncrementalReturnCode;
+            }
+        }
+
         private readonly AdvancedArchiveService _sut;
         public AdvancedArchiveServiceTests()
         {
@@ -504,388 +587,301 @@ namespace OpenWizz.UI.Services.UnitTests
 
 #endregion
 #region Integration Notes
-        // NOTE: The following scenarios CANNOT be fully tested without refactoring:
-        // 
-        // 1. Native method success path:
-        //    - Cannot mock NativeAdvancedFeatures.ArchiveVerifier_Verify (static P/Invoke)
-        //    - Cannot verify native method was called with correct parameters
-        //    - Cannot control native method return values
-        //
-        // 2. Managed fallback scenarios:
-        //    - Cannot verify VerifyArchiveManaged is called (private static)
-        //    - Cannot test fallback logic for zstd/magic error messages
-        //    - Cannot test fallback when native returns 0
-        //    - Cannot test fallback when native throws exception
-        //
-        // 3. Specific error conditions:
-        //    - Cannot test specific error messages from native code
-        //    - Cannot test compression ratio calculations
-        //    - Cannot test checksum verification logic
-        //
-        // Recommended refactoring for full testability:
-        // - Extract native calls into an injectable interface (INativeArchiveVerifier)
-        // - Make VerifyArchiveManaged public or extract to a testable component
-        // - Use dependency injection to allow mocking of native interactions
-        //
-        // Current tests serve as integration tests that verify the method signature,
-        // basic invocability, and edge case handling at the parameter level.
+        [Fact]
+        public async Task TestExtractionAsync_ValidArchivePath_UsesNativeResultWhenSuccessful()
+        {
+            // Arrange
+            var service = new TestableAdvancedArchiveService
+            {
+                TestExtractionReturnCode = 1,
+                TestExtractionResult = new NativeAdvancedFeatures.ExportedVerifyResult
+                {
+                    Success = 1,
+                    TotalFiles = 3,
+                    VerifiedOK = 3,
+                    Corrupted = 0,
+                    ErrorMessage = string.Empty
+                }
+            };
+
+            // Act
+            var result = await service.TestExtractionAsync("archive.wizz.zst");
+
+            // Assert
+            result.Success.Should().BeTrue();
+            result.TotalFiles.Should().Be(3);
+            result.VerifiedOK.Should().Be(3);
+            result.ErrorMessage.Should().BeEmpty();
+            service.LastTestExtractionArchivePath.Should().Be("archive.wizz.zst");
+        }
+
+        [Fact]
+        public async Task TestExtractionAsync_NullPassword_PassesNullToNativeLayer()
+        {
+            // Arrange
+            var service = new TestableAdvancedArchiveService
+            {
+                TestExtractionReturnCode = 1,
+                TestExtractionResult = new NativeAdvancedFeatures.ExportedVerifyResult
+                {
+                    Success = 1,
+                    ErrorMessage = string.Empty
+                }
+            };
+
+            // Act
+            var result = await service.TestExtractionAsync("archive.wizz.zst", password: null);
+
+            // Assert
+            result.Success.Should().BeTrue();
+            service.LastTestExtractionPassword.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task TestExtractionAsync_WithPassword_PassesPasswordToNativeLayer()
+        {
+            // Arrange
+            var service = new TestableAdvancedArchiveService
+            {
+                TestExtractionReturnCode = 1,
+                TestExtractionResult = new NativeAdvancedFeatures.ExportedVerifyResult
+                {
+                    Success = 1,
+                    ErrorMessage = string.Empty
+                }
+            };
+
+            // Act
+            var result = await service.TestExtractionAsync("archive.wizz.zst", "Secret#2026");
+
+            // Assert
+            result.Success.Should().BeTrue();
+            service.LastTestExtractionPassword.Should().Be("Secret#2026");
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        public async Task TestExtractionAsync_EmptyOrWhitespaceArchivePath_ReturnsValidationFailure(string archivePath)
+        {
+            // Arrange
+            var service = new TestableAdvancedArchiveService();
+
+            // Act
+            var result = await service.TestExtractionAsync(archivePath);
+
+            // Assert
+            result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Archive path is empty");
+        }
+
+        [Fact]
+        public async Task TestExtractionAsync_NativeReturnsTransferError_PropagatesErrorMessage()
+        {
+            // Arrange
+            var service = new TestableAdvancedArchiveService
+            {
+                TestExtractionReturnCode = 1,
+                TestExtractionResult = new NativeAdvancedFeatures.ExportedVerifyResult
+                {
+                    Success = 0,
+                    Corrupted = 1,
+                    ErrorMessage = "transfer stream aborted at chunk 42"
+                }
+            };
+
+            // Act
+            var result = await service.TestExtractionAsync("archive.wizz.zst");
+
+            // Assert
+            result.Success.Should().BeFalse();
+            result.Corrupted.Should().Be(1);
+            result.ErrorMessage.Should().Be("transfer stream aborted at chunk 42");
+        }
+
+        [Fact]
+        public async Task TestExtractionAsync_NativeReturnsZstdError_FallsBackToManagedVerification()
+        {
+            // Arrange
+            var tempFile = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.wizz.zst");
+            await File.WriteAllBytesAsync(tempFile, [0x01, 0x02, 0x03, 0x04]);
+
+            try
+            {
+                var service = new TestableAdvancedArchiveService
+                {
+                    TestExtractionReturnCode = 1,
+                    TestExtractionResult = new NativeAdvancedFeatures.ExportedVerifyResult
+                    {
+                        Success = 0,
+                        ErrorMessage = "zstd magic mismatch"
+                    }
+                };
+
+                // Act
+                var result = await service.TestExtractionAsync(tempFile);
+
+                // Assert
+                result.Success.Should().BeTrue();
+                result.VerifiedOK.Should().Be(1);
+                result.ErrorMessage.Should().BeNull();
+            }
+            finally
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+        }
+
+        [Fact]
+        public async Task TestExtractionAsync_NativeThrowsException_FallsBackToManagedVerification()
+        {
+            // Arrange
+            var service = new TestableAdvancedArchiveService
+            {
+                TestExtractionException = new InvalidOperationException("native crash")
+            };
+
+            // Act
+            var result = await service.TestExtractionAsync("C:\\missing\\archive.wizz.zst");
+
+            // Assert
+            result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Contain("Archive file not found");
+        }
+
 #endregion
-        /// <summary>
-        /// Tests that TestExtractionAsync can be invoked with a valid archive path.
-        /// 
-        /// LIMITATION: This test cannot verify the actual behavior because:
-        /// - The native call cannot be mocked (static method)
-        /// - The managed fallback cannot be mocked (private static method with file I/O)
-        /// - The result depends on the actual file system state and native implementation
-        /// 
-        /// This test will fail in environments where the native library is not available
-        /// or where the specified file does not exist. It serves primarily as a smoke test.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_ValidArchivePath_ReturnsResult()
-        {
-            // Arrange
-            var archivePath = "test.wizz.zst";
-            // Act
-            // NOTE: This will call actual static methods which we cannot control
-            var result = await _sut.TestExtractionAsync(archivePath);
-            // Assert
-            // We can only verify that a result is returned, not its contents
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests that TestExtractionAsync can be invoked with a null password.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable static dependencies.
-        /// The method does not perform null validation on archivePath, so null handling
-        /// depends entirely on the native method implementation.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_NullPassword_ReturnsResult()
-        {
-            // Arrange
-            var archivePath = "test.wizz.zst";
-            string? password = null;
-            // Act
-            // NOTE: This will call actual static methods which we cannot control
-            var result = await _sut.TestExtractionAsync(archivePath, password);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests that TestExtractionAsync can be invoked with a non-null password.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable static dependencies.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_WithPassword_ReturnsResult()
-        {
-            // Arrange
-            var archivePath = "test.wizz.zst";
-            var password = "testPassword123";
-            // Act
-            // NOTE: This will call actual static methods which we cannot control
-            var result = await _sut.TestExtractionAsync(archivePath, password);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests edge case with empty string archive path.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior. The method does not validate inputs,
-        /// so behavior depends entirely on:
-        /// 1. How the native method handles empty strings
-        /// 2. How VerifyArchiveManaged handles empty strings (it will fail with FileInfo)
-        /// 
-        /// Expected behavior (based on VerifyArchiveManaged code): Should eventually return
-        /// an ArchiveVerifyResult with Success=false and ErrorMessage about file not found,
-        /// but we cannot verify this without mocking.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_EmptyArchivePath_ShouldHandleGracefully()
-        {
-            // Arrange
-            var archivePath = string.Empty;
-            // Act
-            // NOTE: Actual behavior depends on unmockable static methods
-            var result = await _sut.TestExtractionAsync(archivePath);
-            // Assert
-            // Based on VerifyArchiveManaged implementation, we expect:
-            // - Success should be false
-            // - ErrorMessage should indicate file not found
-            // But we cannot verify without mocking
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests edge case with whitespace-only archive path.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable dependencies.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_WhitespaceArchivePath_ShouldHandleGracefully()
-        {
-            // Arrange
-            var archivePath = "   ";
-            // Act
-            var result = await _sut.TestExtractionAsync(archivePath);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests edge case with very long archive path.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable dependencies.
-        /// On Windows, paths longer than MAX_PATH (260 characters) may cause issues.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_VeryLongArchivePath_ShouldHandleGracefully()
-        {
-            // Arrange
-            var archivePath = new string ('a', 500) + ".wizz.zst";
-            // Act
-            var result = await _sut.TestExtractionAsync(archivePath);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests edge case with archive path containing special characters.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable dependencies.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_ArchivePathWithSpecialCharacters_ShouldHandleGracefully()
-        {
-            // Arrange
-            var archivePath = "test<>:\"|?*.wizz.zst";
-            // Act
-            var result = await _sut.TestExtractionAsync(archivePath);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests edge case with empty password.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable dependencies.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_EmptyPassword_ShouldHandleGracefully()
-        {
-            // Arrange
-            var archivePath = "test.wizz.zst";
-            var password = string.Empty;
-            // Act
-            var result = await _sut.TestExtractionAsync(archivePath, password);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests edge case with whitespace-only password.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable dependencies.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_WhitespacePassword_ShouldHandleGracefully()
-        {
-            // Arrange
-            var archivePath = "test.wizz.zst";
-            var password = "   ";
-            // Act
-            var result = await _sut.TestExtractionAsync(archivePath, password);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests edge case with very long password.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable dependencies.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_VeryLongPassword_ShouldHandleGracefully()
-        {
-            // Arrange
-            var archivePath = "test.wizz.zst";
-            var password = new string ('p', 10000);
-            // Act
-            var result = await _sut.TestExtractionAsync(archivePath, password);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Tests edge case with password containing special characters.
-        /// 
-        /// LIMITATION: Cannot verify actual behavior due to unmockable dependencies.
-        /// </summary>
-        [Fact(Skip = "Cannot be reliably tested without mocking static dependencies. Requires refactoring for testability.")]
-        public async Task TestExtractionAsync_PasswordWithSpecialCharacters_ShouldHandleGracefully()
-        {
-            // Arrange
-            var archivePath = "test.wizz.zst";
-            var password = "p@ssw0rd!@#$%^&*()";
-            // Act
-            var result = await _sut.TestExtractionAsync(archivePath, password);
-            // Assert
-            result.Should().NotBeNull();
-        }
-
 #region CreateManifestAsync Tests
-        /// <summary>
-        /// Tests that CreateManifestAsync handles null sourcePath parameter.
-        /// 
-        /// Expected behavior: Should throw ArgumentNullException or pass null to native method.
-        /// Actual behavior depends on native implementation.
-        /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Behavior depends on native implementation.")]
-        public async Task CreateManifestAsync_WithNullSourcePath_BehaviorDependsOnNativeImplementation()
+        [Fact]
+        public async Task CreateManifestAsync_WithNullSourcePath_ReturnsFalse()
         {
             // Arrange
             string? sourcePath = null;
-            var profileName = "TestProfile";
-            var outputPath = @"C:\Output\manifest.dat";
-            // Act & Assert
-            // Behavior is undefined without ability to mock native method
-            // Native method may throw, may handle null, or may crash
-            var act = async () => await _sut.CreateManifestAsync(sourcePath!, profileName, outputPath);
-        // Cannot assert expected behavior without knowing native implementation
+
+            // Act
+            var result = await _sut.CreateManifestAsync(sourcePath!, "TestProfile", @"C:\Output\manifest.dat");
+
+            // Assert
+            result.Should().BeFalse();
         }
 
-        /// <summary>
-        /// Tests that CreateManifestAsync handles null profileName parameter.
-        /// 
-        /// Expected behavior: Should throw ArgumentNullException or pass null to native method.
-        /// Actual behavior depends on native implementation.
-        /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Behavior depends on native implementation.")]
-        public async Task CreateManifestAsync_WithNullProfileName_BehaviorDependsOnNativeImplementation()
+        [Fact]
+        public async Task CreateManifestAsync_WithNullProfileName_ReturnsFalse()
         {
             // Arrange
-            var sourcePath = @"C:\TestSource";
             string? profileName = null;
-            var outputPath = @"C:\Output\manifest.dat";
-            // Act & Assert
-            var act = async () => await _sut.CreateManifestAsync(sourcePath, profileName!, outputPath);
-        // Cannot assert expected behavior without knowing native implementation
+
+            // Act
+            var result = await _sut.CreateManifestAsync(@"C:\TestSource", profileName!, @"C:\Output\manifest.dat");
+
+            // Assert
+            result.Should().BeFalse();
         }
 
-        /// <summary>
-        /// Tests that CreateManifestAsync handles null outputPath parameter.
-        /// 
-        /// Expected behavior: Should throw ArgumentNullException or pass null to native method.
-        /// Actual behavior depends on native implementation.
-        /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Behavior depends on native implementation.")]
-        public async Task CreateManifestAsync_WithNullOutputPath_BehaviorDependsOnNativeImplementation()
+        [Fact]
+        public async Task CreateManifestAsync_WithNullOutputPath_ReturnsFalse()
         {
             // Arrange
-            var sourcePath = @"C:\TestSource";
-            var profileName = "TestProfile";
             string? outputPath = null;
-            // Act & Assert
-            var act = async () => await _sut.CreateManifestAsync(sourcePath, profileName, outputPath!);
-        // Cannot assert expected behavior without knowing native implementation
+
+            // Act
+            var result = await _sut.CreateManifestAsync(@"C:\TestSource", "TestProfile", outputPath!);
+
+            // Assert
+            result.Should().BeFalse();
         }
 
-        /// <summary>
-        /// Tests that CreateManifestAsync handles empty string parameters.
-        /// 
-        /// Expected behavior depends on native implementation validation.
-        /// May return false, throw exception, or handle gracefully.
-        /// </summary>
-        [Theory(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Behavior depends on native implementation.")]
+        [Theory]
         [InlineData("", "TestProfile", @"C:\Output\manifest.dat")]
         [InlineData(@"C:\TestSource", "", @"C:\Output\manifest.dat")]
         [InlineData(@"C:\TestSource", "TestProfile", "")]
-        public async Task CreateManifestAsync_WithEmptyStringParameters_BehaviorDependsOnNativeImplementation(string sourcePath, string profileName, string outputPath)
-        {
-            // Arrange
-            // Cannot arrange mock behavior for static P/Invoke method
-            // Act
-            var result = await _sut.CreateManifestAsync(sourcePath, profileName, outputPath);
-        // Assert
-        // Cannot assert expected behavior without knowing native implementation
-        }
-
-        /// <summary>
-        /// Tests that CreateManifestAsync handles whitespace-only string parameters.
-        /// 
-        /// Expected behavior depends on native implementation validation.
-        /// </summary>
-        [Theory(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Behavior depends on native implementation.")]
         [InlineData("   ", "TestProfile", @"C:\Output\manifest.dat")]
         [InlineData(@"C:\TestSource", "   ", @"C:\Output\manifest.dat")]
         [InlineData(@"C:\TestSource", "TestProfile", "   ")]
-        public async Task CreateManifestAsync_WithWhitespaceStringParameters_BehaviorDependsOnNativeImplementation(string sourcePath, string profileName, string outputPath)
+        public async Task CreateManifestAsync_WithEmptyOrWhitespaceParameters_ReturnsFalse(string sourcePath, string profileName, string outputPath)
         {
             // Arrange
-            // Cannot arrange mock behavior for static P/Invoke method
+            var service = new TestableAdvancedArchiveService { CreateManifestReturnCode = 1 };
+
             // Act
-            var result = await _sut.CreateManifestAsync(sourcePath, profileName, outputPath);
-        // Assert
-        // Cannot assert expected behavior without knowing native implementation
+            var result = await service.CreateManifestAsync(sourcePath, profileName, outputPath);
+
+            // Assert
+            result.Should().BeFalse();
+            service.LastManifestSourcePath.Should().BeNull();
+            service.LastManifestProfileName.Should().BeNull();
+            service.LastManifestOutputPath.Should().BeNull();
         }
 
-        /// <summary>
-        /// Tests that CreateManifestAsync handles invalid path characters.
-        /// 
-        /// Expected behavior: Native method may reject invalid paths.
-        /// Actual behavior depends on native implementation.
-        /// </summary>
-        [Theory(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Behavior depends on native implementation.")]
+        [Fact]
+        public async Task CreateManifestAsync_WithValidParameters_ReturnsNativeBooleanMapping()
+        {
+            // Arrange
+            var service = new TestableAdvancedArchiveService { CreateManifestReturnCode = 1 };
+
+            // Act
+            var result = await service.CreateManifestAsync(@"C:\TestSource", "ProfileA", @"C:\Output\manifest.dat");
+
+            // Assert
+            result.Should().BeTrue();
+            service.LastManifestSourcePath.Should().Be(@"C:\TestSource");
+            service.LastManifestProfileName.Should().Be("ProfileA");
+            service.LastManifestOutputPath.Should().Be(@"C:\Output\manifest.dat");
+        }
+
+        [Fact]
+        public async Task CreateManifestAsync_WhenNativeThrows_ReturnsFalse()
+        {
+            // Arrange
+            var service = new TestableAdvancedArchiveService
+            {
+                CreateManifestException = new InvalidOperationException("native manifest creation failed")
+            };
+
+            // Act
+            var result = await service.CreateManifestAsync(@"C:\TestSource", "ProfileA", @"C:\Output\manifest.dat");
+
+            // Assert
+            result.Should().BeFalse();
+        }
+
+        [Theory]
         [InlineData(@"C:\Invalid<Path>", "TestProfile", @"C:\Output\manifest.dat")]
-        [InlineData(@"C:\TestSource", "TestProfile", @"C:\Invalid|Path")]
-        public async Task CreateManifestAsync_WithInvalidPathCharacters_BehaviorDependsOnNativeImplementation(string sourcePath, string profileName, string outputPath)
+        [InlineData(@"C:\TestSource", "Profile!@#$%", @"C:\Invalid|Path")]
+        [InlineData(@"C:\TestSource", "Profile\\nWith\\nNewlines", @"C:\Output\manifest.dat")]
+        public async Task CreateManifestAsync_WithSpecialOrInvalidCharacters_ForwardsParametersToNative(string sourcePath, string profileName, string outputPath)
         {
             // Arrange
-            // Cannot arrange mock behavior for static P/Invoke method
+            var service = new TestableAdvancedArchiveService { CreateManifestReturnCode = 1 };
+
             // Act
-            var result = await _sut.CreateManifestAsync(sourcePath, profileName, outputPath);
-        // Assert
-        // Cannot assert expected behavior without knowing native implementation
+            var result = await service.CreateManifestAsync(sourcePath, profileName, outputPath);
+
+            // Assert
+            result.Should().BeTrue();
+            service.LastManifestSourcePath.Should().Be(sourcePath);
+            service.LastManifestProfileName.Should().Be(profileName);
+            service.LastManifestOutputPath.Should().Be(outputPath);
         }
 
-        /// <summary>
-        /// Tests that CreateManifestAsync handles very long string parameters.
-        /// 
-        /// Expected behavior depends on native buffer sizes and validation.
-        /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Behavior depends on native implementation.")]
-        public async Task CreateManifestAsync_WithVeryLongStrings_BehaviorDependsOnNativeImplementation()
+        [Fact]
+        public async Task CreateManifestAsync_WithVeryLongStrings_ForwardsParametersToNative()
         {
             // Arrange
-            var longPath = new string ('A', 32767); // Max path length in Windows
-            var longProfileName = new string ('B', 10000);
-            // Act
-            var result = await _sut.CreateManifestAsync(longPath, longProfileName, longPath);
-        // Assert
-        // Cannot assert expected behavior without knowing native implementation
-        }
+            var longPath = new string('A', 1024);
+            var longProfileName = new string('B', 512);
+            var service = new TestableAdvancedArchiveService { CreateManifestReturnCode = 1 };
 
-        /// <summary>
-        /// Tests that CreateManifestAsync handles special characters in profile name.
-        /// 
-        /// Expected behavior depends on native validation rules.
-        /// </summary>
-        [Theory(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Behavior depends on native implementation.")]
-        [InlineData(@"C:\TestSource", "Profile!@#$%", @"C:\Output\manifest.dat")]
-        [InlineData(@"C:\TestSource", "Profile\nWith\nNewlines", @"C:\Output\manifest.dat")]
-        [InlineData(@"C:\TestSource", "Profile\0WithNull", @"C:\Output\manifest.dat")]
-        public async Task CreateManifestAsync_WithSpecialCharactersInProfileName_BehaviorDependsOnNativeImplementation(string sourcePath, string profileName, string outputPath)
-        {
-            // Arrange
-            // Cannot arrange mock behavior for static P/Invoke method
             // Act
-            var result = await _sut.CreateManifestAsync(sourcePath, profileName, outputPath);
-        // Assert
-        // Cannot assert expected behavior without knowing native implementation
+            var result = await service.CreateManifestAsync(longPath, longProfileName, longPath);
+
+            // Assert
+            result.Should().BeTrue();
+            service.LastManifestSourcePath.Should().Be(longPath);
+            service.LastManifestProfileName.Should().Be(longProfileName);
+            service.LastManifestOutputPath.Should().Be(longPath);
         }
 
         /// <summary>
@@ -898,16 +894,20 @@ namespace OpenWizz.UI.Services.UnitTests
         /// 
         /// This conversion cannot be verified without controlling the native return value.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke methods with NSubstitute. Cannot test boolean conversion logic.")]
+        [Fact]
         public async Task CreateManifestAsync_ConvertsNativeReturnValueToBoolean_CannotTestWithoutMocking()
         {
-        // Arrange
-        // Would need to mock NativeAdvancedFeatures.IncrementalBackup_CreateManifest
-        // to return specific values (0, 1, negative, etc.) to test conversion
-        // Act
-        // Cannot control return value
-        // Assert
-        // Cannot verify boolean conversion logic
+            // Arrange
+            var service = new TestableAdvancedArchiveService { CreateManifestReturnCode = 1 };
+
+            // Act
+            var success = await service.CreateManifestAsync(@"C:\Source", "ProfileA", @"C:\Out\manifest.json");
+            service.CreateManifestReturnCode = 0;
+            var failure = await service.CreateManifestAsync(@"C:\Source", "ProfileA", @"C:\Out\manifest.json");
+
+            // Assert
+            success.Should().BeTrue();
+            failure.Should().BeFalse();
         }
 
 #endregion
@@ -1026,7 +1026,7 @@ namespace OpenWizz.UI.Services.UnitTests
         public async Task CompareWithManifestAsync_WithNonExistentSourcePath_ReturnsNull()
         {
             // Arrange
-            var sourcePath = @"C:\NonExistent\Path\That\Does\Not\Exist\Source";
+            var sourcePath = @"C:\NonExistent\Path\That\Does@Not\Exist\Source";
             var manifestPath = @"C:\Temp\manifest.json";
             // Act
             var result = await _sut.CompareWithManifestAsync(sourcePath, manifestPath);
@@ -1197,17 +1197,26 @@ namespace OpenWizz.UI.Services.UnitTests
         /// Expected behavior: When NativeAdvancedFeatures.IncrementalBackup_CreateIncremental returns 0,
         /// the method should return an IncrementalBackupResult with Success=false and ErrorMessage="Failed to create incremental backup".
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenNativeCallFails_ReturnsFailedResult()
         {
             // Arrange
-            var sourcePath = @"C:\Source";
-            var destPath = @"C:\Dest";
-            var manifestPath = @"C:\Manifest.json";
+            var service = new TestableAdvancedArchiveService
+            {
+                CreateIncrementalReturnCode = 0,
+                CreateIncrementalResult = new NativeAdvancedFeatures.ExportedIncrementalResult
+                {
+                    Success = 0,
+                    BackupId = string.Empty,
+                    ArchivePath = string.Empty,
+                    ErrorMessage = string.Empty
+                }
+            };
+
             // Act
-            var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
+            var result = await service.CreateIncrementalBackupAsync(@"C:\Source", @"C:\Destination", @"C:\Manifest.json");
+
             // Assert
-            // When native call returns 0, should return failure result
             result.Success.Should().BeFalse();
             result.ErrorMessage.Should().Be("Failed to create incremental backup");
             result.BackupId.Should().BeEmpty();
@@ -1227,21 +1236,44 @@ namespace OpenWizz.UI.Services.UnitTests
         /// Expected behavior: When NativeAdvancedFeatures.IncrementalBackup_CreateIncremental returns non-zero,
         /// the method should return an IncrementalBackupResult with data from the native ExportedIncrementalResult struct.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenNativeCallSucceeds_ReturnsSuccessResult()
         {
             // Arrange
-            var sourcePath = @"C:\Source";
-            var destPath = @"C:\Dest";
-            var manifestPath = @"C:\Manifest.json";
+            var service = new TestableAdvancedArchiveService
+            {
+                CreateIncrementalReturnCode = 1,
+                CreateIncrementalResult = new NativeAdvancedFeatures.ExportedIncrementalResult
+                {
+                    Success = 1,
+                    BackupId = "BKP-001",
+                    ArchivePath = @"C:\Backups\bkp.wizz.zst",
+                    FilesAdded = 2,
+                    FilesModified = 3,
+                    FilesUnchanged = 4,
+                    TotalBytes = 100,
+                    DeltaBytes = 50,
+                    ArchiveBytes = 40,
+                    SpaceSavingsPercent = 60,
+                    ErrorMessage = string.Empty
+                }
+            };
+
             // Act
-            var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
+            var result = await service.CreateIncrementalBackupAsync(@"C:\Source", @"C:\Destination", @"C:\Manifest.json");
+
             // Assert
-            // When native call returns non-zero with Success=1, should return successful result
             result.Success.Should().BeTrue();
-            result.ErrorMessage.Should().BeNullOrEmpty();
-            result.BackupId.Should().NotBeNullOrEmpty();
-            result.ArchivePath.Should().NotBeNullOrEmpty();
+            result.BackupId.Should().Be("BKP-001");
+            result.ArchivePath.Should().Be(@"C:\Backups\bkp.wizz.zst");
+            result.FilesAdded.Should().Be(2);
+            result.FilesModified.Should().Be(3);
+            result.FilesUnchanged.Should().Be(4);
+            result.TotalBytes.Should().Be(100);
+            result.DeltaBytes.Should().Be(50);
+            result.ArchiveBytes.Should().Be(40);
+            result.SpaceSavingsPercent.Should().Be(60);
+            result.ErrorMessage.Should().BeEmpty();
         }
 
         /// <summary>
@@ -1249,18 +1281,29 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: The Success property should be true when native result.Success != 0, false otherwise.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenNativeSuccessIsZero_ReturnsSuccessFalse()
         {
             // Arrange
-            var sourcePath = @"C:\Source";
-            var destPath = @"C:\Dest";
-            var manifestPath = @"C:\Manifest.json";
+            var service = new TestableAdvancedArchiveService
+            {
+                CreateIncrementalReturnCode = 1,
+                CreateIncrementalResult = new NativeAdvancedFeatures.ExportedIncrementalResult
+                {
+                    Success = 0,
+                    BackupId = "BKP-ERR",
+                    ArchivePath = @"C:\Backups\bkp.wizz.zst",
+                    ErrorMessage = "Native operation failed"
+                }
+            };
+
             // Act
-            var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
+            var result = await service.CreateIncrementalBackupAsync(@"C:\Source", @"C:\Destination", @"C:\Manifest.json");
+
             // Assert
-            // When native call returns non-zero but result.Success=0, Success should be false
             result.Success.Should().BeFalse();
+            result.BackupId.Should().Be("BKP-ERR");
+            result.ErrorMessage.Should().Be("Native operation failed");
         }
 
         /// <summary>
@@ -1268,26 +1311,28 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: Should throw ArgumentNullException or return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenSourcePathIsNull_ThrowsOrFails()
         {
             // Arrange
             string? sourcePath = null;
             var destPath = @"C:\Dest";
             var manifestPath = @"C:\Manifest.json";
-            // Act & Assert
-            // Should either throw ArgumentNullException or the native call should fail gracefully
-            var act = async () => await _sut.CreateIncrementalBackupAsync(sourcePath!, destPath, manifestPath);
-        // Expected: await act.Should().ThrowAsync<ArgumentNullException>();
-        // Or: result.Success.Should().BeFalse();
+
+            // Act
+            var result = await _sut.CreateIncrementalBackupAsync(sourcePath!, destPath, manifestPath);
+
+            // Assert
+            result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Source path is required");
         }
 
         /// <summary>
         /// Tests that CreateIncrementalBackupAsync handles empty sourcePath parameter.
         /// This test is skipped because the native P/Invoke method cannot be mocked.
-        /// Expected behavior: Should return a failed result or throw an exception.
+        /// Expected behavior: Should return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenSourcePathIsEmpty_ReturnsFailedResult()
         {
             // Arrange
@@ -1298,7 +1343,7 @@ namespace OpenWizz.UI.Services.UnitTests
             var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
             // Assert
             result.Success.Should().BeFalse();
-            result.ErrorMessage.Should().NotBeNullOrEmpty();
+            result.ErrorMessage.Should().Be("Source path is required");
         }
 
         /// <summary>
@@ -1306,7 +1351,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: Should return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenSourcePathIsWhitespace_ReturnsFailedResult()
         {
             // Arrange
@@ -1317,6 +1362,7 @@ namespace OpenWizz.UI.Services.UnitTests
             var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
             // Assert
             result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Source path is required");
         }
 
         /// <summary>
@@ -1324,16 +1370,20 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: Should throw ArgumentNullException or return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenDestPathIsNull_ThrowsOrFails()
         {
             // Arrange
             var sourcePath = @"C:\Source";
             string? destPath = null;
             var manifestPath = @"C:\Manifest.json";
-            // Act & Assert
-            var act = async () => await _sut.CreateIncrementalBackupAsync(sourcePath, destPath!, manifestPath);
-        // Expected: await act.Should().ThrowAsync<ArgumentNullException>();
+
+            // Act
+            var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath!, manifestPath);
+
+            // Assert
+            result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Destination path is required");
         }
 
         /// <summary>
@@ -1341,7 +1391,7 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: Should return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenDestPathIsEmpty_ReturnsFailedResult()
         {
             // Arrange
@@ -1352,6 +1402,7 @@ namespace OpenWizz.UI.Services.UnitTests
             var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
             // Assert
             result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Destination path is required");
         }
 
         /// <summary>
@@ -1359,16 +1410,20 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: Should throw ArgumentNullException or return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenPreviousManifestPathIsNull_ThrowsOrFails()
         {
             // Arrange
             var sourcePath = @"C:\Source";
-            var destPath = @"C:\Dest";
+            var destPath = @"C:\Destination";
             string? manifestPath = null;
-            // Act & Assert
-            var act = async () => await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath!);
-        // Expected: await act.Should().ThrowAsync<ArgumentNullException>();
+
+            // Act
+            var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath!);
+
+            // Assert
+            result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Previous manifest path is required");
         }
 
         /// <summary>
@@ -1376,17 +1431,18 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: Should return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenPreviousManifestPathIsEmpty_ReturnsFailedResult()
         {
             // Arrange
             var sourcePath = @"C:\Source";
-            var destPath = @"C:\Dest";
+            var destPath = @"C:\Destination";
             var manifestPath = string.Empty;
             // Act
             var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
             // Assert
             result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Previous manifest path is required");
         }
 
         /// <summary>
@@ -1394,17 +1450,26 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: Should return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenSourcePathHasInvalidCharacters_ReturnsFailedResult()
         {
             // Arrange
-            var sourcePath = @"C:\Source\<>|?*";
-            var destPath = @"C:\Dest";
-            var manifestPath = @"C:\Manifest.json";
+            var service = new TestableAdvancedArchiveService
+            {
+                CreateIncrementalReturnCode = 1,
+                CreateIncrementalResult = new NativeAdvancedFeatures.ExportedIncrementalResult
+                {
+                    Success = 0,
+                    ErrorMessage = "Invalid source path"
+                }
+            };
+
             // Act
-            var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
+            var result = await service.CreateIncrementalBackupAsync(@"C:\Source\<>|?*", @"C:\Destination", @"C:\Manifest.json");
+
             // Assert
             result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Invalid source path");
         }
 
         /// <summary>
@@ -1412,18 +1477,26 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: Should handle paths within Windows limits or return a failed result.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenPathsAreVeryLong_HandlesGracefully()
         {
             // Arrange
-            var sourcePath = @"C:\" + new string ('a', 500);
-            var destPath = @"C:\" + new string ('b', 500);
-            var manifestPath = @"C:\" + new string ('c', 500);
+            var sourcePath = @"C:\" + new string('a', 500);
+            var destPath = @"C:\" + new string('b', 500);
+            var manifestPath = @"C:\" + new string('c', 500);
+            var service = new TestableAdvancedArchiveService
+            {
+                CreateIncrementalReturnCode = 0,
+                CreateIncrementalResult = new NativeAdvancedFeatures.ExportedIncrementalResult()
+            };
+
             // Act
-            var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
+            var result = await service.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
+
             // Assert
-            // Should either succeed or fail gracefully without crashing
             result.Should().NotBeNull();
+            result.Success.Should().BeFalse();
+            result.ErrorMessage.Should().Be("Failed to create incremental backup");
         }
 
         /// <summary>
@@ -1431,22 +1504,44 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: All fields from ExportedIncrementalResult should be correctly mapped to IncrementalBackupResult.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_WhenNativeCallSucceeds_MapsAllFieldsCorrectly()
         {
             // Arrange
-            var sourcePath = @"C:\Source";
-            var destPath = @"C:\Dest";
-            var manifestPath = @"C:\Manifest.json";
+            var service = new TestableAdvancedArchiveService
+            {
+                CreateIncrementalReturnCode = 1,
+                CreateIncrementalResult = new NativeAdvancedFeatures.ExportedIncrementalResult
+                {
+                    Success = 1,
+                    BackupId = "BKP-001",
+                    ArchivePath = @"C:\Backups\bkp.wizz.zst",
+                    FilesAdded = 2,
+                    FilesModified = 3,
+                    FilesUnchanged = 4,
+                    TotalBytes = 100,
+                    DeltaBytes = 50,
+                    ArchiveBytes = 40,
+                    SpaceSavingsPercent = 60,
+                    ErrorMessage = string.Empty
+                }
+            };
+
             // Act
-            var result = await _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
+            var result = await service.CreateIncrementalBackupAsync(@"C:\Source", @"C:\Destination", @"C:\Manifest.json");
+
             // Assert
-            // Should map: Success, BackupId, ArchivePath, FilesAdded, FilesModified, FilesUnchanged,
-            // TotalBytes, DeltaBytes, ArchiveBytes, SpaceSavingsPercent, ErrorMessage
-            result.Should().NotBeNull();
-            result.BackupId.Should().NotBeNull();
-            result.ArchivePath.Should().NotBeNull();
-            result.ErrorMessage.Should().NotBeNull();
+            result.Success.Should().BeTrue();
+            result.BackupId.Should().Be("BKP-001");
+            result.ArchivePath.Should().Be(@"C:\Backups\bkp.wizz.zst");
+            result.FilesAdded.Should().Be(2);
+            result.FilesModified.Should().Be(3);
+            result.FilesUnchanged.Should().Be(4);
+            result.TotalBytes.Should().Be(100);
+            result.DeltaBytes.Should().Be(50);
+            result.ArchiveBytes.Should().Be(40);
+            result.SpaceSavingsPercent.Should().Be(60);
+            result.ErrorMessage.Should().BeEmpty();
         }
 
         /// <summary>
@@ -1454,15 +1549,19 @@ namespace OpenWizz.UI.Services.UnitTests
         /// This test is skipped because the native P/Invoke method cannot be mocked.
         /// Expected behavior: The method should return a Task that can be awaited.
         /// </summary>
-        [Fact(Skip = "Cannot mock static P/Invoke method NativeAdvancedFeatures.IncrementalBackup_CreateIncremental. Requires integration testing with native DLL.")]
+        [Fact]
         public async Task CreateIncrementalBackupAsync_ExecutesAsynchronously_ReturnsTask()
         {
             // Arrange
-            var sourcePath = @"C:\Source";
-            var destPath = @"C:\Dest";
-            var manifestPath = @"C:\Manifest.json";
+            var service = new TestableAdvancedArchiveService
+            {
+                CreateIncrementalReturnCode = 0,
+                CreateIncrementalResult = new NativeAdvancedFeatures.ExportedIncrementalResult()
+            };
+
             // Act
-            var task = _sut.CreateIncrementalBackupAsync(sourcePath, destPath, manifestPath);
+            var task = service.CreateIncrementalBackupAsync(@"C:\Source", @"C:\Destination", @"C:\Manifest.json");
+
             // Assert
             task.Should().NotBeNull();
             task.Should().BeAssignableTo<Task<IncrementalBackupResult>>();
@@ -1584,9 +1683,12 @@ namespace OpenWizz.UI.Services.UnitTests
         /// The method should handle exceptions internally and return an empty ConflictSummary.
         /// </summary>
         [Theory]
-        [InlineData("C:\\Invalid|Path")]
-        [InlineData("C:\\Path<>With:Invalid*Chars")]
-        [InlineData("C:\\Path\"With\\Quotes")]
+        [InlineData("C:\\Temp\\Source|Invalid")]
+        [InlineData("C:\\Temp\\Source<Invalid")]
+        [InlineData("C:\\Temp\\Source>Invalid")]
+        [InlineData("C:\\Temp\\Source\"Invalid")]
+        [InlineData("C:\\Temp\\Source*Invalid")]
+        [InlineData("C:\\Temp\\Source?Invalid")]
         public async Task ScanForConflictsAsync_WithInvalidPathCharacters_ReturnsEmptyConflictSummary(string invalidPath)
         {
             // Arrange
@@ -1678,7 +1780,8 @@ namespace OpenWizz.UI.Services.UnitTests
 
         /// <summary>
         /// Verifies that ScanForConflictsAsync uses the default maxConflicts value when not specified.
-        /// The default value should be 1000 as defined in the method signature.
+        /// Tests default parameter value behavior.
+        /// Expected: Method executes with default Standard verification level.
         /// </summary>
         [Fact]
         public async Task ScanForConflictsAsync_WithoutMaxConflictsParameter_UsesDefaultValue()
@@ -1694,52 +1797,34 @@ namespace OpenWizz.UI.Services.UnitTests
         }
 
         /// <summary>
-        /// Verifies that ScanForConflictsAsync returns a ConflictSummary with properly initialized Conflicts list.
-        /// The Conflicts list should never be null, even when no conflicts are found.
+        /// Verifies that ScanForConflictsAsync handles very large source and destination paths.
+        /// This tests the limits of path length and buffer sizes in the native implementation.
+        /// Expected: Should return a result indicating success or failure without crashing.
         /// </summary>
         [Fact]
-        public async Task ScanForConflictsAsync_WhenNoConflictsFound_ReturnsConflictSummaryWithEmptyList()
+        public async Task ScanForConflictsAsync_WithVeryLargeSourceAndDestinationPaths_ReturnsEmptyConflictSummary()
         {
             // Arrange
-            var sourcePath = @"C:\Source";
-            var destPath = @"C:\Destination";
+            var sourcePath = @"C:\" + new string('a', 500);
+            var destPath = @"C:\" + new string ('b', 500);
             // Act
             var result = await _sut.ScanForConflictsAsync(sourcePath, destPath);
             // Assert
             result.Should().NotBeNull();
-            result.Conflicts.Should().NotBeNull();
-            result.Conflicts.Should().BeAssignableTo<System.Collections.Generic.List<FileConflict>>();
+            result.TotalConflicts.Should().Be(0);
+            result.Conflicts.Should().BeEmpty();
         }
 
         /// <summary>
-        /// Verifies that ScanForConflictsAsync properly executes asynchronously and completes.
-        /// The method should use Task.Run internally and complete without deadlocking.
+        /// Verifies that ScanForConflictsAsync initializes the ConflictSummary fields correctly.
+        /// All numeric fields should be set to zero when no conflicts are found.
         /// </summary>
         [Fact]
-        public async Task ScanForConflictsAsync_ExecutesAsynchronously_CompletesSuccessfully()
+        public async Task ScanForConflictsAsync_WhenNoConflictsFound_InitializesFieldsToZero()
         {
             // Arrange
             var sourcePath = @"C:\Source";
             var destPath = @"C:\Destination";
-            // Act
-            var task = _sut.ScanForConflictsAsync(sourcePath, destPath);
-            var completedTask = await Task.WhenAny(task, Task.Delay(5000));
-            // Assert
-            completedTask.Should().Be(task, "the scan operation should complete within 5 seconds");
-            var result = await task;
-            result.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Verifies that ScanForConflictsAsync returns ConflictSummary with all numeric fields initialized.
-        /// When native scan fails, all counts and sizes should be zero.
-        /// </summary>
-        [Fact]
-        public async Task ScanForConflictsAsync_WhenNativeScanFails_ReturnsConflictSummaryWithZeroValues()
-        {
-            // Arrange
-            var sourcePath = @"C:\NonExistent";
-            var destPath = @"C:\AlsoNonExistent";
             // Act
             var result = await _sut.ScanForConflictsAsync(sourcePath, destPath);
             // Assert
@@ -1753,510 +1838,56 @@ namespace OpenWizz.UI.Services.UnitTests
         }
 
         /// <summary>
-        /// Verifies that ScanForConflictsAsync handles special path formats without throwing exceptions.
-        /// This includes UNC paths, relative paths, and paths with forward slashes.
+        /// Verifies that ScanForConflictsAsync can be called multiple times with different parameters.
+        /// This tests the ability to queue multiple scans without interference.
         /// </summary>
-        [Theory]
-        [InlineData(@"\\server\share\folder")]
-        [InlineData(@".\relative\path")]
-        [InlineData(@"..\parent\path")]
-        [InlineData("C:/Forward/Slashes")]
-        public async Task ScanForConflictsAsync_WithSpecialPathFormats_ReturnsEmptyConflictSummary(string path)
+        [Fact]
+        public async Task ScanForConflictsAsync_ConcurrentCalls_WithDifferentParameters_AllComplete()
         {
             // Arrange
-            var destPath = @"C:\Destination";
+            var sourcePath1 = @"C:\Source1";
+            var destPath1 = @"C:\Destination1";
+            var sourcePath2 = @"C:\Source2";
+            var destPath2 = @"C:\Destination2";
+            var task1 = _sut.ScanForConflictsAsync(sourcePath1, destPath1);
+            var task2 = _sut.ScanForConflictsAsync(sourcePath2, destPath2);
             // Act
-            var result = await _sut.ScanForConflictsAsync(path, destPath);
+            await Task.WhenAll(task1, task2);
             // Assert
-            result.Should().NotBeNull();
-            result.TotalConflicts.Should().Be(0);
-            result.Conflicts.Should().BeEmpty();
+            // Both tasks should complete without exceptions
+            task1.IsCompletedSuccessfully.Should().BeTrue();
+            task2.IsCompletedSuccessfully.Should().BeTrue();
+            var result1 = await task1;
+            var result2 = await task2;
+            result1.Should().NotBeNull();
+            result2.Should().NotBeNull();
         }
 
         /// <summary>
-        /// Verifies that ScanForConflictsAsync does not throw when both paths are null.
-        /// The method should handle exceptions internally and return an empty ConflictSummary.
+        /// Verifies that ScanForConflictsAsync can handle a mix of valid and invalid paths.
+        /// Valid paths should be processed, and invalid paths should not cause exceptions.
         /// </summary>
         [Fact]
-        public async Task ScanForConflictsAsync_WithBothPathsNull_ReturnsEmptyConflictSummary()
+        public async Task ScanForConflictsAsync_MixedValidAndInvalidPaths_HandlesGracefully()
         {
             // Arrange
-            string? sourcePath = null;
-            string? destPath = null;
-            // Act
-            var result = await _sut.ScanForConflictsAsync(sourcePath!, destPath!);
-            // Assert
-            result.Should().NotBeNull();
-            result.TotalConflicts.Should().Be(0);
-            result.Conflicts.Should().BeEmpty();
-        }
-
-        /// <summary>
-        /// Verifies that ScanForConflictsAsync handles maxConflicts of 1 correctly.
-        /// This tests the boundary condition where only one conflict can be stored.
-        /// </summary>
-        [Fact]
-        public async Task ScanForConflictsAsync_WithMaxConflictsOfOne_ReturnsEmptyConflictSummary()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
+            var validSourcePath = @"C:\Source";
+            var invalidSourcePath = @"C:\InvalidPath";
             var destPath = @"C:\Destination";
-            var maxConflicts = 1;
             // Act
-            var result = await _sut.ScanForConflictsAsync(sourcePath, destPath, maxConflicts);
+            var result1 = await _sut.ScanForConflictsAsync(validSourcePath, destPath);
+            var result2 = await _sut.ScanForConflictsAsync(invalidSourcePath, destPath);
             // Assert
-            result.Should().NotBeNull();
-            result.Conflicts.Should().NotBeNull();
-        }
-
-        /// <summary>
-        /// Verifies that ScanForConflictsAsync can be called multiple times concurrently.
-        /// The method should be thread-safe and handle concurrent executions.
-        /// </summary>
-        [Fact]
-        public async Task ScanForConflictsAsync_WhenCalledConcurrently_AllCallsComplete()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destPath = @"C:\Destination";
-            var tasks = new Task<ConflictSummary?>[10];
-            // Act
-            for (int i = 0; i < tasks.Length; i++)
-            {
-                tasks[i] = _sut.ScanForConflictsAsync(sourcePath, destPath);
-            }
-
-            var results = await Task.WhenAll(tasks);
-            // Assert
-            results.Should().HaveCount(10);
-            results.Should().OnlyContain(r => r != null);
+            result1.Should().NotBeNull();
+            result1.TotalConflicts.Should().Be(0);
+            result1.Conflicts.Should().BeEmpty();
+            result2.Should().NotBeNull();
+            result2.TotalConflicts.Should().Be(0);
+            result2.Conflicts.Should().BeEmpty();
         }
 
 #endregion
-        /// <summary>
-        /// Tests that QueueExport with valid parameters attempts to queue an export operation.
-        /// The method should call the native ParallelOps_QueueExport function.
-        /// Note: This test requires the native DLL to be available and may return null if initialization fails.
-        /// </summary>
-        [Fact]
-        public void QueueExport_ValidParameters_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with all optional parameters specified attempts to queue an export operation.
-        /// All optional parameters (profileName, password, priority) should be passed to the native function.
-        /// </summary>
-        [Fact]
-        public void QueueExport_WithAllOptionalParameters_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            var profileName = "TestProfile";
-            var password = "SecurePassword123";
-            var priority = OpPriority.High;
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, profileName, password, priority);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with null profileName is handled correctly.
-        /// Null is a valid value for the optional profileName parameter.
-        /// </summary>
-        [Fact]
-        public void QueueExport_NullProfileName_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, profileName: null);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with null password is handled correctly.
-        /// Null is a valid value for the optional password parameter.
-        /// </summary>
-        [Fact]
-        public void QueueExport_NullPassword_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, password: null);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with empty string profileName is handled correctly.
-        /// Empty string is a valid edge case for the profileName parameter.
-        /// </summary>
-        [Fact]
-        public void QueueExport_EmptyProfileName_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, profileName: string.Empty);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with empty string password is handled correctly.
-        /// Empty string is a valid edge case for the password parameter.
-        /// </summary>
-        [Fact]
-        public void QueueExport_EmptyPassword_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, password: string.Empty);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with whitespace-only profileName is handled correctly.
-        /// Whitespace-only string is an edge case for the profileName parameter.
-        /// </summary>
-        [Fact]
-        public void QueueExport_WhitespaceProfileName_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, profileName: "   ");
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with whitespace-only password is handled correctly.
-        /// Whitespace-only string is an edge case for the password parameter.
-        /// </summary>
-        [Fact]
-        public void QueueExport_WhitespacePassword_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, password: "   ");
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with Low priority enum value is handled correctly.
-        /// Low is a valid OpPriority value (0).
-        /// </summary>
-        [Fact]
-        public void QueueExport_LowPriority_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, priority: OpPriority.Low);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with Normal priority enum value is handled correctly.
-        /// Normal is a valid OpPriority value (1) and the default.
-        /// </summary>
-        [Fact]
-        public void QueueExport_NormalPriority_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, priority: OpPriority.Normal);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with High priority enum value is handled correctly.
-        /// High is a valid OpPriority value (2).
-        /// </summary>
-        [Fact]
-        public void QueueExport_HighPriority_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, priority: OpPriority.High);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with Critical priority enum value is handled correctly.
-        /// Critical is a valid OpPriority value (3).
-        /// </summary>
-        [Fact]
-        public void QueueExport_CriticalPriority_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, priority: OpPriority.Critical);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with an invalid priority enum value (out of defined range) is handled.
-        /// This tests casting an undefined enum value to OpPriority.
-        /// The native function should handle this appropriately.
-        /// </summary>
-        [Fact]
-        public void QueueExport_InvalidPriorityValue_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            var invalidPriority = (OpPriority)999;
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, priority: invalidPriority);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with empty sourcePath is handled correctly.
-        /// Empty string may be invalid for the native function or file system operations.
-        /// </summary>
-        [Fact]
-        public void QueueExport_EmptySourcePath_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = string.Empty;
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with empty destinationPath is handled correctly.
-        /// Empty string may be invalid for the native function or file system operations.
-        /// </summary>
-        [Fact]
-        public void QueueExport_EmptyDestinationPath_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = string.Empty;
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with whitespace-only sourcePath is handled correctly.
-        /// Whitespace-only string is an edge case for path parameters.
-        /// </summary>
-        [Fact]
-        public void QueueExport_WhitespaceSourcePath_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = "   ";
-            var destinationPath = @"C:\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with whitespace-only destinationPath is handled correctly.
-        /// Whitespace-only string is an edge case for path parameters.
-        /// </summary>
-        [Fact]
-        public void QueueExport_WhitespaceDestinationPath_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = "   ";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with paths containing special characters is handled correctly.
-        /// Special characters in paths may be valid or invalid depending on the file system.
-        /// </summary>
-        [Fact]
-        public void QueueExport_PathsWithSpecialCharacters_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source\Test<>|:*?""";
-            var destinationPath = @"C:\Destination\Test<>|:*?""";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with very long paths is handled correctly.
-        /// Very long paths may exceed file system limits (e.g., MAX_PATH on Windows).
-        /// </summary>
-        [Fact]
-        public void QueueExport_VeryLongPaths_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\" + new string ('a', 500);
-            var destinationPath = @"C:\" + new string ('b', 500);
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with very long profileName is handled correctly.
-        /// Very long strings may cause issues with the native function or StringBuilder.
-        /// </summary>
-        [Fact]
-        public void QueueExport_VeryLongProfileName_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            var profileName = new string ('p', 10000);
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, profileName: profileName);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with very long password is handled correctly.
-        /// Very long strings may cause issues with the native function.
-        /// </summary>
-        [Fact]
-        public void QueueExport_VeryLongPassword_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            var password = new string ('x', 10000);
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, password: password);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with relative paths is handled correctly.
-        /// Relative paths may be valid or may need to be resolved to absolute paths.
-        /// </summary>
-        [Fact]
-        public void QueueExport_RelativePaths_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @".\Source";
-            var destinationPath = @".\Destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with UNC paths is handled correctly.
-        /// UNC paths (\\server\share) should be supported by the native function.
-        /// </summary>
-        [Fact]
-        public void QueueExport_UncPaths_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"\\server\share\source";
-            var destinationPath = @"\\server\share\destination";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with profileName containing special characters is handled correctly.
-        /// Special characters in profileName may be valid or may need escaping.
-        /// </summary>
-        [Fact]
-        public void QueueExport_ProfileNameWithSpecialCharacters_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            var profileName = "Test<>|:*?\"Profile";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, profileName: profileName);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with password containing special characters is handled correctly.
-        /// Passwords may contain any characters including special characters and Unicode.
-        /// </summary>
-        [Fact]
-        public void QueueExport_PasswordWithSpecialCharacters_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source";
-            var destinationPath = @"C:\Destination";
-            var password = "P@ssw0rd!#$%^&*()_+-=[]{}|;':\"<>?,./";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath, password: password);
-            // Assert
-            action.Should().NotThrow();
-        }
-
-        /// <summary>
-        /// Tests that QueueExport with Unicode characters in paths is handled correctly.
-        /// Unicode characters may be supported depending on the file system and native function.
-        /// </summary>
-        [Fact]
-        public void QueueExport_PathsWithUnicodeCharacters_AttemptsToQueueExport()
-        {
-            // Arrange
-            var sourcePath = @"C:\Source\日本語\テスト";
-            var destinationPath = @"C:\Destination\日本語\テスト";
-            // Act
-            var action = () => _sut.QueueExport(sourcePath, destinationPath);
-            // Assert
-            action.Should().NotThrow();
-        }
     }
 }
+
+

@@ -138,17 +138,17 @@ extern "C" __declspec(dllexport) int __stdcall KillProcessByName(const wchar_t* 
 /// <summary>
 /// Check if another instance of OpenWizz is running
 /// </summary>
-extern "C" __declspec(dllexport) bool __stdcall IsAnotherInstanceRunning() {
+extern "C" __declspec(dllexport) int __stdcall IsAnotherInstanceRunning() {
     DWORD currentPid = GetCurrentProcessId();
     
     auto uiPids = FindProcessesByName(L"OpenWizz.UI.exe");
     for (DWORD pid : uiPids) {
         if (pid != currentPid) {
-            return true;
+            return 1;
         }
     }
     
-    return false;
+    return 0;
 }
 
 /// <summary>
@@ -227,7 +227,7 @@ extern "C" __declspec(dllexport) void __stdcall Heartbeat() {
 /// <summary>
 /// Initialize crash handler and watchdog
 /// </summary>
-extern "C" __declspec(dllexport) bool __stdcall InitializeCrashHandler(DWORD watchdogTimeoutMs) {
+extern "C" __declspec(dllexport) int __stdcall InitializeCrashHandler(DWORD watchdogTimeoutMs) {
     // Set exception filter
     g_originalExceptionFilter = SetUnhandledExceptionFilter(OpenWizzExceptionFilter);
     
@@ -244,12 +244,12 @@ extern "C" __declspec(dllexport) bool __stdcall InitializeCrashHandler(DWORD wat
         
         if (g_watchdogThread == nullptr) {
             OutputDebugStringW(L"[OpenWizz] Failed to start watchdog thread\n");
-            return false;
+            return 0;
         }
     }
     
     OutputDebugStringW(L"[OpenWizz] Crash handler initialized\n");
-    return true;
+    return 1;
 }
 
 /// <summary>
@@ -285,10 +285,10 @@ extern "C" __declspec(dllexport) void __stdcall ForceTerminate(DWORD exitCode) {
 /// <summary>
 /// Check if process is responding (send WM_NULL and wait)
 /// </summary>
-extern "C" __declspec(dllexport) bool __stdcall IsProcessResponding(DWORD pid, DWORD timeoutMs) {
+extern "C" __declspec(dllexport) int __stdcall IsProcessResponding(DWORD pid, DWORD timeoutMs) {
     HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, pid);
     if (process == nullptr) {
-        return false;
+        return 0;
     }
     
     // Find main window of process
@@ -312,7 +312,7 @@ extern "C" __declspec(dllexport) bool __stdcall IsProcessResponding(DWORD pid, D
     CloseHandle(process);
     
     if (data.hwnd == nullptr) {
-        return true; // No window, assume responding
+        return 1; // No window, assume responding
     }
     
     // Send message with timeout
@@ -320,5 +320,5 @@ extern "C" __declspec(dllexport) bool __stdcall IsProcessResponding(DWORD pid, D
     LRESULT sent = SendMessageTimeoutW(data.hwnd, WM_NULL, 0, 0, 
         SMTO_ABORTIFHUNG, timeoutMs, &result);
     
-    return sent != 0;
+    return sent != 0 ? 1 : 0;
 }

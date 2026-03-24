@@ -34,7 +34,7 @@ public static class CrashHandler
     #region Native Imports
 
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-    private static extern bool InitializeCrashHandler(uint watchdogTimeoutMs);
+    private static extern int InitializeCrashHandler(uint watchdogTimeoutMs);
 
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
     private static extern void ShutdownCrashHandler();
@@ -52,15 +52,13 @@ public static class CrashHandler
     private static extern int KillProcessByName([MarshalAs(UnmanagedType.LPWStr)] string processName);
 
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsAnotherInstanceRunning();
+    private static extern int IsAnotherInstanceRunning();
 
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
     private static extern int GetOpenWizzInstanceCount();
 
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsProcessResponding(uint pid, uint timeoutMs);
+    private static extern int IsProcessResponding(uint pid, uint timeoutMs);
 
     #endregion
 
@@ -79,7 +77,7 @@ public static class CrashHandler
         {
             uint timeoutMs = enableWatchdog ? (uint)(watchdogTimeoutSeconds * 1000) : 0;
 
-            if (InitializeCrashHandler(timeoutMs))
+            if (InitializeCrashHandler(timeoutMs) == 1)
             {
                 _isInitialized = true;
 
@@ -234,7 +232,7 @@ public static class CrashHandler
     {
         try
         {
-            return IsAnotherInstanceRunning();
+            return IsAnotherInstanceRunning() == 1;
         }
         catch
         {
@@ -276,7 +274,7 @@ public static class CrashHandler
     {
         try
         {
-            return IsProcessResponding((uint)processId, (uint)timeoutMs);
+            return IsProcessResponding((uint)processId, (uint)timeoutMs) == 1;
         }
         catch
         {
