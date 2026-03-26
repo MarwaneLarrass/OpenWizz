@@ -868,4 +868,10 @@ Bitte wählen Sie ein vorhandenes Benutzerkonto oder erlauben Sie die Kontoerste
   <data name="Splash_VerifyingComponents" xml:space="preserve">
     <value>Erforderliche Komponenten werden überprüft...</value>
   </data>
+  <data name="Splash_InitializingPrivileges" xml:space="preserve">
+    <value>Privilegien werden initialisiert...</value>
+  </data>
+  <data name="Splash_EnablingSecurityTokens" xml:space="preserve">
+    <value>Erforderliche Sicherheitstoken werden aktiviert...</value>
+  </data>
 </root>

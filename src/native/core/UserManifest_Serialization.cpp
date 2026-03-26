@@ -16,8 +16,75 @@
 #include <fstream>
 #include <sstream>
 #include <filesystem>
+#include <chrono>
+#include <thread>
+#include <Windows.h>
 
 namespace MigrationTool {
+
+    namespace {
+        constexpr int MANIFEST_OPEN_MAX_RETRIES = 8;
+        constexpr int MANIFEST_OPEN_BASE_DELAY_MS = 125;
+
+        bool IsTransientFileOpenError(DWORD errorCode) {
+            return errorCode == ERROR_SHARING_VIOLATION ||
+                   errorCode == ERROR_LOCK_VIOLATION ||
+                   errorCode == ERROR_ACCESS_DENIED;
+        }
+
+        OwResult ReadWideFileContentWithRetry(
+            const std::wstring& filePath,
+            std::wstring& content,
+            std::wstring_view fileType)
+        {
+            for (int attempt = 1; attempt <= MANIFEST_OPEN_MAX_RETRIES; ++attempt) {
+                std::wifstream file(filePath);
+                if (file.is_open()) {
+                    std::wstringstream buffer;
+                    buffer << file.rdbuf();
+                    content = buffer.str();
+                    file.close();
+                    return { true, {} };
+                }
+
+                DWORD lastError = ERROR_OPEN_FAILED;
+                HANDLE probeHandle = ::CreateFileW(
+                    filePath.c_str(),
+                    GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr,
+                    OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL,
+                    nullptr);
+                if (probeHandle != INVALID_HANDLE_VALUE) {
+                    ::CloseHandle(probeHandle);
+                } else {
+                    lastError = ::GetLastError();
+                }
+
+                if (!IsTransientFileOpenError(lastError) || attempt == MANIFEST_OPEN_MAX_RETRIES) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::PATH_INVALID,
+                        std::wstring(fileType) + L" file not accessible: " + filePath +
+                            L" (Win32=" + std::to_wstring(lastError) + L")",
+                        L"UserManifest") };
+                }
+
+                OwLog::Warn(std::wstring(fileType) + L" temporarily locked (attempt " +
+                    std::to_wstring(attempt) + L"/" + std::to_wstring(MANIFEST_OPEN_MAX_RETRIES) +
+                    L", Win32=" + std::to_wstring(lastError) + L"): " + filePath,
+                    L"UserManifest");
+
+                const int delayMs = MANIFEST_OPEN_BASE_DELAY_MS * attempt;
+                std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+            }
+
+            return { false, ErrorHandling::MakeError(
+                OwErrorCode::PATH_INVALID,
+                std::wstring(fileType) + L" file not accessible: " + filePath,
+                L"UserManifest") };
+        }
+    }
 
     // =========================================================================
     // INI Serialization
@@ -35,12 +102,14 @@ namespace MigrationTool {
 
         try {
             std::wofstream file(filePath, std::ios::out | std::ios::trunc);
-            if (!file.is_open()) {
+            if (!file.is_open() || file.fail()) {
                 return { false, ErrorHandling::MakeError(
                     OwErrorCode::GENERIC_FAILURE,
                     L"Cannot create manifest file: " + filePath,
                     L"UserManifest") };
             }
+
+            file.exceptions(std::ios::failbit | std::ios::badbit);
 
             // === Header ===
             file << L"; OpenWizz User Profile Manifest\n";
@@ -99,6 +168,7 @@ namespace MigrationTool {
             WriteINIValue(file, L"ManifestChecksum", manifest.manifestChecksum);
             WriteINIValue(file, L"ArchiveChecksum", manifest.archiveChecksum);
 
+            file.flush();
             file.close();
 
             OwLog::Success(L"Manifest written: " + filePath, L"UserManifest");
@@ -108,7 +178,7 @@ namespace MigrationTool {
             std::string what = e.what();
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
+                L"Failed to write manifest file: " + filePath + L" - " + std::wstring(what.begin(), what.end()),
                 L"UserManifest") };
         }
     }
@@ -179,18 +249,11 @@ namespace MigrationTool {
                     L"UserManifest") };
             }
 
-            std::wifstream file(filePath);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::PATH_INVALID,
-                    L"Manifest file not found: " + filePath,
-                    L"UserManifest") };
+            std::wstring content;
+            auto readResult = ReadWideFileContentWithRetry(filePath, content, L"Manifest");
+            if (!readResult.success) {
+                return readResult;
             }
-
-            std::wstringstream buffer;
-            buffer << file.rdbuf();
-            std::wstring content = buffer.str();
-            file.close();
 
             if (!content.empty() && (content[0] == L'\xFEFF' || content[0] == L'\xEF')) {
                 content = content.substr(1);
@@ -332,7 +395,7 @@ namespace MigrationTool {
 
     // =========================================================================
     // XML Format
-    // =========================================================================
+    // ===========================================================================
 
     std::wstring UserManifestManager::EscapeXML(const std::wstring& input) {
         std::wstring output;
@@ -364,12 +427,14 @@ namespace MigrationTool {
 
         try {
             std::wofstream file(filePath, std::ios::out | std::ios::trunc);
-            if (!file.is_open()) {
+            if (!file.is_open() || file.fail()) {
                 return { false, ErrorHandling::MakeError(
                     OwErrorCode::GENERIC_FAILURE,
                     L"Cannot create manifest file: " + filePath,
                     L"UserManifest") };
             }
+
+            file.exceptions(std::ios::failbit | std::ios::badbit);
 
             file << L"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
             file << L"<OpenWizzManifest version=\"2.4\">\n";
@@ -415,6 +480,7 @@ namespace MigrationTool {
             file << L"  </Content>\n";
 
             file << L"</OpenWizzManifest>\n";
+            file.flush();
             file.close();
 
             OwLog::Success(L"XML Manifest written: " + filePath, L"UserManifest");
@@ -424,7 +490,7 @@ namespace MigrationTool {
             std::string what = e.what();
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
+                L"Failed to write XML manifest file: " + filePath + L" - " + std::wstring(what.begin(), what.end()),
                 L"UserManifest") };
         }
     }
@@ -444,18 +510,11 @@ namespace MigrationTool {
                     L"UserManifest") };
             }
 
-            std::wifstream file(filePath);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::PATH_INVALID,
-                    L"Manifest file not found: " + filePath,
-                    L"UserManifest") };
+            std::wstring content;
+            auto readResult = ReadWideFileContentWithRetry(filePath, content, L"Manifest XML");
+            if (!readResult.success) {
+                return readResult;
             }
-
-            std::wstringstream buffer;
-            buffer << file.rdbuf();
-            std::wstring content = buffer.str();
-            file.close();
 
             auto extractTag = [&content](const std::wstring& tag) -> std::wstring {
                 std::wstring openTag = L"<" + tag + L">";

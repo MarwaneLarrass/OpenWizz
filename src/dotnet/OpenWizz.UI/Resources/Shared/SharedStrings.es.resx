@@ -868,4 +868,10 @@ Seleccione una cuenta existente o permita la creación de cuentas.</value>
   <data name="Common_Copied" xml:space="preserve">
     <value>Copiado al portapapeles</value>
   </data>
+  <data name="Splash_InitializingPrivileges" xml:space="preserve">
+    <value>Inicializando privilegios...</value>
+  </data>
+  <data name="Splash_EnablingSecurityTokens" xml:space="preserve">
+    <value>Habilitando tokens de seguridad requeridos...</value>
+  </data>
 </root>

@@ -22,11 +22,73 @@
 #include <memory>
 #include <fstream>
 #include <sstream>
+#include <chrono>
+#include <thread>
 
 #pragma comment(lib, "netapi32.lib")
 #pragma comment(lib, "advapi32.lib")
 
 namespace MigrationTool {
+
+    namespace {
+        constexpr int INTEGRITY_OPEN_MAX_RETRIES = 8;
+        constexpr int INTEGRITY_OPEN_BASE_DELAY_MS = 125;
+
+        bool IsTransientIntegrityOpenError(DWORD errorCode) {
+            return errorCode == ERROR_SHARING_VIOLATION ||
+                   errorCode == ERROR_LOCK_VIOLATION ||
+                   errorCode == ERROR_ACCESS_DENIED;
+        }
+
+        OwResult ReadIntegrityContentWithRetry(const std::wstring& filePath, std::wstring& content) {
+            for (int attempt = 1; attempt <= INTEGRITY_OPEN_MAX_RETRIES; ++attempt) {
+                std::wifstream file(filePath);
+                if (file.is_open()) {
+                    std::wstringstream buffer;
+                    buffer << file.rdbuf();
+                    content = buffer.str();
+                    file.close();
+                    return { true, {} };
+                }
+
+                DWORD lastError = ERROR_OPEN_FAILED;
+                HANDLE probeHandle = ::CreateFileW(
+                    filePath.c_str(),
+                    GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr,
+                    OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL,
+                    nullptr);
+                if (probeHandle != INVALID_HANDLE_VALUE) {
+                    ::CloseHandle(probeHandle);
+                } else {
+                    lastError = ::GetLastError();
+                }
+
+                if (!IsTransientIntegrityOpenError(lastError) || attempt == INTEGRITY_OPEN_MAX_RETRIES) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::PATH_INVALID,
+                        L"Integrity file not accessible: " + filePath +
+                            L" (Win32=" + std::to_wstring(lastError) + L")",
+                        L"UserManifest") };
+                }
+
+                OwLog::Warn(L"Integrity file temporarily locked (attempt " +
+                    std::to_wstring(attempt) + L"/" + std::to_wstring(INTEGRITY_OPEN_MAX_RETRIES) +
+                    L", Win32=" + std::to_wstring(lastError) + L"): " + filePath,
+                    L"UserManifest");
+
+                const int delayMs = INTEGRITY_OPEN_BASE_DELAY_MS * attempt;
+                std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+            }
+
+            return { false, ErrorHandling::MakeError(
+                OwErrorCode::PATH_INVALID,
+                L"Integrity file not accessible: " + filePath,
+                L"UserManifest") };
+        }
+    }
 
     // =========================================================================
     // Enhanced Manifest Functions (Integrity)
@@ -187,12 +249,14 @@ namespace MigrationTool {
 
         try {
             std::wofstream file(filePath, std::ios::out | std::ios::trunc);
-            if (!file.is_open()) {
+            if (!file.is_open() || file.fail()) {
                 return { false, ErrorHandling::MakeError(
                     OwErrorCode::GENERIC_FAILURE,
-                    L"Cannot create integrity file",
+                    L"Cannot create integrity file: " + filePath,
                     L"UserManifest") };
             }
+
+            file.exceptions(std::ios::failbit | std::ios::badbit);
 
             file << L"; OpenWizz Integrity Data\n";
             file << L"[Global]\n";
@@ -218,6 +282,7 @@ namespace MigrationTool {
                 idx++;
             }
 
+            file.flush();
             file.close();
             return { true, {} };
         }
@@ -225,7 +290,7 @@ namespace MigrationTool {
             std::string what = e.what();
             return { false, ErrorHandling::MakeError(
                 OwErrorCode::INTERNAL_EXCEPTION,
-                std::wstring(what.begin(), what.end()),
+                L"Failed to write integrity file: " + filePath + L" - " + std::wstring(what.begin(), what.end()),
                 L"UserManifest") };
         }
     }
@@ -235,18 +300,11 @@ namespace MigrationTool {
         IntegrityManifest& integrity)
     {
         try {
-            std::wifstream file(filePath);
-            if (!file.is_open()) {
-                return { false, ErrorHandling::MakeError(
-                    OwErrorCode::PATH_INVALID,
-                    L"Integrity file not found",
-                    L"UserManifest") };
+            std::wstring content;
+            auto readResult = ReadIntegrityContentWithRetry(filePath, content);
+            if (!readResult.success) {
+                return readResult;
             }
-
-            std::wstringstream buffer;
-            buffer << file.rdbuf();
-            std::wstring content = buffer.str();
-            file.close();
 
             integrity.totalUncompressedSize = _wtoi64(
                 ReadINIValue(content, L"Global", L"TotalUncompressedSize", L"0").c_str());

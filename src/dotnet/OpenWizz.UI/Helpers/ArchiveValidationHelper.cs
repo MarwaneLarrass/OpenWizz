@@ -50,11 +50,22 @@ public static class ArchiveValidationHelper
             return false;
         }
 
-        // Check for .wzcr recovery key header (OpenWizz CryptoEngine format)
-        // This covers ALL archive formats (.wizz.zst, .wizz.7z, .7z …)
-        if (File.Exists(archivePath + ".wzcr"))
+        string sidecarPath = archivePath + ".wzcr";
+
+        if (File.Exists(sidecarPath))
         {
-            return true;
+            if (!File.Exists(archivePath))
+            {
+                return true;
+            }
+
+            DateTime archiveWriteTime = File.GetLastWriteTimeUtc(archivePath);
+            DateTime sidecarWriteTime = File.GetLastWriteTimeUtc(sidecarPath);
+
+            if (sidecarWriteTime >= archiveWriteTime)
+            {
+                return true;
+            }
         }
 
         // Fallback: older 7-zip archives without a .wzcr sidecar are also encrypted

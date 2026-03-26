@@ -40,6 +40,7 @@
 #include "../include/SmartFilter.hpp"
 #include "../include/ShellFolderRedirection.hpp"
 #include "../include/MigrationReportGenerator.hpp"
+#include "../include/CryptoEngine.hpp"
 
 #include <memory>
 #include <fstream>
@@ -744,12 +745,17 @@ namespace MigrationTool {
             manifest.hasRegistry = options.includeRegistry;
             
             // Write manifest in both formats for compatibility
-            if (auto manifestResult = UserManifestManager::WriteManifestINI(manifest, stagingDir); !manifestResult.success) {
-                OwLog::Warn(L"Could not write INI manifest: " + manifestResult.error.message, L"Export");
+            OwLog::Info(L"Manifest staging path: " + stagingDir.wstring(), L"Export");
+
+            if (auto manifestIniResult = UserManifestManager::WriteManifestINI(manifest, stagingDir.wstring()); !manifestIniResult.success) {
+                OwLog::Error(L"Failed to write INI manifest: " + manifestIniResult.error.message, L"Export");
+                return { false, manifestIniResult.error };
             }
-            
-            // Also write XML format
-            UserManifestManager::WriteManifestXML(manifest, stagingDir);
+
+            if (auto manifestXmlResult = UserManifestManager::WriteManifestXML(manifest, stagingDir.wstring()); !manifestXmlResult.success) {
+                OwLog::Error(L"Failed to write XML manifest: " + manifestXmlResult.error.message, L"Export");
+                return { false, manifestXmlResult.error };
+            }
             
             OwLog::Success(std::format(L"User manifest saved (Username: {}, Admin: {})",
                 manifest.username, manifest.isAdmin ? L"Yes" : L"No"), L"Export");
@@ -813,10 +819,22 @@ namespace MigrationTool {
             // Write manifest files
             // ================================================================
             ReportProgress(68, L"Writing manifest files...");
-            
-            UserManifestManager::WriteManifestINI(manifest, stagingDir);
-            UserManifestManager::WriteManifestXML(manifest, stagingDir);
-            UserManifestManager::WriteIntegrityData(manifest.integrity, stagingDir);
+            OwLog::Info(L"Manifest rewrite path: " + stagingDir.wstring(), L"Export");
+
+            if (auto manifestIniResult = UserManifestManager::WriteManifestINI(manifest, stagingDir.wstring()); !manifestIniResult.success) {
+                OwLog::Error(L"Failed to write INI manifest with integrity data: " + manifestIniResult.error.message, L"Export");
+                return { false, manifestIniResult.error };
+            }
+
+            if (auto manifestXmlResult = UserManifestManager::WriteManifestXML(manifest, stagingDir.wstring()); !manifestXmlResult.success) {
+                OwLog::Error(L"Failed to write XML manifest with integrity data: " + manifestXmlResult.error.message, L"Export");
+                return { false, manifestXmlResult.error };
+            }
+
+            if (auto integrityResult = UserManifestManager::WriteIntegrityData(manifest.integrity, stagingDir.wstring()); !integrityResult.success) {
+                OwLog::Error(L"Failed to write integrity data: " + integrityResult.error.message, L"Export");
+                return { false, integrityResult.error };
+            }
             
             OwLog::Success(L"Manifest written with integrity data", L"Export");
 
@@ -860,6 +878,8 @@ namespace MigrationTool {
             // Use Windows built-in tar.exe to create TAR archive, then compress with zstd
             // This is available on Windows 10 1803+ and Windows 11
             std::wstring tempTarPath = stagingDir.wstring() + L".tar";
+            std::filesystem::path encryptedTempPath;
+            std::filesystem::path recoveryHeaderPath = std::filesystem::path(finalArchivePath + L".wzcr");
             
             try {
                 // Step 1: Create TAR archive using Windows tar.exe
@@ -963,6 +983,51 @@ namespace MigrationTool {
                     OwLog::Error(L"Zstd compression failed: " + error, L"Export");
                     throw std::runtime_error("Zstd compression failed");
                 }
+
+                if (!options.password.empty()) {
+                    ReportProgress(95, L"Encrypting archive...");
+
+                    encryptedTempPath = std::filesystem::path(finalArchivePath + L".enc");
+
+                    Crypto::CryptoEngine crypto;
+                    (void)crypto.Initialize(options.password, true);
+                    if (!crypto.IsInitialized()) {
+                        OwLog::Error(L"Archive encryption initialization failed", L"Export");
+                        throw std::runtime_error("Archive encryption initialization failed");
+                    }
+
+                    auto encryptResult = crypto.EncryptFile(finalArchivePath, encryptedTempPath.wstring());
+                    if (!encryptResult.success) {
+                        OwLog::Error(L"Archive encryption failed: " + encryptResult.errorMessage, L"Export");
+                        throw std::runtime_error("Archive encryption failed");
+                    }
+
+                    auto headerBytes = crypto.GetHeader().Serialize();
+                    std::ofstream headerFile(recoveryHeaderPath, std::ios::binary | std::ios::trunc);
+                    if (!headerFile.is_open()) {
+                        OwLog::Error(L"Failed to create recovery header: " + recoveryHeaderPath.wstring(), L"Export");
+                        throw std::runtime_error("Failed to create recovery header");
+                    }
+
+                    headerFile.write(reinterpret_cast<const char*>(headerBytes.data()), static_cast<std::streamsize>(headerBytes.size()));
+                    if (!headerFile.good()) {
+                        OwLog::Error(L"Failed to write recovery header: " + recoveryHeaderPath.wstring(), L"Export");
+                        throw std::runtime_error("Failed to write recovery header");
+                    }
+                    headerFile.close();
+
+                    std::filesystem::remove(finalArchivePath);
+                    std::filesystem::rename(encryptedTempPath, finalArchivePath);
+
+                    OwLog::Success(L"Archive encrypted successfully", L"Export");
+                }
+                else if (std::filesystem::exists(recoveryHeaderPath)) {
+                    std::error_code removeEc;
+                    std::filesystem::remove(recoveryHeaderPath, removeEc);
+                    if (removeEc) {
+                        OwLog::Warn(L"Could not remove stale recovery header: " + recoveryHeaderPath.wstring(), L"Export");
+                    }
+                }
                 
                 // Calculate compression ratio
                 auto tarSize = std::filesystem::file_size(tempTarPath);
@@ -981,6 +1046,12 @@ namespace MigrationTool {
                 // Clean up on failure
                 if (std::filesystem::exists(tempTarPath)) {
                     std::filesystem::remove(tempTarPath);
+                }
+                if (std::filesystem::exists(encryptedTempPath)) {
+                    std::filesystem::remove(encryptedTempPath);
+                }
+                if (std::filesystem::exists(recoveryHeaderPath)) {
+                    std::filesystem::remove(recoveryHeaderPath);
                 }
                 if (std::filesystem::exists(finalArchivePath)) {
                     std::filesystem::remove(finalArchivePath);
@@ -1078,8 +1149,99 @@ namespace MigrationTool {
             
             CompressionOptions extractOpts;
             extractOpts.verbose = true;
+            extractOpts.password = options.password;
+
+            std::wstring archiveToExtract = archivePath;
+            std::wstring recoveryHeaderPath = archivePath + L".wzcr";
+
+            bool hasValidRecoveryHeader = false;
+            if (std::filesystem::exists(recoveryHeaderPath)) {
+                std::error_code ec;
+                auto archiveWriteTime = std::filesystem::last_write_time(archivePath, ec);
+                if (ec) {
+                    archiveWriteTime = std::filesystem::file_time_type::min();
+                    ec.clear();
+                }
+
+                auto headerWriteTime = std::filesystem::last_write_time(recoveryHeaderPath, ec);
+                if (ec) {
+                    headerWriteTime = std::filesystem::file_time_type::min();
+                    ec.clear();
+                }
+
+                hasValidRecoveryHeader = headerWriteTime >= archiveWriteTime;
+
+                if (!hasValidRecoveryHeader) {
+                    OwLog::Warn(L"Ignoring stale recovery header (.wzcr older than archive)", L"Import");
+                }
+            }
+
+            if (hasValidRecoveryHeader) {
+                if (options.password.empty()) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::EXTRACTION_FAILED,
+                        L"Archive is encrypted. Please provide a password.",
+                        L"Import") };
+                }
+
+                ReportProgress(4, L"Decrypting archive...");
+
+                std::ifstream headerFile(recoveryHeaderPath, std::ios::binary | std::ios::ate);
+                if (!headerFile.is_open()) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::EXTRACTION_FAILED,
+                        L"Cannot open encryption header file: " + recoveryHeaderPath,
+                        L"Import") };
+                }
+
+                const std::streamsize headerSize = headerFile.tellg();
+                if (headerSize <= 0) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::EXTRACTION_FAILED,
+                        L"Encryption header file is empty or invalid",
+                        L"Import") };
+                }
+
+                headerFile.seekg(0, std::ios::beg);
+                std::vector<uint8_t> headerData(static_cast<size_t>(headerSize));
+                headerFile.read(reinterpret_cast<char*>(headerData.data()), headerSize);
+                if (!headerFile.good()) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::EXTRACTION_FAILED,
+                        L"Failed to read encryption header file",
+                        L"Import") };
+                }
+
+                Crypto::EncryptionHeader header;
+                if (!Crypto::EncryptionHeader::Deserialize(headerData.data(), headerData.size(), header)) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::EXTRACTION_FAILED,
+                        L"Encryption header file is corrupted",
+                        L"Import") };
+                }
+
+                Crypto::CryptoEngine decryptor;
+                if (!decryptor.InitializeFromHeader(header, options.password, false)) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::EXTRACTION_FAILED,
+                        L"Invalid archive password",
+                        L"Import") };
+                }
+
+                std::wstring decryptedArchivePath = extractDir + L"\\__decrypted_archive__.wizz.zst";
+                auto decryptResult = decryptor.DecryptFile(archivePath, decryptedArchivePath);
+                if (!decryptResult.success) {
+                    return { false, ErrorHandling::MakeError(
+                        OwErrorCode::EXTRACTION_FAILED,
+                        L"Failed to decrypt archive: " + decryptResult.errorMessage,
+                        L"Import") };
+                }
+
+                archiveToExtract = decryptedArchivePath;
+                extractOpts.password.clear();
+            }
             
-            if (auto extractRes = ExtractArchive(archivePath, extractDir, extractOpts); !extractRes.success) {
+            if (auto extractRes = ExtractArchive(archiveToExtract, extractDir, extractOpts); !extractRes.success) {
                 return { false, ErrorHandling::MakeError(
                     OwErrorCode::EXTRACTION_FAILED, extractRes.message, L"Import") };
             }
@@ -1296,7 +1458,7 @@ namespace MigrationTool {
 
             // ================================================================
             // CRITICAL FIX: Redirect shell folder paths in NTUSER.DAT
-            // Without this, Start Menu, Desktop, Documents etc. still
+            // Without this, Start Menu, Desktop, Documents etc.
             // reference the OLD profile path (e.g. C:\Users\OldUser).
             // This causes the "first time login" experience and missing
             // Start Menu items.
@@ -1351,8 +1513,8 @@ namespace MigrationTool {
                 if (!oldProfilePath.empty() && oldProfilePath != newProfilePath) {
                     // Patch start.bin / start2.bin (binary path replacement)
                     std::vector<std::wstring> startBinPaths = {
-                        newProfilePath + L"\\AppData\\Local\\Packages\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\LocalState\\start2.bin",
-                        newProfilePath + L"\\AppData\\Local\\Packages\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\LocalState\\start.bin"
+                        newProfilePath + L"\\AppData\\Local\\Packages\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyew\\LocalState\\start2.bin",
+                        newProfilePath + L"\\AppData\\Local\\Packages\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyew\\LocalState\\start.bin"
                     };
 
                     for (const auto& startBin : startBinPaths) {

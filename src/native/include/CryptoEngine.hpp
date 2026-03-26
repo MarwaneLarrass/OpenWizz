@@ -4,14 +4,14 @@
 //
 // Purpose:
 // - AES-256-GCM encryption (authenticated encryption)
-// - Argon2id key derivation (memory-hard, GPU-resistant)
+// - Password key derivation via PBKDF2-SHA256 (Windows CNG native)
 // - Ephemeral key wrapping with user password
 // - Recovery key generation and verification
 // - Secure memory handling
 //
 // Security Features:
 // - GCM mode provides both encryption AND integrity (tamper detection)
-// - Argon2id prevents brute-force attacks even with powerful GPUs
+// - PBKDF2-SHA256 parameters follow OWASP minimum guidance
 // - Ephemeral keys allow recovery key feature
 // - All sensitive data zeroed on destruction
 //
@@ -47,10 +47,10 @@ namespace Crypto {
     constexpr size_t SALT_SIZE = 32;          // 256 bits
     constexpr size_t RECOVERY_KEY_SIZE = 32;  // 256 bits
 
-    // Argon2id parameters (OWASP recommendations)
-    constexpr uint32_t ARGON2_MEMORY_KB = 65536;  // 64 MB
-    constexpr uint32_t ARGON2_ITERATIONS = 3;     // Time cost
-    constexpr uint32_t ARGON2_PARALLELISM = 4;    // Parallel threads
+    // Password KDF metadata stored in header (legacy field names kept for format compatibility)
+    constexpr uint32_t ARGON2_MEMORY_KB = 65536;  // KDF profile marker
+    constexpr uint32_t ARGON2_ITERATIONS = 3;     // KDF profile marker
+    constexpr uint32_t ARGON2_PARALLELISM = 4;    // KDF profile marker
 
     // =========================================================================
     // Secure Memory Types
@@ -101,7 +101,7 @@ namespace Crypto {
         uint16_t version = VERSION;
         uint16_t reserved = 0;
         
-        // Argon2 parameters (stored for future-proofing)
+        // KDF profile metadata (legacy Argon2* field names kept for compatibility)
         uint32_t argon2Memory = ARGON2_MEMORY_KB;
         uint32_t argon2Iterations = ARGON2_ITERATIONS;
         uint32_t argon2Parallelism = ARGON2_PARALLELISM;
@@ -131,7 +131,7 @@ namespace Crypto {
     // =========================================================================
 
     /// <summary>
-    /// Derives an encryption key from a password using Argon2id
+    /// Derives an encryption key from a password (PBKDF2-SHA256 implementation)
     /// </summary>
     /// <param name="password">User password</param>
     /// <param name="salt">Salt (should be random, stored with encrypted data)</param>
@@ -432,9 +432,6 @@ namespace Crypto {
     private:
         CryptoEngine m_engine;
         uint64_t m_chunkCounter = 0;
-
-        /// Derives a per-chunk IV from the header keyWrapIv + chunk counter.
-        void DeriveChunkIv(std::array<uint8_t, AES_IV_SIZE>& iv) const;
     };
 
     // =========================================================================

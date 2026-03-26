@@ -1,8 +1,8 @@
-﻿# OPENWIZZ AI PERSISTENT MEMORY & SYSTEM CONTEXT
+# OPENWIZZ AI PERSISTENT MEMORY & SYSTEM CONTEXT
 
 ## 📌 1. PROJECT IDENTIFICATION
-**Project Name:** OpenWizz (Open Source User Profile Migration Tool - GNU GPLv3)
-**Concept:** A portable, "Transwiz-like" utility to capture (Export) and restore (Import) Windows User Profiles.
+**Project Name:** OpenWizz (Open Source User Profile Migration Tool - GNU GPLv3)  
+**Concept:** A portable, "Transwiz-like" utility to capture (Export) and restore (Import) Windows User Profiles.  
 **Goal:** Enable seamless profile migration between machines (e.g., Windows 10 to Windows 11) without requiring installation or pre-existing dependencies on the target system.
 
 ## 🏗 2. TECHNICAL ARCHITECTURE
@@ -10,11 +10,11 @@ The solution follows a strictly decoupled Hybrid Architecture:
 
 ### A. The "Core" (Native Backend)
 - **Language:** C++ (Modern Standards: C++17/20).
-- **Format:** Dynamic Link Library (dll\dll.vcxproj) & Static Lib (lib\OpenWizz.Core.vcxproj). Console app for debugging (pp\main.vcxproj).
+- **Format:** Dynamic Link Library (dll\dll.vcxproj) & Static Lib (lib\OpenWizz.Core.vcxproj). Console app for debugging (app\main.vcxproj).
 - **Responsibilities:**
   - **High-Performance I/O:** Reading/Writing gigabytes of small files efficiently.
   - **System Privileges:** Interacting with Win32 APIs (NetUserAdd, LsaAddAccountRights, AdjustTokenPrivileges) that require elevated Administrator rights.
-  - **Compression Engine:** Wrapper logic for 	ar.exe (native) and 7z.exe (embedded/portable) to handle archiving.
+  - **Compression Engine:** Wrapper logic for ar.exe (native) and 7z.exe (embedded/portable) to handle archiving.
   - **VSS (Volume Shadow Copy):** To capture locked files (registry hives like NTUSER.DAT) during export.
 
 ### B. The "Interface" (Frontend)
@@ -25,10 +25,11 @@ The solution follows a strictly decoupled Hybrid Architecture:
 ## 🚀 3. OPERATIONAL CONSTRAINTS & CODING RULES (STRICT)
 1. **The PowerShell / Scripting Rule:** If a script, command chain, or configuration step is > 3 lines, DO NOT suggest pasting it into the terminal. Instruct to create a .ps1 or .bat file (e.g., setup.ps1) and provide a single execution command.
 2. **Portable Mode (Zero-Install):** Must run from a USB stick. Must handle missing 3rd-party tools gracefully. Do not require VC++ Redistributables if they can be avoided or detected properly.
-3. **Never Hide Errors (Silent Failure Intolerance):** Any external process call must capture Exit Codes AND Standard Error. Interop errors must bubble up structurally to the UI as structured data or specific error codes (never just ool). Ensure all file I/O operations log to disk (export.log, import.log). Validate sizes via "Zero-Byte Check".
-4. **C++ Standards:** Use RAII, smart pointers, std::filesystem. No raw malloc/ree. Maintain strict type safety across boundaries. Export using extern "C". Resolve SonarQube & compiler warnings properly, don't just hide them.
-5. **C# Standards:** Enforce safe P/Invoke patterns. Use MVVM for WPF.
+3. **Never Hide Errors (Silent Failure Intolerance):** Any external process call must capture Exit Codes AND Standard Error. Interop errors must bubble up structurally to the UI as structured data or specific error codes (never just bool). Ensure all file I/O operations log to disk (export.log, import.log). Validate sizes via "Zero-Byte Check".
+4. **C++ Standards:** Use RAII, smart pointers, std::filesystem. No raw malloc/free. Maintain strict type safety across boundaries. Export using extern "C". Resolve SonarQube & compiler warnings properly, don't just hide them.
+5. **C# Standards:** Enforce safe P/Invoke patterns. Use MVVM for WPF. Ensure QueueManager concurrency hardening: guard immediate operations when processing is active, keep lifecycle symmetry with QueueCompleted events, avoid side effects in LINQ projections, and prefer async dispatcher calls over synchronous UI invocation. **Avoid duplication of methods in large files (e.g., QueueManager) and ensure uniqueness of definitions before finalization.**
 6. **File Size Limit:** Refactor code into semantic files rather than creating source files > 800 lines (unless splitting causes severe perf issues). 
+7. **If you are looking for more context about the solution, don't forget to check the "OpenWizz/docs/ai" folder in the root directory. It contains a high-level overview of the project, its goals, and its architecture.
 
 ## 🧠 4. CORE FUNCTIONALITIES & DEEP TECHNICAL DETAILS
 

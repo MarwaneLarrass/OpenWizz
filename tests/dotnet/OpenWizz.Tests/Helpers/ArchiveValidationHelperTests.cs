@@ -131,6 +131,22 @@ public class ArchiveValidationHelperTests
         ArchiveValidationHelper.IsArchiveEncrypted(archivePath).Should().BeTrue();
     }
 
+    [Fact]
+    public void WhenWzcrSidecarIsOlderThanArchiveThenIsArchiveEncryptedReturnsFalse()
+    {
+        var archivePath = Path.Combine(Path.GetTempPath(), $"ow_test_{Guid.NewGuid()}.wizz.zst");
+        var sidecarPath = archivePath + ".wzcr";
+
+        File.WriteAllText(sidecarPath, "key");
+        File.WriteAllText(archivePath, "new archive");
+
+        DateTime now = DateTime.UtcNow;
+        File.SetLastWriteTimeUtc(sidecarPath, now.AddMinutes(-5));
+        File.SetLastWriteTimeUtc(archivePath, now);
+
+        ArchiveValidationHelper.IsArchiveEncrypted(archivePath).Should().BeFalse();
+    }
+
     #endregion
 
     #region IsValidProfileFolder — null / missing

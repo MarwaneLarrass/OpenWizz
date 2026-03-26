@@ -501,6 +501,15 @@
   <data name="Settings_AutoRepairTooltip" xml:space="preserve">
     <value>Automatically repair Windows Store apps after import</value>
   </data>
+  <data name="Settings_VerifyImportedProfileSecurity" xml:space="preserve">
+    <value>Verify imported profile permissions</value>
+  </data>
+  <data name="Settings_VerifyImportedProfileSecurityTooltip" xml:space="preserve">
+    <value>Runs a full post-import security verification and repair. Can significantly increase import time.</value>
+  </data>
+  <data name="Settings_VerifyImportedProfileSecurityNote" xml:space="preserve">
+    <value>This check is optional and disabled by default for faster imports.</value>
+  </data>
   <data name="Settings_EnableVssTooltip" xml:space="preserve">
     <value>Use Volume Shadow Copy to safely access locked files during export</value>
   </data>

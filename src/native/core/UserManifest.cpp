@@ -14,6 +14,7 @@
 #include <lm.h>
 #include <Sddl.h>
 #include <wincrypt.h>
+#include <userenv.h>
 #include <VersionHelpers.h>
 #include <algorithm>
 #include <ranges>
@@ -28,6 +29,7 @@
 #pragma comment(lib, "netapi32.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "crypt32.lib")
+#pragma comment(lib, "userenv.lib")
 
 namespace MigrationTool {
 
@@ -504,9 +506,163 @@ namespace MigrationTool {
             return result;
         }
 
+        auto EnablePrivilege = [&](LPCWSTR privName) -> bool {
+            HANDLE hToken = nullptr;
+            if (!OpenProcessToken(GetCurrentProcess(),
+                TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken)) {
+                logger->Debug(L"Could not open process token for privilege: " + std::wstring(privName), L"ForceCreateUser");
+                return false;
+            }
+
+            TOKEN_PRIVILEGES tp = {};
+            tp.PrivilegeCount = 1;
+            tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+
+            if (!LookupPrivilegeValueW(nullptr, privName, &tp.Privileges[0].Luid)) {
+                CloseHandle(hToken);
+                logger->Debug(L"Could not resolve privilege: " + std::wstring(privName), L"ForceCreateUser");
+                return false;
+            }
+
+            bool ok = AdjustTokenPrivileges(hToken, FALSE, &tp, 0, nullptr, nullptr)
+                      && GetLastError() == ERROR_SUCCESS;
+            CloseHandle(hToken);
+
+            if (!ok) {
+                logger->Debug(L"Could not enable privilege: " + std::wstring(privName), L"ForceCreateUser");
+            }
+            return ok;
+        };
+
+        EnablePrivilege(SE_RESTORE_NAME);
+        EnablePrivilege(SE_BACKUP_NAME);
+        EnablePrivilege(SE_TAKE_OWNERSHIP_NAME);
+
         // Determine which password to use
-        const std::wstring& passwordToUse = accountPassword.empty() ? L"" : accountPassword;
-        bool usingProvidedPassword = !accountPassword.empty();
+        const std::wstring passwordToUse = accountPassword;
+        bool usingProvidedPassword = !passwordToUse.empty();
+
+        // Safe lambda to add user to a group via SID (Local or Domain)
+        auto AddUserToLocalGroup = [&](const std::wstring& targetSidStr, const std::wstring& nameFallback, LPCWSTR groupName) -> NET_API_STATUS {
+            PSID pSid = nullptr;
+            bool hasSid = !targetSidStr.empty() && ConvertStringSidToSidW(targetSidStr.c_str(), &pSid);
+
+            NET_API_STATUS execStatus;
+            if (hasSid) {
+                LOCALGROUP_MEMBERS_INFO_0 member0 = {};
+                member0.lgrmi0_sid = pSid;
+                execStatus = NetLocalGroupAddMembers(nullptr, groupName, 0, reinterpret_cast<LPBYTE>(&member0), 1);
+                LocalFree(pSid);
+            } else {
+                LOCALGROUP_MEMBERS_INFO_3 member3 = {};
+                member3.lgrmi3_domainandname = const_cast<LPWSTR>(nameFallback.c_str());
+                execStatus = NetLocalGroupAddMembers(nullptr, groupName, 3, reinterpret_cast<LPBYTE>(&member3), 1);
+            }
+            return execStatus;
+        };
+
+        auto applyProvidedPasswordIfNeeded = [&]() -> bool {
+            if (!usingProvidedPassword) {
+                return true;
+            }
+
+            logger->Info(L"Applying provided Windows session password to local account...", L"ForceCreateUser");
+            auto passwordResult = UserAccountManager::SetTargetAccountPassword(username, passwordToUse);
+            if (!passwordResult.success) {
+                result.success = false;
+                result.errorMessage = L"Failed to apply provided account password: " + passwordResult.error.message;
+                logger->Error(result.errorMessage, L"ForceCreateUser");
+                OwLog::Error(result.errorMessage, L"UserManifest");
+                return false;
+            }
+
+            result.passwordUsed = passwordToUse;
+            logger->Success(L"Provided account password applied successfully", L"ForceCreateUser");
+            return true;
+        };
+
+        auto tryAdoptExistingDomainAccount = [&]() -> bool {
+            auto sidInfo = UserAccountManager::GetUserSid(username);
+            if (!sidInfo.valid || sidInfo.sidString.empty() || sidInfo.sidType != SidTypeUser) {
+                return false;
+            }
+
+            wchar_t localComputer[MAX_COMPUTERNAME_LENGTH + 1] = {};
+            DWORD localComputerSize = MAX_COMPUTERNAME_LENGTH + 1;
+            bool isLocalComputerDomain = ::GetComputerNameW(localComputer, &localComputerSize) != FALSE &&
+                _wcsicmp(sidInfo.domainName.c_str(), localComputer) == 0;
+
+            bool isBuiltinDomain = _wcsicmp(sidInfo.domainName.c_str(), L"BUILTIN") == 0 ||
+                                   _wcsicmp(sidInfo.domainName.c_str(), L"NT AUTHORITY") == 0;
+
+            if (sidInfo.domainName.empty() || isLocalComputerDomain || isBuiltinDomain) {
+                return false;
+            }
+
+            result.userExisted = true;
+            result.success = true;
+            result.sid = sidInfo.sidString;
+            result.profilePath = GetOrCreateProfilePath(username, result.sid);
+
+            logger->Warn(L"Domain account detected; skipping local account creation.", L"ForceCreateUser");
+            logger->Info(L"Resolved domain account: " + sidInfo.domainName + L"\\" + username, L"ForceCreateUser");
+            logger->Info(L"Resolved SID: " + result.sid, L"ForceCreateUser");
+            logger->Info(L"Profile path: " + result.profilePath, L"ForceCreateUser");
+
+            if (usingProvidedPassword) {
+                logger->Warn(L"Provided account password ignored for domain-managed account.", L"ForceCreateUser");
+            }
+
+            // Since it's a domain account, we can optionally add it to Administrators if requested
+            if (makeAdmin) {
+                logger->Info(L"Adding existing domain user to local Administrators group via SID...", L"ForceCreateUser");
+                std::wstring fullDomainUsername = sidInfo.domainName + L"\\" + username;
+                NET_API_STATUS groupStatus = AddUserToLocalGroup(result.sid, fullDomainUsername, L"Administrators");
+
+                if (groupStatus == NERR_Success) {
+                    logger->Success(L"Domain user added to Administrators group", L"ForceCreateUser");
+                } else if (groupStatus == ERROR_MEMBER_IN_ALIAS) {
+                    logger->Info(L"Domain user already in Administrators group", L"ForceCreateUser");
+                } else {
+                    logger->LogNetApiError(L"NetLocalGroupAddMembers (Administrators)", groupStatus, L"ForceCreateUser");
+                }
+            }
+
+            logger->Info(L"Initializing domain user profile via CreateProfile()...", L"ForceCreateUser");
+            if (result.sid.empty()) {
+                logger->Warn(L"Skipping CreateProfile() for domain account - SID is empty", L"ForceCreateUser");
+            } else {
+                wchar_t tempProfilePath[MAX_PATH] = {};
+                DWORD tempProfilePathLen = MAX_PATH;
+
+                HRESULT hr = CreateProfile(
+                    result.sid.c_str(),
+                    username.c_str(),
+                    tempProfilePath,
+                    tempProfilePathLen);
+
+                if (SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+                    if (tempProfilePath[0] != L'\0') {
+                        result.profilePath = tempProfilePath;
+                    }
+
+                    if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+                        logger->Info(L"CreateProfile() reported existing domain profile", L"ForceCreateUser");
+                    } else {
+                        logger->Success(L"Domain profile initialized via CreateProfile()", L"ForceCreateUser");
+                        OwLog::Success(L"Natively initialized Domain Profile with ACLs", L"UserManifest");
+                    }
+                } else {
+                    std::wstringstream hrHex;
+                    hrHex << std::uppercase << std::hex << static_cast<uint32_t>(hr);
+                    logger->Error(L"CreateProfile() for domain account failed with HRESULT=0x" + hrHex.str(), L"ForceCreateUser");
+                }
+            }
+
+            scope.SetSuccess(true);
+            scope.AddDetail(L"Domain account detected, SID=" + result.sid);
+            return true;
+        };
         
         logger->Info(L"Attempting to create/verify user: " + username, L"ForceCreateUser");
         logger->Debug(L"makeAdmin=" + std::wstring(makeAdmin ? L"true" : L"false") + 
@@ -538,19 +694,14 @@ namespace MigrationTool {
             logger->Info(L"Existing user SID: " + result.sid, L"ForceCreateUser");
             
             logger->Debug(L"Getting/creating profile path...", L"ForceCreateUser");
-            result.profilePath = GetOrCreateProfilePath(username);
+            result.profilePath = GetOrCreateProfilePath(username, result.sid);
             logger->Info(L"Profile path: " + result.profilePath, L"ForceCreateUser");
 
             // Add to Administrators if requested and not already
             if (makeAdmin) {
-                logger->Info(L"Adding existing user to Administrators group...", L"ForceCreateUser");
-                LOCALGROUP_MEMBERS_INFO_3 member = {};
-                member.lgrmi3_domainandname = const_cast<LPWSTR>(username.c_str());
-                
-                NET_API_STATUS groupStatus = NetLocalGroupAddMembers(
-                    nullptr, L"Administrators", 3,
-                    reinterpret_cast<LPBYTE>(&member), 1);
-                
+                logger->Info(L"Adding existing user to Administrators group via SID...", L"ForceCreateUser");
+                NET_API_STATUS groupStatus = AddUserToLocalGroup(result.sid, username, L"Administrators");
+
                 if (groupStatus == NERR_Success) {
                     logger->Success(L"User added to Administrators group", L"ForceCreateUser");
                 } else if (groupStatus == ERROR_MEMBER_IN_ALIAS) {
@@ -558,12 +709,21 @@ namespace MigrationTool {
                 } else {
                     logger->LogNetApiError(L"NetLocalGroupAddMembers (Administrators)", groupStatus, L"ForceCreateUser");
                 }
-                
+
                 OwLog::Success(L"User is/was added to Administrators", L"UserManifest");
+            }
+
+            if (!applyProvidedPasswordIfNeeded()) {
+                return result;
             }
 
             scope.SetSuccess(true);
             scope.AddDetail(L"User existed, SID=" + result.sid);
+            return result;
+        }
+
+        // IMPORTANT: if username resolves to a domain user, do not create a local account.
+        if (status == NERR_UserNotFound && tryAdoptExistingDomainAccount()) {
             return result;
         }
 
@@ -635,15 +795,16 @@ namespace MigrationTool {
                     logger->Success(L"User created with provided password", L"ForceCreateUser");
                 } else {
                     result.passwordReset = true;
+                    result.passwordIsTemporary = true;
                     result.passwordUsed = DEFAULT_COMPLEX_PASSWORD;
-                    logger->Info(L"User created with temporary password", L"ForceCreateUser");
+                    logger->Info(L"User created with temporary password [REDACTED]", L"ForceCreateUser");
                 
                     // Set password to expire so user must change it on first login
                     logger->Debug(L"Setting password to expire on first login...", L"ForceCreateUser");
                     USER_INFO_4* pUserInfo4 = nullptr;
                     NET_API_STATUS getStatus = NetUserGetInfo(nullptr, username.c_str(), 4,
                         reinterpret_cast<LPBYTE*>(&pUserInfo4));
-                    
+                        
                     if (getStatus == NERR_Success && pUserInfo4) {
                         pUserInfo4->usri4_password_expired = TRUE;
                         
@@ -676,26 +837,25 @@ namespace MigrationTool {
             logger->Success(L"User created successfully: " + username, L"ForceCreateUser");
             OwLog::Success(L"User created successfully: " + username, L"UserManifest");
 
-            // Get the new user's SID immediately via LookupAccountName
+            // Get the new user's SID via polling
             logger->Debug(L"Getting new user SID...", L"ForceCreateUser");
-            result.sid = GetExistingUserSid(username);
-            
-            if (result.sid.empty()) {
-                logger->Warn(L"Could not retrieve SID immediately - waiting 1 second for SAM update...", L"ForceCreateUser");
-                OwLog::Warn(L"Could not retrieve SID for new user - will retry", L"UserManifest");
-                Sleep(1000);  // Wait for SAM to update
+            for (int i = 0; i < 10; ++i) {
                 result.sid = GetExistingUserSid(username);
+                if (!result.sid.empty()) break;
+                Sleep(300);
             }
             
-            logger->Info(L"New user SID: " + result.sid, L"ForceCreateUser");
-            OwLog::Info(L"New user SID: " + result.sid, L"UserManifest");
+            if (result.sid.empty()) {
+                logger->Warn(L"Could not retrieve SID after multiple retries", L"ForceCreateUser");
+                OwLog::Warn(L"Could not retrieve SID for new user", L"UserManifest");
+            } else {
+                logger->Info(L"New user SID: " + result.sid, L"ForceCreateUser");
+                OwLog::Info(L"New user SID: " + result.sid, L"UserManifest");
+            }
 
             // Add to Users group
-            logger->Debug(L"Adding user to Users group...", L"ForceCreateUser");
-            LOCALGROUP_MEMBERS_INFO_3 member = {};
-            member.lgrmi3_domainandname = const_cast<LPWSTR>(username.c_str());
-            NET_API_STATUS usersGroupStatus = NetLocalGroupAddMembers(nullptr, L"Users", 3,
-                reinterpret_cast<LPBYTE>(&member), 1);
+            logger->Debug(L"Adding user to Users group via SID...", L"ForceCreateUser");
+            NET_API_STATUS usersGroupStatus = AddUserToLocalGroup(result.sid, username, L"Users");
             
             if (usersGroupStatus == NERR_Success || usersGroupStatus == ERROR_MEMBER_IN_ALIAS) {
                 logger->Success(L"User added to Users group", L"ForceCreateUser");
@@ -705,10 +865,8 @@ namespace MigrationTool {
 
             // Add to Administrators if requested
             if (makeAdmin) {
-                logger->Info(L"Adding user to Administrators group...", L"ForceCreateUser");
-                NET_API_STATUS groupStatus = NetLocalGroupAddMembers(
-                    nullptr, L"Administrators", 3,
-                    reinterpret_cast<LPBYTE>(&member), 1);
+                logger->Info(L"Adding user to Administrators group via SID...", L"ForceCreateUser");
+                NET_API_STATUS groupStatus = AddUserToLocalGroup(result.sid, username, L"Administrators");
                 
                 if (groupStatus == NERR_Success) {
                     logger->Success(L"User added to Administrators group", L"ForceCreateUser");
@@ -718,19 +876,48 @@ namespace MigrationTool {
                     OwLog::Info(L"User already in Administrators group", L"UserManifest");
                 } else {
                     logger->LogNetApiError(L"NetLocalGroupAddMembers (Administrators)", groupStatus, L"ForceCreateUser");
-                    OwLog::Warn(L"Failed to add to Administrators: " + 
-                        std::to_wstring(groupStatus), L"UserManifest");
+                    OwLog::Warn(L"Failed to add to Administrators: " + std::to_wstring(groupStatus), L"UserManifest");
                 }
             }
 
-            // Wait for profile to be created
-            logger->Info(L"Waiting 2 seconds for profile initialization...", L"ForceCreateUser");
-            OwLog::Info(L"Waiting for profile initialization...", L"UserManifest");
-            Sleep(2000);
-            
-            logger->Debug(L"Getting/creating profile path...", L"ForceCreateUser");
-            result.profilePath = GetOrCreateProfilePath(username);
-            logger->Info(L"Profile path: " + result.profilePath, L"ForceCreateUser");
+            // Initialize profile immediately
+            logger->Info(L"Initializing user profile via CreateProfile()...", L"ForceCreateUser");
+            if (result.sid.empty()) {
+                logger->Warn(L"Skipping CreateProfile() - SID is empty", L"ForceCreateUser");
+            } else {
+                wchar_t tempProfilePath[MAX_PATH] = {};
+                DWORD tempProfilePathLen = MAX_PATH;
+
+                HRESULT hr = CreateProfile(
+                    result.sid.c_str(),
+                    username.c_str(),
+                    tempProfilePath,
+                    tempProfilePathLen);
+
+                if (SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+                    if (tempProfilePath[0] != L'\0') {
+                        result.profilePath = tempProfilePath;
+                    }
+
+                    if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+                        logger->Info(L"CreateProfile() reported existing profile", L"ForceCreateUser");
+                    } else {
+                        logger->Success(L"Profile initialized via CreateProfile()", L"ForceCreateUser");
+                        OwLog::Success(L"Natively initialized Local Profile with ACLs", L"UserManifest");
+                    }
+                } else {
+                    std::wstringstream hrHex;
+                    hrHex << std::uppercase << std::hex << static_cast<uint32_t>(hr);
+                    logger->Error(L"CreateProfile() failed with HRESULT=0x" + hrHex.str(), L"ForceCreateUser");
+                }
+            }
+
+            // Fallback if CreateProfile didn't set result.profilePath
+            if (result.profilePath.empty()) {
+                logger->Debug(L"Getting/creating profile path...", L"ForceCreateUser");
+                result.profilePath = GetOrCreateProfilePath(username, result.sid);
+            }
+            logger->Info(L"Final Profile path: " + result.profilePath, L"ForceCreateUser");
 
             scope.SetSuccess(true);
             scope.AddDetail(L"User created, SID=" + result.sid);
@@ -750,7 +937,12 @@ namespace MigrationTool {
                 result.userExisted = true;
                 result.success = true;
                 result.sid = GetExistingUserSid(username);
-                result.profilePath = GetOrCreateProfilePath(username);
+                result.profilePath = GetOrCreateProfilePath(username, result.sid);
+
+                if (!applyProvidedPasswordIfNeeded()) {
+                    break;
+                }
+
                 scope.SetSuccess(true);
                 scope.AddDetail(L"Race condition - user already existed");
                 break;
@@ -841,47 +1033,67 @@ namespace MigrationTool {
         return L"";
     }
 
-    std::wstring GetOrCreateProfilePath(const std::wstring& username) {
+    std::wstring GetOrCreateProfilePath(const std::wstring& username, const std::wstring& sid) {
+        auto tryReadProfileImagePath = [](HKEY key, std::wstring& pathOut) -> bool {
+            wchar_t profilePath[MAX_PATH] = {0};
+            DWORD pathLen = sizeof(profilePath);
+            DWORD pathType = 0;
+
+            if (RegQueryValueExW(key, L"ProfileImagePath", nullptr, &pathType,
+                reinterpret_cast<LPBYTE>(profilePath), &pathLen) != ERROR_SUCCESS) {
+                return false;
+            }
+
+            if (pathType == REG_EXPAND_SZ) {
+                wchar_t expandedPath[MAX_PATH] = {0};
+                DWORD expandResult = ExpandEnvironmentStringsW(profilePath, expandedPath, MAX_PATH);
+                if (expandResult > 0 && expandResult <= MAX_PATH) {
+                    pathOut = expandedPath;
+                } else {
+                    pathOut = profilePath;
+                }
+            } else {
+                pathOut = profilePath;
+            }
+
+            return !pathOut.empty();
+        };
+
         // Check registry for existing profile path
         HKEY hKey;
         if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
             L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
             0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-            
+
+            if (!sid.empty()) {
+                HKEY hSidKey;
+                if (RegOpenKeyExW(hKey, sid.c_str(), 0, KEY_READ, &hSidKey) == ERROR_SUCCESS) {
+                    std::wstring pathStr;
+                    if (tryReadProfileImagePath(hSidKey, pathStr)) {
+                        RegCloseKey(hSidKey);
+                        RegCloseKey(hKey);
+                        OwLog::Info(L"Found existing profile path in registry by SID: " + pathStr, L"GetOrCreateProfilePath");
+                        return pathStr;
+                    }
+                    RegCloseKey(hSidKey);
+                }
+            }
+
             DWORD index = 0;
             wchar_t subkeyName[256];
             DWORD subkeyLen;
-            
+
             while (true) {
                 subkeyLen = _countof(subkeyName);
                 if (RegEnumKeyExW(hKey, index++, subkeyName, &subkeyLen,
                     nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
-                
+
                 if (wcsncmp(subkeyName, L"S-1-5-21-", 9) != 0) continue;
-                
+
                 HKEY hSubKey;
                 if (RegOpenKeyExW(hKey, subkeyName, 0, KEY_READ, &hSubKey) == ERROR_SUCCESS) {
-                    wchar_t profilePath[MAX_PATH] = {0};
-                    DWORD pathLen = sizeof(profilePath);
-                    DWORD pathType = 0;
-                    
-                    if (RegQueryValueExW(hSubKey, L"ProfileImagePath", nullptr, &pathType,
-                        reinterpret_cast<LPBYTE>(profilePath), &pathLen) == ERROR_SUCCESS) {
-                        
-                        // Handle REG_EXPAND_SZ (environment variables like %SystemDrive%)
-                        std::wstring pathStr;
-                        if (pathType == REG_EXPAND_SZ) {
-                            wchar_t expandedPath[MAX_PATH] = {0};
-                            DWORD expandResult = ExpandEnvironmentStringsW(profilePath, expandedPath, MAX_PATH);
-                            if (expandResult > 0 && expandResult <= MAX_PATH) {
-                                pathStr = expandedPath;
-                            } else {
-                                pathStr = profilePath;
-                            }
-                        } else {
-                            pathStr = profilePath;
-                        }
-                        
+                    std::wstring pathStr;
+                    if (tryReadProfileImagePath(hSubKey, pathStr)) {
                         // Check if this is our user
                         size_t lastSlash = pathStr.find_last_of(L"\\/");
                         if (lastSlash != std::wstring::npos) {
@@ -902,9 +1114,22 @@ namespace MigrationTool {
 
         // CRITICAL FIX: Return default path WITHOUT creating directories
         // Let Windows create the profile properly to avoid duplicates (test! vs test!.COMPUTERNAME)
-        std::wstring defaultPath = L"C:\\Users\\" + username;
+        std::wstring defaultPath;
+        wchar_t profilesDir[MAX_PATH] = {};
+        DWORD profilesDirLen = MAX_PATH;
+        if (GetProfilesDirectoryW(profilesDir, &profilesDirLen)) {
+            defaultPath = std::wstring(profilesDir) + L"\\" + username;
+        } else {
+            wchar_t systemDrive[8] = {};
+            if (GetEnvironmentVariableW(L"SystemDrive", systemDrive, _countof(systemDrive)) > 0) {
+                defaultPath = std::wstring(systemDrive) + L"\\Users\\" + username;
+            } else {
+                defaultPath = L"C:\\Users\\" + username;
+            }
+            OwLog::Warn(L"GetProfilesDirectory failed, using fallback: " + defaultPath, L"GetOrCreateProfilePath");
+        }
         OwLog::Info(L"Profile not in registry yet, returning default path (not creating): " + defaultPath, L"GetOrCreateProfilePath");
-        
+
         return defaultPath;
     }
 
@@ -1233,6 +1458,34 @@ namespace MigrationTool {
         auto* logger = OpLogger::UserAccount();
         logger->Info(L"Verifying profile path for SID: " + targetSid, L"VerifyAndFixProfilePath");
 
+        auto containsNtUserDat = [](const std::wstring& path) -> bool {
+            if (path.empty()) return false;
+            std::wstring lower = path;
+            std::ranges::transform(lower, lower.begin(), ::towlower);
+            return lower.find(L"ntuser.dat") != std::wstring::npos;
+        };
+
+        auto narrowToWide = [](const std::string& text) -> std::wstring {
+            return std::wstring(text.begin(), text.end());
+        };
+
+        auto logFilesystemError = [&](const std::wstring& operation, const std::filesystem::filesystem_error& fe) {
+            const std::wstring path1 = fe.path1().empty() ? L"<none>" : fe.path1().wstring();
+            const std::wstring path2 = fe.path2().empty() ? L"<none>" : fe.path2().wstring();
+            const std::wstring message = narrowToWide(fe.what());
+
+            logger->Error(operation + L" failed. code=" + std::to_wstring(fe.code().value())
+                + L", path1=" + path1 + L", path2=" + path2 + L", error=" + message,
+                L"VerifyAndFixProfilePath");
+
+            if (containsNtUserDat(path1) || containsNtUserDat(path2) || containsNtUserDat(message)) {
+                logger->Warn(L"Potential lock on NTUSER.DAT detected during profile path repair.", L"VerifyAndFixProfilePath");
+                OwLog::Warn(L"Potential NTUSER.DAT lock while repairing profile path", L"VerifyAndFixProfilePath");
+            }
+
+            OwLog::Error(operation + L" failed for profile path repair", L"VerifyAndFixProfilePath");
+        };
+
         // 1. Read the actual ProfileImagePath from the registry for our SID
         std::wstring keyPath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + targetSid;
         HKEY hKey = nullptr;
@@ -1301,8 +1554,11 @@ namespace MigrationTool {
                     break;
                 }
             }
-        } catch (...) {
-            logger->Warn(L"Error scanning for suffixed folders", L"VerifyAndFixProfilePath");
+        } catch (const std::filesystem::filesystem_error& fe) {
+            logFilesystemError(L"Scan for suffixed folders", fe);
+        } catch (const std::exception& e) {
+            logger->Error(L"Error scanning for suffixed folders: " + narrowToWide(e.what()), L"VerifyAndFixProfilePath");
+            OwLog::Error(L"Error scanning for suffixed folders", L"VerifyAndFixProfilePath");
         }
 
         // 5. Attempt repair: rename the suffixed folder to the intended name
@@ -1314,20 +1570,23 @@ namespace MigrationTool {
         }
 
         if (std::filesystem::exists(expectedProfilePath)) {
-            // Expected path already exists - merge by moving contents
+            // Expected path already exists - merge recursively then remove source
             logger->Info(L"Expected path exists, merging suffixed folder contents...", L"VerifyAndFixProfilePath");
             try {
-                for (const auto& entry : std::filesystem::directory_iterator(folderToRename)) {
-                    std::filesystem::path dest = std::filesystem::path(expectedProfilePath) / entry.path().filename();
-                    if (!std::filesystem::exists(dest)) {
-                        std::filesystem::rename(entry.path(), dest);
-                    }
-                }
+                std::filesystem::copy(
+                    folderToRename,
+                    expectedProfilePath,
+                    std::filesystem::copy_options::recursive |
+                    std::filesystem::copy_options::skip_existing);
+
                 std::filesystem::remove_all(folderToRename);
-                logger->Success(L"Merged suffixed folder into expected path", L"VerifyAndFixProfilePath");
+                logger->Success(L"Merged suffixed folder into expected path (recursive)", L"VerifyAndFixProfilePath");
+            } catch (const std::filesystem::filesystem_error& fe) {
+                logFilesystemError(L"Merge suffixed folder", fe);
+                return false;
             } catch (const std::exception& e) {
-                logger->Error(L"Failed to merge suffixed folder: "
-                    + std::wstring(e.what(), e.what() + strlen(e.what())), L"VerifyAndFixProfilePath");
+                logger->Error(L"Failed to merge suffixed folder: " + narrowToWide(e.what()), L"VerifyAndFixProfilePath");
+                OwLog::Error(L"Failed to merge suffixed folder", L"VerifyAndFixProfilePath");
                 return false;
             }
         } else {
@@ -1336,13 +1595,22 @@ namespace MigrationTool {
                 std::filesystem::rename(folderToRename, expectedProfilePath);
                 logger->Success(L"Renamed " + folderToRename + L" -> " + expectedProfilePath, L"VerifyAndFixProfilePath");
                 OwLog::Success(L"Fixed suffixed folder: " + folderToRename + L" -> " + expectedProfilePath, L"VerifyAndFixProfilePath");
-            } catch (const std::exception&) {
-                // Rename failed - try MoveFileExW with replace flag
+            } catch (const std::filesystem::filesystem_error& fe) {
+                logFilesystemError(L"Rename suffixed folder", fe);
+
+                // Rename failed - try MoveFileExW with write-through flag
                 if (!MoveFileExW(folderToRename.c_str(), expectedProfilePath.c_str(), MOVEFILE_WRITE_THROUGH)) {
-                    logger->Error(L"MoveFileExW also failed: " + std::to_wstring(GetLastError()), L"VerifyAndFixProfilePath");
+                    const DWORD lastError = GetLastError();
+                    logger->Error(L"MoveFileExW fallback failed: " + std::to_wstring(lastError), L"VerifyAndFixProfilePath");
+                    OwLog::Error(L"MoveFileExW fallback failed: " + std::to_wstring(lastError), L"VerifyAndFixProfilePath");
                     return false;
                 }
-                logger->Success(L"MoveFileExW succeeded: " + folderToRename + L" -> " + expectedProfilePath, L"VerifyAndFixProfilePath");
+                logger->Success(L"MoveFileExW fallback succeeded: " + folderToRename + L" -> " + expectedProfilePath, L"VerifyAndFixProfilePath");
+                OwLog::Success(L"MoveFileExW fallback succeeded for profile path repair", L"VerifyAndFixProfilePath");
+            } catch (const std::exception& e) {
+                logger->Error(L"Rename failed with unexpected error: " + narrowToWide(e.what()), L"VerifyAndFixProfilePath");
+                OwLog::Error(L"Rename failed with unexpected error", L"VerifyAndFixProfilePath");
+                return false;
             }
         }
 

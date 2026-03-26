@@ -41,6 +41,7 @@ public partial class MainWindow
 
         // Load available domains
         LoadAvailableDomains();
+        ApplyDefaultDomainToInputIfEmpty();
 
         // Load target users
         LoadImportTargetUsers();
@@ -93,28 +94,64 @@ public partial class MainWindow
         // Add local machine
         _availableDomains.Add($"{Environment.MachineName} (Local)");
 
-        // Try to detect domain
-        try
+        _detectedMachineDomain = DetectCurrentMachineDomain();
+        if (!string.IsNullOrWhiteSpace(_detectedMachineDomain))
         {
-            string domainName = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().DomainName;
-            if (!string.IsNullOrWhiteSpace(domainName) && !domainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
-            {
-                _availableDomains.Add(domainName);
-            }
-        }
-        catch
-        {
-            // Domain detection failed, only local available
+            _availableDomains.Add(_detectedMachineDomain);
         }
 
         // Try to find the combo box (may not exist in XAML)
         if (FindName("DomainCombo") is ComboBox domainCombo)
         {
             domainCombo.ItemsSource = _availableDomains;
-            if (_availableDomains.Count > 0)
+            if (!string.IsNullOrWhiteSpace(_detectedMachineDomain))
+            {
+                domainCombo.SelectedItem = _detectedMachineDomain;
+            }
+            else if (_availableDomains.Count > 0)
             {
                 domainCombo.SelectedIndex = 0;
             }
+        }
+    }
+
+    private string DetectCurrentMachineDomain()
+    {
+        try
+        {
+            var domainInfo = _coreApi?.GetDomainInfo();
+            if (domainInfo?.IsDomainJoined == true && !string.IsNullOrWhiteSpace(domainInfo.DomainName))
+            {
+                return domainInfo.DomainName;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Domain detection via Core API failed: {ex.Message}");
+        }
+
+        try
+        {
+            string domainName = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().DomainName;
+            if (!string.IsNullOrWhiteSpace(domainName) && !domainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+            {
+                return domainName;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Domain detection via IPGlobalProperties failed: {ex.Message}");
+        }
+
+        return string.Empty;
+    }
+
+    private void ApplyDefaultDomainToInputIfEmpty()
+    {
+        if (FindName("DomainNameBox") is TextBox domainBox && string.IsNullOrWhiteSpace(domainBox.Text))
+        {
+            domainBox.Text = _detectedMachineDomain ?? string.Empty;
+            domainBox.IsReadOnly = false;
         }
     }
 
@@ -151,14 +188,18 @@ public partial class MainWindow
                 return;
             }
 
-            // Use already-entered password, or detect if archive is encrypted and prompt
-            string? password = !string.IsNullOrEmpty(_importArchivePassword)
-                ? _importArchivePassword
-                : null;
+            // Use already-entered password only for encrypted archives
+            bool archiveEncrypted = ArchiveValidationHelper.IsArchiveEncrypted(archivePath);
+            string? password = null;
+
+            if (archiveEncrypted && !string.IsNullOrEmpty(_importArchivePassword))
+            {
+                password = _importArchivePassword;
+            }
 
             // IsArchiveEncrypted checks for .wzcr sidecar file, covering ALL formats
             // (.wizz.zst, .wizz.7z, .7z) - do not rely on file extension alone
-            if (password is null && ArchiveValidationHelper.IsArchiveEncrypted(archivePath))
+            if (archiveEncrypted && password is null)
             {
                 var passwordDialog = new PasswordInputDialog(Path.GetFileName(archivePath))
                 {
@@ -175,6 +216,10 @@ public partial class MainWindow
                     // User cancelled password entry
                     return;
                 }
+            }
+            else if (!archiveEncrypted)
+            {
+                _importArchivePassword = string.Empty;
             }
 
             // Validate target username selection
@@ -321,13 +366,21 @@ public partial class MainWindow
         if (string.IsNullOrEmpty(archivePath) || !File.Exists(archivePath))
         {
             // Clear metadata and hide archive info panel
+            _lastLoadedImportArchivePath = null;
             ClearArchiveMetadata();
             ArchiveInfoPanel?.SetValue(VisibilityProperty, Visibility.Collapsed);
             return;
         }
 
+        if (string.Equals(_lastLoadedImportArchivePath, archivePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         try
         {
+            _lastLoadedImportArchivePath = archivePath;
+
             // Extract basic metadata
             ExtractArchiveMetadata(archivePath);
 
@@ -335,14 +388,12 @@ public partial class MainWindow
             ArchiveInfoPanel?.SetValue(VisibilityProperty, Visibility.Visible);
 
             // Try to auto-fill domain and username from filename
-            await Task.Run(() =>
-            {
-                Dispatcher.Invoke(() => ExtractUserInfoFromFilename(archivePath));
-            });
+            ExtractUserInfoFromFilename(archivePath);
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Error loading archive metadata: {ex.Message}");
+            _lastLoadedImportArchivePath = null;
         }
     }
 

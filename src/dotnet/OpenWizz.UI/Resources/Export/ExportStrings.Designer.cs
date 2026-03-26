@@ -250,6 +250,15 @@ namespace OpenWizz.UI.Resources.Export {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à Please enter a password..
+        /// </summary>
+        public static string Export_EnterPassword {
+            get {
+                return ResourceManager.GetString("Export_EnterPassword", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Favorites.
         /// </summary>
         public static string Export_Favorites {
@@ -309,6 +318,15 @@ namespace OpenWizz.UI.Resources.Export {
         public static string Export_PasswordPlaceholder {
             get {
                 return ResourceManager.GetString("Export_PasswordPlaceholder", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Password must contain at least 4 characters..
+        /// </summary>
+        public static string Export_PasswordTooShort {
+            get {
+                return ResourceManager.GetString("Export_PasswordTooShort", resourceCulture);
             }
         }
         

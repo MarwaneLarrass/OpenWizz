@@ -177,6 +177,7 @@ public partial class SettingsView : UserControl
 
             // Load advanced import settings
             RepairAppXCheck?.IsChecked = settings.RepairAppX;
+            VerifyImportedProfileSecurityCheck?.IsChecked = settings.VerifyImportedProfileSecurity;
 
             // Load system settings
             VssEnabledCheck?.IsChecked = settings.VssEnabled;
@@ -511,9 +512,10 @@ public partial class SettingsView : UserControl
         {
             var settings = AppSettings.Load();
             settings.RepairAppX = RepairAppXCheck?.IsChecked ?? true;
+            settings.VerifyImportedProfileSecurity = VerifyImportedProfileSecurityCheck?.IsChecked ?? false;
             settings.Save();
 
-            System.Diagnostics.Debug.WriteLine($"[SettingsView] RepairAppX saved: {settings.RepairAppX}");
+            System.Diagnostics.Debug.WriteLine($"[SettingsView] Advanced import options saved - RepairAppX={settings.RepairAppX}, VerifyImportedProfileSecurity={settings.VerifyImportedProfileSecurity}");
         }
         catch (Exception ex)
         {
@@ -574,7 +576,7 @@ public partial class SettingsView : UserControl
             bool isDomain = SecurityService.IsDomainAccount();
             System.Diagnostics.Debug.WriteLine($"[SettingsView] IsDomainAccount: {isDomain}");
 
-            Dispatcher.Invoke(() =>
+            await Dispatcher.InvokeAsync(() =>
             {
                 if (isDomain)
                 {
@@ -596,7 +598,7 @@ public partial class SettingsView : UserControl
                 && await SecurityService.IsWindowsHelloAvailableAsync();
             System.Diagnostics.Debug.WriteLine($"[SettingsView] WindowsHelloAvailable: {helloAvailable}");
 
-            Dispatcher.Invoke(() =>
+            await Dispatcher.InvokeAsync(() =>
             {
                 if (helloAvailable)
                 {
@@ -986,8 +988,8 @@ public partial class SettingsView : UserControl
         if (missingDeps.Count == 0)
         {
             ThemedMessageBoxWindow.Show(
-                L("Settings.AllDependenciesInstalled"),
-                L("Settings.DependencyStatus"),
+                L("Settings.Settings_AllDependenciesInstalled"),
+                L("Settings.Settings_DependencyStatus"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
             return;
@@ -995,11 +997,11 @@ public partial class SettingsView : UserControl
 
         // Show confirmation dialog
         string depsText = string.Join("\n• ", missingDeps.Select(d => d.Name));
-        string message = $"{L("Settings.InstallDependenciesConfirm")}\n\n• {depsText}\n\n{L("Settings.RestartRequired")}";
+        string message = $"{L("Settings.Settings_InstallDependenciesConfirm")}\n\n• {depsText}\n\n{L("Settings.Settings_RestartRequired")}";
 
         var result = ThemedMessageBoxWindow.Show(
             message,
-            L("Settings.InstallDependencies"),
+            L("Settings.Settings_InstallDependencies"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
@@ -1020,8 +1022,8 @@ public partial class SettingsView : UserControl
             {
                 // Ask for restart
                 var restartResult = ThemedMessageBoxWindow.Show(
-                    L("Settings.RestartNowPrompt"),
-                    L("Settings.InstallComplete"),
+                    L("Settings.Settings_RestartNowPrompt"),
+                    L("Settings.Settings_InstallComplete"),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Information);
 
@@ -1049,8 +1051,7 @@ public partial class SettingsView : UserControl
             UpdateDependencyUI(
                 ZstdStatusIcon,
                 ZstdStatusText,
-                true,
-                "Available");
+                true);
 
             // Find VC++ Runtime
             var vcDep = allDeps.FirstOrDefault(d => d.Name.Contains("Visual C++", StringComparison.OrdinalIgnoreCase));
@@ -1059,8 +1060,7 @@ public partial class SettingsView : UserControl
                 UpdateDependencyUI(
                     VCRuntimeStatusIcon,
                     VCRuntimeStatusText,
-                    vcDep.Status == Services.DependencyStatus.Available,
-                    vcDep.Status == Services.DependencyStatus.Available ? "Available" : "Missing");
+                    vcDep.Status == Services.DependencyStatus.Available);
             }
 
             // Show/hide install button - only for VC++ Runtime (Zstd is always bundled)
@@ -1071,7 +1071,7 @@ public partial class SettingsView : UserControl
             InstallDependenciesButton.Visibility = anyMissing ? Visibility.Visible : Visibility.Collapsed;
 
             // Compression options are always enabled since Zstandard is bundled
-            UpdateCompressionOptionsState(true);
+            UpdateCompressionOptionsState();
         }
         catch (Exception ex)
         {
@@ -1079,7 +1079,7 @@ public partial class SettingsView : UserControl
         }
     }
 
-    private void UpdateCompressionOptionsState(bool _)
+    private void UpdateCompressionOptionsState()
     {
         // Zstandard is bundled with the application - all compression options are always enabled
         Dispatcher.BeginInvoke(() =>
@@ -1100,7 +1100,7 @@ public partial class SettingsView : UserControl
         });
     }
 
-    private void UpdateDependencyUI(TextBlock iconBlock, TextBlock statusTextBlock, bool isAvailable, string _)
+    private void UpdateDependencyUI(TextBlock iconBlock, TextBlock statusTextBlock, bool isAvailable)
     {
         Dispatcher.BeginInvoke(() =>
         {

@@ -312,6 +312,9 @@ namespace MigrationTool::Tests {
         TestResult Test_Export_WithCompression();
         TestResult Test_Export_WithPassword();
         TestResult Test_Export_ManifestGeneration();
+        TestResult Test_Export_ManifestWrite_ReadOnly_FailsFast();
+        TestResult Test_Export_ManifestWrite_UnwritableTarget_FailsFast();
+        TestResult Test_Export_GetProfilePathStatic_NoRegistryHandleLeak();
         TestResult Test_Export_IntegrityData();
         TestResult Test_Export_WiFiProfiles();
         TestResult Test_Export_Registry();

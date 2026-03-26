@@ -38,28 +38,31 @@ public partial class MainWindow
 
             // Detect archive format and estimate processing time
             var fileName = Path.GetFileName(archivePath).ToLowerInvariant();
+            bool isEncrypted = ArchiveValidationHelper.IsArchiveEncrypted(archivePath);
+
             if (fileName.EndsWith(".7z") || fileName.EndsWith(".wizz.7z"))
             {
-                _archiveMetadata[StringConstants.Format] = "7-Zip (password-protected)";
-                _archiveMetadata["Password"] = "Required";
-                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "7z");
+                _archiveMetadata[StringConstants.Format] = "7-Zip";
+                _archiveMetadata["Password"] = isEncrypted ? "Required" : "Not required";
+                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "7z", isEncrypted);
             }
             else if (fileName.EndsWith(".zip") || fileName.EndsWith(".wizz.zip"))
             {
-                _archiveMetadata[StringConstants.Format] = "ZIP (standard)";
-                _archiveMetadata["Password"] = "Not required";
-                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "zip");
+                _archiveMetadata[StringConstants.Format] = "ZIP";
+                _archiveMetadata["Password"] = isEncrypted ? "Required" : "Not required";
+                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "zip", isEncrypted);
             }
             else if (fileName.EndsWith(StringConstants.WizzExtension) || fileName.EndsWith(".zst"))
             {
-                _archiveMetadata[StringConstants.Format] = "Zstandard (fast)";
-                _archiveMetadata["Password"] = "Not required";
-                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "zst");
+                _archiveMetadata[StringConstants.Format] = "Zstandard";
+                _archiveMetadata["Password"] = isEncrypted ? "Required" : "Not required";
+                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "zst", isEncrypted);
             }
             else
             {
                 _archiveMetadata[StringConstants.Format] = "Unknown";
-                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "unknown");
+                _archiveMetadata["Password"] = isEncrypted ? "Required" : "Not required";
+                _archiveMetadata["Time Estimation"] = EstimateProcessingTime(fileInfo.Length, "unknown", isEncrypted);
             }
 
             // Try to extract username from filename (e.g., "JohnDoe.wizz.zip")
@@ -164,40 +167,54 @@ public partial class MainWindow
     {
         if (FindName("DomainNameBox") is TextBox domainBox)
         {
-            domainBox.Text = string.Empty;
+            domainBox.Text = _detectedMachineDomain ?? string.Empty;
             domainBox.IsReadOnly = false; // Ensure it's editable
         }
     }
 
     /// <summary>
-    /// Estimates processing time based on archive size and format
+    /// Estimates processing time based on archive size, format and encryption state
     /// </summary>
-    private static string EstimateProcessingTime(long sizeBytes, string format)
+    private static string EstimateProcessingTime(long sizeBytes, string format, bool isEncrypted)
     {
-        // Estimation based on typical compression/decompression speeds
-        // Zstandard: ~500 MB/s decompression
-        // ZIP: ~100 MB/s decompression
-        // 7-Zip: ~50 MB/s decompression (with password checking)
-        double sizeMB = sizeBytes / (1024.0 * 1024.0);
+        double archiveSizeMB = sizeBytes / (1024.0 * 1024.0);
 
-        double speedMBps = format.ToLower() switch
+        // Import includes decompression + extraction + profile copy operations.
+        // Estimate the expanded payload size to avoid overly optimistic timings.
+        double expansionFactor = format.ToLowerInvariant() switch
         {
-            "zst" => 500.0,  // Zstandard is very fast
-            "zip" => 100.0,  // ZIP is moderate
-            "7z" => 50.0,    // 7-Zip with encryption is slower
-            _ => 100.0       // Default estimate
+            "zst" => 2.8,
+            "zip" => 2.2,
+            "7z" => 3.2,
+            _ => 2.5
         };
 
-        double estimatedSeconds = sizeMB / speedMBps;
+        double effectiveDataMB = archiveSizeMB * expansionFactor;
+
+        double throughputMBps = format.ToLowerInvariant() switch
+        {
+            "zst" => 220.0,
+            "zip" => 85.0,
+            "7z" => 45.0,
+            _ => 70.0
+        };
+
+        if (isEncrypted)
+        {
+            throughputMBps *= 0.65;
+        }
+
+        // Add fixed orchestration overhead (account creation, ACLs, registry operations).
+        double estimatedSeconds = (effectiveDataMB / Math.Max(throughputMBps, 1.0)) + 8.0;
 
         if (estimatedSeconds < 1)
             return LocalizationManager.Instance["Import.Import_EstimateLessThanSecond"];
         else if (estimatedSeconds < 60)
-            return string.Format(LocalizationManager.Instance["Import.Import_EstimateSeconds"], (int)estimatedSeconds);
+            return string.Format(LocalizationManager.Instance["Import.Import_EstimateSeconds"], (int)Math.Ceiling(estimatedSeconds));
         else if (estimatedSeconds < 3600)
-            return string.Format(LocalizationManager.Instance["Import.Import_EstimateMinutes"], (int)(estimatedSeconds / 60));
+            return string.Format(LocalizationManager.Instance["Import.Import_EstimateMinutes"], (int)Math.Ceiling(estimatedSeconds / 60));
         else
-            return string.Format(LocalizationManager.Instance["Import.Import_EstimateHours"], (int)(estimatedSeconds / 3600));
+            return string.Format(LocalizationManager.Instance["Import.Import_EstimateHours"], (int)Math.Ceiling(estimatedSeconds / 3600));
     }
 
     #endregion

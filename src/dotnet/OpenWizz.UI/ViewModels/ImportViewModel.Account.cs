@@ -361,7 +361,10 @@ public partial class ImportViewModel
     {
         AvailableDomains.Clear();
 
-        AvailableDomains.Add($"{Environment.MachineName} (Local)");
+        string localMachineDomain = $"{Environment.MachineName} (Local)";
+        AvailableDomains.Add(localMachineDomain);
+
+        string? detectedDomain = null;
 
         try
         {
@@ -369,8 +372,9 @@ public partial class ImportViewModel
                 .GetIPGlobalProperties().DomainName;
 
             if (!string.IsNullOrWhiteSpace(domainName) &&
-                domainName != Environment.MachineName)
+                !domainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
             {
+                detectedDomain = domainName;
                 AvailableDomains.Add(domainName);
             }
         }
@@ -380,6 +384,6 @@ public partial class ImportViewModel
             // Only local domain available
         }
 
-        SelectedDomain = AvailableDomains.FirstOrDefault() ?? string.Empty;
+        SelectedDomain = detectedDomain ?? string.Empty;
     }
 }

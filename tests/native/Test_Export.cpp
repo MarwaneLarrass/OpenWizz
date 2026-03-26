@@ -18,6 +18,7 @@
 #include "../../src/native/include/Logging.hpp"
 #include "../../src/native/include/WifiExportResult.hpp"
 #include "../../src/native/include/RegistryExporter.hpp"
+#include "../../src/native/include/ProfileManager.hpp"
 
 #include <Windows.h>
 #include <filesystem>
@@ -108,6 +109,99 @@ namespace MigrationTool::Tests {
         AssertEqual(result, manifest.username, readManifest.username, L"Username matches");
         AssertEqual(result, manifest.originalSid, readManifest.originalSid, L"SID matches");
 
+        result.status = (result.failedAssertions == 0) ? TestStatus::Passed : TestStatus::Failed;
+        return result;
+    }
+
+    TestResult MigrationTestSuite::Test_Export_ManifestWrite_ReadOnly_FailsFast() {
+        TestResult result;
+        result.testName = L"Export_ManifestWrite_ReadOnly_FailsFast";
+
+        std::array<wchar_t, 256> currentUser{};
+        DWORD userLen = static_cast<DWORD>(currentUser.size());
+        GetUserNameW(currentUser.data(), &userLen);
+
+        UserManifest manifest = UserManifestManager::CreateFromUser(currentUser.data());
+        std::wstring manifestDir = m_tempDirectory + L"\\Export\\ManifestReadOnly";
+        fs::create_directories(manifestDir);
+
+        auto firstWrite = UserManifestManager::WriteManifestXML(manifest, manifestDir);
+        Assert(result, firstWrite.success, L"Initial XML manifest write succeeded");
+
+        std::wstring xmlPath = manifestDir + L"\\" + UserManifestManager::MANIFEST_XML_FILENAME;
+        BOOL attrSet = SetFileAttributesW(xmlPath.c_str(), FILE_ATTRIBUTE_READONLY);
+        Assert(result, attrSet == TRUE, L"Manifest file set to read-only");
+
+        auto secondWrite = UserManifestManager::WriteManifestXML(manifest, manifestDir);
+        Assert(result, !secondWrite.success, L"Second XML write fails on read-only manifest");
+        Assert(result, secondWrite.error.code != OwErrorCode::OK, L"Failure returns non-OK error code");
+
+        SetFileAttributesW(xmlPath.c_str(), FILE_ATTRIBUTE_NORMAL);
+
+        result.status = (result.failedAssertions == 0) ? TestStatus::Passed : TestStatus::Failed;
+        return result;
+    }
+
+    TestResult MigrationTestSuite::Test_Export_ManifestWrite_UnwritableTarget_FailsFast() {
+        TestResult result;
+        result.testName = L"Export_ManifestWrite_UnwritableTarget_FailsFast";
+
+        std::array<wchar_t, 256> currentUser{};
+        DWORD userLen = static_cast<DWORD>(currentUser.size());
+        GetUserNameW(currentUser.data(), &userLen);
+
+        UserManifest manifest = UserManifestManager::CreateFromUser(currentUser.data());
+
+        std::wstring baseDir = m_tempDirectory + L"\\Export\\ManifestPathCollision";
+        fs::create_directories(baseDir);
+        std::wstring fakeDirectory = baseDir + L"\\not_a_directory";
+
+        {
+            std::ofstream file(fakeDirectory, std::ios::binary);
+            file << "path collision";
+        }
+
+        Assert(result, fs::exists(fakeDirectory) && fs::is_regular_file(fakeDirectory),
+            L"Collision file created for unwritable target simulation");
+
+        auto writeResult = UserManifestManager::WriteManifestXML(manifest, fakeDirectory);
+        Assert(result, !writeResult.success, L"XML manifest write fails when target is not a directory");
+        Assert(result, writeResult.error.code != OwErrorCode::OK, L"Failure returns non-OK error code");
+
+        result.status = (result.failedAssertions == 0) ? TestStatus::Passed : TestStatus::Failed;
+        return result;
+    }
+
+    TestResult MigrationTestSuite::Test_Export_GetProfilePathStatic_NoRegistryHandleLeak() {
+        TestResult result;
+        result.testName = L"Export_GetProfilePathStatic_NoRegistryHandleLeak";
+
+        std::array<wchar_t, 256> currentUser{};
+        DWORD userLen = static_cast<DWORD>(currentUser.size());
+        GetUserNameW(currentUser.data(), &userLen);
+
+        DWORD handlesBefore = 0;
+        DWORD handlesAfter = 0;
+        GetProcessHandleCount(GetCurrentProcess(), &handlesBefore);
+
+        int successfulLookups = 0;
+        constexpr int iterations = 500;
+        for (int i = 0; i < iterations; i++) {
+            auto profilePath = ProfileManager::GetProfilePathStatic(currentUser.data());
+            if (!profilePath.empty()) {
+                successfulLookups++;
+            }
+        }
+
+        GetProcessHandleCount(GetCurrentProcess(), &handlesAfter);
+
+        long long delta = static_cast<long long>(handlesAfter) - static_cast<long long>(handlesBefore);
+        Assert(result, successfulLookups > 0, L"At least one profile path lookup succeeded");
+        Assert(result, delta <= 16, L"No significant registry handle growth after repeated lookups",
+            L"<=16", std::to_wstring(delta));
+
+        result.output = L"Handle delta after " + std::to_wstring(iterations) +
+            L" lookups: " + std::to_wstring(delta);
         result.status = (result.failedAssertions == 0) ? TestStatus::Passed : TestStatus::Failed;
         return result;
     }
@@ -396,7 +490,14 @@ namespace MigrationTool::Tests {
                 return result;
             }
             SERVICE_STATUS svcStatus{};
-            QueryServiceStatus(svc, &svcStatus);
+            if (!QueryServiceStatus(svc, &svcStatus)) {
+                DWORD queryError = GetLastError();
+                CloseServiceHandle(svc);
+                CloseServiceHandle(scm);
+                result.status = TestStatus::Skipped;
+                result.errorMessage = L"Cannot query WLAN service status (error " + std::to_wstring(queryError) + L")";
+                return result;
+            }
             CloseServiceHandle(svc);
             CloseServiceHandle(scm);
             if (svcStatus.dwCurrentState != SERVICE_RUNNING) {

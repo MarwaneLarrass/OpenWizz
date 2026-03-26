@@ -561,6 +561,12 @@ You may need to manually configure:
   <data name="Splash_Initializing" xml:space="preserve">
     <value>Initializing...</value>
   </data>
+  <data name="Splash_InitializingPrivileges" xml:space="preserve">
+    <value>Initializing privileges...</value>
+  </data>
+  <data name="Splash_EnablingSecurityTokens" xml:space="preserve">
+    <value>Enabling required security tokens...</value>
+  </data>
   <data name="Splash_PleaseWait" xml:space="preserve">
     <value>Please wait...</value>
   </data>

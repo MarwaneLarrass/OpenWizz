@@ -18,6 +18,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Diagnostics;
 
 namespace OpenWizz.UI.Helpers;
 
@@ -129,6 +130,11 @@ public class AppSettings
     /// </summary>
     public bool RepairAppX { get; set; } = true;
 
+    /// <summary>
+    /// Import: Verify and repair profile security after import (can be slow)
+    /// </summary>
+    public bool VerifyImportedProfileSecurity { get; set; } = false;
+
     // =====================================================================
     // VSS Configuration (maps to C++ OwVssConfig)
     // =====================================================================
@@ -199,17 +205,8 @@ public class AppSettings
     /// Cached instance to avoid reloading from disk constantly
     /// </summary>
     private static AppSettings? _cachedInstance;
-    private static DateTime _lastLoadTime = DateTime.MinValue;
+    private static long _lastLoadTimestamp;
     private static readonly TimeSpan _cacheExpiry = TimeSpan.FromSeconds(5);
-
-    /// <summary>
-    /// JSON serializer options using source-generated context
-    /// </summary>
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        WriteIndented = true,
-        TypeInfoResolver = AppSettingsJsonContext.Default
-    };
 
     /// <summary>
     /// Load settings from JSON file (with caching)
@@ -217,7 +214,7 @@ public class AppSettings
     public static AppSettings Load()
     {
         // Return cached if still valid
-        if (_cachedInstance != null && DateTime.Now - _lastLoadTime < _cacheExpiry)
+        if (_cachedInstance != null && _lastLoadTimestamp != 0 && Stopwatch.GetElapsedTime(_lastLoadTimestamp) < _cacheExpiry)
         {
             return _cachedInstance;
         }
@@ -234,8 +231,7 @@ public class AppSettings
                 var settings = JsonSerializer.Deserialize(jsonBytes, AppSettingsJsonContext.Default.AppSettings);
                 if (settings != null)
                 {
-                    _cachedInstance = settings;
-                    _lastLoadTime = DateTime.Now;
+                    UpdateCache(settings);
                     System.Diagnostics.Debug.WriteLine($"[AppSettings] Loaded - Language: {settings.Language}, Theme: {settings.Theme}");
                     return settings;
                 }
@@ -253,8 +249,6 @@ public class AppSettings
         // Create and save default settings
         var defaultSettings = new AppSettings();
         defaultSettings.Save();
-        _cachedInstance = defaultSettings;
-        _lastLoadTime = DateTime.Now;
         return defaultSettings;
     }
 
@@ -264,7 +258,7 @@ public class AppSettings
     public static AppSettings ForceReload()
     {
         _cachedInstance = null;
-        _lastLoadTime = DateTime.MinValue;
+        _lastLoadTimestamp = 0;
         return Load();
     }
 
@@ -286,8 +280,7 @@ public class AppSettings
             File.WriteAllText(SettingsPath, json);
 
             // Update cache
-            _cachedInstance = this;
-            _lastLoadTime = DateTime.Now;
+            UpdateCache(this);
 
             System.Diagnostics.Debug.WriteLine($"[AppSettings] Saved successfully to {SettingsPath}");
             System.Diagnostics.Debug.WriteLine($"[AppSettings] Saved content: {json}");
@@ -305,7 +298,13 @@ public class AppSettings
     public static void InvalidateCache()
     {
         _cachedInstance = null;
-        _lastLoadTime = DateTime.MinValue;
+        _lastLoadTimestamp = 0;
+    }
+
+    private static void UpdateCache(AppSettings settings)
+    {
+        _cachedInstance = settings;
+        _lastLoadTimestamp = Stopwatch.GetTimestamp();
     }
 }
 

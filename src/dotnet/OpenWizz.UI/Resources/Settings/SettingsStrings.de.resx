@@ -564,4 +564,13 @@
   <data name="Settings_WindowsHelloFailed" xml:space="preserve">
     <value>Die Windows Hello-Überprüfung ist fehlgeschlagen oder wurde abgebrochen.</value>
   </data>
+  <data name="Settings_VerifyImportedProfileSecurity" xml:space="preserve">
+    <value>Überprüfen Sie die importierten Profilberechtigungen</value>
+  </data>
+  <data name="Settings_VerifyImportedProfileSecurityTooltip" xml:space="preserve">
+    <value>Führt eine vollständige Sicherheitsüberprüfung und Reparatur nach dem Import durch. Kann die Importzeit erheblich verlängern.</value>
+  </data>
+  <data name="Settings_VerifyImportedProfileSecurityNote" xml:space="preserve">
+    <value>Diese Prüfung ist optional und für schnellere Importe standardmäßig deaktiviert.</value>
+  </data>
 </root>

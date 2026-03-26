@@ -35,8 +35,8 @@ public partial class MainWindow : Window
 {
     #region Fields
 
-    private readonly CoreApiService? _coreApi;
-    private readonly QueueManager? _queueManager;
+    private ICoreApiService? _coreApi;
+    private QueueManager? _queueManager;
     private readonly LocalizationManager _loc = LocalizationManager.Instance;
     private readonly DialogService? _dialogService;
     private ObservableCollection<UserProfile> _allProfiles = [];
@@ -48,10 +48,14 @@ public partial class MainWindow : Window
     private bool _newAccountMode = false;
     private readonly List<string> _availableDomains = [];
     private bool _showSystemProfiles = false;
+    private string _lastQueueStageLog = string.Empty;
+    private string _lastQueueStatusLog = string.Empty;
 
     // Password for encrypted archive imports (used by import operations)
     private string _importArchivePassword = string.Empty;
     private readonly Dictionary<string, string> _archiveMetadata = [];
+    private string? _detectedMachineDomain;
+    private string? _lastLoadedImportArchivePath;
 
     #endregion
 
@@ -136,83 +140,8 @@ public partial class MainWindow : Window
 
         try
         {
-            System.Diagnostics.Debug.WriteLine("[MainWindow] Creating CoreApiService...");
-            _coreApi = new CoreApiService();
-            System.Diagnostics.Debug.WriteLine("[MainWindow] Creating QueueManager...");
-            _queueManager = new QueueManager(_coreApi);
-            System.Diagnostics.Debug.WriteLine("[MainWindow] Services created successfully");
-
-            // Initialize Queue Panel after component initialization
-            Loaded += async (s, e) =>
-            {
-                System.Diagnostics.Debug.WriteLine("[MainWindow] Loaded event fired");
-
-                // Apply dark mode to title bar
-                WindowThemeHelper.ApplyTheme(this);
-
-                // Subscribe to theme changes
-                ThemeService.Instance.ThemeChanged += (_, theme) => WindowThemeHelper.ApplyTheme(this);
-
-                // Subscribe to localization changes
-                _loc.PropertyChanged += (_, args) =>
-                {
-                    if (string.IsNullOrEmpty(args.PropertyName) || args.PropertyName == "CurrentCulture")
-                    {
-                        UpdateLocalizedStrings();
-                    }
-                };
-
-                // Subscribe to ShowSystemProfiles setting changes
-                Views.SettingsView.ShowSystemProfilesChanged += OnShowSystemProfilesChanged;
-
-                // Load initial ShowSystemProfiles setting
-                var settings = AppSettings.Load();
-                _showSystemProfiles = settings.ShowSystemProfiles;
-
-                try
-                {
-                    if (_queueManager is not null)
-                    {
-                        QueuePanelControl.Initialize(_queueManager);
-
-                        // Wire up queue events to the Logs view
-                        _queueManager.OperationCompleted += (_, op) =>
-                            AppendLog($"✅ {op.Type} completed: {op.Description}");
-                        _queueManager.OperationFailed += (_, op) =>
-                            AppendLog($"❌ {op.Type} failed: {op.Description} — {op.ErrorMessage}");
-                        _queueManager.QueueCompleted += async (_, _) =>
-                        {
-                            AppendLog("Queue processing finished");
-                            await Dispatcher.InvokeAsync(async () =>
-                            {
-                                _coreApi?.RefreshProfiles();
-                                await RefreshProfilesAsync();
-                                LoadImportTargetUsers();
-                            });
-                        };
-                    }
-
-                    // Initialize AdvancedView with CoreApiService (removed - Advanced tab disabled)
-
-                    // Wire ProfileMigrationView ViewModel
-                    var migrationService = new Core.Impl.ProfileMigrationService();
-                    ProfileMigrationPanel.DataContext =
-                        new ViewModels.ProfileMigrationViewModel(migrationService);
-                }
-                catch (Exception ex)
-                {
-                    ShowWarning($"{L("Shared.Message_Error")}: {ex.Message}");
-                }
-
-                // Initialize preset manager
-                InitializePresetManager();
-
-                // Initialize import UI
-                InitializeImportTab();
-
-                // Auto-load profiles on startup
-                await InitializeAndLoadProfilesAsync();
-            };
+            ResolveCoreServices();
+            WireMainWindowLoadedHandler();
         }
         catch (Exception ex)
         {
@@ -223,13 +152,121 @@ public partial class MainWindow : Window
         System.Diagnostics.Debug.WriteLine("[MainWindow] Constructor completed");
     }
 
+    private void ResolveCoreServices()
+    {
+        System.Diagnostics.Debug.WriteLine("[MainWindow] Resolving CoreApiService/QueueManager...");
+
+        if (Application.Current is App app && app.ServiceProvider is IServiceProvider serviceProvider)
+        {
+            _coreApi = serviceProvider.GetService(typeof(ICoreApiService)) as ICoreApiService;
+            _queueManager = serviceProvider.GetService(typeof(QueueManager)) as QueueManager;
+        }
+
+        if (_coreApi is null)
+        {
+            _coreApi = new CoreApiService();
+        }
+
+        if (_queueManager is null)
+        {
+            _queueManager = new QueueManager(_coreApi);
+        }
+
+        System.Diagnostics.Debug.WriteLine("[MainWindow] Services resolved successfully");
+    }
+
+    private void WireMainWindowLoadedHandler()
+    {
+        // Initialize Queue Panel after component initialization
+        Loaded += async (s, e) =>
+        {
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Loaded event fired");
+
+            // Apply dark mode to title bar
+            WindowThemeHelper.ApplyTheme(this);
+
+            // Subscribe to theme changes
+            ThemeService.Instance.ThemeChanged += (_, theme) => WindowThemeHelper.ApplyTheme(this);
+
+            // Subscribe to localization changes
+            _loc.PropertyChanged += (_, args) =>
+            {
+                if (string.IsNullOrEmpty(args.PropertyName) || args.PropertyName == "CurrentCulture")
+                {
+                    UpdateLocalizedStrings();
+                }
+            };
+
+            // Subscribe to ShowSystemProfiles setting changes
+            Views.SettingsView.ShowSystemProfilesChanged += OnShowSystemProfilesChanged;
+
+            // Load initial ShowSystemProfiles setting
+            var settings = AppSettings.Load();
+            _showSystemProfiles = settings.ShowSystemProfiles;
+
+            try
+            {
+                if (_queueManager is not null)
+                {
+                    QueuePanelControl.Initialize(_queueManager);
+
+                    _queueManager.Queue.CollectionChanged += Queue_CollectionChangedForLogging;
+                    foreach (var queuedOperation in _queueManager.Queue)
+                    {
+                        queuedOperation.PropertyChanged += QueueOperation_PropertyChanged;
+                    }
+
+                    _queueManager.DetailedProgress.PropertyChanged += QueueDetailedProgress_PropertyChanged;
+
+                    // Wire up queue events to the Logs view
+                    _queueManager.OperationCompleted += (_, op) =>
+                        LogSuccess($"{op.Type} completed: {op.Description}");
+                    _queueManager.OperationFailed += (_, op) =>
+                        LogError($"{op.Type} failed: {op.Description} — {op.ErrorMessage}");
+                    _queueManager.QueueCompleted += async (_, _) =>
+                    {
+                        LogInfo("Queue processing finished");
+                        _lastQueueStageLog = string.Empty;
+                        _lastQueueStatusLog = string.Empty;
+                        await Dispatcher.InvokeAsync(async () =>
+                        {
+                            _coreApi?.RefreshProfiles();
+                            await RefreshProfilesAsync();
+                            LoadImportTargetUsers();
+                        });
+                    };
+                }
+
+                // Initialize AdvancedView with CoreApiService (removed - Advanced tab disabled)
+
+                // Wire ProfileMigrationView ViewModel
+                var migrationService = new Core.Impl.ProfileMigrationService();
+                ProfileMigrationPanel.DataContext =
+                    new ViewModels.ProfileMigrationViewModel(migrationService);
+            }
+            catch (Exception ex)
+            {
+                ShowWarning($"{L("Shared.Message_Error")}: {ex.Message}");
+            }
+
+            // Initialize preset manager
+            InitializePresetManager();
+
+            // Initialize import UI
+            InitializeImportTab();
+
+            // Auto-load profiles on startup
+            await InitializeAndLoadProfilesAsync();
+        };
+    }
+
     /// <summary>
     /// Updates all localized strings in the UI when language changes
     /// </summary>
     private void UpdateLocalizedStrings()
     {
         // Update window title
-        Title = L("App.Title");
+        Title = L("Shared.App_Title");
 
         // Refresh data grid to update status text
         ProfilesDataGrid?.Items.Refresh();
@@ -239,6 +276,75 @@ public partial class MainWindow : Window
             _selectedProfile is not null
                 ? L("Profiles.Profiles_Selected", _selectedProfile.Username, _selectedProfile.FormattedSize)
                 : L("Profiles.Profiles_NoSelection"));
+    }
+
+    private void Queue_CollectionChangedForLogging(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems != null)
+        {
+            foreach (var item in e.NewItems.OfType<QueuedOperation>())
+            {
+                item.PropertyChanged += QueueOperation_PropertyChanged;
+            }
+        }
+
+        if (e.OldItems != null)
+        {
+            foreach (var item in e.OldItems.OfType<QueuedOperation>())
+            {
+                item.PropertyChanged -= QueueOperation_PropertyChanged;
+            }
+        }
+    }
+
+    private void QueueOperation_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(QueuedOperation.Status) || sender is not QueuedOperation operation)
+        {
+            return;
+        }
+
+        if (operation.Status == OperationStatus.InProgress)
+        {
+            LogInfo($"{operation.Type} started: {operation.Description}");
+        }
+        else if (operation.Status == OperationStatus.Cancelled)
+        {
+            LogWarning($"{operation.Type} cancelled: {operation.Description}");
+        }
+    }
+
+    private void QueueDetailedProgress_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (_queueManager?.IsProcessing != true)
+        {
+            return;
+        }
+
+        var detailedProgress = _queueManager.DetailedProgress;
+
+        if (e.PropertyName == nameof(DetailedProgress.CurrentStage))
+        {
+            var stageText = detailedProgress.StageText;
+            if (!string.IsNullOrWhiteSpace(stageText) && !string.Equals(stageText, _lastQueueStageLog, StringComparison.Ordinal))
+            {
+                _lastQueueStageLog = stageText;
+                LogInfo(stageText);
+            }
+            return;
+        }
+
+        if (e.PropertyName == nameof(DetailedProgress.CurrentFile))
+        {
+            var status = detailedProgress.CurrentFile?.Trim();
+            if (string.IsNullOrWhiteSpace(status) || string.Equals(status, _lastQueueStatusLog, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _lastQueueStatusLog = status;
+            LogDebug(status);
+        }
     }
 
     /// <summary>

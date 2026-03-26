@@ -161,4 +161,10 @@ Das Archiv ist möglicherweise beschädigt oder unvollständig.</value>
   <data name="Export_NoEncryptionNote" xml:space="preserve">
     <value>Keine Verschlüsselung Hinweis</value>
   </data>
+  <data name="Export_EnterPassword" xml:space="preserve">
+    <value>Bitte geben Sie ein Passwort ein.</value>
+  </data>
+  <data name="Export_PasswordTooShort" xml:space="preserve">
+    <value>Das Passwort muss mindestens 4 Zeichen enthalten.</value>
+  </data>
 </root>

@@ -360,6 +360,7 @@ namespace MigrationTool {
         
         bool passwordReset = false;
         std::wstring passwordUsed;
+        bool passwordIsTemporary = false;
         bool mustChangePassword = false;
     };
 
@@ -370,7 +371,7 @@ namespace MigrationTool {
         const std::wstring& accountPassword = L"");
 
     std::wstring GetExistingUserSid(const std::wstring& username);
-    std::wstring GetOrCreateProfilePath(const std::wstring& username);
+    std::wstring GetOrCreateProfilePath(const std::wstring& username, const std::wstring& sid = L"");
     
     /// <summary>
     /// Registers a user profile path in Windows ProfileList registry

@@ -140,6 +140,39 @@ namespace MigrationTool::Tests {
         });
 
         RegisterTest({
+            L"Export_ManifestWrite_ReadOnly_FailsFast",
+            L"Verifies XML manifest write fails fast when file is read-only",
+            TestCategory::Integration,
+            TestSeverity::Critical,
+            [this]() { return Test_Export_ManifestWrite_ReadOnly_FailsFast(); },
+            nullptr, nullptr,
+            {L"export", L"manifest", L"failfast", L"io"},
+            true
+        });
+
+        RegisterTest({
+            L"Export_ManifestWrite_UnwritableTarget_FailsFast",
+            L"Verifies XML manifest write fails fast when target path is not a writable directory",
+            TestCategory::Integration,
+            TestSeverity::Critical,
+            [this]() { return Test_Export_ManifestWrite_UnwritableTarget_FailsFast(); },
+            nullptr, nullptr,
+            {L"export", L"manifest", L"failfast", L"io"},
+            true
+        });
+
+        RegisterTest({
+            L"Export_GetProfilePathStatic_NoRegistryHandleLeak",
+            L"Verifies repeated profile path resolution does not leak registry handles",
+            TestCategory::Integration,
+            TestSeverity::Major,
+            [this]() { return Test_Export_GetProfilePathStatic_NoRegistryHandleLeak(); },
+            nullptr, nullptr,
+            {L"export", L"registry", L"raii", L"handle"},
+            true
+        });
+
+        RegisterTest({
             L"Export_IntegrityData",
             L"Verifies integrity data is calculated and saved",
             TestCategory::Integration,

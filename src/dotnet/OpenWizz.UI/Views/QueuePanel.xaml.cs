@@ -133,7 +133,7 @@ public partial class QueuePanel : UserControl
                 UpdateProcessingState();
                 if (_queueManager?.IsProcessing == true)
                 {
-                    _operationStartTime = DateTime.Now;
+                    _operationStartTime = DateTime.UtcNow;
                     StartProgressTimer();
                 }
                 else

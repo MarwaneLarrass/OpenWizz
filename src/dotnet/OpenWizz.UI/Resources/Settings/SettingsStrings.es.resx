@@ -564,4 +564,13 @@
   <data name="Settings_WindowsHelloFailed" xml:space="preserve">
     <value>La verificación de Windows Hello falló o se canceló.</value>
   </data>
+  <data name="Settings_VerifyImportedProfileSecurity" xml:space="preserve">
+    <value>Verificar los permisos del perfil importado</value>
+  </data>
+  <data name="Settings_VerifyImportedProfileSecurityTooltip" xml:space="preserve">
+    <value>Ejecuta una verificación y reparación de seguridad completa posterior a la importación. Puede aumentar significativamente el tiempo de importación.</value>
+  </data>
+  <data name="Settings_VerifyImportedProfileSecurityNote" xml:space="preserve">
+    <value>Esta verificación es opcional y está deshabilitada de forma predeterminada para importaciones más rápidas.</value>
+  </data>
 </root>

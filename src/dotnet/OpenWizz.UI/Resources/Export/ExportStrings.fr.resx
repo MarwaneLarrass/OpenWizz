@@ -161,4 +161,10 @@ L'archive est peut-être corrompue ou incomplète.</value>
   <data name="Export_NoEncryptionNote" xml:space="preserve">
     <value>Aucune note de cryptage</value>
   </data>
+  <data name="Export_EnterPassword" xml:space="preserve">
+    <value>Veuillez saisir un mot de passe.</value>
+  </data>
+  <data name="Export_PasswordTooShort" xml:space="preserve">
+    <value>Le mot de passe doit contenir au moins 4 caractères.</value>
+  </data>
 </root>

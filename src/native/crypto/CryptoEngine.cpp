@@ -5,7 +5,7 @@
 // Implementation Details:
 // - Uses Windows CNG (Cryptography Next Generation) APIs
 // - BCrypt for AES-256-GCM (BCRYPT_AES_ALGORITHM with BCRYPT_CHAIN_MODE_GCM)
-// - Uses phc-winner-argon2 compatible implementation via external lib or BCrypt
+// - Password key derivation implemented with PBKDF2-SHA256 via BCrypt
 // - All sensitive memory is zeroed on destruction
 //
 // Copyright (c) 2025-2026 OpenWizz
@@ -202,7 +202,7 @@ namespace Crypto {
         if (out.magic != MAGIC) return false;
 
         read(&out.version, sizeof(out.version));
-        if (out.version > VERSION) return false;  // Future version
+        if (out.version != VERSION) return false;
 
         read(&out.reserved, sizeof(out.reserved));
         read(&out.argon2Memory, sizeof(out.argon2Memory));
@@ -212,6 +212,15 @@ namespace Crypto {
         read(out.wrappedKey.data(), out.wrappedKey.size());
         read(out.keyWrapIv.data(), out.keyWrapIv.size());
         read(&out.hasRecoveryKey, sizeof(out.hasRecoveryKey));
+
+        if (out.hasRecoveryKey > 1) return false;
+
+        // Strict anti-downgrade validation for supported KDF profile metadata.
+        if (out.argon2Memory != ARGON2_MEMORY_KB ||
+            out.argon2Iterations != ARGON2_ITERATIONS ||
+            out.argon2Parallelism != ARGON2_PARALLELISM) {
+            return false;
+        }
 
         if (out.hasRecoveryKey) {
             if (size < SerializedSize(true)) return false;
@@ -768,7 +777,6 @@ namespace Crypto {
         constexpr size_t CHUNK_SIZE = 4 * 1024 * 1024;  // 4 MB
         std::vector<uint8_t> inBuffer(CHUNK_SIZE);
         std::vector<uint8_t> outBuffer(CHUNK_SIZE + AES_TAG_SIZE);
-        uint64_t chunkCounter = 0;
 
         while (fileSize > 0) {
             size_t toRead = std::min(fileSize, CHUNK_SIZE);
@@ -779,13 +787,12 @@ namespace Crypto {
                 return result;
             }
 
-            // Derive chunk-specific IV from base IV and counter
+            // Generate random IV per chunk (never derived from key wrap IV)
             std::array<uint8_t, AES_IV_SIZE> chunkIv;
-            std::memcpy(chunkIv.data(), m_header.keyWrapIv.data(), AES_IV_SIZE);
-            chunkIv[0] ^= static_cast<uint8_t>(chunkCounter & 0xFF);
-            chunkIv[1] ^= static_cast<uint8_t>((chunkCounter >> 8) & 0xFF);
-            chunkIv[2] ^= static_cast<uint8_t>((chunkCounter >> 16) & 0xFF);
-            chunkIv[3] ^= static_cast<uint8_t>((chunkCounter >> 24) & 0xFF);
+            if (!GenerateRandomBytes(chunkIv.data(), chunkIv.size())) {
+                result.errorMessage = L"Failed to generate chunk IV";
+                return result;
+            }
 
             std::array<uint8_t, AES_IV_SIZE> unusedIv;
             auto encResult = EncryptAesGcm(inBuffer.data(), toRead, m_ephemeralKey.Data(),
@@ -803,7 +810,6 @@ namespace Crypto {
 
             result.bytesProcessed += toRead;
             fileSize -= toRead;
-            chunkCounter++;
         }
 
         result.success = true;
@@ -991,13 +997,9 @@ namespace Crypto {
     StreamingEncryptor::~StreamingEncryptor() = default;
 
     void StreamingEncryptor::DeriveChunkIv() {
-        // Generate base IV for first chunk, derive subsequent from counter
-        if (m_chunkCounter == 0) {
-            GenerateRandomBytes(m_currentIv.data(), m_currentIv.size());
-        } else {
-            // XOR counter into IV
-            m_currentIv[0] ^= static_cast<uint8_t>(m_chunkCounter & 0xFF);
-            m_currentIv[1] ^= static_cast<uint8_t>((m_chunkCounter >> 8) & 0xFF);
+        // Generate a fresh random IV for each chunk.
+        if (!GenerateRandomBytes(m_currentIv.data(), m_currentIv.size())) {
+            m_currentIv.fill(0);
         }
     }
 
@@ -1006,13 +1008,14 @@ namespace Crypto {
         uint8_t* output, size_t& outputSize,
         [[maybe_unused]] bool isFinalChunk) {
 
+        DeriveChunkIv();
+
         std::array<uint8_t, AES_IV_SIZE> ivOut;
         auto result = EncryptAesGcm(input, inputSize, m_key.Data(),
                                     m_currentIv.data(), nullptr, 0, output, ivOut.data());
 
         outputSize = inputSize + AES_TAG_SIZE;
         m_chunkCounter++;
-        DeriveChunkIv();
 
         return result;
     }
@@ -1063,42 +1066,11 @@ namespace Crypto {
         return m_engine.InitializeFromHeader(header, password, isRecoveryKey);
     }
 
-    void CryptoProvider::DeriveChunkIv(std::array<uint8_t, AES_IV_SIZE>& iv) const {
-        // Start from the header keyWrapIv and XOR in the chunk counter
-        const auto& baseIv = m_engine.GetHeader().keyWrapIv;
-        std::memcpy(iv.data(), baseIv.data(), AES_IV_SIZE);
-        for (int i = 0; i < 8 && i < static_cast<int>(AES_IV_SIZE); ++i) {
-            iv[i] ^= static_cast<uint8_t>((m_chunkCounter >> (i * 8)) & 0xFF);
-        }
-    }
-
     CryptoResult CryptoProvider::EncryptChunk(const uint8_t* compressedChunk, size_t chunkSize,
                                               uint8_t* output, size_t& outputSize) {
-        std::array<uint8_t, AES_IV_SIZE> chunkIv;
-        DeriveChunkIv(chunkIv);
-
-        // Layout: [IV (12)] [ciphertext (chunkSize)] [tag (16)]
-        std::memcpy(output, chunkIv.data(), AES_IV_SIZE);
-        std::array<uint8_t, AES_IV_SIZE> unusedIv;
-        auto result = EncryptAesGcm(compressedChunk, chunkSize,
-                                    m_engine.GetHeader().salt.data(),  // use ephemeral key via engine
-                                    chunkIv.data(), nullptr, 0,
-                                    output + AES_IV_SIZE, unusedIv.data());
-
-        // Re-encrypt properly using engine's internal key
-        // We need to use CryptoEngine::Encrypt approach but with per-chunk IV.
-        // Let's call the low-level EncryptAesGcm directly with the correct key.
-        // Since m_engine stores the ephemeral key privately, we use the engine's
-        // Encrypt method — but it generates its own IV. Instead we just use the
-        // streaming encryptor pattern already in the engine.
-
-        // Actually, the engine's EncryptFile already does chunk-based encryption.
-        // For the CryptoProvider streaming API we replicate that pattern directly.
-
-        // Reset — use the engine's Encrypt which wraps EncryptAesGcm with the ephemeral key.
         std::vector<uint8_t> encOut;
-        auto encResult = m_engine.Encrypt(compressedChunk, chunkSize, encOut);
-        if (encResult.success) {
+        auto result = m_engine.Encrypt(compressedChunk, chunkSize, encOut);
+        if (result.success) {
             std::memcpy(output, encOut.data(), encOut.size());
             outputSize = encOut.size();
         } else {
@@ -1106,7 +1078,7 @@ namespace Crypto {
         }
 
         m_chunkCounter++;
-        return encResult;
+        return result;
     }
 
     CryptoResult CryptoProvider::DecryptChunk(const uint8_t* encryptedChunk, size_t encryptedSize,
@@ -1182,20 +1154,7 @@ namespace Crypto {
             return false;
         }
 
-        // Get the public key handle via CNG
-        BCRYPT_KEY_HANDLE hPubKey = nullptr;
-        BOOL freeKey = FALSE;
-        if (!CryptAcquireCertificatePrivateKey(pCert,
-            CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_SILENT_FLAG,
-            nullptr, reinterpret_cast<HCRYPTPROV_OR_NCRYPT_KEY_HANDLE*>(&hPubKey), // NOSONAR S3630 - Win32 API design
-            nullptr, &freeKey)) {
-            // Fallback: use public key info directly
-            // For wrapping we only need the public key from the cert
-            DWORD encSize = 0;
-            if (!CryptEncryptMessage(nullptr, 0, 0, nullptr, 0, nullptr, &encSize)) {
-                // Use raw RSA OAEP via BCrypt on the public key
-            }
-        }
+        // Wrap uses only the certificate public key (no private-key acquisition needed).
 
         // RSA-OAEP encrypt the key using CNG
         BCRYPT_ALG_HANDLE hAlg = nullptr;

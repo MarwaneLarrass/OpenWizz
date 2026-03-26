@@ -199,13 +199,13 @@ public partial class PasswordPromptDialog : Window
 
         if (password == confirmPassword)
         {
-            PasswordMatchText.Text = "? " + L("Settings.PasswordsMatch");
+            PasswordMatchText.Text = "? " + L("Settings.Settings_PasswordsMatch");
             PasswordMatchText.Foreground = new SolidColorBrush(Color.FromRgb(34, 197, 94)); // Green
             PasswordMatchText.Visibility = Visibility.Visible;
         }
         else
         {
-            PasswordMatchText.Text = "? " + L("Settings.PasswordsNoMatch");
+            PasswordMatchText.Text = "? " + L("Settings.Settings_PasswordsNoMatch");
             PasswordMatchText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // Red
             PasswordMatchText.Visibility = Visibility.Visible;
         }
@@ -256,7 +256,7 @@ public partial class PasswordPromptDialog : Window
             if (string.IsNullOrEmpty(password))
             {
                 ThemedMessageBoxWindow.Show(
-                    L("Export.EnterPassword"),
+                    L("Export.Export_EnterPassword"),
                     L("Shared.Message_Validation"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning,
@@ -268,7 +268,7 @@ public partial class PasswordPromptDialog : Window
             if (password.Length < 4)
             {
                 ThemedMessageBoxWindow.Show(
-                    L("Export.PasswordTooShort"),
+                    L("Export.Export_PasswordTooShort"),
                     L("Shared.Message_Validation"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning,

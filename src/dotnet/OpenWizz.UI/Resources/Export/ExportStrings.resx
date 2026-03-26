@@ -161,4 +161,10 @@ The archive may be corrupted or incomplete.</value>
   <data name="Export_NoEncryptionNote" xml:space="preserve">
     <value>No Encryption Note</value>
   </data>
+  <data name="Export_EnterPassword" xml:space="preserve">
+    <value>Please enter a password.</value>
+  </data>
+  <data name="Export_PasswordTooShort" xml:space="preserve">
+    <value>Password must contain at least 4 characters.</value>
+  </data>
 </root>

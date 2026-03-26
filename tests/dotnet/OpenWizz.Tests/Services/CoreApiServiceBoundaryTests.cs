@@ -21,11 +21,11 @@ public class CoreApiServiceBoundaryTests : IDisposable
     #region ExportProfile guards
 
     [Fact]
-    public void WhenExportUsernameIsNullThenArgumentExceptionIsThrown()
+    public void WhenExportUsernameIsNullThenArgumentNullExceptionIsThrown()
     {
         var act = () => _sut.ExportProfile(null!, @"C:\Temp");
 
-        act.Should().Throw<ArgumentException>();
+        act.Should().Throw<ArgumentNullException>();
     }
 
     [Fact]
@@ -37,11 +37,11 @@ public class CoreApiServiceBoundaryTests : IDisposable
     }
 
     [Fact]
-    public void WhenExportDestinationIsNullThenArgumentExceptionIsThrown()
+    public void WhenExportDestinationIsNullThenArgumentNullExceptionIsThrown()
     {
         var act = () => _sut.ExportProfile("User", null!);
 
-        act.Should().Throw<ArgumentException>();
+        act.Should().Throw<ArgumentNullException>();
     }
 
     #endregion
@@ -49,11 +49,11 @@ public class CoreApiServiceBoundaryTests : IDisposable
     #region ImportProfile guards
 
     [Fact]
-    public void WhenImportArchivePathIsNullThenArgumentExceptionIsThrown()
+    public void WhenImportArchivePathIsNullThenArgumentNullExceptionIsThrown()
     {
         var act = () => _sut.ImportProfile(null!, "TargetUser");
 
-        act.Should().Throw<ArgumentException>();
+        act.Should().Throw<ArgumentNullException>();
     }
 
     [Fact]
@@ -78,11 +78,11 @@ public class CoreApiServiceBoundaryTests : IDisposable
     #region DeleteProfile guards
 
     [Fact]
-    public void WhenDeleteUsernameIsNullThenArgumentExceptionIsThrown()
+    public void WhenDeleteUsernameIsNullThenArgumentNullExceptionIsThrown()
     {
         var act = () => _sut.DeleteProfile(null!);
 
-        act.Should().Throw<ArgumentException>();
+        act.Should().Throw<ArgumentNullException>();
     }
 
     [Fact]

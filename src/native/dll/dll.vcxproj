@@ -27,9 +27,11 @@
   </PropertyGroup>
   <!-- vcpkg Integration -->
   <PropertyGroup>
-    <VcpkgEnabled>true</VcpkgEnabled>
+    <VcpkgEnabled Condition="'$(Platform)'=='x64'">true</VcpkgEnabled>
+    <VcpkgEnabled Condition="'$(Platform)'!='x64'">false</VcpkgEnabled>
     <VcpkgEnableManifest>true</VcpkgEnableManifest>
-    <VcpkgTriplet>x64-windows-static</VcpkgTriplet>
+    <VcpkgTriplet Condition="'$(Platform)'=='x64'">x64-windows-static</VcpkgTriplet>
+    <VcpkgTriplet Condition="'$(Platform)'=='Win32'">x86-windows-static</VcpkgTriplet>
     <VcpkgManifestRoot>$(SolutionDir)</VcpkgManifestRoot>
     <VcpkgManifestInstall>false</VcpkgManifestInstall>
     <VcpkgXUseBuiltInApplocalDeps>true</VcpkgXUseBuiltInApplocalDeps>
@@ -280,6 +282,8 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
+
+
 
 
 

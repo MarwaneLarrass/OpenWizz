@@ -860,4 +860,10 @@ Veuillez sélectionner un compte utilisateur existant ou autoriser la création 
   <data name="Common_Copied" xml:space="preserve">
     <value>Copié dans le presse-papiers</value>
   </data>
+  <data name="Splash_InitializingPrivileges" xml:space="preserve">
+    <value>Initialisation des privilèges...</value>
+  </data>
+  <data name="Splash_EnablingSecurityTokens" xml:space="preserve">
+    <value>Activation des jetons de sécurité requis...</value>
+  </data>
 </root>

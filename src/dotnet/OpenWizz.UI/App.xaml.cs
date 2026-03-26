@@ -35,6 +35,8 @@ public partial class App : System.Windows.Application
     private IServiceProvider? _serviceProvider;
     private SplashScreenWindow? _splashScreen;
 
+    internal IServiceProvider? ServiceProvider => _serviceProvider;
+
     /// <summary>
     /// Static constructor - ensures localization is initialized before ANY XAML is parsed.
     /// This is critical for proper localization using the new RESX-based system.
@@ -240,26 +242,48 @@ public partial class App : System.Windows.Application
 
     private async Task InitializeApplicationAsync()
     {
-        // Step 1: Configure Dependency Injection (10%)
-        _splashScreen?.UpdateProgress(10, L("Shared.Splash_ConfiguringServices"), L("Shared.Splash_SettingUpDI"));
-        await Task.Delay(200);
+        await UpdateSplashProgressAsync(10, L("Shared.Splash_ConfiguringServices"), L("Shared.Splash_SettingUpDI"), 200);
         ConfigureServices();
 
-        // Step 2: Run Startup Diagnostics (20%)
-        _splashScreen?.UpdateProgress(20, L("Shared.Splash_RunningDiagnostics"), L("Shared.Splash_CheckingIssues"));
-        await Task.Delay(200);
-        var diagnosticReport = await RunStartupDiagnosticsAsync();
+        await UpdateSplashProgressAsync(20, L("Shared.Splash_RunningDiagnostics"), L("Shared.Splash_CheckingIssues"), 200);
+        _ = await RunStartupDiagnosticsAsync();
 
-        // Step 3: Check Dependencies (30%)
-        _splashScreen?.UpdateProgress(30, L("Shared.Splash_CheckingDependencies"), L("Shared.Splash_VerifyingComponents"));
-        await Task.Delay(200);
+        await UpdateSplashProgressAsync(30, L("Shared.Splash_CheckingDependencies"), L("Shared.Splash_VerifyingComponents"), 200);
         await CheckAndHandleDependenciesAsync();
 
-        // Step 3: Initialize Theme Service (35%)
-        _splashScreen?.UpdateProgress(35, L("Shared.Splash_LoadingTheme"), L("Shared.Splash_DetectingTheme"));
-        await Task.Delay(200);
+        await UpdateSplashProgressAsync(35, L("Shared.Splash_LoadingTheme"), L("Shared.Splash_DetectingTheme"), 200);
+        ApplyThemeFromSettings();
 
-        // Load and apply theme from settings
+        await UpdateSplashProgressAsync(50, L("Shared.Splash_LoadingLocalization"), L("Shared.Splash_DetectingLanguage"), 200);
+
+        await UpdateSplashProgressAsync(65, L("Shared.Splash_InitializingCore"), L("Shared.Splash_ConnectingLibrary"), 300);
+        _serviceProvider?.GetRequiredService<ICoreApiService>()?.Initialize();
+
+        await UpdateSplashProgressAsync(75, L("Shared.Splash_InitializingPrivileges"), L("Shared.Splash_EnablingSecurityTokens"), 200);
+        await InitializePrivilegesAsync();
+
+        await UpdateSplashProgressAsync(85, L("Shared.Splash_LoadingInterface"), L("Shared.Splash_PreparingWindow"), 200);
+        await UpdateSplashProgressAsync(95, L("Shared.Splash_Finalizing"), L("Shared.Splash_AlmostReady"), 150);
+
+        var mainWindow = await CreateMainWindowWithFallbackAsync();
+        if (mainWindow is null)
+        {
+            return;
+        }
+
+        _splashScreen?.SetSuccess(L("Shared.Splash_Ready"));
+        await Task.Delay(400);
+        await ShowMainWindowAndCloseSplashAsync(mainWindow);
+    }
+
+    private async Task UpdateSplashProgressAsync(int percent, string title, string subtitle, int delayMs)
+    {
+        _splashScreen?.UpdateProgress(percent, title, subtitle);
+        await Task.Delay(delayMs);
+    }
+
+    private static void ApplyThemeFromSettings()
+    {
         var settings = AppSettings.Load();
         var savedTheme = settings.Theme switch
         {
@@ -268,45 +292,31 @@ public partial class App : System.Windows.Application
             _ => AppTheme.System
         };
         ThemeService.Instance.SetTheme(savedTheme);
+    }
 
-        // Step 4: Localization already initialized in static constructor (50%)
-        _splashScreen?.UpdateProgress(50, L("Shared.Splash_LoadingLocalization"), L("Shared.Splash_DetectingLanguage"));
-        await Task.Delay(200);
-        // Language was already set in InitializeLocalizationBeforeXaml()
-
-        // Step 5: Initialize Core API (65%)
-        _splashScreen?.UpdateProgress(65, L("Shared.Splash_InitializingCore"), L("Shared.Splash_ConnectingLibrary"));
-        await Task.Delay(300);
-        var coreApi = _serviceProvider?.GetRequiredService<ICoreApiService>();
-        coreApi?.Initialize();
-
-        // Step 6: Initialize Privileges and VSS (75%)
-        _splashScreen?.UpdateProgress(75, L("Shared.Splash_InitializingPrivileges"), L("Shared.Splash_EnablingSecurityTokens"));
-        await Task.Delay(200);
+    private async Task InitializePrivilegesAsync()
+    {
         var privilegeService = _serviceProvider?.GetService<IMigrationPrivilegeService>();
-        PrivilegeInitResult? privilegeResult = null;
-        if (privilegeService != null)
+        if (privilegeService is null)
         {
-            privilegeResult = await privilegeService.InitializePrivilegesAsync();
-            if (!privilegeResult.IsAdmin)
-            {
-                // Not running as admin - show warning but continue
-                Debug("WARNING: Not running as Administrator - some features will be limited");
-            }
-            else if (!privilegeResult.Success)
-            {
-                Debug($"WARNING: Privilege initialization issues: {privilegeResult.ErrorMessage}");
-            }
+            return;
         }
 
-        // Step 7: Loading UI Resources (85%)
-        _splashScreen?.UpdateProgress(85, L("Shared.Splash_LoadingInterface"), L("Shared.Splash_PreparingWindow"));
-        await Task.Delay(200);
+        var privilegeResult = await privilegeService.InitializePrivilegesAsync();
+        if (!privilegeResult.IsAdmin)
+        {
+            Debug("WARNING: Not running as Administrator - some features will be limited");
+            return;
+        }
 
-        // Step 7: Create Main Window (95%)
-        _splashScreen?.UpdateProgress(95, L("Shared.Splash_Finalizing"), L("Shared.Splash_AlmostReady"));
-        await Task.Delay(150);
+        if (!privilegeResult.Success)
+        {
+            Debug($"WARNING: Privilege initialization issues: {privilegeResult.ErrorMessage}");
+        }
+    }
 
+    private async Task<MainWindow?> CreateMainWindowWithFallbackAsync()
+    {
         MainWindow? mainWindow = null;
         Exception? creationException = null;
 
@@ -340,49 +350,52 @@ public partial class App : System.Windows.Application
             }
         });
 
-        // If both creation attempts failed, show detailed error
-        if (mainWindow is null && creationException is not null)
+        if (mainWindow is not null)
         {
-            var innerMsg = creationException.InnerException?.Message ?? "No inner exception";
-            var errorDetails = $"Failed to create main window.\n\n" +
-                               $"Error: {creationException.Message}\n\n" +
-                               $"Inner: {innerMsg}\n\n" +
-                               $"Please check that all required resources are available.";
-
-            _splashScreen?.SetError("Startup Failed", errorDetails);
-            await Task.Delay(5000);
-
-            await Dispatcher.InvokeAsync(() =>
-            {
-                MessageBox.Show(errorDetails, "OpenWizz Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                Shutdown(1);
-            });
-            return;
+            return mainWindow;
         }
 
-        // Step 7: Complete (100%)
-        _splashScreen?.SetSuccess(L("Shared.Splash_Ready"));
-        await Task.Delay(400);
+        if (creationException is null)
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                MessageBox.Show("Failed to create main window.", "OpenWizz Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+            });
+            return null;
+        }
 
-        // Show main window and close splash screen
+        var innerMsg = creationException.InnerException?.Message ?? "No inner exception";
+        var errorDetails = $"Failed to create main window.\n\n" +
+                           $"Error: {creationException.Message}\n\n" +
+                           $"Inner: {innerMsg}\n\n" +
+                           $"Please check that all required resources are available.";
+
+        _splashScreen?.SetError("Startup Failed", errorDetails);
+        await Task.Delay(5000);
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            MessageBox.Show(errorDetails, "OpenWizz Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+        });
+
+        return null;
+    }
+
+    private async Task ShowMainWindowAndCloseSplashAsync(MainWindow mainWindow)
+    {
         await Dispatcher.InvokeAsync(async () =>
         {
-            if (mainWindow is not null)
-            {
-                mainWindow.Show();
+            mainWindow.Show();
 
-                if (_splashScreen is not null)
-                {
-                    await _splashScreen.CloseWithAnimation();
-                    _splashScreen = null;
-                }
-            }
-            else
+            if (_splashScreen is null)
             {
-                MessageBox.Show("Failed to create main window.", "OpenWizz Error",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-                Shutdown(1);
+                return;
             }
+
+            await _splashScreen.CloseWithAnimation();
+            _splashScreen = null;
         });
     }
 
@@ -459,103 +472,20 @@ public partial class App : System.Windows.Application
                 Debug($"Diagnostic: {status}"));
 
             Debug(report.GetSummary());
+            LogDiagnosticIssues(report);
 
-            // Log all issues
-            foreach (var issue in report.Issues.OrderByDescending(i => i.Severity))
-            {
-                Debug($"[{issue.Severity}] {issue.Category}: {issue.Title}");
-                if (!string.IsNullOrEmpty(issue.Description))
-                {
-                    Debug($"  {issue.Description}");
-                }
-                if (!string.IsNullOrEmpty(issue.SuggestedFix))
-                {
-                    Debug($"  Fix: {issue.SuggestedFix}");
-                }
-            }
-
-            // Show critical/error issues to the user
             if (report.HasCriticalIssues || report.HasErrors)
             {
                 var criticalIssues = report.Issues
                     .Where(i => i.Severity is DiagnosticSeverity.Critical or DiagnosticSeverity.Error)
                     .ToList();
 
-                var errorMessage = new StringBuilder();
-                errorMessage.AppendLine("OpenWizz detected the following issues during startup:");
-                errorMessage.AppendLine();
-
-                foreach (var issue in criticalIssues.Take(5)) // Show max 5 issues
-                {
-                    errorMessage.AppendLine($"❌ {issue.Title}");
-                    errorMessage.AppendLine($"   {issue.Description}");
-                    if (!string.IsNullOrEmpty(issue.SuggestedFix))
-                    {
-                        errorMessage.AppendLine($"   💡 {issue.SuggestedFix}");
-                    }
-                    errorMessage.AppendLine();
-                }
-
-                if (criticalIssues.Count > 5)
-                {
-                    errorMessage.AppendLine($"... and {criticalIssues.Count - 5} more issue(s).");
-                    errorMessage.AppendLine();
-                }
-
-                errorMessage.AppendLine("Check the log file for complete diagnostic report.");
-
-                // Write full report to log file
-                try
-                {
-                    var logPath = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                        "OpenWizz",
-                        "Logs",
-                        $"diagnostic_report_{DateTime.Now:yyyyMMdd_HHmmss}.txt"
-                    );
-                    Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
-                    File.WriteAllText(logPath, report.ToString());
-                    errorMessage.AppendLine($"Full report: {logPath}");
-                }
-                catch (Exception logEx)
-                {
-                    Debug($"Could not write diagnostic log: {logEx.Message}");
-                }
-
-                // For critical issues, ask user if they want to continue
-                if (report.HasCriticalIssues)
-                {
-                    await Dispatcher.InvokeAsync(() =>
-                    {
-                        var result = MessageBox.Show(
-                            errorMessage.ToString() + "\n\nDo you want to continue anyway? The application may not work correctly.",
-                            "Critical Issues Detected - OpenWizz",
-                            MessageBoxButton.YesNo,
-                            MessageBoxImage.Warning,
-                            MessageBoxResult.No);
-
-                        if (result == MessageBoxResult.No)
-                        {
-                            Shutdown(2); // Exit code 2 = diagnostic failure
-                        }
-                    });
-                }
-                else
-                {
-                    // Just errors, show but continue
-                    await Dispatcher.InvokeAsync(() =>
-                    {
-                        MessageBox.Show(
-                            errorMessage.ToString(),
-                            "Issues Detected - OpenWizz",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
-                    });
-                }
+                var errorMessage = BuildDiagnosticErrorMessage(criticalIssues);
+                await AppendDiagnosticReportPathAsync(report, errorMessage);
+                await ShowDiagnosticDialogAsync(report, errorMessage.ToString());
             }
             else if (report.HasWarnings)
             {
-                // Just log warnings, don't show dialog
                 Debug($"Startup diagnostics found {report.Issues.Count(i => i.Severity == DiagnosticSeverity.Warning)} warnings (not showing to user)");
             }
             else
@@ -574,6 +504,101 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private static void LogDiagnosticIssues(DiagnosticReport report)
+    {
+        foreach (var issue in report.Issues.OrderByDescending(i => i.Severity))
+        {
+            Debug($"[{issue.Severity}] {issue.Category}: {issue.Title}");
+            if (!string.IsNullOrEmpty(issue.Description))
+            {
+                Debug($"  {issue.Description}");
+            }
+
+            if (!string.IsNullOrEmpty(issue.SuggestedFix))
+            {
+                Debug($"  Fix: {issue.SuggestedFix}");
+            }
+        }
+    }
+
+    private static StringBuilder BuildDiagnosticErrorMessage(IReadOnlyCollection<DiagnosticIssue> criticalIssues)
+    {
+        var errorMessage = new StringBuilder();
+        errorMessage.AppendLine("OpenWizz detected the following issues during startup:");
+        errorMessage.AppendLine();
+
+        foreach (var issue in criticalIssues.Take(5))
+        {
+            errorMessage.AppendLine($"❌ {issue.Title}");
+            errorMessage.AppendLine($"   {issue.Description}");
+            if (!string.IsNullOrEmpty(issue.SuggestedFix))
+            {
+                errorMessage.AppendLine($"   💡 {issue.SuggestedFix}");
+            }
+            errorMessage.AppendLine();
+        }
+
+        if (criticalIssues.Count > 5)
+        {
+            errorMessage.AppendLine($"... and {criticalIssues.Count - 5} more issue(s).");
+            errorMessage.AppendLine();
+        }
+
+        errorMessage.AppendLine("Check the log file for complete diagnostic report.");
+        return errorMessage;
+    }
+
+    private static async Task AppendDiagnosticReportPathAsync(DiagnosticReport report, StringBuilder errorMessage)
+    {
+        try
+        {
+            var logPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "OpenWizz",
+                "Logs",
+                $"diagnostic_report_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+            await File.WriteAllTextAsync(logPath, report.ToString());
+            errorMessage.AppendLine($"Full report: {logPath}");
+        }
+        catch (Exception logEx)
+        {
+            Debug($"Could not write diagnostic log: {logEx.Message}");
+        }
+    }
+
+    private async Task ShowDiagnosticDialogAsync(DiagnosticReport report, string errorMessage)
+    {
+        if (report.HasCriticalIssues)
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                var result = MessageBox.Show(
+                    errorMessage + "\n\nDo you want to continue anyway? The application may not work correctly.",
+                    "Critical Issues Detected - OpenWizz",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No);
+
+                if (result == MessageBoxResult.No)
+                {
+                    Shutdown(2);
+                }
+            });
+            return;
+        }
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            MessageBox.Show(
+                errorMessage,
+                "Issues Detected - OpenWizz",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        });
+    }
+
     /// <summary>
     /// Check dependencies at startup and notify user about missing components
     /// </summary>
@@ -581,105 +606,11 @@ public partial class App : System.Windows.Application
     {
         try
         {
-            // Check for optional dependencies
             var missingOptional = await DependencyManagerService.GetMissingOptionalDependenciesAsync();
+            await HandleMissingOptionalDependenciesAsync(missingOptional);
 
-            if (missingOptional.Count > 0)
-            {
-                Debug($"Found {missingOptional.Count} missing optional dependencies");
-
-                foreach (var dep in missingOptional)
-                {
-                    Debug($"  - {dep.Name}: {dep.FeatureAffected} will be disabled");
-
-                    // Store in app-level cache for later UI updates
-                    string key = $"Dependency_{dep.Name}";
-                    if (Current.Properties.Contains(key))
-                    {
-                        Current.Properties[key] = dep.Status.ToString();
-                    }
-                    else
-                    {
-                        Current.Properties.Add(key, dep.Status.ToString());
-                    }
-                }
-
-                // Silently attempt to install optional dependencies in background (no prompts)
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        Debug("Attempting silent installation of optional dependencies...");
-                        foreach (var dep in missingOptional)
-                        {
-                            // For now, we don't have other optional dependencies besides zstd
-                            // If more are added later, implement silent install for them here
-                            Debug($"Optional dependency '{dep.Name}' noted but not auto-installing (only zstd is handled)");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug($"Background optional dependency install failed: {ex.Message}");
-                    }
-                });
-            }
-
-            // Check for required dependencies
             var missingRequired = await DependencyManagerService.GetMissingRequiredDependenciesAsync();
-
-            if (missingRequired.Count > 0)
-            {
-                Debug($"CRITICAL: {missingRequired.Count} required dependencies missing!");
-
-                // Auto-install zstd silently without prompting
-                var zstdDep = missingRequired.FirstOrDefault(d => d.Name.Contains("Zstandard", StringComparison.OrdinalIgnoreCase));
-                if (zstdDep != null)
-                {
-                    Debug("Zstd missing - attempting silent auto-install...");
-                    bool installed = await DependencyManagerService.CheckAndUpdateZstdAsync(autoUpdate: true);
-                    if (installed)
-                    {
-                        Debug("Zstd installed successfully during startup");
-                        missingRequired.Remove(zstdDep);
-                    }
-                    else
-                    {
-                        Debug("Zstd silent install failed - will retry on demand");
-                    }
-                }
-
-                // For other required dependencies (not zstd), notify user
-                if (missingRequired.Count > 0)
-                {
-                    await Dispatcher.InvokeAsync(async () =>
-                    {
-                        foreach (var dep in missingRequired)
-                        {
-                            await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep);
-                        }
-                    });
-                }
-            }
-            else
-            {
-                // All required dependencies present - check for updates in background
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        Debug("Checking for dependency updates in background...");
-                        bool updated = await DependencyManagerService.CheckAndUpdateZstdAsync(autoUpdate: true);
-                        if (updated)
-                        {
-                            Debug("Zstd was updated successfully");
-                        }
-                    }
-                    catch (Exception updateEx)
-                    {
-                        Debug($"Background update check failed: {updateEx.Message}");
-                    }
-                });
-            }
+            await HandleRequiredDependenciesAsync(missingRequired);
         }
         catch (Exception ex)
         {
@@ -687,75 +618,91 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private async void ShowOptionalDependencyNotification(List<DependencyInfo> missingDeps)
+    private async Task HandleMissingOptionalDependenciesAsync(IReadOnlyCollection<DependencyInfo> missingOptional)
     {
-        if (missingDeps.Count == 0)
+        if (missingOptional.Count == 0)
         {
             return;
         }
 
-        // Build list of missing features
-        var featuresList = string.Join("\n", missingDeps.Select(d => $"• {d.FeatureAffected} ({d.Name})"));
+        Debug($"Found {missingOptional.Count} missing optional dependencies");
+        CacheDependencyStatus(missingOptional);
 
-        var message = $"Some optional compression features are currently unavailable:\n\n{featuresList}\n\n" +
-                     "Would you like to install them now?\n\n" +
-                     "Note: This will download and install the required libraries.\n" +
-                     "You can also install them later from Settings.";
-
-        var result = ThemedMessageBoxWindow.Show(
-            message,
-            "Optional Features Setup",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (result == MessageBoxResult.Yes)
+        _ = Task.Run(() =>
         {
-            bool anyInstalled = false;
-
-            // Try to install each missing dependency
-            foreach (var dep in missingDeps)
+            Debug("Attempting silent installation of optional dependencies...");
+            foreach (var dep in missingOptional)
             {
-                bool installed = await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep, MainWindow);
-                if (installed)
-                {
-                    anyInstalled = true;
-                }
+                Debug($"Optional dependency '{dep.Name}' noted but not auto-installing (only zstd is handled)");
             }
+        });
 
-            if (anyInstalled)
+        await Task.CompletedTask;
+    }
+
+    private static void CacheDependencyStatus(IEnumerable<DependencyInfo> dependencies)
+    {
+        foreach (var dep in dependencies)
+        {
+            Debug($"  - {dep.Name}: {dep.FeatureAffected} will be disabled");
+            string key = $"Dependency_{dep.Name}";
+            Current.Properties[key] = dep.Status.ToString();
+        }
+    }
+
+    private async Task HandleRequiredDependenciesAsync(List<DependencyInfo> missingRequired)
+    {
+        if (missingRequired.Count == 0)
+        {
+            _ = Task.Run(async () =>
             {
-                // Ask user if they want to restart
-                var restartMessage = "Dependencies have been installed successfully.\n\n" +
-                                   "A restart is recommended to apply the changes.\n\n" +
-                                   "Would you like to restart OpenWizz now?";
-
-                var restartResult = ThemedMessageBoxWindow.Show(
-                    restartMessage,
-                    "Restart Required",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-
-                if (restartResult == MessageBoxResult.Yes)
+                try
                 {
-                    // Use Environment.ProcessPath (works with single-file publish)
-                    var processPath = Environment.ProcessPath;
-                    if (!string.IsNullOrEmpty(processPath))
+                    Debug("Checking for dependency updates in background...");
+                    bool updated = await DependencyManagerService.CheckAndUpdateZstdAsync(autoUpdate: true);
+                    if (updated)
                     {
-                        System.Diagnostics.Process.Start(processPath);
-                    }
-                    Application.Current.Shutdown();
+                        Debug("Zstd was updated successfully");
+                      }
                 }
+                catch (Exception updateEx)
+                {
+                    Debug($"Background update check failed: {updateEx.Message}");
+                }
+            });
+            return;
+        }
+
+        Debug($"CRITICAL: {missingRequired.Count} required dependencies missing!");
+
+        var zstdDep = missingRequired.FirstOrDefault(d => d.Name.Contains("Zstandard", StringComparison.OrdinalIgnoreCase));
+        if (zstdDep != null)
+        {
+            Debug("Zstd missing - attempting silent auto-install...");
+            bool installed = await DependencyManagerService.CheckAndUpdateZstdAsync(autoUpdate: true);
+            if (installed)
+            {
+                Debug("Zstd installed successfully during startup");
+                missingRequired.Remove(zstdDep);
+            }
+            else
+            {
+                Debug("Zstd silent install failed - will retry on demand");
             }
         }
-        else
+
+        if (missingRequired.Count == 0)
         {
-            // User declined - show where to install later
-            ThemedMessageBoxWindow.Show(
-                "You can install these dependencies later from:\nSettings → Compression → Dependency Status",
-                "Installation Skipped",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            return;
         }
+
+        await Dispatcher.InvokeAsync(async () =>
+        {
+            foreach (var dep in missingRequired)
+            {
+                await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep);
+            }
+        });
     }
 
     [System.Diagnostics.Conditional("DEBUG")]

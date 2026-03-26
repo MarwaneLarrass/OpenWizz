@@ -13,7 +13,7 @@
     <Company>Sartome</Company>
     <Product>OpenWizz</Product>
     <Description>Professional Windows Profile Migration Tool with modern UI</Description>
-    <Copyright>Copyright Â© 2026 OpenWizz</Copyright>
+    <Copyright>Copyright © 2026 OpenWizz</Copyright>
     <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
     <PackageIcon>OpenWizz.png</PackageIcon>
     <!-- Suppress trimming warnings from WPF generated code that cannot be fixed -->
@@ -73,8 +73,8 @@
     <!-- JSON source generation for faster serialization -->
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <StartupObject>OpenWizz.UI.App</StartupObject>
-    <Title>wizz</Title>
-    <NeutralLanguage>aa-ER</NeutralLanguage>
+    <Title>OpenWizz</Title>
+    <NeutralLanguage>en</NeutralLanguage>
     <GenerateDocumentationFile>False</GenerateDocumentationFile>
     <ErrorReport>none</ErrorReport>
     <ApplicationIcon>OWizz.ico</ApplicationIcon>
@@ -120,10 +120,6 @@
     <None Remove="Languages\**" />
     <Page Remove="Languages\**" />
   </ItemGroup>
-  <ItemGroup>
-    <None Remove="PROFILE_DISPLAY_FIXES.md" />
-    <None Remove="TRANSLATION_FIXES_SUMMARY.md" />
-  </ItemGroup>
 
   <ItemGroup>
     <!-- Updated to .NET 10 compatible versions -->
@@ -156,7 +152,6 @@
 
   <!-- Copy language files to output directory -->
   <ItemGroup>
-    <Content Include="bin\publish\README.txt" />
     <Content Include="OWizz.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

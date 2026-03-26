@@ -161,4 +161,10 @@ El archivo puede estar dañado o incompleto.</value>
   <data name="Export_NoEncryptionNote" xml:space="preserve">
     <value>Sin cifrado Nota</value>
   </data>
+  <data name="Export_EnterPassword" xml:space="preserve">
+    <value>Por favor ingrese una contraseña.</value>
+  </data>
+  <data name="Export_PasswordTooShort" xml:space="preserve">
+    <value>La contraseña debe contener al menos 4 caracteres.</value>
+  </data>
 </root>

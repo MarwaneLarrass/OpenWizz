@@ -297,3 +297,4 @@ if ($script:Failures -eq 0) {
     Write-Err "$($script:Failures) error(s) during setup — see above."
     exit 1
 }
+
