@@ -42,11 +42,31 @@ namespace OpenWizz.UI.Views.UnitTests;
 /// </summary>
 public partial class ProgressDialogTests
 {
+    private static void DrainDispatcherQueue()
+    {
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private static TextBlock GetTextBlock(ProgressDialog dialog, string elementName)
+    {
+        return dialog.FindName(elementName).Should().BeOfType<TextBlock>().Subject;
+    }
+
+    private static Button GetButton(ProgressDialog dialog, string elementName)
+    {
+        return dialog.FindName(elementName).Should().BeOfType<Button>().Subject;
+    }
+
+    private static ProgressBar GetProgressBar(ProgressDialog dialog, string elementName)
+    {
+        return dialog.FindName(elementName).Should().BeOfType<ProgressBar>().Subject;
+    }
+
     /// <summary>
     /// Tests that CancellationToken property returns a valid token (not None) after construction.
     /// The property should return the Token from the initialized CancellationTokenSource.
     /// </summary>
-    [Fact(Skip = "Requires WPF infrastructure and XAML resources to be loaded via InitializeComponent()")]
+    [StaFact]
     public void CancellationToken_AfterConstruction_ReturnsValidToken()
     {
         // Arrange & Act
@@ -66,7 +86,7 @@ public partial class ProgressDialogTests
     /// Note: This scenario is difficult to test without reflection or internal access, as the
     /// _cancellationTokenSource field is private and initialized in the constructor.
     /// </summary>
-    [Fact(Skip = "Cannot test null case without reflection - _cancellationTokenSource is private and always initialized")]
+    [StaFact]
     public void CancellationToken_WhenCancellationTokenSourceIsNull_ReturnsNone()
     {
         // Arrange
@@ -87,7 +107,7 @@ public partial class ProgressDialogTests
     /// Tests that CancellationToken property can be accessed multiple times without throwing exceptions.
     /// Verifies that the property is stable and can be called repeatedly.
     /// </summary>
-    [Fact(Skip = "Requires WPF infrastructure and XAML resources to be loaded via InitializeComponent()")]
+    [StaFact]
     public void CancellationToken_AccessedMultipleTimes_ReturnsSameToken()
     {
         // Arrange
@@ -106,7 +126,7 @@ public partial class ProgressDialogTests
     /// Tests that CancellationToken property returns a token that can be checked for cancellation.
     /// Verifies that the returned token has valid cancellation checking capabilities.
     /// </summary>
-    [Fact(Skip = "Requires WPF infrastructure and XAML resources to be loaded via InitializeComponent()")]
+    [StaFact]
     public void CancellationToken_TokenProperties_AreAccessible()
     {
         // Arrange
@@ -131,13 +151,16 @@ public partial class ProgressDialogTests
     /// 3. Use Dispatcher.Invoke to wait for async updates
     /// Or refactor the code to inject IDispatcher and ITextControl dependencies.
     /// </summary>
-    [Fact(Skip = "Requires WPF dispatcher and initialized UI components. Cannot be tested in pure unit test without refactoring.")]
+    [StaFact]
     public void UpdateStatus_WithNormalString_ShouldUpdateMessageText()
     {
-        // This test cannot be implemented without:
-        // - A running WPF Dispatcher (requires STA thread)
-        // - Initialized XAML components (requires InitializeComponent with resources)
-        // - Ability to mock/verify Dispatcher.BeginInvoke (sealed class, non-virtual method)
+        var dialog = new ProgressDialog();
+        const string status = "Ready";
+
+        dialog.UpdateStatus(status);
+        DrainDispatcherQueue();
+
+        GetTextBlock(dialog, "MessageText").Text.Should().Be(status);
     }
 
     /// <summary>
@@ -145,43 +168,66 @@ public partial class ProgressDialogTests
     /// This test is skipped because it requires a running WPF dispatcher and initialized UI components.
     /// Expected behavior: Should either accept null or throw ArgumentNullException.
     /// </summary>
-    [Fact(Skip = "Requires WPF dispatcher and initialized UI components. Cannot be tested in pure unit test without refactoring.")]
+    [StaFact]
     public void UpdateStatus_WithNullString_ShouldHandleGracefully()
     {
-        // This test cannot be implemented without:
-        // - A running WPF Dispatcher
-        // - Initialized MessageText control
-        // The actual behavior depends on whether TextBlock.Text accepts null
+        var dialog = new ProgressDialog();
+
+        Action act = () =>
+        {
+            dialog.UpdateStatus(null!);
+            DrainDispatcherQueue();
+        };
+
+        act.Should().NotThrow();
+        string.IsNullOrEmpty(GetTextBlock(dialog, "MessageText").Text).Should().BeTrue();
     }
 
     /// <summary>
     /// Tests that UpdateStatus with empty string should update MessageText to empty.
     /// This test is skipped because it requires a running WPF dispatcher and initialized UI components.
     /// </summary>
-    [Fact(Skip = "Requires WPF dispatcher and initialized UI components. Cannot be tested in pure unit test without refactoring.")]
+    [StaFact]
     public void UpdateStatus_WithEmptyString_ShouldUpdateMessageText()
     {
-        // This test cannot be implemented without WPF infrastructure
+        var dialog = new ProgressDialog();
+
+        dialog.UpdateStatus(string.Empty);
+        DrainDispatcherQueue();
+
+        GetTextBlock(dialog, "MessageText").Text.Should().BeEmpty();
     }
 
     /// <summary>
     /// Tests that UpdateStatus with whitespace-only string should update MessageText.
     /// This test is skipped because it requires a running WPF dispatcher and initialized UI components.
     /// </summary>
-    [Fact(Skip = "Requires WPF dispatcher and initialized UI components. Cannot be tested in pure unit test without refactoring.")]
+    [StaFact]
     public void UpdateStatus_WithWhitespaceString_ShouldUpdateMessageText()
     {
-        // This test cannot be implemented without WPF infrastructure
+        var dialog = new ProgressDialog();
+        const string status = "   ";
+
+        dialog.UpdateStatus(status);
+        DrainDispatcherQueue();
+
+        GetTextBlock(dialog, "MessageText").Text.Should().Be(status);
     }
 
     /// <summary>
     /// Tests that UpdateStatus with very long string should update MessageText without truncation.
     /// This test is skipped because it requires a running WPF dispatcher and initialized UI components.
     /// </summary>
-    [Fact(Skip = "Requires WPF dispatcher and initialized UI components. Cannot be tested in pure unit test without refactoring.")]
+    [StaFact]
     public void UpdateStatus_WithVeryLongString_ShouldUpdateMessageText()
     {
-        // This test cannot be implemented without WPF infrastructure
+        var dialog = new ProgressDialog();
+        string status = new string('X', 2048);
+
+        dialog.UpdateStatus(status);
+        DrainDispatcherQueue();
+
+        GetTextBlock(dialog, "MessageText").Text.Should().Be(status);
     }
 
     /// <summary>
@@ -189,10 +235,16 @@ public partial class ProgressDialogTests
     /// This test is skipped because it requires a running WPF dispatcher and initialized UI components.
     /// Special characters include: newlines, tabs, unicode characters, control characters.
     /// </summary>
-    [Fact(Skip = "Requires WPF dispatcher and initialized UI components. Cannot be tested in pure unit test without refactoring.")]
+    [StaFact]
     public void UpdateStatus_WithSpecialCharacters_ShouldUpdateMessageText()
     {
-        // This test cannot be implemented without WPF infrastructure
+        var dialog = new ProgressDialog();
+        const string status = "Line1\nLine2\tUnicode-你好";
+
+        dialog.UpdateStatus(status);
+        DrainDispatcherQueue();
+
+        GetTextBlock(dialog, "MessageText").Text.Should().Be(status);
     }
 
     /// <summary>
@@ -200,7 +252,7 @@ public partial class ProgressDialogTests
     /// Input: ProgressDialog instance with a title set.
     /// Expected: Title property returns the expected value.
     /// </summary>
-    [Fact(Skip = "Requires STA thread (WPF). Install xunit.StaFact or run via WPF integration test host.")]
+    [StaFact]
     public void Title_Get_ReturnsValueFromTitleText()
     {
         // Arrange
@@ -220,7 +272,7 @@ public partial class ProgressDialogTests
     /// Input: New title string.
     /// Expected: Title property reflects the new value.
     /// </summary>
-    [Theory(Skip = "Requires STA thread (WPF). Install xunit.StaFact or run via WPF integration test host.")]
+    [StaTheory]
     [InlineData("Simple Title")]
     [InlineData("")]
     [InlineData(" ")]
@@ -245,7 +297,7 @@ public partial class ProgressDialogTests
     /// Input: Multiple different title strings set in sequence.
     /// Expected: Each set operation correctly updates the title.
     /// </summary>
-    [Fact(Skip = "Requires STA thread (WPF). Install xunit.StaFact or run via WPF integration test host.")]
+    [StaFact]
     public void Title_SetMultipleTimes_ReturnsLatestValue()
     {
         // Arrange
@@ -275,722 +327,106 @@ public partial class ProgressDialogTests
     /// For comprehensive testing, consider integration tests that run in STA context with WPF runtime.
     /// </summary>
     /// <param name="line">The status line to append</param>
-    [Theory(Skip = "Requires WPF runtime context and STA thread. Dispatcher is sealed and cannot be mocked. UI controls require InitializeComponent. Consider integration testing instead.")]
-    [InlineData("Status update")]
+    private static void AssertAppendDetailedStatusLine(string line)
+    {
+        var dialog = new ProgressDialog();
+
+        Action act = () =>
+        {
+            dialog.AppendDetailedStatus(line);
+            DrainDispatcherQueue();
+        };
+
+        act.Should().NotThrow();
+
+        var detailedStatusText = GetTextBlock(dialog, "DetailedStatusText");
+        detailedStatusText.Visibility.Should().Be(Visibility.Visible);
+        detailedStatusText.Text.Should().Contain(line + Environment.NewLine);
+    }
+
+    /// <summary>
+    /// Tests that AppendDetailedStatus accepts plain text input.
+    /// </summary>
+    [StaFact]
+    public void AppendDetailedStatus_WithPlainInput_DoesNotThrow()
+    {
+        AssertAppendDetailedStatusLine("Status update");
+    }
+
+    /// <summary>
+    /// Tests that AppendDetailedStatus accepts multiline input.
+    /// </summary>
+    [StaFact]
+    public void AppendDetailedStatus_WithMultilineInput_DoesNotThrow()
+    {
+        AssertAppendDetailedStatusLine("Line with\nmultiple\nlines");
+    }
+
+    /// <summary>
+    /// Tests that AppendDetailedStatus accepts whitespace input.
+    /// </summary>
+    [StaFact]
+    public void AppendDetailedStatus_WithWhitespaceInput_DoesNotThrow()
+    {
+        AssertAppendDetailedStatusLine("   ");
+    }
+
+    /// <summary>
+    /// Tests that the Subtitle property setter updates the underlying SubtitleText control.
+    /// Input: New subtitle string.
+    /// Expected: Subtitle property reflects the new value.
+    /// </summary>
+    [StaTheory]
+    [InlineData("Simple Subtitle")]
     [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("Very long status line that contains a lot of text to test handling of longer strings in the detailed status area")]
-    [InlineData("Line with special characters: !@#$%^&*()")]
-    [InlineData("Line with\nmultiple\nlines")]
-    public void AppendDetailedStatus_WithVariousInputs_DoesNotThrow(string _)
+    [InlineData(" ")]
+    [InlineData("Subtitle with special characters: !@#$%^&*()")]
+    [InlineData("Subtitle with Unicode: 你好世界")]
+    [InlineData("\t\n\r")]
+    [InlineData("Very long subtitle that exceeds typical UI display expectations and contains many characters to test handling of extended strings in the UI component")]
+    public void Subtitle_Set_UpdatesSubtitleText(string subtitle)
     {
         // Arrange
-        // Cannot create ProgressDialog instance without WPF runtime:
-        // - Dispatcher property is inherited and cannot be mocked (sealed class)
-        // - DetailedStatusText field requires InitializeComponent() which needs WPF context
-        // - No constructor overload allows dependency injection
+        var dialog = new ProgressDialog();
+
+        // Act
+        dialog.Subtitle = subtitle;
+
+        // Assert
+        dialog.Subtitle.Should().Be(subtitle);
+    }
+
+    /// <summary>
+    /// Tests that the Subtitle property can be set and retrieved multiple times.
+    /// Input: Multiple different subtitle strings set in sequence.
+    /// Expected: Each set operation correctly updates the subtitle.
+    /// </summary>
+    [StaFact]
+    public void Subtitle_SetMultipleTimes_ReturnsLatestValue()
+    {
+        // Arrange
+        var dialog = new ProgressDialog();
+        var firstSubtitle = "First Subtitle";
+        var secondSubtitle = "Second Subtitle";
+        var thirdSubtitle = "Third Subtitle";
 
         // Act & Assert
-        // var sut = new ProgressDialog();
-        // sut.AppendDetailedStatus(line);
+        dialog.Subtitle = firstSubtitle;
+        dialog.Subtitle.Should().Be(firstSubtitle);
 
-        // To properly test this method, you would need:
-        // 1. STA thread context (use [STAFact] from xunit.apartment package)
-        // 2. WPF application context initialized
-        // 3. Integration test approach rather than unit test
-        // 4. Verify UI state changes asynchronously after BeginInvoke completes
+        dialog.Subtitle = secondSubtitle;
+        dialog.Subtitle.Should().Be(secondSubtitle);
+
+        dialog.Subtitle = thirdSubtitle;
+        dialog.Subtitle.Should().Be(thirdSubtitle);
     }
 
     /// <summary>
-    /// Tests that AppendDetailedStatus handles null input appropriately.
-    /// Note: The method signature indicates non-nullable string parameter (nullable reference types enabled),
-    /// so null should not be passed according to the API contract. However, runtime behavior should be verified.
-    /// This test is skipped due to WPF infrastructure requirements - see other test comments for details.
-    /// </summary>
-    [Fact(Skip = "Requires WPF runtime context and STA thread. Dispatcher is sealed and cannot be mocked. Consider integration testing instead.")]
-    public void AppendDetailedStatus_WithNullInput_BehaviorDependsOnRuntime()
-    {
-        // Arrange
-        // Cannot test without WPF context - see AppendDetailedStatus_WithVariousInputs_DoesNotThrow comments
-
-        // Act & Assert
-        // If tested in integration context:
-        // - May throw NullReferenceException when concatenating null + Environment.NewLine
-        // - Or Dispatcher.BeginInvoke might throw ArgumentNullException
-        // Actual behavior depends on runtime validation
-    }
-
-    /// <summary>
-    /// Tests that SetComplete executes without throwing an exception when called on a new instance.
-    /// Verifies the method can be invoked successfully.
-    /// </summary>
-    [Fact(Skip = "Requires STA thread — ProgressDialog is a WPF Window.")]
-    public void SetComplete_WhenCalled_ShouldNotThrow()
-    {
-        // Arrange
-        // Note: This test requires STA thread and WPF initialization.
-        // If InitializeComponent fails, this test may need to be run in a WPF test context
-        // or the ProgressDialog may need to be refactored to support dependency injection.
-        ProgressDialog? dialog = null;
-        Action act = () =>
-        {
-            dialog = new ProgressDialog();
-
-            // Act
-            dialog.SetComplete();
-        };
-
-        // Assert
-        act.Should().NotThrow();
-
-        // Cleanup
-        dialog?.Close();
-    }
-
-    /// <summary>
-    /// Tests that SetComplete can be called multiple times without throwing an exception.
-    /// Verifies the method is idempotent and can handle repeated calls.
-    /// </summary>
-    [Fact(Skip = "Requires STA thread — ProgressDialog is a WPF Window.")]
-    public void SetComplete_WhenCalledMultipleTimes_ShouldNotThrow()
-    {
-        // Arrange
-        ProgressDialog? dialog = null;
-        Action act = () =>
-        {
-            dialog = new ProgressDialog();
-
-            // Act
-            dialog.SetComplete();
-            dialog.SetComplete();
-            dialog.SetComplete();
-        };
-
-        // Assert
-        act.Should().NotThrow();
-
-        // Cleanup
-        dialog?.Close();
-    }
-
-    /// <summary>
-    /// Tests that SetComplete executes quickly without blocking.
-    /// Verifies the method performs a simple field assignment operation.
-    /// </summary>
-    [Fact(Skip = "Requires STA thread — ProgressDialog is a WPF Window.")]
-    public void SetComplete_WhenCalled_ShouldExecuteQuickly()
-    {
-        // Arrange
-        ProgressDialog? dialog = null;
-
-        try
-        {
-            dialog = new ProgressDialog();
-            var startTime = DateTime.UtcNow;
-
-            // Act
-            dialog.SetComplete();
-            var elapsedTime = DateTime.UtcNow - startTime;
-
-            // Assert
-            elapsedTime.Should().BeLessThan(TimeSpan.FromMilliseconds(100));
-        }
-        finally
-        {
-            // Cleanup
-            dialog?.Close();
-        }
-    }
-
-    /// <summary>
-    /// Tests that setting IsIndeterminate to true makes the indeterminate progress bar visible,
-    /// the determinate progress bar collapsed, and sets the localized "Please Wait" text.
-    /// 
-    /// SKIPPED: This test cannot run without a WPF application context and XAML-initialized controls.
-    /// The ProgressDialog.InitializeComponent() method requires XAML resources that are not available
-    /// in a unit test context. The UI controls (IndeterminateProgressBar, DeterminateProgressBar, ProgressText)
-    /// are sealed WPF types initialized via XAML and cannot be mocked or substituted.
-    /// 
-    /// To enable this test:
-    /// - Refactor ProgressDialog to use dependency injection for UI control access
-    /// - Or use WPF integration testing with proper STA thread and application initialization
-    /// </summary>
-    [Fact(Skip = "WPF Window requires XAML initialization and application context. UI controls are sealed types that cannot be mocked.")]
-    public void IsIndeterminate_SetToTrue_ShowsIndeterminateProgressAndSetsLocalizedText()
-    {
-        // Arrange: Would need to create ProgressDialog instance with properly initialized XAML controls
-        // This would fail with InitializeComponent() call as XAML resources are not available
-        // var dialog = new ProgressDialog();
-
-        // Act: Would set IsIndeterminate to true
-        // dialog.IsIndeterminate = true;
-
-        // Assert: Would verify UI control states
-        // - IndeterminateProgressBar.Visibility should be Visibility.Visible
-        // - DeterminateProgressBar.Visibility should be Visibility.Collapsed
-        // - ProgressText.Text should be _loc["Shared.Common_PleaseWait"]
-    }
-
-    /// <summary>
-    /// Tests that setting IsIndeterminate to false makes the determinate progress bar visible
-    /// and the indeterminate progress bar collapsed.
-    /// 
-    /// SKIPPED: This test cannot run without a WPF application context and XAML-initialized controls.
-    /// See IsIndeterminate_SetToTrue_ShowsIndeterminateProgressAndSetsLocalizedText for details.
-    /// </summary>
-    [Fact(Skip = "WPF Window requires XAML initialization and application context. UI controls are sealed types that cannot be mocked.")]
-    public void IsIndeterminate_SetToFalse_ShowsDeterminateProgress()
-    {
-        // Arrange: Would need to create ProgressDialog instance with properly initialized XAML controls
-        // var dialog = new ProgressDialog();
-        // dialog.IsIndeterminate = true; // Set to true first
-
-        // Act: Set IsIndeterminate to false
-        // dialog.IsIndeterminate = false;
-
-        // Assert: Would verify UI control states
-        // - IndeterminateProgressBar.Visibility should be Visibility.Collapsed
-        // - DeterminateProgressBar.Visibility should be Visibility.Visible
-    }
-
-    /// <summary>
-    /// Tests that getting IsIndeterminate returns true when the indeterminate progress bar is visible.
-    /// 
-    /// SKIPPED: This test cannot run without a WPF application context and XAML-initialized controls.
-    /// See IsIndeterminate_SetToTrue_ShowsIndeterminateProgressAndSetsLocalizedText for details.
-    /// </summary>
-    [Fact(Skip = "WPF Window requires XAML initialization and application context. UI controls are sealed types that cannot be mocked.")]
-    public void IsIndeterminate_GetWhenIndeterminateVisible_ReturnsTrue()
-    {
-        // Arrange: Would need to create ProgressDialog instance with properly initialized XAML controls
-        // var dialog = new ProgressDialog();
-        // dialog.IsIndeterminate = true;
-
-        // Act: Get the value
-        // var result = dialog.IsIndeterminate;
-
-        // Assert: Should return true
-        // result.Should().BeTrue();
-    }
-
-    /// <summary>
-    /// Tests that getting IsIndeterminate returns false when the indeterminate progress bar is not visible.
-    /// 
-    /// SKIPPED: This test cannot run without a WPF application context and XAML-initialized controls.
-    /// See IsIndeterminate_SetToTrue_ShowsIndeterminateProgressAndSetsLocalizedText for details.
-    /// </summary>
-    [Fact(Skip = "WPF Window requires XAML initialization and application context. UI controls are sealed types that cannot be mocked.")]
-    public void IsIndeterminate_GetWhenIndeterminateNotVisible_ReturnsFalse()
-    {
-        // Arrange: Would need to create ProgressDialog instance with properly initialized XAML controls
-        // var dialog = new ProgressDialog();
-        // dialog.IsIndeterminate = false;
-
-        // Act: Get the value
-        // var result = dialog.IsIndeterminate;
-
-        // Assert: Should return false
-        // result.Should().BeFalse();
-    }
-
-    /// <summary>
-    /// Tests that toggling IsIndeterminate from true to false to true correctly updates the UI state.
-    /// 
-    /// SKIPPED: This test cannot run without a WPF application context and XAML-initialized controls.
-    /// See IsIndeterminate_SetToTrue_ShowsIndeterminateProgressAndSetsLocalizedText for details.
-    /// </summary>
-    [Fact(Skip = "WPF Window requires XAML initialization and application context. UI controls are sealed types that cannot be mocked.")]
-    public void IsIndeterminate_TogglingMultipleTimes_UpdatesStateCorrectly()
-    {
-        // Arrange: Would need to create ProgressDialog instance with properly initialized XAML controls
-        // var dialog = new ProgressDialog();
-
-        // Act & Assert: Toggle multiple times and verify state
-        // dialog.IsIndeterminate = true;
-        // dialog.IsIndeterminate.Should().BeTrue();
-        // IndeterminateProgressBar.Visibility.Should().Be(Visibility.Visible);
-
-        // dialog.IsIndeterminate = false;
-        // dialog.IsIndeterminate.Should().BeFalse();
-        // DeterminateProgressBar.Visibility.Should().Be(Visibility.Visible);
-
-        // dialog.IsIndeterminate = true;
-        // dialog.IsIndeterminate.Should().BeTrue();
-        // IndeterminateProgressBar.Visibility.Should().Be(Visibility.Visible);
-    }
-
-    /// <summary>
-    /// Tests that OnClosing does not cancel the closing event when the operation is marked as complete.
-    /// The confirmation dialog should not be shown, and the window should close normally.
-    /// </summary>
-    [Fact(Skip = "Requires STA thread — TestableProgressDialog inherits WPF Window.")]
-    public void OnClosing_WhenOperationIsComplete_DoesNotCancelClosing()
-    {
-        // Arrange
-        // Note: This test may fail if WPF resources are not available in test context
-        var dialog = new TestableProgressDialog();
-        dialog.SetComplete();
-        var eventArgs = new CancelEventArgs();
-
-        // Act
-        dialog.InvokeOnClosing(eventArgs);
-
-        // Assert
-        eventArgs.Cancel.Should().BeFalse("the closing should not be canceled when operation is complete");
-    }
-
-    /// <summary>
-    /// Tests OnClosing when operation is not complete and cancellation has not been requested.
-    /// 
-    /// LIMITATION: This test cannot be fully automated because:
-    /// 1. ThemedMessageBoxWindow.Show is a static method that cannot be mocked with NSubstitute
-    /// 2. The actual dialog would be displayed during test execution
-    /// 3. Cannot verify the dialog parameters or control its return value
-    /// 
-    /// To properly test this scenario, the code would need refactoring to inject the message box dependency.
-    /// </summary>
-    [Fact(Skip = "Cannot test due to static method call to ThemedMessageBoxWindow.Show which cannot be mocked")]
-    public void OnClosing_WhenOperationNotCompleteAndNotCanceled_ShowsConfirmationDialog()
-    {
-        // This scenario requires:
-        // 1. Operation not marked as complete (_isComplete = false)
-        // 2. CancellationTokenSource not null and not canceled
-        // 3. Ability to mock ThemedMessageBoxWindow.Show (not possible with NSubstitute)
-
-        // Expected behavior:
-        // - Should show confirmation dialog with localized strings
-        // - If user clicks No: e.Cancel should be true, method returns early
-        // - If user clicks Yes: should call _cancellationTokenSource.Cancel(), e.Cancel remains false
-    }
-
-    /// <summary>
-    /// Tests OnClosing when cancellation has already been requested.
-    /// The confirmation dialog should not be shown, and the window should close normally.
-    /// 
-    /// LIMITATION: Cannot set cancellation state without accessing private fields or triggering actual cancellation.
-    /// </summary>
-    [Fact(Skip = "Cannot test without reflection to access or manipulate _cancellationTokenSource state")]
-    public void OnClosing_WhenCancellationAlreadyRequested_DoesNotShowDialog()
-    {
-        // This scenario requires:
-        // 1. Triggering cancellation on _cancellationTokenSource before calling OnClosing
-        // 2. Cannot access private field without reflection (prohibited)
-
-        // Expected behavior:
-        // - Should not show confirmation dialog
-        // - e.Cancel should remain false
-        // - base.OnClosing should be called
-    }
-
-    /// <summary>
-    /// Tests OnClosing when CancellationTokenSource is null.
-    /// The confirmation dialog should not be shown.
-    /// 
-    /// LIMITATION: Cannot set _cancellationTokenSource to null without reflection.
-    /// </summary>
-    [Fact(Skip = "Cannot test without reflection to set _cancellationTokenSource to null")]
-    public void OnClosing_WhenCancellationTokenSourceIsNull_DoesNotShowDialog()
-    {
-        // This scenario requires:
-        // 1. Setting _cancellationTokenSource to null
-        // 2. Cannot access private field without reflection (prohibited)
-
-        // Expected behavior:
-        // - The condition _cancellationTokenSource?.IsCancellationRequested should short-circuit to null
-        // - Should not show confirmation dialog
-        // - e.Cancel should remain false
-    }
-
-    /// <summary>
-    /// Testable wrapper for ProgressDialog that exposes the protected OnClosing method.
-    /// This is required because OnClosing is a protected override method that cannot be called directly in tests.
-    /// 
-    /// WARNING: This class depends on WPF infrastructure and XAML resources.
-    /// Tests using this class may fail if run in environments without proper WPF context.
-    /// </summary>
-    private class TestableProgressDialog : ProgressDialog
-    {
-        /// <summary>
-        /// Exposes the protected OnClosing method for testing purposes.
-        /// </summary>
-        /// <param name="e">The CancelEventArgs to pass to OnClosing</param>
-        public void InvokeOnClosing(CancelEventArgs e) => OnClosing(e);
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress with percentage of 100 bypasses throttling.
-    /// </summary>
-    [Fact(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    public void UpdateProgress_WithPercentage100_AlwaysUpdates()
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-
-        // Act - Call twice with 100
-        // dialog.UpdateProgress(100);
-        // dialog.UpdateProgress(100);
-
-        // Assert
-        // Should update both times (no throttling at 100%)
-        // Verification would require accessing _lastReportedPercent or verifying UI calls
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress throttles consecutive calls with same percentage.
-    /// </summary>
-    [Fact(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    public void UpdateProgress_WithSamePercentageConsecutively_ThrottlesUpdate()
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-
-        // Act - Call with same value
-        // dialog.UpdateProgress(50);
-        // dialog.UpdateProgress(50);
-
-        // Assert
-        // Second call should be throttled (early return)
-        // Would need to verify Dispatcher.BeginInvoke call count
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress throttles updates when change is less than 1%.
-    /// </summary>
-    [Theory(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    [InlineData(50, 50)]
-    [InlineData(45, 45)]
-    public void UpdateProgress_WithChangeLessThanOnePercent_ThrottlesUpdate(int _, int _1)
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-
-        // Act
-        // dialog.UpdateProgress(first);
-        // dialog.UpdateProgress(second);
-
-        // Assert
-        // Second call should be throttled
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress updates when change is at least 1%.
-    /// </summary>
-    [Theory(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    [InlineData(50, 51)]
-    [InlineData(25, 26)]
-    [InlineData(0, 1)]
-    public void UpdateProgress_WithChangeAtLeastOnePercent_UpdatesProgress(int _, int _1)
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-
-        // Act
-        // dialog.UpdateProgress(first);
-        // dialog.UpdateProgress(second);
-
-        // Assert
-        // Both calls should update
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress clamps negative values to 0.
-    /// </summary>
-    [Theory(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    [InlineData(int.MinValue)]
-    [InlineData(-1)]
-    [InlineData(-100)]
-    public void UpdateProgress_WithNegativePercentage_ClampsToZero(int _)
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-
-        // Act
-        // dialog.UpdateProgress(percentage);
-
-        // Assert
-        // DeterminateProgressBar.Value should be clamped to 0
-        // Would verify via dialog.DeterminateProgressBar.Value
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress clamps values exceeding 100 to 100.
-    /// </summary>
-    [Theory(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    [InlineData(101)]
-    [InlineData(200)]
-    [InlineData(int.MaxValue)]
-    public void UpdateProgress_WithPercentageExceeding100_ClampsTo100(int _)
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-
-        // Act
-        // dialog.UpdateProgress(percentage);
-
-        // Assert
-        // DeterminateProgressBar.Value should be clamped to 100
-        // Would verify via dialog.DeterminateProgressBar.Value
-    }
-
-    /// <summary>
-    /// Tests that first call to UpdateProgress always updates (from initial -1).
-    /// </summary>
-    [Fact(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    public void UpdateProgress_FirstCall_AlwaysUpdates()
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-        // Initial _lastReportedPercent is -1
-
-        // Act
-        // dialog.UpdateProgress(0);
-
-        // Assert
-        // Should update since Math.Abs(0 - (-1)) = 1, which is >= 1
-    }
-
-    /// <summary>
-    /// Tests boundary transition from 99 to 100 percent.
-    /// </summary>
-    [Fact(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    public void UpdateProgress_TransitionFrom99To100_UpdatesBoth()
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-
-        // Act
-        // dialog.UpdateProgress(99);
-        // dialog.UpdateProgress(100);
-
-        // Assert
-        // Both should update: 99 is >= 1% change from -1, and 100 bypasses throttling
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress with extreme int values does not throw.
-    /// </summary>
-    [Theory(Skip = "Requires WPF UI thread. Refactor to MVVM pattern for unit testability.")]
-    [InlineData(int.MinValue)]
-    [InlineData(int.MaxValue)]
-    public void UpdateProgress_WithExtremeIntValues_DoesNotThrow(int _)
-    {
-        // Arrange
-        // var dialog = new ProgressDialog();
-
-        // Act
-        // var exception = Record.Exception(() => dialog.UpdateProgress(percentage));
-
-        // Assert
-        // exception.Should().BeNull();
-        // Math.Clamp should handle extreme values safely
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress does not throw exceptions with valid byte values.
-    /// Note: This test cannot verify UI updates due to WPF Dispatcher dependencies.
-    /// Proper testing would require:
-    /// 1. Running on a WPF UI thread with an active Dispatcher
-    /// 2. Integration tests with actual WPF infrastructure
-    /// 3. Refactoring to inject IDispatcher abstraction for better testability
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WithValidBytes_DoesNotThrow()
-    {
-        // Arrange
-        // Cannot instantiate ProgressDialog without WPF Dispatcher context
-        // ProgressDialog would need to be refactored to accept IDispatcher via DI
-        // or this would need to be an integration test with [WpfFact] attribute
-
-        // var sut = new ProgressDialog();
-        // long bytesDownloaded = 500;
-        // long totalBytes = 1000;
-
-        // Act
-        // Action act = () => sut.UpdateProgress(bytesDownloaded, totalBytes);
-
-        // Assert
-        // act.Should().NotThrow();
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress handles zero total bytes without throwing.
-    /// Input: bytesDownloaded = 100, totalBytes = 0
-    /// Expected: Should update UI with formatted bytes only (no percentage).
-    /// Note: Cannot verify actual behavior without WPF Dispatcher.
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WithZeroTotalBytes_DoesNotThrow()
-    {
-        // Arrange
-        // var sut = new ProgressDialog();
-        // long bytesDownloaded = 100;
-        // long totalBytes = 0;
-
-        // Act
-        // Action act = () => sut.UpdateProgress(bytesDownloaded, totalBytes);
-
-        // Assert
-        // act.Should().NotThrow();
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress handles negative total bytes.
-    /// Input: bytesDownloaded = 500, totalBytes = -1
-    /// Expected: Should handle gracefully (negative totalBytes means no percentage calculation).
-    /// Note: Cannot verify actual behavior without WPF Dispatcher.
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WithNegativeTotalBytes_DoesNotThrow()
-    {
-        // Arrange
-        // var sut = new ProgressDialog();
-        // long bytesDownloaded = 500;
-        // long totalBytes = -1;
-
-        // Act
-        // Action act = () => sut.UpdateProgress(bytesDownloaded, totalBytes);
-
-        // Assert
-        // act.Should().NotThrow();
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress handles maximum long values.
-    /// Input: bytesDownloaded = long.MaxValue, totalBytes = long.MaxValue
-    /// Expected: Should calculate 100% progress without overflow.
-    /// Note: Cannot verify actual behavior without WPF Dispatcher.
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WithMaxLongValues_DoesNotThrow()
-    {
-        // Arrange
-        // var sut = new ProgressDialog();
-        // long bytesDownloaded = long.MaxValue;
-        // long totalBytes = long.MaxValue;
-
-        // Act
-        // Action act = () => sut.UpdateProgress(bytesDownloaded, totalBytes);
-
-        // Assert
-        // act.Should().NotThrow();
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress handles bytes downloaded exceeding total bytes.
-    /// Input: bytesDownloaded = 2000, totalBytes = 1000
-    /// Expected: Should handle gracefully, percentage would be over 100%.
-    /// Note: Cannot verify actual behavior without WPF Dispatcher.
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WithBytesDownloadedExceedingTotal_DoesNotThrow()
-    {
-        // Arrange
-        // var sut = new ProgressDialog();
-        // long bytesDownloaded = 2000;
-        // long totalBytes = 1000;
-
-        // Act
-        // Action act = () => sut.UpdateProgress(bytesDownloaded, totalBytes);
-
-        // Assert
-        // act.Should().NotThrow();
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress handles both parameters as zero.
-    /// Input: bytesDownloaded = 0, totalBytes = 0
-    /// Expected: Should display "0 B" with no percentage.
-    /// Note: Cannot verify actual behavior without WPF Dispatcher.
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WithBothParametersZero_DoesNotThrow()
-    {
-        // Arrange
-        // var sut = new ProgressDialog();
-        // long bytesDownloaded = 0;
-        // long totalBytes = 0;
-
-        // Act
-        // Action act = () => sut.UpdateProgress(bytesDownloaded, totalBytes);
-
-        // Assert
-        // act.Should().NotThrow();
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress respects throttling when called rapidly.
-    /// Input: Multiple rapid calls with bytesDownloaded less than totalBytes
-    /// Expected: Should skip UI updates if called within 100ms interval.
-    /// Note: Cannot verify throttling behavior without WPF Dispatcher and time control.
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WithRapidCalls_RespectsThrottling()
-    {
-        // Arrange
-        // var sut = new ProgressDialog();
-        // long bytesDownloaded = 500;
-        // long totalBytes = 1000;
-
-        // Act
-        // First call should update
-        // sut.UpdateProgress(bytesDownloaded, totalBytes);
-
-        // Second call within 100ms should be throttled
-        // sut.UpdateProgress(bytesDownloaded + 50, totalBytes);
-
-        // Assert
-        // Would need to verify Dispatcher.BeginInvoke was called only once
-        // This requires mocking Dispatcher which is not possible with current design
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress allows update when download is complete.
-    /// Input: bytesDownloaded = totalBytes (download complete)
-    /// Expected: Should bypass throttling and update UI immediately.
-    /// Note: Cannot verify actual behavior without WPF Dispatcher.
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WhenDownloadComplete_BypassesThrottling()
-    {
-        // Arrange
-        // var sut = new ProgressDialog();
-        // long totalBytes = 1000;
-
-        // Act
-        // sut.UpdateProgress(totalBytes, totalBytes);
-
-        // Assert
-        // Should update UI showing 100% complete
-        // Cannot verify without actual Dispatcher
-    }
-
-    /// <summary>
-    /// Tests that UpdateProgress handles minimum long value.
-    /// Input: bytesDownloaded = long.MinValue, totalBytes = long.MaxValue
-    /// Expected: Should handle negative bytes (edge case, though semantically invalid).
-    /// Note: Cannot verify actual behavior without WPF Dispatcher.
-    /// </summary>
-    [Fact(Skip = "WPF Window class cannot be properly unit tested without actual Dispatcher. Requires integration test or refactoring for testability.")]
-    public void UpdateProgress_WithMinimumLongValue_DoesNotThrow()
-    {
-        // Arrange
-        // var sut = new ProgressDialog();
-        // long bytesDownloaded = long.MinValue;
-        // long totalBytes = long.MaxValue;
-
-        // Act
-        // Action act = () => sut.UpdateProgress(bytesDownloaded, totalBytes);
-
-        // Assert
-        // act.Should().NotThrow();
-    }
-
-    /// <summary>
-    /// Tests that setting Subtitle to a normal text value sets the text and makes it visible.
+    /// Tests that Setting Subtitle to a normal text value sets the text and makes it visible.
     /// Input: Non-empty, non-whitespace string.
     /// Expected: SubtitleText.Text is set to the value and Visibility is Visible.
     /// </summary>
-    [Fact(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaFact]
     public void Subtitle_SetWithNormalText_SetsTextAndMakesVisible()
     {
         // Arrange
@@ -1021,7 +457,7 @@ public partial class ProgressDialogTests
     /// Input: null string.
     /// Expected: SubtitleText.Text is set to null and Visibility is Collapsed.
     /// </summary>
-    [Fact(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaFact]
     public void Subtitle_SetWithNull_SetsTextAndCollapses()
     {
         // Arrange
@@ -1031,7 +467,7 @@ public partial class ProgressDialogTests
         dialog.Subtitle = null!;
 
         // Assert
-        dialog.Subtitle.Should().BeNull();
+        dialog.Subtitle.Should().Be(string.Empty, "null is coerced to empty string by WPF UI controls");
     }
 
     /// <summary>
@@ -1039,7 +475,7 @@ public partial class ProgressDialogTests
     /// Input: Empty string.
     /// Expected: SubtitleText.Text is set to empty and Visibility is Collapsed.
     /// </summary>
-    [Fact(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaFact]
     public void Subtitle_SetWithEmptyString_SetsTextAndCollapses()
     {
         // Arrange
@@ -1057,7 +493,7 @@ public partial class ProgressDialogTests
     /// Input: Various whitespace-only strings (spaces, tabs, newlines).
     /// Expected: SubtitleText.Text is set to the whitespace value and Visibility is Collapsed.
     /// </summary>
-    [Theory(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaTheory]
     [InlineData(" ")]
     [InlineData("  ")]
     [InlineData("\t")]
@@ -1082,7 +518,7 @@ public partial class ProgressDialogTests
     /// Input: Very long string (10000 characters).
     /// Expected: SubtitleText.Text is set to the long string and Visibility is Visible.
     /// </summary>
-    [Fact(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaFact]
     public void Subtitle_SetWithVeryLongString_SetsTextAndMakesVisible()
     {
         // Arrange
@@ -1101,7 +537,7 @@ public partial class ProgressDialogTests
     /// Input: String with Unicode and special characters.
     /// Expected: SubtitleText.Text is set to the special string and Visibility is Visible.
     /// </summary>
-    [Theory(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaTheory]
     [InlineData("Hello 世界")]
     [InlineData("Test\u0000Control")]
     [InlineData("Emoji 😀🎉")]
@@ -1124,7 +560,7 @@ public partial class ProgressDialogTests
     /// Input: Set a value then get it.
     /// Expected: Getter returns the same value that was set.
     /// </summary>
-    [Fact(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaFact]
     public void Subtitle_Get_ReturnsCurrentTextValue()
     {
         // Arrange
@@ -1144,7 +580,7 @@ public partial class ProgressDialogTests
     /// Input: Multiple sequential sets with different values.
     /// Expected: Each set updates the text correctly.
     /// </summary>
-    [Fact(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaFact]
     public void Subtitle_SetMultipleTimes_UpdatesCorrectly()
     {
         // Arrange
@@ -1160,7 +596,7 @@ public partial class ProgressDialogTests
 
         // Act & Assert - Set to null
         dialog.Subtitle = null!;
-        dialog.Subtitle.Should().BeNull();
+        dialog.Subtitle.Should().Be(string.Empty, "null is coerced to empty string by WPF UI controls");
 
         // Act & Assert - Set to text again
         dialog.Subtitle = "Last";
@@ -1172,7 +608,7 @@ public partial class ProgressDialogTests
     /// Input: String containing only tab characters.
     /// Expected: SubtitleText.Text is set and Visibility is Collapsed.
     /// </summary>
-    [Fact(Skip = "Requires WPF STAThread environment and XAML initialization. Enable when WPF test infrastructure is available.")]
+    [StaFact]
     public void Subtitle_SetWithOnlyTabs_SetsTextAndCollapses()
     {
         // Arrange
@@ -1198,19 +634,22 @@ public partial class ProgressDialogTests
     /// - ProgressText should be "100%"
     /// - IsIndeterminate should be false
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState()
     {
-        // This test cannot be executed without:
-        // 1. WPF Application context
-        // 2. STA thread with Dispatcher
-        // 3. XAML resources loaded via InitializeComponent()
-        // 4. UI controls initialized (TitleText, MessageText, CancelButton, CloseButton, etc.)
-        //
-        // To test this properly, consider:
-        // - Using integration tests with WPF test framework
-        // - Refactoring to use MVVM pattern with testable ViewModel
-        // - Extracting business logic to separate testable class
+        var dialog = new ProgressDialog();
+        dialog.IsIndeterminate = true;
+
+        dialog.MarkComplete(success: true);
+        DrainDispatcherQueue();
+
+        dialog.Title.Should().Be("Installation Complete");
+        dialog.Message.Should().Be("The dependency was installed successfully.");
+        GetButton(dialog, "CancelButton").Visibility.Should().Be(Visibility.Collapsed);
+        GetButton(dialog, "CloseButton").Visibility.Should().Be(Visibility.Visible);
+        GetProgressBar(dialog, "DeterminateProgressBar").Value.Should().Be(100);
+        GetTextBlock(dialog, "ProgressText").Text.Should().Be("100%");
+        dialog.IsIndeterminate.Should().BeFalse();
     }
 
     /// <summary>
@@ -1219,11 +658,16 @@ public partial class ProgressDialogTests
     /// - MessageText should be set to the provided custom message
     /// - All other success state updates should occur
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessTrueWithCustomMessage_UsesCustomMessage()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+        const string customMessage = "Custom success message";
+
+        dialog.MarkComplete(success: true, customMessage);
+        DrainDispatcherQueue();
+
+        dialog.Message.Should().Be(customMessage);
     }
 
     /// <summary>
@@ -1232,11 +676,15 @@ public partial class ProgressDialogTests
     /// - MessageText should be set to default success message
     /// - string.IsNullOrWhiteSpace(null) returns true, so default is used
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessTrueWithNullMessage_UsesDefaultMessage()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+
+        dialog.MarkComplete(success: true, message: null!);
+        DrainDispatcherQueue();
+
+        dialog.Message.Should().Be("The dependency was installed successfully.");
     }
 
     /// <summary>
@@ -1245,11 +693,15 @@ public partial class ProgressDialogTests
     /// - MessageText should be set to default success message
     /// - string.IsNullOrWhiteSpace("") returns true, so default is used
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessTrueWithEmptyMessage_UsesDefaultMessage()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+
+        dialog.MarkComplete(success: true, message: string.Empty);
+        DrainDispatcherQueue();
+
+        dialog.Message.Should().Be("The dependency was installed successfully.");
     }
 
     /// <summary>
@@ -1258,11 +710,15 @@ public partial class ProgressDialogTests
     /// - MessageText should be set to default success message
     /// - string.IsNullOrWhiteSpace("   ") returns true, so default is used
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessTrueWithWhitespaceMessage_UsesDefaultMessage()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+
+        dialog.MarkComplete(success: true, message: "   ");
+        DrainDispatcherQueue();
+
+        dialog.Message.Should().Be("The dependency was installed successfully.");
     }
 
     /// <summary>
@@ -1276,11 +732,23 @@ public partial class ProgressDialogTests
     /// - IsIndeterminate should be false
     /// - Progress bar should NOT be set to 100%
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessFalseWithDefaultMessage_SetsFailureState()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+        dialog.UpdateProgress(42);
+        dialog.IsIndeterminate = true;
+        DrainDispatcherQueue();
+
+        dialog.MarkComplete(success: false);
+        DrainDispatcherQueue();
+
+        dialog.Title.Should().Be("Installation Failed");
+        dialog.Message.Should().Be("An error occurred during installation.");
+        GetButton(dialog, "CancelButton").Visibility.Should().Be(Visibility.Collapsed);
+        GetButton(dialog, "CloseButton").Visibility.Should().Be(Visibility.Visible);
+        GetTextBlock(dialog, "ProgressText").Text.Should().NotBe("100%");
+        dialog.IsIndeterminate.Should().BeFalse();
     }
 
     /// <summary>
@@ -1289,11 +757,16 @@ public partial class ProgressDialogTests
     /// - MessageText should be set to the provided custom message
     /// - All other failure state updates should occur
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessFalseWithCustomMessage_UsesCustomMessage()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+        const string customMessage = "Custom error message";
+
+        dialog.MarkComplete(success: false, customMessage);
+        DrainDispatcherQueue();
+
+        dialog.Message.Should().Be(customMessage);
     }
 
     /// <summary>
@@ -1302,11 +775,15 @@ public partial class ProgressDialogTests
     /// - MessageText should be set to default failure message
     /// - string.IsNullOrWhiteSpace(null) returns true, so default is used
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessFalseWithNullMessage_UsesDefaultMessage()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+
+        dialog.MarkComplete(success: false, message: null!);
+        DrainDispatcherQueue();
+
+        dialog.Message.Should().Be("An error occurred during installation.");
     }
 
     /// <summary>
@@ -1315,11 +792,15 @@ public partial class ProgressDialogTests
     /// - MessageText should be set to default failure message
     /// - string.IsNullOrWhiteSpace("") returns true, so default is used
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessFalseWithEmptyMessage_UsesDefaultMessage()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+
+        dialog.MarkComplete(success: false, message: string.Empty);
+        DrainDispatcherQueue();
+
+        dialog.Message.Should().Be("An error occurred during installation.");
     }
 
     /// <summary>
@@ -1328,11 +809,15 @@ public partial class ProgressDialogTests
     /// - MessageText should be set to default failure message
     /// - string.IsNullOrWhiteSpace("   ") returns true, so default is used
     /// </summary>
-    [Fact(Skip = "ProgressDialog is a WPF Window requiring WPF infrastructure (Dispatcher, STA thread, XAML). This test requires integration testing with WPF test host or refactoring to extract testable logic.")]
+    [StaFact]
     public void MarkComplete_SuccessFalseWithWhitespaceMessage_UsesDefaultMessage()
     {
-        // This test cannot be executed without WPF infrastructure.
-        // See MarkComplete_SuccessTrueWithDefaultMessage_SetsSuccessState for details.
+        var dialog = new ProgressDialog();
+
+        dialog.MarkComplete(success: false, message: "   ");
+        DrainDispatcherQueue();
+
+        dialog.Message.Should().Be("An error occurred during installation.");
     }
 
     /// <summary>
@@ -1350,7 +835,7 @@ public partial class ProgressDialogTests
     /// To run WPF tests properly, consider using the Xunit.StaFact package or
     /// configuring your test runner to use STA threading for WPF components.
     /// </remarks>
-    [Fact(Skip = "Requires STA thread — ProgressDialog is a WPF Window.")]
+    [StaFact]
     public void Constructor_WhenCalled_CreatesInstance()
     {
         // Arrange & Act
@@ -1373,7 +858,7 @@ public partial class ProgressDialogTests
     /// Note: This test requires WPF infrastructure (STA thread, XAML resources).
     /// See Constructor_WhenCalled_CreatesInstance remarks for WPF testing requirements.
     /// </remarks>
-    [Fact(Skip = "Requires STA thread — ProgressDialog is a WPF Window.")]
+    [StaFact]
     public void Constructor_WhenCalled_InitializesCancellationToken()
     {
         // Arrange & Act
@@ -1393,7 +878,7 @@ public partial class ProgressDialogTests
     /// Note: This test requires WPF infrastructure (STA thread, XAML resources).
     /// See Constructor_WhenCalled_CreatesInstance remarks for WPF testing requirements.
     /// </remarks>
-    [Fact(Skip = "Requires STA thread — ProgressDialog is a WPF Window.")]
+    [StaFact]
     public void Constructor_WhenCalled_CancellationTokenIsConsistent()
     {
         // Arrange & Act
@@ -1405,3 +890,4 @@ public partial class ProgressDialogTests
         token1.Should().Be(token2, "the same token should be returned on multiple accesses");
     }
 }
+

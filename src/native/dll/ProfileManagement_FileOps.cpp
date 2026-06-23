@@ -30,7 +30,7 @@ namespace {
     /// Check if path is a reparse point (junction or symlink)
     /// </summary>
     [[nodiscard]] bool IsReparsePointInternal(const wchar_t* path) noexcept {
-        const DWORD attrs = GetFileAttributesW(path);
+        const auto attrs = GetFileAttributesW(path);
         if (attrs == INVALID_FILE_ATTRIBUTES) {
             return false;
         }
@@ -41,11 +41,11 @@ namespace {
     /// Remove read-only attribute from file
     /// </summary>
     [[nodiscard]] bool RemoveReadOnlyAttribute(const wchar_t* path) noexcept {
-        const DWORD attrs = GetFileAttributesW(path);
+        const auto attrs = GetFileAttributesW(path);
         if (attrs == INVALID_FILE_ATTRIBUTES) {
             return false;
         }
-        
+
         if (attrs & FILE_ATTRIBUTE_READONLY) {
             return SetFileAttributesW(path, attrs & ~FILE_ATTRIBUTE_READONLY) != FALSE;
         }
@@ -58,28 +58,23 @@ namespace {
     [[nodiscard]] bool DeleteFileWithRetry(
         const wchar_t* path,
         bool removeReadOnly,
-        bool markForReboot) noexcept 
+        bool markForReboot) noexcept
     {
         // Try removing read-only first
-        if (removeReadOnly) {
-            if (!RemoveReadOnlyAttribute(path)) {
-                // Continue even if we can't remove read-only; DeleteFileW may still succeed
-            }
+        if (removeReadOnly && !RemoveReadOnlyAttribute(path)) {
+            // Continue even if we can't remove read-only; DeleteFileW may still succeed
         }
-        
+
         // Try to delete
         if (DeleteFileW(path)) {
             return true;
         }
-        
-        const DWORD error = GetLastError();
-        
-        // If file is in use and we should mark for reboot
-        if (markForReboot && 
-            (error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION)) {
+
+        if (const auto error = GetLastError();
+            markForReboot && (error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION)) {
             return MoveFileExW(path, nullptr, MOVEFILE_DELAY_UNTIL_REBOOT) != FALSE;
         }
-        
+
         return false;
     }
     
@@ -106,22 +101,22 @@ namespace {
         int32_t* itemsProcessed) noexcept 
     {
         int32_t failures = 0;
-        
+
         WIN32_FIND_DATAW findData;
         std::wstring searchPath = path + L"\\*";
-        
-        HANDLE hFind = FindFirstFileExW(
+
+        const auto hFind = FindFirstFileExW(
             searchPath.c_str(),
             FindExInfoBasic,
             &findData,
             FindExSearchNameMatch,
             nullptr,
             FIND_FIRST_EX_LARGE_FETCH);
-        
+
         if (hFind == INVALID_HANDLE_VALUE) {
             return (GetLastError() == ERROR_FILE_NOT_FOUND) ? 0 : 1;
         }
-        
+
         do {
             // Skip . and ..
             if (wcscmp(findData.cFileName, L".") == 0 ||
@@ -132,15 +127,14 @@ namespace {
             std::wstring fullPath = path + L"\\" + findData.cFileName;
             
             if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                // Check for reparse point (junction/symlink)
-                if (findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
-                    if (options->HandleJunctionPoints) {
-                        // Delete junction without recursing
-                        if (!DeleteReparsePoint(fullPath.c_str())) {
-                            failures++;
-                        }
+                const bool isReparsePoint = (findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+                if (isReparsePoint && options->HandleJunctionPoints) {
+                    // Delete junction without recursing
+                    if (!DeleteReparsePoint(fullPath.c_str())) {
+                        failures++;
                     }
-                } else {
+                }
+                else if (!isReparsePoint) {
                     // Regular directory - recurse
                     failures += DeleteDirectoryContents(fullPath, options, itemsProcessed);
                     
@@ -156,10 +150,9 @@ namespace {
                 // It's a file
                 if (!DeleteFileWithRetry(fullPath.c_str(),
                                         options->RemoveReadOnly != 0,
-                                        options->MarkForRebootDelete != 0)) {
-                    if (!options->SkipInUseFiles) {
-                        failures++;
-                    }
+                                        options->MarkForRebootDelete != 0) &&
+                    !options->SkipInUseFiles) {
+                    failures++;
                 }
             }
             
@@ -168,7 +161,7 @@ namespace {
             }
             
         } while (FindNextFileW(hFind, &findData));
-        
+
         FindClose(hFind);
         return failures;
     }
@@ -190,11 +183,10 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_DeleteDirectoryRecursive(
     }
     
     // Initialize result
-    memset(result, 0, sizeof(NativeProfileResult));
+    *result = {};
     
     // Check if path exists
-    const DWORD attrs = GetFileAttributesW(path);
-    if (attrs == INVALID_FILE_ATTRIBUTES) {
+    if (const DWORD attrs = GetFileAttributesW(path); attrs == INVALID_FILE_ATTRIBUTES) {
         result->Success = 1;  // Already doesn't exist
         return 1;
     }

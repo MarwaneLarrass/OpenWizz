@@ -26,7 +26,7 @@ public class ProfileSelectionDialogTests
     /// 2. Use dependency injection instead of static methods
     /// 3. Provide a mockable abstraction over COM interop
     /// </summary>
-    [Fact(Skip = "Cannot test static method with COM interop without refactoring for testability")]
+    [StaFact]
     public void ShowDialog_WithDefaultTitle_ReturnsResultFromFileDialog()
     {
         // Arrange
@@ -46,7 +46,7 @@ public class ProfileSelectionDialogTests
     /// or tested in an automated unit test environment without significant refactoring.
     /// Expected behavior: The COM SetTitle method should handle null, but this requires UI interaction to verify.
     /// </summary>
-    [Fact(Skip = "Cannot test static method with COM interop without refactoring for testability")]
+    [StaFact]
     public void ShowDialog_WithNullTitle_HandlesNullGracefully()
     {
         // Arrange
@@ -66,7 +66,7 @@ public class ProfileSelectionDialogTests
     /// or tested in an automated unit test environment without significant refactoring.
     /// Expected behavior: Dialog should show with empty title bar or default system title.
     /// </summary>
-    [Fact(Skip = "Cannot test static method with COM interop without refactoring for testability")]
+    [StaFact]
     public void ShowDialog_WithEmptyTitle_ShowsDialogWithEmptyTitle()
     {
         // Arrange
@@ -86,7 +86,7 @@ public class ProfileSelectionDialogTests
     /// or tested in an automated unit test environment without significant refactoring.
     /// Expected behavior: Dialog should show with whitespace title (may appear blank).
     /// </summary>
-    [Fact(Skip = "Cannot test static method with COM interop without refactoring for testability")]
+    [StaFact]
     public void ShowDialog_WithWhitespaceTitle_ShowsDialogWithWhitespaceTitle()
     {
         // Arrange
@@ -106,7 +106,7 @@ public class ProfileSelectionDialogTests
     /// or tested in an automated unit test environment without significant refactoring.
     /// Expected behavior: Dialog should show with truncated or wrapped title based on Windows dialog behavior.
     /// </summary>
-    [Fact(Skip = "Cannot test static method with COM interop without refactoring for testability")]
+    [StaFact]
     public void ShowDialog_WithVeryLongTitle_HandlesLongStringCorrectly()
     {
         // Arrange
@@ -126,7 +126,7 @@ public class ProfileSelectionDialogTests
     /// or tested in an automated unit test environment without significant refactoring.
     /// Expected behavior: Dialog should show with special characters properly encoded or escaped.
     /// </summary>
-    [Fact(Skip = "Cannot test static method with COM interop without refactoring for testability")]
+    [StaFact]
     public void ShowDialog_WithSpecialCharactersInTitle_HandlesSpecialCharactersCorrectly()
     {
         // Arrange
@@ -146,7 +146,7 @@ public class ProfileSelectionDialogTests
     /// or tested in an automated unit test environment without significant refactoring.
     /// Expected behavior: Dialog should show with the custom title in the title bar.
     /// </summary>
-    [Fact(Skip = "Cannot test static method with COM interop without refactoring for testability")]
+    [StaFact]
     public void ShowDialog_WithCustomTitle_PassesTitleToDialog()
     {
         // Arrange
@@ -160,3 +160,4 @@ public class ProfileSelectionDialogTests
         // Cannot assert - would require actual Windows UI interaction
     }
 }
+

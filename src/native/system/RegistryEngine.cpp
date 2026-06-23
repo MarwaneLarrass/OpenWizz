@@ -20,7 +20,7 @@
 // ============================================================================
 #include "../include/RegistryEngine.hpp"
 #include "../include/Privileges.hpp"
-#include <iostream>
+#include "../include/Logging.hpp"
 #include <filesystem>
 #include <vector>
 #include <algorithm>
@@ -33,16 +33,16 @@ namespace fs = std::filesystem;
 
 namespace MigrationTool {
 
-// ==========================================
-// MOCK LOGGING
-// ==========================================
 void RegistryEngine::LogInfo(const std::wstring& msg) {
-    std::wcout << L"[INFO] [Registry] " << msg << std::endl;
+    OwLog::Info(msg, L"RegistryEngine");
 }
-void RegistryEngine::LogVerbose([[maybe_unused]] const std::wstring& msg) {
+
+void RegistryEngine::LogVerbose(const std::wstring& msg) {
+    OwLog::Debug(msg, L"RegistryEngine");
 }
+
 void RegistryEngine::LogError(const std::wstring& msg) {
-    std::wcerr << L"[ERROR] [Registry] " << msg << std::endl;
+    OwLog::Error(msg, L"RegistryEngine");
 }
 
 // RAII pour HKEY

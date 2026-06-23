@@ -207,6 +207,7 @@ internal static partial class ProfileManagementNative
     public static extern int ProfileMgmt_DeleteProfile(
         [MarshalAs(UnmanagedType.LPWStr)] string username,
         int deleteUserAccount,
+        int forceDelete,
         out NativeProfileResult result);
 
     // =========================================================================
@@ -500,6 +501,24 @@ public static class ProfileManagementApi
     public static (bool Success, string? Error, int ItemsProcessed, int ItemsFailed) DeleteProfile(
         string username,
         bool deleteUserAccount = true)
+        => DeleteProfileComplete(username, deleteUserAccount, forceDelete: true);
+
+    /// <summary>
+    /// Complete profile deletion with optional force mode.
+    /// </summary>
+    public static (bool Success, string? Error, int ItemsProcessed, int ItemsFailed) DeleteProfile(
+        string username,
+        bool deleteUserAccount,
+        bool forceDelete)
+        => DeleteProfileComplete(username, deleteUserAccount, forceDelete);
+
+    /// <summary>
+    /// Complete profile deletion with force cleanup of registry, orphaned folders, and cached traces.
+    /// </summary>
+    public static (bool Success, string? Error, int ItemsProcessed, int ItemsFailed) DeleteProfileComplete(
+        string username,
+        bool deleteUserAccount,
+        bool forceDelete)
     {
         if (!IsAvailable)
             return (false, "Native API not available", 0, 0);
@@ -512,6 +531,7 @@ public static class ProfileManagementApi
             int result = ProfileManagementNative.ProfileMgmt_DeleteProfile(
                 username,
                 deleteUserAccount ? 1 : 0,
+                forceDelete ? 1 : 0,
                 out NativeProfileResult nativeResult);
 
             return (

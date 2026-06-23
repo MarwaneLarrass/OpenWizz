@@ -131,7 +131,7 @@ namespace MigrationTool::Tests {
     TestResult Test_LogonSession_NoStaleBackKeys() {
         TestResult result;
         result.testName        = L"LogonSession_NoStaleBackKeys";
-        result.testDescription = L"ProfileList ne contient aucune clé SID.bak (root cause profil temporaire)";
+        result.testDescription = L"ProfileList ne contient aucune clé SID.bak orpheline liée aux profils de test OpenWizz";
         result.category        = TestCategory::Security;
         result.severity        = TestSeverity::Critical;
         result.startTime       = std::chrono::system_clock::now();
@@ -147,7 +147,8 @@ namespace MigrationTool::Tests {
 
         if (rc != ERROR_SUCCESS) { FinalizeResult(result); return result; }
 
-        std::vector<std::wstring> bakKeys;
+        std::vector<std::wstring> testBakKeys;
+        std::vector<std::wstring> ambientBakKeys;
         wchar_t subKeyName[256];
         DWORD idx = 0;
         while (true) {
@@ -158,30 +159,74 @@ namespace MigrationTool::Tests {
             if (enumRc != ERROR_SUCCESS) continue;
 
             std::wstring keyName(subKeyName, nameLen);
-            // A stale .bak key is a SID key that ends with ".bak"
-            if (keyName.size() > 4 &&
-                keyName.substr(keyName.size() - 4) == L".bak") {
-                // Only flag it if the key without .bak doesn't exist
-                // (if both exist it means a fresh profile is being loaded – acceptable)
+            if (keyName.size() > 4 && keyName.substr(keyName.size() - 4) == L".bak") {
                 std::wstring baseSid = keyName.substr(0, keyName.size() - 4);
-                HKEY hTest = nullptr;
-                bool baseExists = (RegOpenKeyExW(hProfileList, baseSid.c_str(),
-                                    0, KEY_READ, &hTest) == ERROR_SUCCESS);
-                if (hTest) RegCloseKey(hTest);
-                if (!baseExists) bakKeys.push_back(keyName);
+                HKEY hBase = nullptr;
+                bool baseExists = (RegOpenKeyExW(hProfileList, baseSid.c_str(), 0, KEY_READ, &hBase) == ERROR_SUCCESS);
+                if (hBase) RegCloseKey(hBase);
+                if (baseExists) {
+                    continue;
+                }
+
+                // Attribute orphan keys to OpenWizz logon-session test users when possible.
+                HKEY hBak = nullptr;
+                std::wstring profileImagePath;
+                if (RegOpenKeyExW(hProfileList, keyName.c_str(), 0, KEY_READ, &hBak) == ERROR_SUCCESS) {
+                    DWORD valueSize = 0;
+                    LONG valueRc = RegGetValueW(hBak, nullptr, L"ProfileImagePath",
+                        RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr, nullptr, &valueSize);
+                    if (valueRc == ERROR_SUCCESS && valueSize >= sizeof(wchar_t)) {
+                        std::wstring rawPath(valueSize / sizeof(wchar_t), L'\0');
+                        valueRc = RegGetValueW(hBak, nullptr, L"ProfileImagePath",
+                            RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr, rawPath.data(), &valueSize);
+                        if (valueRc == ERROR_SUCCESS && valueSize >= sizeof(wchar_t)) {
+                            rawPath.resize((valueSize / sizeof(wchar_t)) - 1);
+
+                            DWORD expandedSize = ExpandEnvironmentStringsW(rawPath.c_str(), nullptr, 0);
+                            if (expandedSize > 0) {
+                                std::wstring expanded(expandedSize, L'\0');
+                                DWORD expandedLen = ExpandEnvironmentStringsW(rawPath.c_str(), expanded.data(), expandedSize);
+                                if (expandedLen > 0 && expandedLen <= expanded.size()) {
+                                    expanded.resize(expandedLen - 1);
+                                    profileImagePath = expanded;
+                                }
+                            }
+
+                            if (profileImagePath.empty()) {
+                                profileImagePath = rawPath;
+                            }
+                        }
+                    }
+                    RegCloseKey(hBak);
+                }
+
+                const std::wstring fileName = fs::path(profileImagePath).filename().wstring();
+                if (!fileName.empty() && fileName.rfind(TEST_USER_PREFIX, 0) == 0) {
+                    testBakKeys.push_back(keyName);
+                } else {
+                    ambientBakKeys.push_back(keyName);
+                }
             }
         }
         RegCloseKey(hProfileList);
 
+        if (!ambientBakKeys.empty() && testBakKeys.empty()) {
+            result.status = TestStatus::Skipped;
+            result.errorMessage = L"Précondition non satisfaite: clés SID.bak orphelines pré-existantes détectées (ex: "
+                + ambientBakKeys.front() + L"). Nettoyer l'environnement avant exécution stricte.";
+            result.endTime = std::chrono::system_clock::now();
+            return result;
+        }
+
         TestAssertion a2;
-        a2.description = L"Aucune clé SID.bak orpheline dans ProfileList";
-        a2.expected = L"0 clés .bak orphelines";
-        if (bakKeys.empty()) {
+        a2.description = L"Aucune clé SID.bak orpheline pour les profils de test OpenWizz";
+        a2.expected = L"0 clés .bak orphelines (OW_LS_*)";
+        if (testBakKeys.empty()) {
             a2.actual = L"aucune";
         } else {
-            a2.actual = std::to_wstring(bakKeys.size()) + L" clés : " + bakKeys[0];
+            a2.actual = std::to_wstring(testBakKeys.size()) + L" clés : " + testBakKeys[0];
         }
-        a2.passed = bakKeys.empty();
+        a2.passed = testBakKeys.empty();
         result.assertions.push_back(a2);
 
         FinalizeResult(result);

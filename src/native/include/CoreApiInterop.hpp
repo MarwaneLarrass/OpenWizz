@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // CoreApiInterop.hpp - Native interop layer
 // OpenWizz Profile Migration Tool
 //
@@ -26,30 +26,32 @@
 
 namespace MigrationTool {
 
+    using CoreApiHandle = CoreApi;
+
     // Factory functions
-    __declspec(dllexport) void* __stdcall CoreApi_Create();
-    __declspec(dllexport) void __stdcall CoreApi_Delete(void* pApi);
+    __declspec(dllexport) CoreApiHandle* __stdcall CoreApi_Create();
+    __declspec(dllexport) void __stdcall CoreApi_Delete(CoreApiHandle* pApi);
 
     // Lifecycle
-    __declspec(dllexport) bool __stdcall CoreApi_Initialize(void* pApi);
-    __declspec(dllexport) void __stdcall CoreApi_Shutdown(void* pApi);
+    __declspec(dllexport) bool __stdcall CoreApi_Initialize(CoreApiHandle* pApi);
+    __declspec(dllexport) void __stdcall CoreApi_Shutdown(CoreApiHandle* pApi);
 
     // Profile operations
     __declspec(dllexport) int __stdcall CoreApi_ScanProfiles(
-        void* pApi,
+        CoreApiHandle* pApi,
         UserProfile* profiles,
         int maxCount
     );
 
     // Export/Import operations (using C++ linkage due to C++ return type)
     __declspec(dllexport) OwResult __stdcall CoreApi_StartExport(
-        void* pApi,
+        CoreApiHandle* pApi,
         const wchar_t* username,
         const wchar_t* destinationPath
     );
 
     __declspec(dllexport) OwResult __stdcall CoreApi_StartImport(
-        void* pApi,
+        CoreApiHandle* pApi,
         const wchar_t* archivePath,
         const wchar_t* destinationUser
     );

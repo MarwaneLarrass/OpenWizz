@@ -260,10 +260,20 @@ public partial class MainWindow
     private async Task DeleteMultipleProfilesAsync()
     {
         var count = _selectedProfiles.Count;
-        var totalSize = FormatSize(_selectedProfiles.Sum(p => p.ProfileSize));
-        var usernames = string.Join(", ", [.. _selectedProfiles.Select(p => p.Username)]);
+        if (!ConfirmDeleteMultipleProfiles(count))
+        {
+            return;
+        }
 
-        // First confirmation - warning about what will be deleted
+        var profilesToDelete = _selectedProfiles.ToList();
+        var (successCount, failCount) = await DeleteSelectedProfilesAsync(profilesToDelete);
+
+        ShowBatchDeletionResult(successCount, failCount);
+        await RefreshProfilesAsync();
+    }
+
+    private bool ConfirmDeleteMultipleProfiles(int count)
+    {
         var firstConfirmResult = ThemedMessageBoxWindow.Show(
             L("Profiles.Profiles_DeleteConfirmMultiple", count),
             L("Profiles.Profiles_DeleteProfile"),
@@ -274,10 +284,9 @@ public partial class MainWindow
         if (firstConfirmResult != MessageBoxResult.Yes)
         {
             SetStatus(L("Shared.Operation_Cancelled"), false);
-            return;
+            return false;
         }
 
-        // Second confirmation - extra warning for multiple profiles
         var secondConfirmResult = ThemedMessageBoxWindow.Show(
             L("Profiles.Profiles_DeleteMultipleConfirm2", count),
             L("Profiles.Profiles_DeleteProfileFinal"),
@@ -288,66 +297,81 @@ public partial class MainWindow
         if (secondConfirmResult != MessageBoxResult.Yes)
         {
             SetStatus(L("Shared.Operation_Cancelled"), false);
-            return;
+            return false;
         }
 
-        // Delete all selected profiles
-        int successCount = 0;
-        int failCount = 0;
-        var profilesToDelete = _selectedProfiles.ToList(); // Copy to avoid modification during iteration
+        return true;
+    }
+
+    private async Task<(int successCount, int failCount)> DeleteSelectedProfilesAsync(List<UserProfile> profilesToDelete)
+    {
+        var successCount = 0;
+        var failCount = 0;
 
         foreach (var profile in profilesToDelete)
         {
-            try
+            if (await DeleteSingleProfileCoreAsync(profile))
             {
-                SetStatus(L("Profiles.Profiles_DeletingProfile", profile.Username), true);
-                LogInfo($"Deletion started: {profile.Username}");
-
-                var result = await Task.Run(() => _coreApi?.DeleteProfile(profile.Username));
-
-                if (result?.Success == true)
-                {
-                    successCount++;
-                    LogSuccess($"Deletion completed: {profile.Username}");
-                }
-                else
-                {
-                    failCount++;
-                    var reason = result?.ErrorMessage ?? L("Shared.Status_Unknown");
-                    LogError($"Deletion failed: {profile.Username} — {reason}");
-                    System.Diagnostics.Debug.WriteLine($"Failed to delete {profile.Username}: {result?.ErrorMessage}");
-                }
+                successCount++;
             }
-            catch (Exception ex)
+            else
             {
                 failCount++;
-                LogError($"Deletion exception: {profile.Username} — {ex.Message}");
-                System.Diagnostics.Debug.WriteLine($"Error deleting {profile.Username}: {ex.Message}");
             }
         }
 
-        // Show result
+        return (successCount, failCount);
+    }
+
+    private async Task<bool> DeleteSingleProfileCoreAsync(UserProfile profile)
+    {
+        try
+        {
+            SetStatus(L("Profiles.Profiles_DeletingProfile", profile.Username), true);
+            LogInfo($"Deletion started: {profile.Username}");
+
+            var result = await Task.Run(() => _coreApi?.DeleteProfile(profile.Username));
+
+            if (result?.Success == true)
+            {
+                LogSuccess($"Deletion completed: {profile.Username}");
+                return true;
+            }
+
+            var reason = result?.ErrorMessage ?? L("Shared.Status_Unknown");
+            LogError($"Deletion failed: {profile.Username} — {reason}");
+            System.Diagnostics.Debug.WriteLine($"Failed to delete {profile.Username}: {result?.ErrorMessage}");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            LogError($"Deletion exception: {profile.Username} — {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"Error deleting {profile.Username}: {ex.Message}");
+            return false;
+        }
+    }
+
+    private void ShowBatchDeletionResult(int successCount, int failCount)
+    {
         if (failCount == 0)
         {
             ShowSuccess(L("Profiles.Profiles_DeleteComplete", successCount));
             SetStatus(L("Profiles.Profiles_DeleteComplete", successCount), false);
             LogSuccess($"Batch deletion complete: {successCount} profile(s) deleted");
+            return;
         }
-        else if (successCount > 0)
+
+        if (successCount > 0)
         {
             ShowWarning(L("Profiles.Profiles_DeletePartial", successCount, failCount));
             SetStatus(L("Profiles.Profiles_DeletePartial", successCount, failCount), false, true);
             LogWarning($"Batch deletion partial: {successCount} succeeded, {failCount} failed");
-        }
-        else
-        {
-            ShowError(L("Profiles.Profiles_DeleteFailed", failCount, ""));
-            SetStatus(L("Profiles.Profiles_DeleteFailed", failCount, ""), false, true);
-            LogError($"Batch deletion failed: {failCount} profile(s) failed");
+            return;
         }
 
-        // Refresh the profile list
-        await RefreshProfilesAsync();
+        ShowError(L("Profiles.Profiles_DeleteFailed", failCount, ""));
+        SetStatus(L("Profiles.Profiles_DeleteFailed", failCount, ""), false, true);
+        LogError($"Batch deletion failed: {failCount} profile(s) failed");
     }
 
     private async Task DeleteSingleProfileAsync(string username)
@@ -357,32 +381,41 @@ public partial class MainWindow
             SetStatus(L("Profiles.Profiles_DeletingProfile", username), true);
             LogInfo($"Deletion started: {username}");
 
-            // Delete the profile using CoreApi
-            var result = await Task.Run(() => _coreApi?.DeleteProfile(username));
-
-            if (result?.Success == true)
-            {
-                ShowSuccess(L("Profiles.Profiles_DeleteSuccess", username));
-                SetStatus(L("Profiles.Profiles_DeleteSuccess", username), false);
-                LogSuccess($"Deletion completed: {username}");
-
-                // Refresh the profile list
-                await RefreshProfilesAsync();
-            }
-            else
-            {
-                var errorMsg = result?.ErrorMessage ?? L("Shared.Status_Unknown");
-                ShowError(L(StringConstants.ProfilesDeleteFailed, username, errorMsg));
-                SetStatus(L(StringConstants.ProfilesDeleteFailed, username, errorMsg), false, true);
-                LogError($"Deletion failed: {username} — {errorMsg}");
-            }
+            var result = await DeleteProfileAsync(username);
+            HandleDeleteProfileResult(username, result);
         }
         catch (Exception ex)
         {
-            ShowError(L(StringConstants.ProfilesDeleteFailed, username, ex.Message));
-            SetStatus(L(StringConstants.ProfilesDeleteFailed, username, ex.Message), false, true);
-            LogError($"Deletion exception: {username} — {ex.Message}");
+            HandleDeleteProfileException(username, ex);
         }
+    }
+
+    private Task<OperationResult?> DeleteProfileAsync(string username)
+    {
+        return Task.Run(() => _coreApi?.DeleteProfile(username));
+    }
+
+    private void HandleDeleteProfileResult(string username, OperationResult? result)
+    {
+        if (result?.Success == true)
+        {
+            ShowSuccess(L("Profiles.Profiles_DeleteSuccess", username));
+            SetStatus(L("Profiles.Profiles_DeleteSuccess", username), false);
+            LogSuccess($"Deletion completed: {username}");
+            return;
+        }
+
+        var errorMsg = result?.ErrorMessage ?? L("Shared.Status_Unknown");
+        ShowError(L(StringConstants.ProfilesDeleteFailed, username, errorMsg));
+        SetStatus(L(StringConstants.ProfilesDeleteFailed, username, errorMsg), false, true);
+        LogError($"Deletion failed: {username} — {errorMsg}");
+    }
+
+    private void HandleDeleteProfileException(string username, Exception ex)
+    {
+        ShowError(L(StringConstants.ProfilesDeleteFailed, username, ex.Message));
+        SetStatus(L(StringConstants.ProfilesDeleteFailed, username, ex.Message), false, true);
+        LogError($"Deletion exception: {username} — {ex.Message}");
     }
 
     #endregion

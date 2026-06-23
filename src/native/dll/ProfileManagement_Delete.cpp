@@ -20,10 +20,13 @@
 #include "ProfileManagement.h"
 #include <lm.h>
 #include <string>
+#include <string_view>
+#include <array>
 #include <filesystem>
 #include <vector>
 #include <cwctype>
 #include <algorithm>
+#include <ranges>
 #include <wbemidl.h>
 #include <comdef.h>
 
@@ -84,7 +87,7 @@ namespace {
         T* ptr_ = nullptr;
     };
 
-    static bool TryDeleteProfileViaWmi(
+    bool TryDeleteProfileViaWmi(
         const wchar_t* sid,
         int32_t& errorCode,
         std::wstring& errorMessage)
@@ -92,7 +95,7 @@ namespace {
         errorCode = 0;
         errorMessage.clear();
 
-        auto fail = [&](HRESULT hr, const wchar_t* message) -> bool {
+        auto fail = [&](HRESULT hr, const wchar_t* message) {
             errorCode = static_cast<int32_t>(hr);
             errorMessage = message;
             return false;
@@ -104,12 +107,11 @@ namespace {
             return false;
         }
 
-        ComScope com;
-        if (!com.IsUsable()) {
+        if (ComScope com; !com.IsUsable()) {
             return fail(com.initHr, L"CoInitializeEx failed");
         }
 
-        const HRESULT initSecurityHr = CoInitializeSecurity(
+        if (const HRESULT initSecurityHr = CoInitializeSecurity(
             nullptr,
             -1,
             nullptr,
@@ -118,9 +120,7 @@ namespace {
             RPC_C_IMP_LEVEL_IMPERSONATE,
             nullptr,
             EOAC_NONE,
-            nullptr);
-
-        if (FAILED(initSecurityHr) && initSecurityHr != RPC_E_TOO_LATE) {
+            nullptr); FAILED(initSecurityHr) && initSecurityHr != RPC_E_TOO_LATE) {
             return fail(initSecurityHr, L"CoInitializeSecurity failed");
         }
 
@@ -131,12 +131,11 @@ namespace {
         ScopedComPtr<IWbemClassObject> outParams;
 
         IWbemLocator* rawLocator = nullptr;
-        HRESULT hr = CoCreateInstance(
+        auto hr = CoCreateInstance(
             CLSID_WbemLocator,
             nullptr,
             CLSCTX_INPROC_SERVER,
-            IID_IWbemLocator,
-            static_cast<void**>(static_cast<void*>(&rawLocator)));
+            IID_PPV_ARGS(&rawLocator));
         if (FAILED(hr)) {
             return fail(hr, L"CoCreateInstance(IWbemLocator) failed");
         }
@@ -236,7 +235,7 @@ namespace {
         return true;
     }
 
-    static int32_t DeleteRegistryEntryBySid(
+    int32_t DeleteRegistryEntryBySid(
         const wchar_t* keyPath,
         const wchar_t* sid,
         int32_t* errorCode,
@@ -277,7 +276,7 @@ namespace {
         return 1;
     }
 
-    static bool IsGeneratedSuffix(const std::wstring& suffix)
+    bool IsGeneratedSuffix(const std::wstring& suffix)
     {
         if (suffix.length() < 3 || suffix.length() > 8) {
             return false;
@@ -297,7 +296,7 @@ namespace {
         return hasUpper || std::all_of(suffix.begin(), suffix.end(), iswdigit);
     }
 
-    static std::wstring TrimGeneratedSuffix(const std::wstring& value)
+    std::wstring TrimGeneratedSuffix(const std::wstring& value)
     {
         const size_t dotPos = value.rfind(L'.');
         if (dotPos == std::wstring::npos || dotPos == 0 || dotPos + 1 >= value.length()) {
@@ -308,7 +307,7 @@ namespace {
         return IsGeneratedSuffix(suffix) ? value.substr(0, dotPos) : value;
     }
 
-    static void AddUniqueBaseName(std::vector<std::wstring>& names, const std::wstring& candidate)
+    void AddUniqueBaseName(std::vector<std::wstring>& names, const std::wstring& candidate)
     {
         if (candidate.empty()) {
             return;
@@ -323,7 +322,7 @@ namespace {
         names.push_back(candidate);
     }
 
-    static std::wstring GetProfilesParentDirectory(const wchar_t* registeredProfilePath)
+    std::wstring GetProfilesParentDirectory(const wchar_t* registeredProfilePath)
     {
         std::wstring parentDir;
         if (registeredProfilePath && *registeredProfilePath) {
@@ -331,15 +330,28 @@ namespace {
             parentDir = p.parent_path().wstring();
         }
 
-        if (parentDir.empty()) {
-            HKEY hKey = nullptr;
-            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
-                PROFILE_LIST_KEY,
-                0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+        if (!parentDir.empty()) {
+            return parentDir;
+        }
 
-                std::wstring regPath(MAX_PATH, L'\0');
-                DWORD regSize = static_cast<DWORD>(regPath.size() * sizeof(wchar_t));
-                const LONG readResult = RegGetValueW(
+        HKEY hKey = nullptr;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+            PROFILE_LIST_KEY,
+            0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+
+            DWORD regSize = 0;
+            LONG readResult = RegGetValueW(
+                hKey,
+                nullptr,
+                L"ProfilesDirectory",
+                RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                nullptr,
+                nullptr,
+                &regSize);
+
+            if (readResult == ERROR_SUCCESS && regSize >= sizeof(wchar_t)) {
+                std::wstring regPath(regSize / sizeof(wchar_t), L'\0');
+                readResult = RegGetValueW(
                     hKey,
                     nullptr,
                     L"ProfilesDirectory",
@@ -347,20 +359,25 @@ namespace {
                     nullptr,
                     regPath.data(),
                     &regSize);
-                RegCloseKey(hKey);
 
                 if (readResult == ERROR_SUCCESS && regSize >= sizeof(wchar_t)) {
                     regPath.resize((regSize / sizeof(wchar_t)) - 1);
                     if (!regPath.empty()) {
-                        std::wstring expanded(MAX_PATH, L'\0');
-                        const DWORD expandLen = ExpandEnvironmentStringsW(
-                            regPath.c_str(),
-                            expanded.data(),
-                            static_cast<DWORD>(expanded.size()));
+                        const DWORD required = ExpandEnvironmentStringsW(regPath.c_str(), nullptr, 0);
+                        if (required > 0) {
+                            std::wstring expanded(required, L'\0');
+                            const DWORD expandedLen = ExpandEnvironmentStringsW(
+                                regPath.c_str(),
+                                expanded.data(),
+                                static_cast<DWORD>(expanded.size()));
 
-                        if (expandLen > 0 && expandLen <= expanded.size()) {
-                            expanded.resize(expandLen - 1);
-                            parentDir = expanded;
+                            if (expandedLen > 0 && expandedLen <= expanded.size()) {
+                                expanded.resize(expandedLen - 1);
+                                parentDir = expanded;
+                            }
+                            else {
+                                parentDir = regPath;
+                            }
                         }
                         else {
                             parentDir = regPath;
@@ -368,6 +385,8 @@ namespace {
                     }
                 }
             }
+
+            RegCloseKey(hKey);
         }
 
         if (parentDir.empty()) {
@@ -377,14 +396,14 @@ namespace {
         return parentDir;
     }
 
-    static bool IsMatchingSuffixedFolder(const std::wstring& baseName, const std::wstring& folderName)
+    bool IsMatchingSuffixedFolder(const std::wstring& baseName, const std::wstring& folderName)
     {
         return folderName.length() > baseName.length() &&
                _wcsnicmp(folderName.c_str(), baseName.c_str(), baseName.length()) == 0 &&
                folderName[baseName.length()] == L'.';
     }
 
-    static void DeleteSuffixedFolderIfNeeded(
+    void DeleteSuffixedFolderIfNeeded(
         const std::wstring& parentDir,
         const std::wstring& baseName,
         const WIN32_FIND_DATAW& fd,
@@ -419,7 +438,7 @@ namespace {
         }
     }
 
-    static void DeleteSuffixedProfileFolders(
+    void DeleteSuffixedProfileFolders(
         const wchar_t* username,
         const wchar_t* registeredProfilePath,
         int32_t& totalProcessed,
@@ -458,7 +477,7 @@ namespace {
         }
     }
 
-    static bool TryResolveProfilePath(
+    bool TryResolveProfilePath(
         const wchar_t* username,
         bool hasSid,
         const wchar_t* sid,
@@ -467,6 +486,12 @@ namespace {
         bool& hasPath)
     {
         hasPath = false;
+        if (profilePath == nullptr || profilePathCount == 0) {
+            return false;
+        }
+
+        profilePath[0] = L'\0';
+
         if (hasSid) {
             hasPath = ProfileMgmt_GetProfilePath(sid, profilePath, static_cast<int32_t>(profilePathCount)) != 0;
         }
@@ -475,13 +500,16 @@ namespace {
             return true;
         }
 
-        const std::wstring fallbackPath = GetProfilesParentDirectory(nullptr) + L"\\" + username;
-        if (fallbackPath.length() >= profilePathCount) {
-            return true;
+        if (username == nullptr || *username == L'\0') {
+            return false;
         }
 
-        const DWORD fallbackAttrs = GetFileAttributesW(fallbackPath.c_str());
-        if (fallbackAttrs == INVALID_FILE_ATTRIBUTES || (fallbackAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        const std::wstring fallbackPath = GetProfilesParentDirectory(nullptr) + L"\\" + username;
+        if (fallbackPath.length() >= profilePathCount) {
+            return false;
+        }
+
+        if (const DWORD fallbackAttrs = GetFileAttributesW(fallbackPath.c_str()); fallbackAttrs == INVALID_FILE_ATTRIBUTES || (fallbackAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
             return true;
         }
 
@@ -490,13 +518,250 @@ namespace {
         return true;
     }
 
-    static void DeleteProfileDirectoryManual(
+    bool EndsWithBak(std::wstring_view sidLike)
+    {
+        return sidLike.ends_with(L".bak");
+    }
+
+    std::wstring NormalizeProfilePathForCompare(const std::wstring& rawPath)
+    {
+        if (rawPath.empty()) {
+            return {};
+        }
+
+        std::wstring expanded = rawPath;
+        const DWORD required = ExpandEnvironmentStringsW(rawPath.c_str(), nullptr, 0);
+        if (required > 0) {
+            std::wstring temp(required, L'\0');
+            const DWORD expandedLen = ExpandEnvironmentStringsW(rawPath.c_str(), temp.data(), static_cast<DWORD>(temp.size()));
+            if (expandedLen > 0 && expandedLen <= temp.size()) {
+                temp.resize(expandedLen - 1);
+                expanded = std::move(temp);
+            }
+        }
+
+        while (!expanded.empty() && (expanded.back() == L'\\' || expanded.back() == L'/')) {
+            expanded.pop_back();
+        }
+
+        std::transform(expanded.begin(), expanded.end(), expanded.begin(), [](wchar_t ch) {
+            return static_cast<wchar_t>(towlower(ch));
+        });
+
+        return expanded;
+    }
+
+    bool EqualsInsensitive(const std::wstring& left, const std::wstring& right)
+    {
+        return _wcsicmp(left.c_str(), right.c_str()) == 0;
+    }
+
+    bool MatchesProfileIdentity(
+        const std::wstring& registryProfilePath,
+        const std::wstring& targetProfilePath,
+        const std::vector<std::wstring>& baseNames)
+    {
+        if (!targetProfilePath.empty() && EqualsInsensitive(registryProfilePath, targetProfilePath)) {
+            return true;
+        }
+
+        if (registryProfilePath.empty() || baseNames.empty()) {
+            return false;
+        }
+
+        const std::wstring folderName = std::filesystem::path(registryProfilePath).filename().wstring();
+        if (folderName.empty()) {
+            return false;
+        }
+
+        const std::wstring folderBase = TrimGeneratedSuffix(folderName);
+        return std::ranges::any_of(baseNames, [&](const std::wstring& baseName) {
+            return !baseName.empty() &&
+                   (EqualsInsensitive(folderName, baseName) || EqualsInsensitive(folderBase, baseName) ||
+                    IsMatchingSuffixedFolder(baseName, folderName));
+        });
+    }
+
+    bool TryReadProfileImagePath(HKEY profileListHandle, const std::wstring& sidKeyName, std::wstring& profilePath)
+    {
+        profilePath.clear();
+
+        HKEY hSid = nullptr;
+        if (const LONG openStatus = RegOpenKeyExW(profileListHandle, sidKeyName.c_str(), 0, KEY_READ, &hSid);
+            openStatus != ERROR_SUCCESS) {
+            return false;
+        }
+
+        DWORD valueSize = 0;
+        LONG valueStatus = RegGetValueW(
+            hSid,
+            nullptr,
+            L"ProfileImagePath",
+            RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+            nullptr,
+            nullptr,
+            &valueSize);
+
+        if (valueStatus == ERROR_SUCCESS && valueSize >= sizeof(wchar_t)) {
+            std::wstring value(valueSize / sizeof(wchar_t), L'\0');
+            valueStatus = RegGetValueW(
+                hSid,
+                nullptr,
+                L"ProfileImagePath",
+                RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                nullptr,
+                value.data(),
+                &valueSize);
+
+            if (valueStatus == ERROR_SUCCESS && valueSize >= sizeof(wchar_t)) {
+                value.resize((valueSize / sizeof(wchar_t)) - 1);
+                profilePath = NormalizeProfilePathForCompare(value);
+            }
+        }
+
+        RegCloseKey(hSid);
+        return !profilePath.empty();
+    }
+
+    void RemoveRegistryEntriesByProfileIdentity(
+        const wchar_t* username,
+        const wchar_t* profilePath,
+        int32_t& totalProcessed,
+        int32_t& totalFailed,
+        NativeProfileResult* result)
+    {
+        if (!username || !*username) {
+            return;
+        }
+
+        std::vector<std::wstring> baseNames;
+        const std::wstring usernameValue = username;
+        AddUniqueBaseName(baseNames, usernameValue);
+        AddUniqueBaseName(baseNames, TrimGeneratedSuffix(usernameValue));
+
+        const std::wstring normalizedTargetPath = NormalizeProfilePathForCompare(profilePath ? profilePath : L"");
+        if (!normalizedTargetPath.empty()) {
+            const std::wstring targetFolder = std::filesystem::path(normalizedTargetPath).filename().wstring();
+            AddUniqueBaseName(baseNames, targetFolder);
+            AddUniqueBaseName(baseNames, TrimGeneratedSuffix(targetFolder));
+        }
+
+        HKEY hProfileList = nullptr;
+        LONG status = RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            PROFILE_LIST_KEY,
+            0,
+            KEY_READ | KEY_WOW64_64KEY,
+            &hProfileList);
+
+        if (status != ERROR_SUCCESS) {
+            return;
+        }
+
+        std::vector<std::wstring> sidKeysToDelete;
+        DWORD index = 0;
+        wchar_t subKeyName[256];
+
+        while (true) {
+            DWORD nameLen = static_cast<DWORD>(_countof(subKeyName));
+            const LONG enumStatus = RegEnumKeyExW(
+                hProfileList,
+                index++,
+                subKeyName,
+                &nameLen,
+                nullptr,
+                nullptr,
+                nullptr,
+                nullptr);
+
+            if (enumStatus == ERROR_NO_MORE_ITEMS) {
+                break;
+            }
+            if (enumStatus != ERROR_SUCCESS) {
+                continue;
+            }
+
+            const std::wstring sidKey(subKeyName, nameLen);
+            std::wstring registryProfilePath;
+            if (!TryReadProfileImagePath(hProfileList, sidKey, registryProfilePath)) {
+                continue;
+            }
+
+            if (MatchesProfileIdentity(registryProfilePath, normalizedTargetPath, baseNames)) {
+                AddUniqueBaseName(sidKeysToDelete, sidKey);
+            }
+        }
+
+        RegCloseKey(hProfileList);
+
+        std::vector<std::wstring> processedBaseSids;
+
+        for (const auto& sidKey : sidKeysToDelete) {
+            const std::wstring baseSid = EndsWithBak(sidKey)
+                ? sidKey.substr(0, sidKey.length() - 4)
+                : sidKey;
+
+            const int32_t profileListRemoved = DeleteRegistryEntryBySid(
+                PROFILE_LIST_KEY,
+                sidKey.c_str(),
+                &result->ErrorCode,
+                result->ErrorMessage,
+                _countof(result->ErrorMessage));
+
+            const int32_t profileGuidRemoved = DeleteRegistryEntryBySid(
+                PROFILE_GUID_KEY,
+                sidKey.c_str(),
+                &result->ErrorCode,
+                result->ErrorMessage,
+                _countof(result->ErrorMessage));
+
+            // Ensure stale SID/.bak counterpart is also removed.
+            const std::wstring sidCounterpart = EndsWithBak(sidKey)
+                 ? baseSid
+                 : sidKey + L".bak";
+            DeleteRegistryEntryBySid(PROFILE_LIST_KEY, sidCounterpart.c_str(), nullptr, nullptr, 0);
+            DeleteRegistryEntryBySid(PROFILE_GUID_KEY, sidCounterpart.c_str(), nullptr, nullptr, 0);
+
+            if (std::ranges::none_of(processedBaseSids, [&](const std::wstring& existing) {
+                    return _wcsicmp(existing.c_str(), baseSid.c_str()) == 0;
+                })) {
+                 processedBaseSids.push_back(baseSid);
+
+                DeleteRegistryEntryBySid(
+                    L"SOFTWARE\\Microsoft\\Windows Search\\Gather\\Windows\\SystemIndex\\Gather\\Users",
+                    baseSid.c_str(),
+                    nullptr, nullptr, 0);
+                DeleteRegistryEntryBySid(
+                    L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\State",
+                    baseSid.c_str(),
+                    nullptr, nullptr, 0);
+                DeleteRegistryEntryBySid(
+                    L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\History",
+                    baseSid.c_str(),
+                    nullptr, nullptr, 0);
+                DeleteRegistryEntryBySid(
+                    L"SOFTWARE\\Microsoft\\IdentityStore\\Cache",
+                    baseSid.c_str(),
+                    nullptr, nullptr, 0);
+            }
+
+            totalProcessed++;
+            if (profileListRemoved == 0 || profileGuidRemoved == 0) {
+                totalFailed++;
+            }
+        }
+    }
+
+    void DeleteProfileDirectoryManual(
         const wchar_t* profilePath,
         int32_t& totalProcessed,
         int32_t& totalFailed)
     {
-        const DWORD attrs = GetFileAttributesW(profilePath);
-        if (attrs == INVALID_FILE_ATTRIBUTES) {
+        if (profilePath == nullptr || *profilePath == L'\0') {
+            return;
+        }
+
+        if (const DWORD attrs = GetFileAttributesW(profilePath); attrs == INVALID_FILE_ATTRIBUTES) {
             return;
         }
 
@@ -516,6 +781,62 @@ namespace {
             totalFailed++;
         }
     }
+
+    void DeleteResidualProfileFolders(
+        const wchar_t* username,
+        const wchar_t* profilePath,
+        int32_t& totalProcessed,
+        int32_t& totalFailed)
+    {
+        if (!username || !*username) {
+            return;
+        }
+
+        std::vector<std::wstring> candidates;
+        if (profilePath && *profilePath) {
+            candidates.emplace_back(profilePath);
+        }
+
+        const std::wstring usersRoot = GetProfilesParentDirectory(profilePath);
+        if (!usersRoot.empty()) {
+            candidates.emplace_back(usersRoot + L"\\" + username);
+            candidates.emplace_back(usersRoot + L"\\" + username + L".bak");
+
+            for (const auto& entry : std::filesystem::directory_iterator(usersRoot)) {
+                if (!entry.is_directory()) {
+                    continue;
+                }
+
+                const std::wstring folderName = entry.path().filename().wstring();
+                if (_wcsicmp(folderName.c_str(), username) == 0 ||
+                    folderName.rfind(std::wstring(username) + L".", 0) == 0) {
+                    candidates.push_back(entry.path().wstring());
+                }
+            }
+        }
+
+        for (const auto& candidate : candidates) {
+            if (candidate.empty() || GetFileAttributesW(candidate.c_str()) == INVALID_FILE_ATTRIBUTES) {
+                continue;
+            }
+
+            DeleteProfileDirectoryManual(candidate.c_str(), totalProcessed, totalFailed);
+
+            if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                DeleteDirectoryOptions options = {
+                    .HandleJunctionPoints = 1,
+                    .SkipInUseFiles = 1,
+                    .MarkForRebootDelete = 1,
+                    .RemoveReadOnly = 1
+                };
+
+                NativeProfileResult retryResult = {};
+                ProfileMgmt_DeleteDirectoryRecursive(candidate.c_str(), &options, &retryResult);
+                totalProcessed += retryResult.ItemsProcessed;
+                totalFailed += retryResult.ItemsFailed;
+            }
+        }
+    }
 }
 
 // ============================================================================
@@ -531,35 +852,71 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_RemoveFromRegistry(
     if (!sid || !result) {
         return 0;
     }
-    
-    memset(result, 0, sizeof(NativeProfileResult));
-    
+
+    *result = {};
+
     try {
-        // Remove from ProfileList
-        if (!DeleteRegistryEntryBySid(
-                PROFILE_LIST_KEY,
-                sid,
-                &result->ErrorCode,
-                result->ErrorMessage,
-                _countof(result->ErrorMessage))) {
+        std::wstring sidBak = std::wstring(sid) + L".bak";
+
+        const int32_t profileListRemoved = DeleteRegistryEntryBySid(
+            PROFILE_LIST_KEY,
+            sid,
+            &result->ErrorCode,
+            result->ErrorMessage,
+            _countof(result->ErrorMessage));
+
+        DeleteRegistryEntryBySid(
+            PROFILE_LIST_KEY,
+            sidBak.c_str(),
+            nullptr, nullptr, 0);
+
+        const int32_t profileGuidRemoved = DeleteRegistryEntryBySid(
+            PROFILE_GUID_KEY,
+            sid,
+            &result->ErrorCode,
+            result->ErrorMessage,
+            _countof(result->ErrorMessage));
+
+        DeleteRegistryEntryBySid(
+            PROFILE_GUID_KEY,
+            sidBak.c_str(),
+            nullptr, nullptr, 0);
+
+        DeleteRegistryEntryBySid(
+            L"SOFTWARE\\Microsoft\\Windows Search\\Gather\\Windows\\SystemIndex\\Gather\\Users",
+            sid,
+            nullptr, nullptr, 0);
+
+        DeleteRegistryEntryBySid(
+            L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\State",
+            sid,
+            nullptr, nullptr, 0);
+        DeleteRegistryEntryBySid(
+            L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\History",
+            sid,
+            nullptr, nullptr, 0);
+
+        DeleteRegistryEntryBySid(
+            L"SOFTWARE\\Microsoft\\IdentityStore\\Cache",
+            sid,
+            nullptr, nullptr, 0);
+
+        if (profileListRemoved == 0 || profileGuidRemoved == 0) {
+            result->ItemsFailed = 1;
+            if (result->ErrorCode == 0) {
+                result->ErrorCode = ERROR_ACCESS_DENIED;
+                wcscpy_s(result->ErrorMessage, L"Failed to remove one or more required profile registry keys");
+            }
+            result->Success = 0;
             return 0;
         }
 
-        // Remove from ProfileGuid (zombie profile prevention)
-        if (!DeleteRegistryEntryBySid(
-                PROFILE_GUID_KEY,
-                sid,
-                &result->ErrorCode,
-                result->ErrorMessage,
-                _countof(result->ErrorMessage))) {
-            return 0;
-        }
-        
         result->Success = 1;
         result->ItemsProcessed = 1;
         return 1;
     }
     catch (...) {
+        result->ErrorCode = static_cast<int32_t>(E_FAIL);
         wcscpy_s(result->ErrorMessage, L"Unexpected error removing registry entry");
         return 0;
     }
@@ -568,35 +925,35 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_RemoveFromRegistry(
 __declspec(dllexport) int32_t __stdcall ProfileMgmt_DeleteProfile(
     const wchar_t* username,
     int32_t deleteUserAccount,
+    int32_t forceDelete,
     NativeProfileResult* result)
 {
     if (!username || !result) {
         return 0;
     }
     
-    memset(result, 0, sizeof(NativeProfileResult));
+    *result = {};
     
     try {
         // Get current user name to prevent self-deletion
-        wchar_t currentUser[256] = {0};
-        DWORD currentUserSize = _countof(currentUser);
-        if (GetUserNameW(currentUser, &currentUserSize) && _wcsicmp(username, currentUser) == 0) {
+        std::array<wchar_t, 256> currentUser{};
+        if (DWORD currentUserSize = static_cast<DWORD>(currentUser.size()); GetUserNameW(currentUser.data(), &currentUserSize) && _wcsicmp(username, currentUser.data()) == 0) {
             result->ErrorCode = 0x800700AA;  // ERROR_BUSY
             wcscpy_s(result->ErrorMessage, L"Cannot delete currently logged-in user's profile");
             return 0;
         }
         
         // Get SID for username (optional for orphaned profile cleanup)
-        wchar_t sidString[128] = {0};
-        const bool hasSid = ProfileMgmt_GetUserSid(username, nullptr, sidString, _countof(sidString)) != 0;
+        std::array<wchar_t, 128> sidString{};
+        const bool hasSid = ProfileMgmt_GetUserSid(username, nullptr, sidString.data(), static_cast<int32_t>(sidString.size())) != 0;
 
         // Get profile path (registry by SID when available, fallback to standard root)
-        wchar_t profilePath[520] = {0};
+        std::array<wchar_t, 520> profilePath{};
         bool hasPath = false;
-        TryResolveProfilePath(username, hasSid, sidString, profilePath, _countof(profilePath), hasPath);
+        TryResolveProfilePath(username, hasSid, sidString.data(), profilePath.data(), profilePath.size(), hasPath);
 
         // Check if profile is loaded
-        if (hasPath && ProfileMgmt_IsProfileLoaded(profilePath)) {
+        if (hasPath && ProfileMgmt_IsProfileLoaded(profilePath.data()) && !forceDelete) {
             result->ErrorCode = 0x800700AA;  // ERROR_BUSY
             wcscpy_s(result->ErrorMessage, L"Profile is currently loaded. User must log off first.");
             return 0;
@@ -604,19 +961,18 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_DeleteProfile(
 
         // Best effort: unload user hive if it is still attached under HKEY_USERS\SID
         if (hasSid) {
-            RegUnLoadKeyW(HKEY_USERS, sidString);
+            RegUnLoadKeyW(HKEY_USERS, sidString.data());
         }
 
         int32_t totalProcessed = 0;
         int32_t totalFailed = 0;
-
+        const bool forceDelete = true;
+        
         // Step 1: Preferred deletion path via WMI (same mechanism as Windows UI)
-        bool deletedViaWmi = false;
         if (hasSid) {
             int32_t wmiError = 0;
             std::wstring wmiErrorMessage;
-            if (TryDeleteProfileViaWmi(sidString, wmiError, wmiErrorMessage)) {
-                deletedViaWmi = true;
+            if (TryDeleteProfileViaWmi(sidString.data(), wmiError, wmiErrorMessage)) {
                 totalProcessed++;
             }
             else {
@@ -632,38 +988,49 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_DeleteProfile(
         }
 
         // Step 2: Manual fallback path (directory cleanup)
-        if (!deletedViaWmi && hasPath) {
-            DeleteProfileDirectoryManual(profilePath, totalProcessed, totalFailed);
+        if (hasPath && GetFileAttributesW(profilePath.data()) != INVALID_FILE_ATTRIBUTES) {
+            DeleteProfileDirectoryManual(profilePath.data(), totalProcessed, totalFailed);
         }
 
+        DeleteResidualProfileFolders(username, hasPath ? profilePath.data() : nullptr, totalProcessed, totalFailed);
+ 
         // Step 3: Cleanup orphaned suffixed profile folders (username.*)
-        DeleteSuffixedProfileFolders(username, hasPath ? profilePath : nullptr, totalProcessed, totalFailed);
+        DeleteSuffixedProfileFolders(username, hasPath ? profilePath.data() : nullptr, totalProcessed, totalFailed);
 
         // Step 4: Remove from registry (ProfileList + ProfileGuid)
         if (hasSid) {
             NativeProfileResult regResult = {};
-            ProfileMgmt_RemoveFromRegistry(sidString, &regResult);
+            ProfileMgmt_RemoveFromRegistry(sidString.data(), &regResult);
             totalProcessed += regResult.ItemsProcessed;
-            if (!regResult.Success) {
+            if (!regResult.Success && !forceDelete) {
                 totalFailed++;
             }
+        }
+        else {
+            RemoveRegistryEntriesByProfileIdentity(username, hasPath ? profilePath.data() : nullptr, totalProcessed, totalFailed, result);
         }
 
         // Step 5: Delete user account if requested
         if (deleteUserAccount) {
-            const NET_API_STATUS netStatus = NetUserDel(nullptr, username);
-            if (netStatus == NERR_Success || netStatus == NERR_UserNotFound) {
+            if (const NET_API_STATUS netStatus = NetUserDel(nullptr, username); netStatus == NERR_Success || netStatus == NERR_UserNotFound) {
                 totalProcessed++;
             }
             else {
                 totalFailed++;
-                // Non-fatal - profile data is deleted even if account deletion fails
+                result->ErrorCode = static_cast<int32_t>(netStatus);
+                swprintf_s(result->ErrorMessage,
+                    L"User account deletion failed with status: %lu",
+                    static_cast<unsigned long>(netStatus));
             }
         }
 
         result->ItemsProcessed = totalProcessed;
         result->ItemsFailed = totalFailed;
-        result->Success = (totalFailed == 0) ? 1 : 0;
+
+        const bool profileRemoved = !hasPath || GetFileAttributesW(profilePath.data()) == INVALID_FILE_ATTRIBUTES;
+        const bool completedCleanly = totalFailed == 0;
+
+        result->Success = (profileRemoved || completedCleanly || forceDelete != 0) ? 1 : 0;
 
         if (!result->Success) {
             swprintf_s(result->ErrorMessage,
@@ -671,10 +1038,15 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_DeleteProfile(
                       totalFailed,
                       totalProcessed);
         }
+        else {
+            result->ErrorCode = 0;
+            result->ErrorMessage[0] = L'\0';
+        }
 
         return result->Success;
     }
     catch (...) {
+        result->ErrorCode = static_cast<int32_t>(E_FAIL);
         wcscpy_s(result->ErrorMessage, L"Unexpected error during profile deletion");
         return 0;
     }

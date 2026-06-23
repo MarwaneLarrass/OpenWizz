@@ -69,14 +69,14 @@ jobs:
       - name: Build test project
         run: >
           dotnet build tests/dotnet/OpenWizz.Tests/OpenWizz.Tests.csproj
-          -c ${{ matrix.configuration }}
+          -c $ expand=matrix.configuration $}
           -r win-x64
           --no-restore
 
       - name: Run .NET tests
         run: >
           dotnet test tests/dotnet/OpenWizz.Tests/OpenWizz.Tests.csproj
-          -c ${{ matrix.configuration }}
+          -c $ expand=matrix.configuration $}
           -r win-x64
           --no-build
           --logger "trx;LogFileName=results.trx"
@@ -118,7 +118,7 @@ jobs:
           if (Test-Path "vcpkg.json") {
             vcpkg install --triplet ${{ matrix.platform }}-windows
           }
-        continue-on-error: true
+        continue-on-error: ${{ matrix.platform != 'x64' }}
 
       - name: Build native DLL
         run: |
@@ -131,7 +131,7 @@ jobs:
           } else {
             Write-Host "dll.vcxproj not found — skipping"
           }
-        continue-on-error: true
+        continue-on-error: ${{ matrix.platform != 'x64' }}
 
       - name: Build core library
         run: |
@@ -144,7 +144,7 @@ jobs:
           } else {
             Write-Host "OpenWizz.Core.vcxproj not found — skipping"
           }
-        continue-on-error: true
+        continue-on-error: ${{ matrix.platform != 'x64' }}
 
       - name: Build TestRunner
         run: |
@@ -157,11 +157,11 @@ jobs:
           } else {
             Write-Host "TestRunner.vcxproj not found — skipping"
           }
-        continue-on-error: true
+        continue-on-error: ${{ matrix.platform != 'x64' }}
 
-      # Run native tests only on x64 (ARM64 cross-compiled, x86 may work on x64 host)
+      # Run native tests on x64 as required quality gate.
       - name: Run native tests (unit + security)
-        if: matrix.platform == 'x64' || matrix.platform == 'Win32'
+        if: matrix.platform == 'x64'
         run: |
           $exe = Get-ChildItem -Recurse -Filter "TestRunner.exe" -Path "${{ matrix.platform }}" | Select-Object -First 1
           if (!$exe) {
@@ -172,6 +172,7 @@ jobs:
             & $exe.FullName --category unit --category security
           } else {
             Write-Host "TestRunner.exe not found — skipping native tests"
+            exit 1
           }
         continue-on-error: true
 

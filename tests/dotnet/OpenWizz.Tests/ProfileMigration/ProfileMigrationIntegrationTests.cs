@@ -165,13 +165,15 @@ public class ProfileMigrationIntegrationTests(ITestOutputHelper output)
     [AdminFact]
     public void WhenAccountNameIsGarbageThenResolveSidSurfacesError1332()
     {
-        // ERROR_NONE_MAPPED = 1332
+        // Common unresolved-account outcomes vary by environment:
+        // ERROR_NONE_MAPPED (1332) or trust-resolution failures (e.g. 1789).
         int rc = ProfileMigrationNative.ProfileMig_ResolveSid(
             "DEFINITELY_NOT_A_REAL_USER_XYZ9999", null, out NativeIdentityResult result);
 
         rc.Should().Be(0);
-        result.ErrorMessage.Should().MatchRegex(@"1332|NONE_MAPPED|not mapped",
-            because: "LookupAccountNameW returns 1332 for unknown accounts");
+        result.ErrorMessage.Should().MatchRegex(
+            @"1332|1789|NONE_MAPPED|TRUSTED_RELATIONSHIP_FAILURE|not mapped|trust relationship",
+            because: "LookupAccountNameW error codes can vary by machine/domain state for unknown accounts");
     }
 
     // =========================================================================

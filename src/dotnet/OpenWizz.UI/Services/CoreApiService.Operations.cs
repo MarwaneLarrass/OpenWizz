@@ -42,12 +42,14 @@ public partial class CoreApiService
             foreach (var profile in profileList)
             {
                 if (cancellationToken.IsCancellationRequested)
+                {
                     break;
-
+                }
+ 
                 profile.IsSizeCalculating = false;
                 progress?.Report(profile);
             }
-        }, cancellationToken);
+         }, cancellationToken);
     }
 
     /// <summary>
@@ -82,8 +84,10 @@ public partial class CoreApiService
             foreach (var profile in profileList)
             {
                 if (cancellationToken.IsCancellationRequested)
+                {
                     break;
-
+                }
+ 
                 if (sizes.TryGetValue(profile.Path, out ulong size))
                 {
                     profile.ProfileSize = (long)size;
@@ -124,60 +128,74 @@ public partial class CoreApiService
                     MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount),
                     CancellationToken = cancellationToken
                 },
-                profile =>
+                profile => ProcessFallbackProfile(profile, progress, cancellationToken));
+        }, cancellationToken);
+    }
+
+    private static void ProcessFallbackProfile(
+        UserProfile profile,
+        IProgress<UserProfile>? progress,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(profile.Path) || !Directory.Exists(profile.Path))
             {
+                return;
+            }
+
+            profile.IsSizeCalculating = true;
+            progress?.Report(profile);
+
+            profile.ProfileSize = CalculateDirectorySize(profile.Path, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[CoreApiService] Error processing profile {profile.Username}: {ex.Message}");
+            profile.ProfileSize = 0;
+        }
+        finally
+        {
+            profile.IsSizeCalculating = false;
+            progress?.Report(profile);
+        }
+    }
+
+    private static long CalculateDirectorySize(string path, CancellationToken cancellationToken)
+    {
+        long totalSize = 0;
+
+        try
+        {
+            var dirInfo = new DirectoryInfo(path);
+            foreach (var file in dirInfo.EnumerateFiles("*", new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            }))
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
                 try
                 {
-                    if (!string.IsNullOrEmpty(profile.Path) && Directory.Exists(profile.Path))
-                    {
-                        profile.IsSizeCalculating = true;
-                        progress?.Report(profile);
-
-                        long totalSize = 0;
-                        var dirInfo = new DirectoryInfo(profile.Path);
-
-                        try
-                        {
-                            foreach (var file in dirInfo.EnumerateFiles("*", new EnumerationOptions
-                            {
-                                RecurseSubdirectories = true,
-                                IgnoreInaccessible = true,
-                                AttributesToSkip = FileAttributes.ReparsePoint
-                            }))
-                            {
-                                if (cancellationToken.IsCancellationRequested)
-                                    break;
-
-                                try
-                                {
-                                    totalSize += file.Length;
-                                }
-                                catch
-                                {
-                                    // Skip inaccessible files
-                                }
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.WriteLine($"[CoreApiService] Error calculating size for {profile.Path}: {ex.Message}");
-                        }
-
-                        profile.ProfileSize = totalSize;
-                    }
+                    totalSize += file.Length;
                 }
-                catch (Exception ex)
+                catch
                 {
-                    Debug.WriteLine($"[CoreApiService] Error processing profile {profile.Username}: {ex.Message}");
-                    profile.ProfileSize = 0;
+                    // Skip inaccessible files
                 }
-                finally
-                {
-                    profile.IsSizeCalculating = false;
-                    progress?.Report(profile);
-                }
-            });
-        }, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[CoreApiService] Error calculating size for {path}: {ex.Message}");
+        }
+
+        return totalSize;
     }
 
     /// <summary>
@@ -189,7 +207,9 @@ public partial class CoreApiService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(profilePath))
+        {
             return 0;
+        }
 
         if (_hasOptimizedApi.Value)
         {
@@ -330,16 +350,15 @@ public partial class CoreApiService
 
     public virtual string GetVersion()
     {
-        if (!_isAvailable)
-            return "N/A (DLL not loaded)";
-
-        return _cachedVersion.Value;
+        return !_isAvailable ? "N/A (DLL not loaded)" : _cachedVersion.Value;
     }
 
     public virtual ProfileConflictInfo? CheckProfileExists(string username)
     {
         if (!_isAvailable || _coreApi == null)
+        {
             return null;
+        }
 
         try
         {
@@ -358,17 +377,20 @@ public partial class CoreApiService
                 Username = username
             };
         }
-        catch
+        catch (Exception ex)
         {
+            Debug.WriteLine($"[CheckProfileExists] Failed for {username}: {ex.Message}");
             return null;
         }
     }
 
     /// <summary>
-    /// Delete a user profile (profile data only, not the Windows user account).
-    /// Requires administrator privileges.
+    /// Delete a user profile (profile data only, not the Windows account)
+    /// Requires administrator privileges
     /// </summary>
-    public virtual OperationResult DeleteProfile(string username)
+    public OperationResult DeleteProfile(string username) => DeleteProfile(username, forceDelete: true);
+
+    public virtual OperationResult DeleteProfile(string username, bool forceDelete = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(username);
 
@@ -379,32 +401,77 @@ public partial class CoreApiService
 
         if (ProfileManagementApi.IsAvailable)
         {
-            Debug.WriteLine($"[DeleteProfile] Using native ProfileManagementApi for: {username}");
-            var (success, error, itemsProcessed, _) = ProfileManagementApi.DeleteProfile(username, deleteUserAccount: true);
+             Debug.WriteLine($"[DeleteProfile] Using native ProfileManagementApi for: {username}");
+             var (success, error, itemsProcessed, _) = ProfileManagementApi.DeleteProfileComplete(username, deleteUserAccount: true, forceDelete);
+ 
+             if (success)
+             {
+                 Debug.WriteLine($"[DeleteProfile] Native deletion successful: {itemsProcessed} items processed");
+                 RefreshProfiles();
+                 RemoveResidualProfileFolders(username);
 
-            if (success)
-            {
-                Debug.WriteLine($"[DeleteProfile] Native deletion successful: {itemsProcessed} items processed");
-                RefreshProfiles();
-                return OperationResult.Succeeded();
-            }
+                 if (HasResidualProfileFolders(username))
+                 {
+                     return OperationResult.Failed(
+                         $"Profile directory for '{username}' could not be fully removed. It may be locked and requires a reboot.",
+                         (int)ErrorCode.FILE_IO_ERROR);
+                 }
 
-            if (error?.Contains("loaded", StringComparison.OrdinalIgnoreCase) == true ||
-                error?.Contains("log off", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                return OperationResult.Failed(error, (int)ErrorCode.PROFILE_IN_USE);
-            }
+                 return OperationResult.Succeeded();
+             }
+ 
+             RefreshProfiles();
+             if (!GetProfiles().Any(p => string.Equals(p.Username, username, StringComparison.OrdinalIgnoreCase)))
+             {
+                  Debug.WriteLine($"[DeleteProfile] Native deletion verified after partial result: {username}");
+                  RemoveResidualProfileFolders(username);
 
-            Debug.WriteLine($"[DeleteProfile] Native deletion failed: {error}, falling back to managed");
-        }
+                  if (HasResidualProfileFolders(username))
+                  {
+                      return OperationResult.Failed(
+                          $"Profile directory for '{username}' could not be fully removed. It may be locked and requires a reboot.",
+                          (int)ErrorCode.FILE_IO_ERROR);
+                  }
 
-        return DeleteProfileManaged(username);
+                  return OperationResult.Succeeded();
+             }
+ 
+             if (error?.Contains("loaded", StringComparison.OrdinalIgnoreCase) == true ||
+                 error?.Contains("log off", StringComparison.OrdinalIgnoreCase) == true)
+             {
+                 return OperationResult.Failed(error, (int)ErrorCode.PROFILE_IN_USE);
+             }
+ 
+             Debug.WriteLine($"[DeleteProfile] Native deletion failed: {error}, falling back to managed");
+         }
+
+        var managedResult = DeleteProfileManaged(username, forceDelete);
+        if (!managedResult.Success)
+        {
+             RefreshProfiles();
+             if (!GetProfiles().Any(p => string.Equals(p.Username, username, StringComparison.OrdinalIgnoreCase)))
+             {
+                   Debug.WriteLine($"[DeleteProfile] Deletion verified after fallback: {username}");
+                   RemoveResidualProfileFolders(username);
+
+                   if (HasResidualProfileFolders(username))
+                   {
+                       return OperationResult.Failed(
+                           $"Profile directory for '{username}' could not be fully removed. It may be locked and requires a reboot.",
+                           (int)ErrorCode.FILE_IO_ERROR);
+                   }
+
+                   return OperationResult.Succeeded();
+             }
+         }
+
+        return managedResult;
     }
 
     /// <summary>
     /// Managed fallback for profile deletion
     /// </summary>
-    private OperationResult DeleteProfileManaged(string username)
+    private OperationResult DeleteProfileManaged(string username, bool forceDelete)
     {
         try
         {
@@ -412,73 +479,52 @@ public partial class CoreApiService
             var profile = profiles.FirstOrDefault(p =>
                 string.Equals(p.Username, username, StringComparison.OrdinalIgnoreCase));
 
-            if (profile == null)
-            {
-                return OperationResult.Failed($"Profile '{username}' not found.", (int)ErrorCode.PROFILE_NOT_FOUND);
-            }
+            if (profile?.IsLoaded == true && !forceDelete)
+             {
+                 return OperationResult.Failed($"Profile '{username}' is currently loaded. User must log off first.", (int)ErrorCode.PROFILE_IN_USE);
+             }
+ 
+            if (!string.IsNullOrEmpty(profile?.Path) && Directory.Exists(profile.Path))
+             {
+                 var deleteResult = TryDeleteProfileDirectory(profile.Path);
+                 if (!deleteResult.Success)
+                 {
+                     Debug.WriteLine($"[DeleteProfile] Primary path cleanup failed for {profile.Path}: {deleteResult.ErrorMessage}");
+                 }
+             }
 
-            if (profile.IsLoaded)
-            {
-                return OperationResult.Failed($"Profile '{username}' is currently loaded. User must log off first.", (int)ErrorCode.PROFILE_IN_USE);
-            }
+            DeleteProfileArtifactsByUsername(username, profile?.Path);
 
-            if (string.IsNullOrEmpty(profile.Path) || !Directory.Exists(profile.Path))
+            var registryResult = OperationResult.Succeeded();
+            if (!string.IsNullOrEmpty(profile?.Sid))
             {
-                return RemoveProfileFromRegistry(profile.Sid);
+                registryResult = RemoveProfileFromRegistry(profile.Sid);
             }
-
-            bool folderDeleted = false;
-            try
-            {
-                if (ProfileManagementApi.IsAvailable)
-                {
-                    var (success, _, _, _) = ProfileManagementApi.DeleteDirectoryRecursive(profile.Path);
-                    folderDeleted = success;
-                }
-
-                if (!folderDeleted)
-                {
-                    folderDeleted = DeleteDirectoryRecursive(profile.Path);
-                }
-
-                if (!folderDeleted && Directory.Exists(profile.Path))
-                {
-                    if (ProfileManagementApi.IsAvailable)
-                    {
-                        ProfileManagementApi.MarkForRebootDelete(profile.Path);
-                    }
-                    else
-                    {
-                        MoveFileEx(profile.Path, null, MoveFileOptions.DelayUntilReboot);
-                    }
-                }
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return OperationResult.Failed($"Access denied to profile folder. Run as Administrator.", (int)ErrorCode.ACCESS_DENIED);
-            }
-            catch (IOException ex) when (ex.Message.Contains("being used by another process"))
-            {
-                return HandleProfileInUse(profile.Path, profile.Sid);
-            }
-            catch (IOException ex)
-            {
-                return OperationResult.Failed($"Cannot delete profile folder: {ex.Message}", (int)ErrorCode.FILE_IO_ERROR);
-            }
-            catch (Exception ex)
-            {
-                return OperationResult.Failed($"Failed to delete profile folder: {ex.Message}", (int)ErrorCode.FILE_IO_ERROR);
-            }
-
-            var registryResult = RemoveProfileFromRegistry(profile.Sid);
 
             var accountResult = DeleteUserAccount(username);
             if (!accountResult.Success)
             {
                 Debug.WriteLine($"Warning: Could not delete user account: {accountResult.ErrorMessage}");
             }
-
-            return registryResult;
+ 
+            RefreshProfiles();
+            if (IsProfileFullyRemoved(username))
+            {
+                RemoveResidualProfileFolders(username);
+                return OperationResult.Succeeded();
+            }
+ 
+            if (!registryResult.Success && !forceDelete)
+            {
+                return registryResult;
+            }
+ 
+            if (!accountResult.Success && !forceDelete)
+            {
+                return accountResult;
+            }
+ 
+            return OperationResult.Failed($"Profile '{username}' deletion is incomplete.");
         }
         catch (Exception ex)
         {
@@ -486,11 +532,187 @@ public partial class CoreApiService
         }
     }
 
+    private static void DeleteProfileArtifactsByUsername(string username, string? profilePath)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return;
+        }
+
+        var candidatePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(profilePath))
+        {
+            candidatePaths.Add(profilePath);
+        }
+
+        try
+        {
+            var profilesRoot = GetProfilesRootDirectory();
+            if (!string.IsNullOrWhiteSpace(profilesRoot) && Directory.Exists(profilesRoot))
+            {
+                foreach (var directory in Directory.EnumerateDirectories(profilesRoot))
+                {
+                    var folderName = Path.GetFileName(directory);
+                    if (IsUsernameOrSuffixedProfileFolder(folderName, username))
+                    {
+                        candidatePaths.Add(directory);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[DeleteProfile] Error scanning profile directories for {username}: {ex.Message}");
+        }
+
+        foreach (var path in candidatePaths)
+        {
+            if (!Directory.Exists(path))
+            {
+                continue;
+            }
+
+            var deleteResult = TryDeleteProfileDirectory(path);
+            if (!deleteResult.Success)
+            {
+                Debug.WriteLine($"[DeleteProfile] Residual path cleanup failed for {path}: {deleteResult.ErrorMessage}");
+            }
+        }
+    }
+
+    private bool IsProfileFullyRemoved(string username)
+    {
+        try
+        {
+            var profileStillListed = GetProfiles().Any(p =>
+                string.Equals(p.Username, username, StringComparison.OrdinalIgnoreCase));
+            if (profileStillListed)
+            {
+                return false;
+            }
+
+            var localUserExists = EnumerateLocalUsers().Any(user =>
+                string.Equals(user, username, StringComparison.OrdinalIgnoreCase));
+            if (localUserExists)
+            {
+                return false;
+            }
+
+            var profilesRoot = GetProfilesRootDirectory();
+            if (string.IsNullOrWhiteSpace(profilesRoot) || !Directory.Exists(profilesRoot))
+            {
+                return true;
+            }
+
+            return !Directory.EnumerateDirectories(profilesRoot)
+                .Select(Path.GetFileName)
+                .Any(folder => IsUsernameOrSuffixedProfileFolder(folder, username));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[DeleteProfile] Could not verify deletion for {username}: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static bool HasResidualProfileFolders(string username)
+    {
+        try
+        {
+            var profilesRoot = GetProfilesRootDirectory();
+            if (string.IsNullOrWhiteSpace(profilesRoot) || !Directory.Exists(profilesRoot))
+            {
+                return false;
+            }
+
+            return Directory.EnumerateDirectories(profilesRoot)
+                .Select(Path.GetFileName)
+                .Any(folder => IsUsernameOrSuffixedProfileFolder(folder, username));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[DeleteProfile] Could not verify residual folders for {username}: {ex.Message}");
+            return true;
+        }
+    }
+
+    private static bool IsUsernameOrSuffixedProfileFolder(string? folderName, string username)
+    {
+        if (string.IsNullOrWhiteSpace(folderName) || string.IsNullOrWhiteSpace(username))
+        {
+            return false;
+        }
+
+        return folderName.Equals(username, StringComparison.OrdinalIgnoreCase) ||
+            folderName.StartsWith(username + ".", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static OperationResult TryDeleteProfileDirectory(string profilePath)
+    {
+        bool folderDeleted = false;
+        bool scheduledForRebootDelete = false;
+
+        try
+        {
+            if (ProfileManagementApi.IsAvailable)
+            {
+                var (success, _, _, _) = ProfileManagementApi.DeleteDirectoryRecursive(profilePath);
+                folderDeleted = success;
+            }
+
+            if (!folderDeleted)
+            {
+                folderDeleted = DeleteDirectoryRecursive(profilePath);
+            }
+
+            if (!folderDeleted && Directory.Exists(profilePath))
+            {
+                if (ProfileManagementApi.IsAvailable)
+                {
+                    scheduledForRebootDelete = ProfileManagementApi.MarkForRebootDelete(profilePath);
+                }
+                else
+                {
+                    scheduledForRebootDelete = MoveFileEx(profilePath, null, MoveFileOptions.DelayUntilReboot);
+                }
+            }
+
+            if (!Directory.Exists(profilePath))
+            {
+                return OperationResult.Succeeded();
+            }
+
+            if (scheduledForRebootDelete)
+            {
+                return OperationResult.Failed("Profile folder is locked and was scheduled for deletion on reboot.", (int)ErrorCode.FILE_IO_ERROR);
+            }
+
+            return OperationResult.Failed("Profile folder could not be deleted completely.", (int)ErrorCode.FILE_IO_ERROR);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return OperationResult.Failed("Access denied to profile folder. Run as Administrator.", (int)ErrorCode.ACCESS_DENIED);
+        }
+        catch (IOException ex) when (ex.Message.Contains("being used by another process", StringComparison.OrdinalIgnoreCase))
+        {
+            return OperationResult.Failed("Profile in use.", (int)ErrorCode.PROFILE_IN_USE);
+        }
+        catch (IOException ex)
+        {
+            return OperationResult.Failed($"Cannot delete profile folder: {ex.Message}", (int)ErrorCode.FILE_IO_ERROR);
+        }
+        catch (Exception ex)
+        {
+            return OperationResult.Failed($"Failed to delete profile folder: {ex.Message}", (int)ErrorCode.FILE_IO_ERROR);
+        }
+    }
+
     private static OperationResult DeleteUserAccount(string username)
     {
         try
         {
-            int result = CoreApiNative.UserAccount_DeleteLocalUser(username, out NativeResult nativeResult);
+            var result = CoreApiNative.UserAccount_DeleteLocalUser(username, out NativeResult nativeResult);
 
             if (result == 0 || nativeResult.SuccessInt == 0)
             {
@@ -506,66 +728,76 @@ public partial class CoreApiService
         }
     }
 
-    private OperationResult HandleProfileInUse(string profilePath, string sid)
+    private static void RemoveResidualProfileFolders(string username)
     {
         try
         {
-            if (!MoveFileEx(profilePath, null, MoveFileOptions.DelayUntilReboot))
+            var profilesRoot = GetProfilesRootDirectory();
+            if (string.IsNullOrWhiteSpace(profilesRoot) || !Directory.Exists(profilesRoot))
             {
-                return OperationResult.Failed($"Profile folder is in use. It has been marked for deletion on next restart.", (int)ErrorCode.FILE_IO_ERROR);
+                return;
             }
 
-            RemoveProfileFromRegistry(sid);
-            return OperationResult.Failed($"Profile marked for deletion on next restart.", (int)ErrorCode.PROFILE_IN_USE);
-        }
-        catch
-        {
-            return OperationResult.Failed($"Cannot delete profile folder: in use by another process", (int)ErrorCode.FILE_IO_ERROR);
-        }
-    }
-
-    private OperationResult RemoveProfileFromRegistry(string sid)
-    {
-        try
-        {
-            if (ProfileManagementApi.IsAvailable && !string.IsNullOrEmpty(sid))
+            foreach (var directory in Directory.EnumerateDirectories(profilesRoot))
             {
-                var (success, _) = ProfileManagementApi.RemoveFromRegistry(sid);
-                if (success)
+                var folderName = Path.GetFileName(directory);
+                if (!IsUsernameOrSuffixedProfileFolder(folderName, username))
                 {
-                    RefreshProfiles();
-                    return OperationResult.Succeeded();
+                    continue;
                 }
+
+                TryDeleteProfileDirectory(directory);
             }
-
-            if (!string.IsNullOrEmpty(sid))
-            {
-                using var profileListKey = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList", writable: true);
-
-                if (profileListKey != null)
-                {
-                    try
-                    {
-                        profileListKey.DeleteSubKeyTree(sid, throwOnMissingSubKey: false);
-                    }
-                    catch (UnauthorizedAccessException)
-                    {
-                        Debug.WriteLine($"Could not remove registry entry for {sid} - access denied");
-                    }
-                }
-            }
-
-            RefreshProfiles();
-            return OperationResult.Succeeded();
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Registry cleanup error: {ex.Message}");
-            RefreshProfiles();
-            return OperationResult.Succeeded();
+            Debug.WriteLine($"[DeleteProfile] Residual folder cleanup failed for {username}: {ex.Message}");
         }
     }
+ 
+     private OperationResult RemoveProfileFromRegistry(string sid)
+     {
+         try
+         {
+             if (ProfileManagementApi.IsAvailable && !string.IsNullOrEmpty(sid))
+             {
+                 var (success, _) = ProfileManagementApi.RemoveFromRegistry(sid);
+                 if (success)
+                 {
+                     RefreshProfiles();
+                     return OperationResult.Succeeded();
+                 }
+             }
+
+             if (!string.IsNullOrEmpty(sid))
+             {
+                 using var profileListKey = Registry.LocalMachine.OpenSubKey(
+                     @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList", writable: true);
+
+                 if (profileListKey != null)
+                 {
+                     try
+                     {
+                         profileListKey.DeleteSubKeyTree(sid, throwOnMissingSubKey: false);
+                         profileListKey.DeleteSubKeyTree(sid + ".bak", throwOnMissingSubKey: false);
+                     }
+                     catch (UnauthorizedAccessException)
+                     {
+                         Debug.WriteLine($"Could not remove registry entry for {sid} - access denied");
+                     }
+                 }
+             }
+
+             RefreshProfiles();
+             return OperationResult.Succeeded();
+         }
+         catch (Exception ex)
+         {
+             Debug.WriteLine($"Registry cleanup error: {ex.Message}");
+             RefreshProfiles();
+             return OperationResult.Succeeded();
+         }
+     }
 
     private static bool DeleteDirectoryRecursive(string path)
     {
@@ -582,7 +814,7 @@ public partial class CoreApiService
             ProcessFileSystemInfo(info);
         }
 
-        return TryDeleteDirectory(directory, path);
+        return TryDeleteDirectory(directory);
     }
 
     private static bool TryDeleteReparsePoint(DirectoryInfo directory)
@@ -635,7 +867,7 @@ public partial class CoreApiService
         }
     }
 
-    private static bool TryDeleteDirectory(DirectoryInfo directory, string path)
+    private static bool TryDeleteDirectory(DirectoryInfo directory)
     {
         try
         {
@@ -734,13 +966,14 @@ public partial class CoreApiService
     {
         if (!HasMigrationSupport)
             return null;
-
+ 
         try
         {
-            return MigrationApi.GetUserSid(username, domain);
+             return MigrationApi.GetUserSid(username, domain);
         }
-        catch
+        catch (Exception ex)
         {
+            Debug.WriteLine($"[GetUserSid] Failed for {username}: {ex.Message}");
             return null;
         }
     }
@@ -752,13 +985,14 @@ public partial class CoreApiService
     {
         if (!HasMigrationSupport)
             return false;
-
+ 
         try
         {
-            return MigrationApi.IsAzureAdAccount(username);
+             return MigrationApi.IsAzureAdAccount(username);
         }
-        catch
+        catch (Exception ex)
         {
+            Debug.WriteLine($"[IsAzureAdAccount] Failed for {username}: {ex.Message}");
             return false;
         }
     }
@@ -770,13 +1004,14 @@ public partial class CoreApiService
     {
         if (!HasMigrationSupport)
             return false;
-
+ 
         try
         {
-            return MigrationApi.IsDomainAccount(username);
+             return MigrationApi.IsDomainAccount(username);
         }
-        catch
+        catch (Exception ex)
         {
+            Debug.WriteLine($"[IsDomainAccount] Failed for {username}: {ex.Message}");
             return false;
         }
     }

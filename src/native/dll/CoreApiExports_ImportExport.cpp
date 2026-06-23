@@ -147,6 +147,128 @@ std::wstring GetRealProfilePath(const wchar_t* username) {
     }
 }
 
+namespace {
+    void SyncInteropErrorFromResult(const ExportedResult& result, const wchar_t* fallbackMessage) {
+        if (result.success != 0) {
+            ClearCoreApiInteropLastError();
+            return;
+        }
+
+        const int32_t code = (result.error.code != 0)
+            ? result.error.code
+            : static_cast<int32_t>(ERROR_GEN_FAILURE);
+
+        if (result.error.message[0] != L'\0') {
+            SetCoreApiInteropLastError(code, result.error.message);
+        }
+        else {
+            SetCoreApiInteropLastError(code, fallbackMessage ? fallbackMessage : L"Operation failed");
+        }
+    }
+
+    void FillUnhandledExceptionResult(
+        ExportedResult* result,
+        const wchar_t* context,
+        const std::exception* ex = nullptr)
+    {
+        if (!result) {
+            SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"Unhandled exception");
+            return;
+        }
+
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        if (context) {
+            wcsncpy_s(result->error.context, _countof(result->error.context), context, _TRUNCATE);
+        }
+
+        if (ex) {
+            const std::wstring msg = L"Exception: " + SecureCharToWString(ex->what());
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+        }
+        else {
+            wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        }
+
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, result->error.message);
+    }
+
+    class ScopedProgressCallbackReset {
+    public:
+        ScopedProgressCallbackReset(CoreApi* api, SimpleProgressCallback callback)
+            : m_api(api)
+        {
+            if (m_api && callback) {
+                m_api->SetProgressCallback([callback](const std::wstring& status, int percent) {
+                    SafeInvokeProgressCallback(callback, status.c_str(), percent);
+                });
+            }
+        }
+
+        ~ScopedProgressCallbackReset() {
+            if (m_api) {
+                try {
+                    m_api->SetProgressCallback(nullptr);
+                }
+                catch (...) {
+                }
+            }
+        }
+
+        ScopedProgressCallbackReset(const ScopedProgressCallbackReset&) = delete;
+        ScopedProgressCallbackReset& operator=(const ScopedProgressCallbackReset&) = delete;
+
+    private:
+        CoreApi* m_api;
+    };
+}
+
+namespace {
+    void SetResultFailure(
+        ExportedResult* result,
+        int32_t errorCode,
+        const wchar_t* message,
+        const wchar_t* context)
+    {
+        if (!result) {
+            return;
+        }
+
+        result->success = 0;
+        result->error.code = errorCode;
+        if (message) {
+            wcsncpy_s(result->error.message, _countof(result->error.message), message, _TRUNCATE);
+        }
+        if (context) {
+            wcsncpy_s(result->error.context, _countof(result->error.context), context, _TRUNCATE);
+        }
+    }
+
+    bool TryGetCoreApi(
+        void* handle,
+        ExportedResult* result,
+        const wchar_t* context,
+        CoreApi*& api)
+    {
+        api = nullptr;
+        if (!handle) {
+            SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"Handle is null");
+            SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Handle is null", context);
+            return false;
+        }
+
+        const auto* apiHandle = ToHandle(handle);
+        if (!apiHandle || !apiHandle->get()) {
+            SetCoreApiInteropLastError(ERROR_INVALID_HANDLE, L"Invalid API handle");
+            SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid API handle", context);
+            return false;
+        }
+
+        api = apiHandle->get();
+        return true;
+    }
+}
+
 extern "C" {
 
 // =========================================================================
@@ -162,23 +284,31 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfile(
     const wchar_t* destinationPath,
     ExportedResult* result)
 {
-    if (!handle || !username || !destinationPath || !result) return 0;
+    if (!username || !destinationPath || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ExportProfile: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ExportProfile");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
-        auto owResult = apiHandle->get()->StartExport(username, destinationPath);
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ExportProfile", api)) {
+            return 0;
+        }
+
+        auto owResult = api->StartExport(username, destinationPath);
         ConvertResult(owResult, result);
+        SyncInteropErrorFromResult(*result, L"CoreApi_ExportProfile failed");
         return 1;
     }
+    catch (const std::exception& ex) {
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfile", &ex);
+        return 0;
+    }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfile");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfile");
         return 0;
     }
 }
@@ -193,25 +323,33 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileEx(
     const ExportedExportOptions* options,
     ExportedResult* result)
 {
-    if (!handle || !username || !destinationPath || !result) return 0;
+    if (!username || !destinationPath || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ExportProfileEx: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ExportProfileEx");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ExportProfileEx", api)) {
+            return 0;
+        }
+
         auto exportOpts = ConvertToExportOptions(
             reinterpret_cast<const ExportOptionsData*>(options));
-        auto owResult = apiHandle->get()->StartExport(username, destinationPath, exportOpts);
+        auto owResult = api->StartExport(username, destinationPath, exportOpts);
         ConvertResult(owResult, result);
+        SyncInteropErrorFromResult(*result, L"CoreApi_ExportProfileEx failed");
         return 1;
     }
+    catch (const std::exception& ex) {
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileEx", &ex);
+        return 0;
+    }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileEx");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileEx");
         return 0;
     }
 }
@@ -226,44 +364,33 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithProgress(
     SimpleProgressCallback progressCallback,
     ExportedResult* result)
 {
-    if (!handle || !username || !destinationPath || !result) return 0;
+    if (!username || !destinationPath || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ExportProfileWithProgress: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ExportProfileWithProgress");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
-        CoreApi* api = apiHandle->get();
-        
-        // Set up progress callback (SonarQube S1141 - extracted)
-        if (progressCallback != nullptr) {
-            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
-                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
-            });
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ExportProfileWithProgress", api)) {
+            return 0;
         }
-        
+
+        ScopedProgressCallbackReset callbackScope(api, progressCallback);
+
         auto owResult = api->StartExport(username, destinationPath);
-        api->SetProgressCallback(nullptr);  // Clear callback
-        
         ConvertResult(owResult, result);
+        SyncInteropErrorFromResult(*result, L"CoreApi_ExportProfileWithProgress failed");
         return 1;
     }
     catch (const std::exception& ex) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        
-        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
-        wcsncpy_s(result->error.message, _countof(result->error.message), 
-                 msg.c_str(), _TRUNCATE);
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithProgress");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileWithProgress", &ex);
         return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithProgress");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileWithProgress");
         return 0;
     }
 }
@@ -278,25 +405,33 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithPassword(
     const wchar_t* password,
     ExportedResult* result)
 {
-    if (!handle || !username || !destinationPath || !result) return 0;
+    if (!username || !destinationPath || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ExportProfileWithPassword: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ExportProfileWithPassword");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ExportProfileWithPassword", api)) {
+            return 0;
+        }
+
         ExportOptions opts;
         opts.password = password ? password : L"";
-        auto owResult = apiHandle->get()->StartExport(username, destinationPath, opts);
+        auto owResult = api->StartExport(username, destinationPath, opts);
         ConvertResult(owResult, result);
+        SyncInteropErrorFromResult(*result, L"CoreApi_ExportProfileWithPassword failed");
         return 1;
     }
+    catch (const std::exception& ex) {
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileWithPassword", &ex);
+        return 0;
+    }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithPassword");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileWithPassword");
         return 0;
     }
 }
@@ -312,45 +447,36 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileWithPasswordAndProg
     SimpleProgressCallback progressCallback,
     ExportedResult* result)
 {
-    if (!handle || !username || !destinationPath || !result) return 0;
+    if (!username || !destinationPath || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ExportProfileWithPasswordAndProgress: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ExportProfileWithPasswordAndProgress");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
-        CoreApi* api = apiHandle->get();
-        
-        if (progressCallback != nullptr) {
-            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
-                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
-            });
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ExportProfileWithPasswordAndProgress", api)) {
+            return 0;
         }
-        
+
+        ScopedProgressCallbackReset callbackScope(api, progressCallback);
+
         ExportOptions opts;
         opts.password = password ? password : L"";
         auto owResult = api->StartExport(username, destinationPath, opts);
-        api->SetProgressCallback(nullptr);
-        
+
         ConvertResult(owResult, result);
+        SyncInteropErrorFromResult(*result, L"CoreApi_ExportProfileWithPasswordAndProgress failed");
         return 1;
     }
     catch (const std::exception& ex) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        
-        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
-        wcsncpy_s(result->error.message, _countof(result->error.message), 
-                 msg.c_str(), _TRUNCATE);
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithPasswordAndProgress");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileWithPasswordAndProgress", &ex);
         return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileWithPasswordAndProgress");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileWithPasswordAndProgress");
         return 0;
     }
 }
@@ -368,46 +494,37 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ExportProfileFullEx(
     SimpleProgressCallback progressCallback,
     ExportedResult* result)
 {
-    if (!handle || !username || !destinationPath || !result) return 0;
+    if (!username || !destinationPath || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ExportProfileFullEx: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ExportProfileFullEx");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-
-        CoreApi* api = apiHandle->get();
-
-        if (progressCallback != nullptr) {
-            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
-                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
-            });
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ExportProfileFullEx", api)) {
+            return 0;
         }
+
+        ScopedProgressCallbackReset callbackScope(api, progressCallback);
 
         ExportOptions opts;
         opts.password = password ? password : L"";
         opts.fullCopy = fullCopy != 0;
         auto owResult = api->StartExport(username, destinationPath, opts);
-        api->SetProgressCallback(nullptr);
 
         ConvertResult(owResult, result);
+        SyncInteropErrorFromResult(*result, L"CoreApi_ExportProfileFullEx failed");
         return 1;
     }
     catch (const std::exception& ex) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-
-        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
-        wcsncpy_s(result->error.message, _countof(result->error.message), 
-                 msg.c_str(), _TRUNCATE);
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileFullEx");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileFullEx", &ex);
         return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ExportProfileFullEx");
+        FillUnhandledExceptionResult(result, L"CoreApi_ExportProfileFullEx");
         return 0;
     }
 }
@@ -425,27 +542,33 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfile(
     const wchar_t* destinationUser,
     ExportedResult* result)
 {
-    if (!handle || !archivePath || !destinationUser || !result) return 0;
+    if (!archivePath || !destinationUser || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ImportProfile: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ImportProfile");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
-        auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser);
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ImportProfile", api)) {
+            return 0;
+        }
+
+        auto owResult = api->StartImport(archivePath, destinationUser);
         ConvertResult(owResult, result);
-        
-        // Perform ACL repair after successful import to fix GPSVC issues
+
         PerformPostImportACLRepair(destinationUser, result);
-        
+        SyncInteropErrorFromResult(*result, L"CoreApi_ImportProfile failed");
         return 1;
     }
+    catch (const std::exception& ex) {
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfile", &ex);
+        return 0;
+    }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfile");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfile");
         return 0;
     }
 }
@@ -460,29 +583,35 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileEx(
     const ExportedImportOptions* options,
     ExportedResult* result)
 {
-    if (!handle || !archivePath || !destinationUser || !result) return 0;
+    if (!archivePath || !destinationUser || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ImportProfileEx: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ImportProfileEx");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ImportProfileEx", api)) {
+            return 0;
+        }
+
         auto importOpts = ConvertToImportOptions(
             reinterpret_cast<const ImportOptionsData*>(options));
-        auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser, importOpts);
+        auto owResult = api->StartImport(archivePath, destinationUser, importOpts);
         ConvertResult(owResult, result);
-        
-        // Perform ACL repair after successful import to fix GPSVC issues
+
         PerformPostImportACLRepair(destinationUser, result);
-        
+        SyncInteropErrorFromResult(*result, L"CoreApi_ImportProfileEx failed");
         return 1;
     }
+    catch (const std::exception& ex) {
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileEx", &ex);
+        return 0;
+    }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileEx");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileEx");
         return 0;
     }
 }
@@ -497,47 +626,35 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithProgress(
     SimpleProgressCallback progressCallback,
     ExportedResult* result)
 {
-    if (!handle || !archivePath || !destinationUser || !result) return 0;
+    if (!archivePath || !destinationUser || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ImportProfileWithProgress: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ImportProfileWithProgress");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
-        CoreApi* api = apiHandle->get();
-        
-        if (progressCallback != nullptr) {
-            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
-                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
-            });
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ImportProfileWithProgress", api)) {
+            return 0;
         }
-        
+
+        ScopedProgressCallbackReset callbackScope(api, progressCallback);
+
         auto owResult = api->StartImport(archivePath, destinationUser);
-        api->SetProgressCallback(nullptr);
-        
+
         ConvertResult(owResult, result);
-        
-        // Perform ACL repair after successful import to fix GPSVC issues
         PerformPostImportACLRepair(destinationUser, result);
-        
+        SyncInteropErrorFromResult(*result, L"CoreApi_ImportProfileWithProgress failed");
         return 1;
     }
     catch (const std::exception& ex) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        
-        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
-        wcsncpy_s(result->error.message, _countof(result->error.message), 
-                 msg.c_str(), _TRUNCATE);
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithProgress");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileWithProgress", &ex);
         return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithProgress");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileWithProgress");
         return 0;
     }
 }
@@ -552,29 +669,35 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPassword(
     const wchar_t* password,
     ExportedResult* result)
 {
-    if (!handle || !archivePath || !destinationUser || !result) return 0;
+    if (!archivePath || !destinationUser || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ImportProfileWithPassword: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ImportProfileWithPassword");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-        
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ImportProfileWithPassword", api)) {
+            return 0;
+        }
+
         ImportOptions opts;
         opts.password = password ? password : L"";
-        auto owResult = apiHandle->get()->StartImport(archivePath, destinationUser, opts);
+        auto owResult = api->StartImport(archivePath, destinationUser, opts);
         ConvertResult(owResult, result);
-        
-        // Perform ACL repair after successful import to fix GPSVC issues
+
         PerformPostImportACLRepair(destinationUser, result);
-        
+        SyncInteropErrorFromResult(*result, L"CoreApi_ImportProfileWithPassword failed");
         return 1;
     }
+    catch (const std::exception& ex) {
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileWithPassword", &ex);
+        return 0;
+    }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithPassword");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileWithPassword");
         return 0;
     }
 }
@@ -590,49 +713,37 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileWithPasswordAndProg
     SimpleProgressCallback progressCallback,
     ExportedResult* result)
 {
-    if (!handle || !archivePath || !destinationUser || !result) return 0;
+    if (!archivePath || !destinationUser || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ImportProfileWithPasswordAndProgress: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ImportProfileWithPasswordAndProgress");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-
-        CoreApi* api = apiHandle->get();
-
-        if (progressCallback != nullptr) {
-            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
-                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
-            });
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ImportProfileWithPasswordAndProgress", api)) {
+            return 0;
         }
+
+        ScopedProgressCallbackReset callbackScope(api, progressCallback);
 
         ImportOptions opts;
         opts.password = password ? password : L"";
         auto owResult = api->StartImport(archivePath, destinationUser, opts);
-        api->SetProgressCallback(nullptr);
 
         ConvertResult(owResult, result);
-
-        // Perform ACL repair after successful import to fix GPSVC issues
         PerformPostImportACLRepair(destinationUser, result);
-
+        SyncInteropErrorFromResult(*result, L"CoreApi_ImportProfileWithPasswordAndProgress failed");
         return 1;
     }
     catch (const std::exception& ex) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-
-        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
-        wcsncpy_s(result->error.message, _countof(result->error.message), 
-                 msg.c_str(), _TRUNCATE);
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithPasswordAndProgress");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileWithPasswordAndProgress", &ex);
         return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileWithPasswordAndProgress");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileWithPasswordAndProgress");
         return 0;
     }
 }
@@ -650,50 +761,38 @@ __declspec(dllexport) int32_t __stdcall CoreApi_ImportProfileFull(
     SimpleProgressCallback progressCallback,
     ExportedResult* result)
 {
-    if (!handle || !archivePath || !destinationUser || !result) return 0;
+    if (!archivePath || !destinationUser || !result) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_ImportProfileFull: invalid arguments");
+        SetResultFailure(result, static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER), L"Invalid arguments", L"CoreApi_ImportProfileFull");
+        return 0;
+    }
 
     memset(result, 0, sizeof(ExportedResult));
 
     try {
-        const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
-
-        CoreApi* api = apiHandle->get();
-
-        if (progressCallback != nullptr) {
-            api->SetProgressCallback([progressCallback](const std::wstring& status, int percent) {
-                SafeInvokeProgressCallback(progressCallback, status.c_str(), percent);
-            });
+        CoreApi* api = nullptr;
+        if (!TryGetCoreApi(handle, result, L"CoreApi_ImportProfileFull", api)) {
+            return 0;
         }
+
+        ScopedProgressCallbackReset callbackScope(api, progressCallback);
 
         ImportOptions opts;
         opts.password = password ? password : L"";
         opts.accountPassword = accountPassword ? accountPassword : L"";
         auto owResult = api->StartImport(archivePath, destinationUser, opts);
-        api->SetProgressCallback(nullptr);
 
         ConvertResult(owResult, result);
-
-        // Perform ACL repair after successful import to fix GPSVC issues
         PerformPostImportACLRepair(destinationUser, result);
-
+        SyncInteropErrorFromResult(*result, L"CoreApi_ImportProfileFull failed");
         return 1;
     }
     catch (const std::exception& ex) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-
-        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
-        wcsncpy_s(result->error.message, _countof(result->error.message), 
-                 msg.c_str(), _TRUNCATE);
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileFull");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileFull", &ex);
         return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
-        wcscpy_s(result->error.context, _countof(result->error.context), L"CoreApi_ImportProfileFull");
+        FillUnhandledExceptionResult(result, L"CoreApi_ImportProfileFull");
         return 0;
     }
 }

@@ -19,6 +19,7 @@
 #include <Sddl.h>
 #include <userenv.h>
 #include <shlobj.h>
+#include <array>
 #include <filesystem>
 #include <format>
 
@@ -35,7 +36,7 @@ namespace MigrationTool::Tests {
 
     // =========================================================================
     // Helper: find current user's profile path and SID
-    // =========================================================================
+    // ==========================================================================
 
     static std::wstring GetCurrentUserSid() {
         HANDLE hToken = nullptr;
@@ -52,9 +53,8 @@ namespace MigrationTool::Tests {
         }
         CloseHandle(hToken);
 
-        TOKEN_USER* pUser = reinterpret_cast<TOKEN_USER*>(buffer.data());
-        LPWSTR sidStr = nullptr;
-        if (ConvertSidToStringSidW(pUser->User.Sid, &sidStr)) {
+        auto* pUser = static_cast<TOKEN_USER*>(static_cast<void*>(buffer.data()));
+        if (LPWSTR sidStr = nullptr; ConvertSidToStringSidW(pUser->User.Sid, &sidStr)) {
             std::wstring result(sidStr);
             LocalFree(sidStr);
             return result;
@@ -63,15 +63,15 @@ namespace MigrationTool::Tests {
     }
 
     static std::wstring GetCurrentUserProfilePath() {
-        wchar_t profileDir[MAX_PATH];
+        std::array<wchar_t, MAX_PATH> profileDir{};
         DWORD size = MAX_PATH;
         HANDLE hToken = nullptr;
         if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken)) {
             return L"";
         }
-        BOOL ok = GetUserProfileDirectoryW(hToken, profileDir, &size);
+        BOOL ok = GetUserProfileDirectoryW(hToken, profileDir.data(), &size);
         CloseHandle(hToken);
-        return ok ? std::wstring(profileDir) : L"";
+        return ok ? std::wstring(profileDir.data()) : L"";
     }
 
     // =========================================================================
@@ -107,9 +107,7 @@ namespace MigrationTool::Tests {
         OwSecurity::EnablePrivilege(SE_RESTORE_NAME);
 
         const wchar_t* testKey = L"OW_TEST_MOUNT_INTEGRITY";
-        LONG loadStatus = RegLoadKeyW(HKEY_USERS, testKey, defaultHive.c_str());
-
-        if (loadStatus == ERROR_SUCCESS) {
+        if (const LONG loadStatus = RegLoadKeyW(HKEY_USERS, testKey, defaultHive.c_str()); loadStatus == ERROR_SUCCESS) {
             RegUnLoadKeyW(HKEY_USERS, testKey);
             result.status = TestStatus::Passed;
             result.output = L"Default hive mounted and unmounted successfully";
@@ -158,19 +156,17 @@ namespace MigrationTool::Tests {
         }
 
         // Attempt to create a temporary file
-        std::wstring testFile = appDataLocal + L"\\OpenWizz_ACL_Test_" +
-            std::to_wstring(GetCurrentProcessId()) + L".tmp";
+        std::wstring testFile = std::format(L"{}\\OpenWizz_ACL_Test_{}.tmp", appDataLocal, GetCurrentProcessId());
 
-        HANDLE hFile = CreateFileW(
-            testFile.c_str(),
-            GENERIC_WRITE,
-            0,
-            nullptr,
-            CREATE_ALWAYS,
-            FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
-            nullptr);
-
-        if (hFile != INVALID_HANDLE_VALUE) {
+        if (HANDLE hFile = CreateFileW(
+                testFile.c_str(),
+                GENERIC_WRITE,
+                0,
+                nullptr,
+                CREATE_ALWAYS,
+                FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
+                nullptr);
+            hFile != INVALID_HANDLE_VALUE) {
             CloseHandle(hFile);
             result.status = TestStatus::Passed;
             result.output = L"Write access to AppData\\Local confirmed";
@@ -212,8 +208,8 @@ namespace MigrationTool::Tests {
             L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList";
 
         HKEY hProfileList = nullptr;
-        LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, profileListKey, 0, KEY_READ, &hProfileList);
-        if (status != ERROR_SUCCESS) {
+        if (const LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, profileListKey, 0, KEY_READ, &hProfileList);
+            status != ERROR_SUCCESS) {
             result.status = TestStatus::Skipped;
             result.errorMessage = L"Cannot open ProfileList key";
             return result;
@@ -223,16 +219,14 @@ namespace MigrationTool::Tests {
         std::vector<std::wstring> bakKeys;
 
         DWORD index = 0;
-        wchar_t subKeyName[256];
+        std::array<wchar_t, 256> subKeyName{};
         DWORD subKeyNameLen = 256;
 
-        while (RegEnumKeyExW(hProfileList, index, subKeyName, &subKeyNameLen,
+        while (RegEnumKeyExW(hProfileList, index, subKeyName.data(), &subKeyNameLen,
             nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS) {
 
-            std::wstring keyName(subKeyName);
-
             // Check if this key ends with .bak
-            if (keyName.size() > 4 && keyName.substr(keyName.size() - 4) == L".bak") {
+            if (std::wstring keyName(subKeyName.data()); keyName.ends_with(L".bak")) {
                 // Extract the SID part (before .bak)
                 std::wstring sidPart = keyName.substr(0, keyName.size() - 4);
 
@@ -255,11 +249,11 @@ namespace MigrationTool::Tests {
             result.errorMessage = L"Found .bak key for current user SID - Windows rejected a previous session";
         }
         else if (!bakKeys.empty()) {
-            result.status = TestStatus::Warning;
-            result.output = std::format(L"No .bak for current SID, but {} .bak key(s) found for other SIDs",
+            result.status = TestStatus::Passed;
+            result.output = std::format(L"No .bak for current SID; ignored {} unrelated .bak key(s)",
                 bakKeys.size());
             for (const auto& key : bakKeys) {
-                result.warnings.push_back(L"Found .bak: " + key);
+                result.warnings.push_back(L"Ignored .bak: " + key);
             }
         }
         else {

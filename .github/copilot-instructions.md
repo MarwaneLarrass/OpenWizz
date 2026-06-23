@@ -29,7 +29,8 @@ The solution follows a strictly decoupled Hybrid Architecture:
 4. **C++ Standards:** Use RAII, smart pointers, std::filesystem. No raw malloc/free. Maintain strict type safety across boundaries. Export using extern "C". Resolve SonarQube & compiler warnings properly, don't just hide them.
 5. **C# Standards:** Enforce safe P/Invoke patterns. Use MVVM for WPF. Ensure QueueManager concurrency hardening: guard immediate operations when processing is active, keep lifecycle symmetry with QueueCompleted events, avoid side effects in LINQ projections, and prefer async dispatcher calls over synchronous UI invocation. **Avoid duplication of methods in large files (e.g., QueueManager) and ensure uniqueness of definitions before finalization.**
 6. **File Size Limit:** Refactor code into semantic files rather than creating source files > 800 lines (unless splitting causes severe perf issues). 
-7. **If you are looking for more context about the solution, don't forget to check the "OpenWizz/docs/ai" folder in the root directory. It contains a high-level overview of the project, its goals, and its architecture.
+7. **User Profile Removal:** Always delete `.bak` backup registry keys in `ProfileList` and `ProfileGuid`, along with additional registry caches (Search Index, Group Policy cache, Identity Store) when explicitly attempting to fully remove a user profile from Windows.
+8. **If you are looking for more context about the solution, don't forget to check the "OpenWizz/docs/ai" folder in the root directory. It contains a high-level overview of the project, its goals, and its architecture.
 
 ## 🧠 4. CORE FUNCTIONALITIES & DEEP TECHNICAL DETAILS
 

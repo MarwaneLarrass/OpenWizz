@@ -168,9 +168,9 @@ namespace {
 
         wchar_t raw[MAX_PATH]{};
         DWORD cbRaw = sizeof(raw);
-        DWORD type  = 0;
-        LSTATUS st = RegQueryValueExW(hKey, L"ProfilesDirectory", nullptr,
-                                      &type, reinterpret_cast<LPBYTE>(raw), &cbRaw);
+        DWORD type = 0;
+        const auto st = RegQueryValueExW(hKey, L"ProfilesDirectory", nullptr,
+                                         &type, reinterpret_cast<LPBYTE>(raw), &cbRaw);
         RegCloseKey(hKey);
 
         if (st != ERROR_SUCCESS) { return false; }
@@ -220,13 +220,13 @@ namespace {
         const wchar_t* sid,
         const wchar_t* profilePath,
         const wchar_t* username,
-        const wchar_t* domain) noexcept 
+        const wchar_t* domain) noexcept
     {
-        memset(profile, 0, sizeof(NativeProfileInfo));
-        
+        *profile = {};
+
         // Copy SID
         wcsncpy_s(profile->Sid, _countof(profile->Sid), sid, _TRUNCATE);
-        
+
         // Copy path
         if (profilePath && profilePath[0]) {
             wcsncpy_s(profile->Path, _countof(profile->Path), profilePath, _TRUNCATE);
@@ -286,19 +286,18 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
     if (!profiles || maxProfiles <= 0 || !actualCount) {
         return 0;
     }
-    
+
     *actualCount = 0;
-    
+
     try {
         HKEY hProfileList = nullptr;
-        LSTATUS status = RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            PROFILE_LIST_KEY,
-            0,
-            KEY_READ | KEY_WOW64_64KEY,  // Force 64-bit registry view
-            &hProfileList);
-        
-        if (status != ERROR_SUCCESS) {
+        if (const auto openStatus = RegOpenKeyExW(
+                HKEY_LOCAL_MACHINE,
+                PROFILE_LIST_KEY,
+                0,
+                KEY_READ | KEY_WOW64_64KEY,
+                &hProfileList);
+            openStatus != ERROR_SUCCESS) {
             return 0;
         }
         
@@ -323,22 +322,23 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
             
             // Open the SID subkey
             HKEY hSidKey = nullptr;
-            if (RegOpenKeyExW(hProfileList, sidBuffer, 0, KEY_READ | KEY_WOW64_64KEY, 
-                             &hSidKey) != ERROR_SUCCESS) {
+            if (const auto openSidStatus = RegOpenKeyExW(hProfileList, sidBuffer, 0, KEY_READ | KEY_WOW64_64KEY,
+                                                         &hSidKey);
+                openSidStatus != ERROR_SUCCESS) {
                 continue;
             }
-            
+
             // Read ProfileImagePath
             wchar_t profilePath[520] = {0};
             DWORD pathSize = sizeof(profilePath);
             DWORD pathType = 0;
-            
-            status = RegQueryValueExW(hSidKey, L"ProfileImagePath", nullptr,
-                                      &pathType, reinterpret_cast<LPBYTE>(profilePath), &pathSize);
-            
+
+            const auto queryStatus = RegQueryValueExW(hSidKey, L"ProfileImagePath", nullptr,
+                                                      &pathType, reinterpret_cast<LPBYTE>(profilePath), &pathSize);
+
             RegCloseKey(hSidKey);
-            
-            if (status != ERROR_SUCCESS || (pathType != REG_EXPAND_SZ && pathType != REG_SZ)) {
+
+            if (queryStatus != ERROR_SUCCESS || (pathType != REG_EXPAND_SZ && pathType != REG_SZ)) {
                 continue;
             }
             
@@ -417,7 +417,7 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateProfiles(
 
                     // Create unconstructed profile entry
                     NativeProfileInfo* profile = &profiles[profileCount];
-                    memset(profile, 0, sizeof(NativeProfileInfo));
+                    *profile = {};
 
                     wcsncpy_s(profile->Username, _countof(profile->Username), localUsername, _TRUNCATE);
                     wcsncpy_s(profile->Sid, _countof(profile->Sid), sidStr.data(), _TRUNCATE);
@@ -477,29 +477,29 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_EnumerateLocalUsers(
         DWORD entriesRead = 0;
         DWORD totalEntries = 0;
         DWORD resumeHandle = 0;
-        
-        const NET_API_STATUS status = NetUserEnum(
+
+        const auto status = NetUserEnum(
             nullptr,
             1,  // Level 1 - includes more info
             FILTER_NORMAL_ACCOUNT,
             reinterpret_cast<LPBYTE*>(&pUserBuf),  // NetAPI requires LPBYTE*
             MAX_PREFERRED_LENGTH,
             &entriesRead, &totalEntries, &resumeHandle);
-        
+
         if (status != NERR_Success || !pUserBuf) {
             return 0;
         }
-        
+
         int32_t userCount = 0;
         for (DWORD i = 0; i < entriesRead && userCount < maxUsers; i++) {
             const USER_INFO_1* pUser = &pUserBuf[i];
-            
+
             // Skip system accounts
             if (IsSystemAccount(pUser->usri1_name)) continue;
-            
+
             NativeLocalUserInfo* user = &users[userCount];
-            memset(user, 0, sizeof(NativeLocalUserInfo));
-            
+            *user = {};
+
             // Copy username
             wcsncpy_s(user->Username, pUser->usri1_name, _TRUNCATE);
             

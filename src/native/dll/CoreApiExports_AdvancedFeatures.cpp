@@ -32,6 +32,24 @@ using namespace MigrationTool;
 static std::unique_ptr<ParallelOperationsManager> g_parallelManager;
 static std::unique_ptr<ProgressTracker> g_progressTracker;
 
+namespace {
+    void SetAdvancedInteropError(int32_t code, const wchar_t* message) {
+        SetCoreApiInteropLastError(code, message ? message : L"Advanced operation failed");
+    }
+
+    void SetAdvancedExceptionError(const wchar_t* context, const std::exception* ex = nullptr) {
+        if (ex) {
+            const std::wstring msg = std::wstring(context ? context : L"Advanced operation") +
+                L" exception: " + SecureCharToWString(ex->what());
+            SetAdvancedInteropError(ERROR_UNHANDLED_EXCEPTION, msg.c_str());
+            return;
+        }
+
+        const std::wstring msg = std::wstring(context ? context : L"Advanced operation") + L": unhandled exception";
+        SetAdvancedInteropError(ERROR_UNHANDLED_EXCEPTION, msg.c_str());
+    }
+}
+
 extern "C" {
 
 // =========================================================================
@@ -43,9 +61,20 @@ extern "C" {
 /// </summary>
 __declspec(dllexport) void* __stdcall ProgressTracker_Create() {
     try {
-        return new ProgressTracker();
+        auto* tracker = new ProgressTracker();
+        ClearCoreApiInteropLastError();
+        return tracker;
+    }
+    catch (const std::bad_alloc&) {
+        SetAdvancedInteropError(ERROR_OUTOFMEMORY, L"ProgressTracker_Create: out of memory");
+        return nullptr;
+    }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ProgressTracker_Create", &ex);
+        return nullptr;
     }
     catch (...) {
+        SetAdvancedExceptionError(L"ProgressTracker_Create");
         return nullptr;
     }
 }
@@ -54,9 +83,13 @@ __declspec(dllexport) void* __stdcall ProgressTracker_Create() {
 /// Destroy a progress tracker instance
 /// </summary>
 __declspec(dllexport) void __stdcall ProgressTracker_Destroy(void* tracker) {
-    if (tracker) {
-        delete static_cast<ProgressTracker*>(tracker);
+    if (!tracker) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ProgressTracker_Destroy: tracker is null");
+        return;
     }
+
+    delete static_cast<ProgressTracker*>(tracker);
+    ClearCoreApiInteropLastError();
 }
 
 /// <summary>
@@ -66,9 +99,11 @@ __declspec(dllexport) void __stdcall ProgressTracker_Start(
     void* tracker,
     uint64_t totalBytes,
     int32_t isCompressing) {
-    
     if (auto* t = static_cast<ProgressTracker*>(tracker)) {
         t->Start(totalBytes, isCompressing != 0);
+        ClearCoreApiInteropLastError();
+    } else {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ProgressTracker_Start: tracker is null");
     }
 }
 
@@ -79,9 +114,12 @@ __declspec(dllexport) void __stdcall ProgressTracker_Update(
     void* tracker,
     uint64_t bytesProcessed,
     const wchar_t* currentFile) {
-    
+
     if (auto* t = static_cast<ProgressTracker*>(tracker)) {
         t->Update(bytesProcessed, currentFile ? currentFile : L"");
+        ClearCoreApiInteropLastError();
+    } else {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ProgressTracker_Update: tracker is null");
     }
 }
 
@@ -95,18 +133,22 @@ __declspec(dllexport) int32_t __stdcall ProgressTracker_GetProgress(
     uint64_t* totalBytes,
     double* speedMBps,
     int64_t* estimatedRemainingMs) {
-    
-    if (!tracker) return 0;
-    
+
+    if (!tracker) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ProgressTracker_GetProgress: tracker is null");
+        return 0;
+    }
+
     auto* t = static_cast<ProgressTracker*>(tracker);
     auto progress = t->GetProgress();
-    
+
     if (percentComplete) *percentComplete = progress.percentComplete;
     if (bytesProcessed) *bytesProcessed = progress.bytesProcessed;
     if (totalBytes) *totalBytes = progress.totalBytes;
     if (speedMBps) *speedMBps = progress.speedMBps;
     if (estimatedRemainingMs) *estimatedRemainingMs = progress.estimatedRemainingMs;
-    
+
+    ClearCoreApiInteropLastError();
     return 1;
 }
 
@@ -116,6 +158,9 @@ __declspec(dllexport) int32_t __stdcall ProgressTracker_GetProgress(
 __declspec(dllexport) void __stdcall ProgressTracker_Cancel(void* tracker) {
     if (auto* t = static_cast<ProgressTracker*>(tracker)) {
         t->Cancel();
+        ClearCoreApiInteropLastError();
+    } else {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ProgressTracker_Cancel: tracker is null");
     }
 }
 
@@ -124,8 +169,10 @@ __declspec(dllexport) void __stdcall ProgressTracker_Cancel(void* tracker) {
 /// </summary>
 __declspec(dllexport) int32_t __stdcall ProgressTracker_IsCancelled(void* tracker) {
     if (auto* t = static_cast<ProgressTracker*>(tracker)) {
+        ClearCoreApiInteropLastError();
         return t->IsCancelled() ? 1 : 0;
     }
+    SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ProgressTracker_IsCancelled: tracker is null");
     return 0;
 }
 
@@ -143,27 +190,30 @@ __declspec(dllexport) int32_t __stdcall ConflictResolver_ScanForConflicts(
     ExportedFileConflict* conflicts,
     int32_t maxConflicts,
     int32_t* actualCount) {
-    
-    if (!sourcePath || !destPath || !summary) return 0;
-    
+
+    if (!sourcePath || !destPath || !summary) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ConflictResolver_ScanForConflicts: invalid arguments");
+        return 0;
+    }
+
     try {
         ConflictResolver resolver;
         auto result = resolver.ScanForConflicts(sourcePath, destPath);
-        
+
         summary->totalConflicts = result.totalConflicts;
         summary->fileConflicts = result.fileConflicts;
         summary->directoryConflicts = result.directoryConflicts;
         summary->permissionConflicts = result.permissionConflicts;
         summary->totalSourceBytes = result.totalSourceBytes;
         summary->totalDestBytes = result.totalDestBytes;
-        
+
         if (conflicts && maxConflicts > 0) {
             int32_t count = std::min(maxConflicts, static_cast<int32_t>(result.conflicts.size()));
-            
+
             for (int32_t i = 0; i < count; i++) {
                 const auto& src = result.conflicts[i];
                 auto& dst = conflicts[i];
-                
+
                 wcsncpy_s(dst.sourcePath, src.sourcePath.c_str(), _TRUNCATE);
                 wcsncpy_s(dst.destinationPath, src.destinationPath.c_str(), _TRUNCATE);
                 wcsncpy_s(dst.relativePath, src.relativePath.c_str(), _TRUNCATE);
@@ -176,13 +226,19 @@ __declspec(dllexport) int32_t __stdcall ConflictResolver_ScanForConflicts(
                 dst.destModifiedTime = src.destModifiedTime;
                 dst.destIsDirectory = src.destIsDirectory ? 1 : 0;
             }
-            
+
             if (actualCount) *actualCount = count;
         }
-        
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ConflictResolver_ScanForConflicts", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"ConflictResolver_ScanForConflicts");
         return 0;
     }
 }
@@ -197,12 +253,15 @@ __declspec(dllexport) int32_t __stdcall ConflictResolver_ApplyResolutions(
     int32_t* filesOverwritten,
     int32_t* filesRenamed,
     int32_t* errors) {
-    
-    if (!conflicts || conflictCount <= 0) return 0;
-    
+
+    if (!conflicts || conflictCount <= 0) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ConflictResolver_ApplyResolutions: invalid arguments");
+        return 0;
+    }
+
     try {
         ConflictSummary summary;
-        
+
         for (int32_t i = 0; i < conflictCount; i++) {
             FileConflict fc;
             fc.sourcePath = conflicts[i].sourcePath;
@@ -216,28 +275,35 @@ __declspec(dllexport) int32_t __stdcall ConflictResolver_ApplyResolutions(
             fc.destSize = conflicts[i].destSize;
             fc.destModifiedTime = conflicts[i].destModifiedTime;
             fc.destIsDirectory = conflicts[i].destIsDirectory != 0;
-            
+
             summary.conflicts.push_back(fc);
         }
-        
+
         ConflictResolver resolver;
         auto result = resolver.ApplyResolutions(summary);
-        
+
         if (filesSkipped) *filesSkipped = result.filesSkipped;
         if (filesOverwritten) *filesOverwritten = result.filesOverwritten;
         if (filesRenamed) *filesRenamed = result.filesRenamed;
         if (errors) *errors = result.errors;
-        
-        return result.success ? 1 : 0;
+
+        if (!result.success) {
+            SetAdvancedInteropError(ERROR_GEN_FAILURE, L"ConflictResolver_ApplyResolutions: resolver returned failure");
+            return 0;
+        }
+
+        ClearCoreApiInteropLastError();
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ConflictResolver_ApplyResolutions", &ex);
+        return 0;
     }
     catch (...) {
+        SetAdvancedExceptionError(L"ConflictResolver_ApplyResolutions");
         return 0;
     }
 }
-
-// =========================================================================
-// Archive Verification API
-// =========================================================================
 
 /// <summary>
 /// Verify archive integrity
@@ -246,14 +312,17 @@ __declspec(dllexport) int32_t __stdcall ArchiveVerifier_Verify(
     const wchar_t* archivePath,
     int32_t verificationLevel,
     ExportedVerifyResult* result) {
-    
-    if (!archivePath || !result) return 0;
-    
+
+    if (!archivePath || !result) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ArchiveVerifier_Verify: invalid arguments");
+        return 0;
+    }
+
     try {
         ArchiveVerifier verifier;
-        auto verifyResult = verifier.Verify(archivePath, 
+        auto verifyResult = verifier.Verify(archivePath,
             static_cast<VerificationLevel>(verificationLevel));
-        
+
         result->success = verifyResult.success ? 1 : 0;
         result->totalFiles = verifyResult.totalFiles;
         result->verifiedOK = verifyResult.verifiedOK;
@@ -266,10 +335,22 @@ __declspec(dllexport) int32_t __stdcall ArchiveVerifier_Verify(
         result->compressionRatio = verifyResult.compressionRatio;
         result->verificationTimeMs = verifyResult.verificationTimeMs;
         wcsncpy_s(result->errorMessage, verifyResult.errorMessage.c_str(), _TRUNCATE);
-        
+
+        if (!verifyResult.success) {
+            SetAdvancedInteropError(ERROR_GEN_FAILURE,
+                verifyResult.errorMessage.empty() ? L"ArchiveVerifier_Verify failed" : verifyResult.errorMessage.c_str());
+            return 0;
+        }
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ArchiveVerifier_Verify", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"ArchiveVerifier_Verify");
         return 0;
     }
 }
@@ -281,13 +362,16 @@ __declspec(dllexport) int32_t __stdcall ArchiveVerifier_TestExtraction(
     const wchar_t* archivePath,
     const wchar_t* password,
     ExportedVerifyResult* result) {
-    
-    if (!archivePath || !result) return 0;
-    
+
+    if (!archivePath || !result) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ArchiveVerifier_TestExtraction: invalid arguments");
+        return 0;
+    }
+
     try {
         ArchiveVerifier verifier;
         auto testResult = verifier.TestExtraction(archivePath, password ? password : L"");
-        
+
         result->success = testResult.success ? 1 : 0;
         result->totalFiles = testResult.totalFiles;
         result->verifiedOK = testResult.verifiedOK;
@@ -295,17 +379,25 @@ __declspec(dllexport) int32_t __stdcall ArchiveVerifier_TestExtraction(
         result->uncompressedSize = testResult.uncompressedSize;
         result->verificationTimeMs = testResult.verificationTimeMs;
         wcsncpy_s(result->errorMessage, testResult.errorMessage.c_str(), _TRUNCATE);
-        
+
+        if (!testResult.success) {
+            SetAdvancedInteropError(ERROR_GEN_FAILURE,
+                testResult.errorMessage.empty() ? L"ArchiveVerifier_TestExtraction failed" : testResult.errorMessage.c_str());
+            return 0;
+        }
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ArchiveVerifier_TestExtraction", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"ArchiveVerifier_TestExtraction");
         return 0;
     }
 }
-
-// =========================================================================
-// Incremental Backup API
-// =========================================================================
 
 /// <summary>
 /// Create backup manifest from directory
@@ -314,15 +406,29 @@ __declspec(dllexport) int32_t __stdcall IncrementalBackup_CreateManifest(
     const wchar_t* sourcePath,
     const wchar_t* profileName,
     const wchar_t* outputPath) {
-    
-    if (!sourcePath || !profileName || !outputPath) return 0;
-    
+
+    if (!sourcePath || !profileName || !outputPath) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"IncrementalBackup_CreateManifest: invalid arguments");
+        return 0;
+    }
+
     try {
         IncrementalBackupManager manager;
         auto manifest = manager.CreateManifest(sourcePath, profileName);
-        return manager.SaveManifest(manifest, outputPath) ? 1 : 0;
+        if (!manager.SaveManifest(manifest, outputPath)) {
+            SetAdvancedInteropError(ERROR_GEN_FAILURE, L"IncrementalBackup_CreateManifest: failed to save manifest");
+            return 0;
+        }
+
+        ClearCoreApiInteropLastError();
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"IncrementalBackup_CreateManifest", &ex);
+        return 0;
     }
     catch (...) {
+        SetAdvancedExceptionError(L"IncrementalBackup_CreateManifest");
         return 0;
     }
 }
@@ -334,19 +440,23 @@ __declspec(dllexport) int32_t __stdcall IncrementalBackup_CompareWithManifest(
     const wchar_t* sourcePath,
     const wchar_t* manifestPath,
     ExportedDiffResult* result) {
-    
-    if (!sourcePath || !manifestPath || !result) return 0;
-    
+
+    if (!sourcePath || !manifestPath || !result) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"IncrementalBackup_CompareWithManifest: invalid arguments");
+        return 0;
+    }
+
     try {
         IncrementalBackupManager manager;
         BackupManifest manifest;
-        
+
         if (!manager.LoadManifest(manifestPath, manifest)) {
+            SetAdvancedInteropError(ERROR_FILE_NOT_FOUND, L"IncrementalBackup_CompareWithManifest: failed to load manifest");
             return 0;
         }
-        
+
         auto diff = manager.CompareWithManifest(sourcePath, manifest);
-        
+
         result->addedCount = static_cast<int32_t>(diff.added.size());
         result->modifiedCount = static_cast<int32_t>(diff.modified.size());
         result->deletedCount = static_cast<int32_t>(diff.deleted.size());
@@ -354,10 +464,16 @@ __declspec(dllexport) int32_t __stdcall IncrementalBackup_CompareWithManifest(
         result->addedBytes = diff.addedBytes;
         result->modifiedBytes = diff.modifiedBytes;
         result->deltaBytes = diff.DeltaBytes();
-        
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"IncrementalBackup_CompareWithManifest", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"IncrementalBackup_CompareWithManifest");
         return 0;
     }
 }
@@ -370,14 +486,17 @@ __declspec(dllexport) int32_t __stdcall IncrementalBackup_CreateIncremental(
     const wchar_t* destPath,
     const wchar_t* previousManifestPath,
     ExportedIncrementalResult* result) {
-    
-    if (!sourcePath || !destPath || !previousManifestPath || !result) return 0;
-    
+
+    if (!sourcePath || !destPath || !previousManifestPath || !result) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"IncrementalBackup_CreateIncremental: invalid arguments");
+        return 0;
+    }
+
     try {
         IncrementalBackupManager manager;
         auto backupResult = manager.CreateIncrementalBackup(
             sourcePath, destPath, previousManifestPath);
-        
+
         result->success = backupResult.success ? 1 : 0;
         wcsncpy_s(result->backupId, backupResult.backupId.c_str(), _TRUNCATE);
         wcsncpy_s(result->archivePath, backupResult.archivePath.c_str(), _TRUNCATE);
@@ -389,17 +508,25 @@ __declspec(dllexport) int32_t __stdcall IncrementalBackup_CreateIncremental(
         result->archiveBytes = backupResult.archiveBytes;
         result->spaceSavingsPercent = backupResult.spaceSavingsPercent;
         wcsncpy_s(result->errorMessage, backupResult.errorMessage.c_str(), _TRUNCATE);
-        
+
+        if (!backupResult.success) {
+            SetAdvancedInteropError(ERROR_GEN_FAILURE,
+                backupResult.errorMessage.empty() ? L"IncrementalBackup_CreateIncremental failed" : backupResult.errorMessage.c_str());
+            return 0;
+        }
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"IncrementalBackup_CreateIncremental", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"IncrementalBackup_CreateIncremental");
         return 0;
     }
 }
-
-// =========================================================================
-// Archive Preview API
-// =========================================================================
 
 /// <summary>
 /// Get quick archive summary
@@ -407,13 +534,16 @@ __declspec(dllexport) int32_t __stdcall IncrementalBackup_CreateIncremental(
 __declspec(dllexport) int32_t __stdcall ArchivePreview_GetQuickSummary(
     const wchar_t* archivePath,
     ExportedPreviewSummary* summary) {
-    
-    if (!archivePath || !summary) return 0;
-    
+
+    if (!archivePath || !summary) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ArchivePreview_GetQuickSummary: invalid arguments");
+        return 0;
+    }
+
     try {
         ArchivePreviewer previewer;
         auto result = previewer.GetQuickSummary(archivePath);
-        
+
         wcsncpy_s(summary->archivePath, result.archivePath.c_str(), _TRUNCATE);
         wcsncpy_s(summary->archiveType, result.archiveType.c_str(), _TRUNCATE);
         summary->archiveSize = result.archiveSize;
@@ -426,10 +556,22 @@ __declspec(dllexport) int32_t __stdcall ArchivePreview_GetQuickSummary(
         summary->isValid = result.isValid ? 1 : 0;
         wcsncpy_s(summary->profileName, result.profileName.c_str(), _TRUNCATE);
         wcsncpy_s(summary->errorMessage, result.errorMessage.c_str(), _TRUNCATE);
-        
-        return result.isValid ? 1 : 0;
+
+        if (!result.isValid) {
+            SetAdvancedInteropError(ERROR_GEN_FAILURE,
+                result.errorMessage.empty() ? L"ArchivePreview_GetQuickSummary: invalid archive" : result.errorMessage.c_str());
+            return 0;
+        }
+
+        ClearCoreApiInteropLastError();
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ArchivePreview_GetQuickSummary", &ex);
+        return 0;
     }
     catch (...) {
+        SetAdvancedExceptionError(L"ArchivePreview_GetQuickSummary");
         return 0;
     }
 }
@@ -442,23 +584,28 @@ __declspec(dllexport) int32_t __stdcall ArchivePreview_GetEntries(
     ExportedPreviewEntry* entries,
     int32_t maxEntries,
     int32_t* actualCount) {
-    
-    if (!archivePath || !entries || maxEntries <= 0) return 0;
-    
+
+    if (!archivePath || !entries || maxEntries <= 0) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ArchivePreview_GetEntries: invalid arguments");
+        return 0;
+    }
+
     try {
         ArchivePreviewer previewer;
         auto result = previewer.GetFullPreview(archivePath);
-        
+
         if (!result.success) {
+            SetAdvancedInteropError(ERROR_GEN_FAILURE,
+                result.summary.errorMessage.empty() ? L"ArchivePreview_GetEntries failed" : result.summary.errorMessage.c_str());
             return 0;
         }
-        
+
         int32_t count = std::min(maxEntries, static_cast<int32_t>(result.entries.size()));
-        
+
         for (int32_t i = 0; i < count; i++) {
             const auto& src = result.entries[i];
             auto& dst = entries[i];
-            
+
             wcsncpy_s(dst.path, src.path.c_str(), _TRUNCATE);
             wcsncpy_s(dst.name, src.name.c_str(), _TRUNCATE);
             dst.type = static_cast<int32_t>(src.type);
@@ -467,12 +614,18 @@ __declspec(dllexport) int32_t __stdcall ArchivePreview_GetEntries(
             dst.modifiedTime = src.modifiedTime;
             dst.isEncrypted = src.isEncrypted ? 1 : 0;
         }
-        
+
         if (actualCount) *actualCount = count;
-        
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ArchivePreview_GetEntries", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"ArchivePreview_GetEntries");
         return 0;
     }
 }
@@ -482,14 +635,24 @@ __declspec(dllexport) int32_t __stdcall ArchivePreview_GetEntries(
 /// </summary>
 __declspec(dllexport) int32_t __stdcall ArchivePreview_RequiresPassword(
     const wchar_t* archivePath) {
-    
-    if (!archivePath) return 0;
-    
+
+    if (!archivePath) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ArchivePreview_RequiresPassword: archivePath is null");
+        return 0;
+    }
+
     try {
         ArchivePreviewer previewer;
-        return previewer.RequiresPassword(archivePath) ? 1 : 0;
+        const int32_t requiresPasswordFlag = previewer.RequiresPassword(archivePath) ? 1 : 0;
+        ClearCoreApiInteropLastError();
+        return requiresPasswordFlag;
+    }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ArchivePreview_RequiresPassword", &ex);
+        return 0;
     }
     catch (...) {
+        SetAdvancedExceptionError(L"ArchivePreview_RequiresPassword");
         return 0;
     }
 }
@@ -504,21 +667,32 @@ __declspec(dllexport) int32_t __stdcall ArchivePreview_RequiresPassword(
 __declspec(dllexport) int32_t __stdcall ParallelOps_Initialize(
     int32_t maxConcurrentOps,
     int32_t maxQueueSize) {
-    
+
     try {
         if (g_parallelManager) {
             g_parallelManager->Shutdown();
         }
-        
+
         g_parallelManager = std::make_unique<ParallelOperationsManager>();
-        
+
         ParallelConfig config;
         config.maxConcurrentOps = static_cast<uint32_t>(std::max(1, maxConcurrentOps));
         config.maxQueueSize = static_cast<uint32_t>(std::max(10, maxQueueSize));
-        
-        return g_parallelManager->Initialize(config) ? 1 : 0;
+
+        if (!g_parallelManager->Initialize(config)) {
+            SetAdvancedInteropError(ERROR_GEN_FAILURE, L"ParallelOps_Initialize: manager initialization failed");
+            return 0;
+        }
+
+        ClearCoreApiInteropLastError();
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ParallelOps_Initialize", &ex);
+        return 0;
     }
     catch (...) {
+        SetAdvancedExceptionError(L"ParallelOps_Initialize");
         return 0;
     }
 }
@@ -530,6 +704,9 @@ __declspec(dllexport) void __stdcall ParallelOps_Shutdown(int32_t waitForComplet
     if (g_parallelManager) {
         g_parallelManager->Shutdown(waitForCompletion != 0);
         g_parallelManager.reset();
+        ClearCoreApiInteropLastError();
+    } else {
+        SetAdvancedInteropError(ERROR_INVALID_HANDLE, L"ParallelOps_Shutdown: manager is not initialized");
     }
 }
 
@@ -544,9 +721,12 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_QueueExport(
     int32_t priority,
     wchar_t* operationIdOut,
     int32_t operationIdSize) {
-    
-    if (!g_parallelManager || !sourcePath || !destinationPath) return 0;
-    
+
+    if (!g_parallelManager || !sourcePath || !destinationPath) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ParallelOps_QueueExport: manager/sourcePath/destinationPath are required");
+        return 0;
+    }
+
     try {
         auto opId = g_parallelManager->QueueExport(
             sourcePath,
@@ -554,14 +734,20 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_QueueExport(
             profileName ? profileName : L"",
             password ? password : L"",
             static_cast<OpPriority>(priority));
-        
+
         if (operationIdOut && operationIdSize > 0) {
             wcsncpy_s(operationIdOut, operationIdSize, opId.c_str(), _TRUNCATE);
         }
-        
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ParallelOps_QueueExport", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"ParallelOps_QueueExport");
         return 0;
     }
 }
@@ -576,23 +762,32 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_QueueImport(
     int32_t priority,
     wchar_t* operationIdOut,
     int32_t operationIdSize) {
-    
-    if (!g_parallelManager || !archivePath || !destinationUser) return 0;
-    
+
+    if (!g_parallelManager || !archivePath || !destinationUser) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ParallelOps_QueueImport: manager/archivePath/destinationUser are required");
+        return 0;
+    }
+
     try {
         auto opId = g_parallelManager->QueueImport(
             archivePath,
             destinationUser,
             password ? password : L"",
             static_cast<OpPriority>(priority));
-        
+
         if (operationIdOut && operationIdSize > 0) {
             wcsncpy_s(operationIdOut, operationIdSize, opId.c_str(), _TRUNCATE);
         }
-        
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ParallelOps_QueueImport", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"ParallelOps_QueueImport");
         return 0;
     }
 }
@@ -603,15 +798,19 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_QueueImport(
 __declspec(dllexport) int32_t __stdcall ParallelOps_GetOperation(
     const wchar_t* operationId,
     ExportedParallelOperation* operation) {
-    
-    if (!g_parallelManager || !operationId || !operation) return 0;
-    
+
+    if (!g_parallelManager || !operationId || !operation) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ParallelOps_GetOperation: manager/operationId/operation are required");
+        return 0;
+    }
+
     try {
         ParallelOperation op;
         if (!g_parallelManager->GetOperation(operationId, op)) {
+            SetAdvancedInteropError(ERROR_NOT_FOUND, L"ParallelOps_GetOperation: operation not found");
             return 0;
         }
-        
+
         wcsncpy_s(operation->operationId, op.operationId.c_str(), _TRUNCATE);
         operation->type = static_cast<int32_t>(op.type);
         operation->status = static_cast<int32_t>(op.status);
@@ -631,10 +830,16 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_GetOperation(
         operation->completedTime = op.completedTime;
         operation->success = op.success ? 1 : 0;
         wcsncpy_s(operation->errorMessage, op.errorMessage.c_str(), _TRUNCATE);
-        
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ParallelOps_GetOperation", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"ParallelOps_GetOperation");
         return 0;
     }
 }
@@ -643,11 +848,14 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_GetOperation(
 /// Get queue statistics
 /// </summary>
 __declspec(dllexport) int32_t __stdcall ParallelOps_GetStats(ExportedQueueStats* stats) {
-    if (!g_parallelManager || !stats) return 0;
-    
+    if (!g_parallelManager || !stats) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ParallelOps_GetStats: manager and stats are required");
+        return 0;
+    }
+
     try {
         auto s = g_parallelManager->GetStats();
-        
+
         stats->totalQueued = s.totalQueued;
         stats->running = s.running;
         stats->completed = s.completed;
@@ -656,10 +864,16 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_GetStats(ExportedQueueStats*
         stats->totalBytesProcessed = s.totalBytesProcessed;
         stats->totalTimeMs = s.totalTimeMs;
         stats->averageSpeedMBps = s.averageSpeedMBps;
-        
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetAdvancedExceptionError(L"ParallelOps_GetStats", &ex);
+        return 0;
+    }
     catch (...) {
+        SetAdvancedExceptionError(L"ParallelOps_GetStats");
         return 0;
     }
 }
@@ -669,9 +883,19 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_GetStats(ExportedQueueStats*
 /// </summary>
 __declspec(dllexport) int32_t __stdcall ParallelOps_CancelOperation(
     const wchar_t* operationId) {
-    
-    if (!g_parallelManager || !operationId) return 0;
-    return g_parallelManager->CancelOperation(operationId) ? 1 : 0;
+
+    if (!g_parallelManager || !operationId) {
+        SetAdvancedInteropError(ERROR_INVALID_PARAMETER, L"ParallelOps_CancelOperation: manager and operationId are required");
+        return 0;
+    }
+
+    if (!g_parallelManager->CancelOperation(operationId)) {
+        SetAdvancedInteropError(ERROR_NOT_FOUND, L"ParallelOps_CancelOperation: operation not found or not cancellable");
+        return 0;
+    }
+
+    ClearCoreApiInteropLastError();
+    return 1;
 }
 
 /// <summary>
@@ -680,6 +904,9 @@ __declspec(dllexport) int32_t __stdcall ParallelOps_CancelOperation(
 __declspec(dllexport) void __stdcall ParallelOps_CancelAll() {
     if (g_parallelManager) {
         g_parallelManager->CancelAll();
+        ClearCoreApiInteropLastError();
+    } else {
+        SetAdvancedInteropError(ERROR_INVALID_HANDLE, L"ParallelOps_CancelAll: manager is not initialized");
     }
 }
 
@@ -689,6 +916,9 @@ __declspec(dllexport) void __stdcall ParallelOps_CancelAll() {
 __declspec(dllexport) void __stdcall ParallelOps_Pause() {
     if (g_parallelManager) {
         g_parallelManager->PauseQueue();
+        ClearCoreApiInteropLastError();
+    } else {
+        SetAdvancedInteropError(ERROR_INVALID_HANDLE, L"ParallelOps_Pause: manager is not initialized");
     }
 }
 
@@ -698,6 +928,9 @@ __declspec(dllexport) void __stdcall ParallelOps_Pause() {
 __declspec(dllexport) void __stdcall ParallelOps_Resume() {
     if (g_parallelManager) {
         g_parallelManager->ResumeQueue();
+        ClearCoreApiInteropLastError();
+    } else {
+        SetAdvancedInteropError(ERROR_INVALID_HANDLE, L"ParallelOps_Resume: manager is not initialized");
     }
 }
 

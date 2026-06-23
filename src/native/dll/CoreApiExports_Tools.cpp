@@ -132,7 +132,7 @@ struct ExportedTranswizArchiveInfo {
 };
 
 typedef void(__stdcall* P2PNativeProgressCallback)(ExportedP2PProgress* progress);
-typedef void(__stdcall* TranswizNativeProgressCallback)(
+using TranswizNativeProgressCallback = void(__stdcall*)(
     int32_t percentComplete, uint64_t keysProcessed, const wchar_t* currentKey);
 
 #pragma pack(pop)
@@ -203,7 +203,7 @@ __declspec(dllexport) int32_t __stdcall NetworkDrive_EnumeratePersistent(
     if (!buffer || bufferCount <= 0) return -1;
     try {
         NetworkDriveExporter exporter;
-        std::wstring sid = userSid ? userSid : L"";
+        const std::wstring sid = userSid ? userSid : L"";
         auto drives = exporter.EnumeratePersistentDrives(sid);
         int32_t count = static_cast<int32_t>(
             (std::min)(drives.size(), static_cast<size_t>(bufferCount)));
@@ -230,7 +230,7 @@ __declspec(dllexport) int32_t __stdcall NetworkDrive_Export(
         NetworkDriveExporter exporter;
         NetworkDriveExportOptions opts;
         opts.dryRun = dryRun != 0;
-        std::wstring sid = userSid ? userSid : L"";
+        const std::wstring sid = userSid ? userSid : L"";
 
         auto native = exporter.ExportDrives(destinationFolder, sid, opts);
 
@@ -451,6 +451,7 @@ __declspec(dllexport) int32_t __stdcall P2PClient_ReceiveProfile(
         return result->success;
     }
     catch (...) {
+        OwLog::Error(L"CoreApi_ReceiveProfile exception", L"DllExport");
         SafeCopy(result->message, _countof(result->message), L"Internal exception during receive");
         return 0;
     }
@@ -758,7 +759,7 @@ static UINT CALLBACK CabExtractCallback(
 
         // Tell SetupAPI where to extract
         wcsncpy_s(info->FullTargetName, MAX_PATH,
-                  targetFile.wstring().c_str(), _TRUNCATE);
+                  targetFile.c_str(), _TRUNCATE);
 
         // Progress — monotonically increasing, asymptotically approaching 95%
         ctx->totalFiles++;
@@ -773,8 +774,8 @@ static UINT CALLBACK CabExtractCallback(
 
     case SPFILENOTIFY_FILEEXTRACTED: {
         // param1 = FILEPATHS_W*
-        auto* paths = reinterpret_cast<FILEPATHS_W*>(param1);
-        if (paths && paths->Win32Error == NO_ERROR) {
+        auto* info = reinterpret_cast<FILEPATHS_W*>(param1);
+        if (info && info->Win32Error == NO_ERROR) {
             ctx->filesExtracted++;
         }
         return NO_ERROR;

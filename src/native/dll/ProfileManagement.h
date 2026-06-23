@@ -189,6 +189,7 @@ __declspec(dllexport) int32_t __stdcall ProfileMgmt_GetProfilePath(
 __declspec(dllexport) int32_t __stdcall ProfileMgmt_DeleteProfile(
     const wchar_t* username,
     int32_t deleteUserAccount,
+    int32_t forceDelete,
     NativeProfileResult* result);
 
 // ============================================================================

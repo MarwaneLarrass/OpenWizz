@@ -34,41 +34,53 @@ __declspec(dllexport) void* __stdcall CoreApi_Create() {
     try {
         auto api = std::make_unique<CoreApi>();
         if (!api) {
+            SetCoreApiInteropLastError(ERROR_OUTOFMEMORY, L"CoreApi_Create: failed to allocate CoreApi instance");
             return nullptr;
         }
-        
-        GetProfileCache().cached = false;
+
+        {
+            std::scoped_lock lock(GetProfileCache().mutex);
+            GetProfileCache().profiles.clear();
+            GetProfileCache().cached = false;
+        }
         
         auto* handle = new CoreApiHandle(std::move(api));
+        ClearCoreApiInteropLastError();
         return handle;
     }
     catch (const std::bad_alloc&) {
-        // Memory allocation failed
+        SetCoreApiInteropLastError(ERROR_OUTOFMEMORY, L"CoreApi_Create: memory allocation failed");
         return nullptr;
     }
-    catch (const std::exception&) {
-        // Other exceptions
+    catch (const std::exception& ex) {
+        std::wstring message = L"CoreApi_Create exception: ";
+        const std::string what = ex.what();
+        message.append(what.begin(), what.end());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, message.c_str());
         return nullptr;
     }
     catch (...) {
-        // Unknown error
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_Create: unknown exception");
         return nullptr;
     }
 }
 
 __declspec(dllexport) int32_t __stdcall CoreApi_Initialize(void* handle) {
     if (!handle) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_Initialize: handle is null");
         return 0;
     }
     
     try {
         const auto* apiHandle = ToHandle(handle);
         if (!apiHandle || !apiHandle->get()) {
+            SetCoreApiInteropLastError(ERROR_INVALID_HANDLE, L"CoreApi_Initialize: invalid API handle");
             return 0;
         }
         
         CoreApi* api = apiHandle->get();
         if (!api) {
+            SetCoreApiInteropLastError(ERROR_INVALID_HANDLE, L"CoreApi_Initialize: API instance is null");
             return 0;
         }
         
@@ -76,60 +88,75 @@ __declspec(dllexport) int32_t __stdcall CoreApi_Initialize(void* handle) {
         
         if (result) {
             try {
+                std::scoped_lock lock(GetProfileCache().mutex);
                 GetProfileCache().profiles = api->ScanProfiles();
                 GetProfileCache().cached = true;
             }
             catch (...) {
-                // Cache update failed but initialization succeeded
+                std::scoped_lock lock(GetProfileCache().mutex);
+                GetProfileCache().profiles.clear();
                 GetProfileCache().cached = false;
             }
+
+            ClearCoreApiInteropLastError();
+            return 1;
         }
-        
-        return result ? 1 : 0;
+
+        {
+            std::scoped_lock lock(GetProfileCache().mutex);
+            GetProfileCache().profiles.clear();
+            GetProfileCache().cached = false;
+        }
+        SetCoreApiInteropLastError(ERROR_GEN_FAILURE, L"CoreApi_Initialize: CoreApi::Initialize returned false");
+        return 0;
     }
-    catch (const std::exception&) {
+    catch (const std::exception& ex) {
+        std::wstring message = L"CoreApi_Initialize exception: ";
+        const std::string what = ex.what();
+        message.append(what.begin(), what.end());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, message.c_str());
         return 0;
     }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_Initialize: unknown exception");
         return 0;
     }
 }
 
 __declspec(dllexport) void __stdcall CoreApi_Destroy(void* handle) {
     if (!handle) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_Destroy: handle is null");
         return;
     }
     
     try {
         auto* apiHandle = ToHandle(handle);
         if (!apiHandle) {
+            SetCoreApiInteropLastError(ERROR_INVALID_HANDLE, L"CoreApi_Destroy: invalid API handle");
             return;
         }
         
-        // Shutdown API if still active
         if (apiHandle->get()) {
             try {
                 apiHandle->get()->Shutdown();
             }
             catch (...) {
-                // Continue with cleanup even if shutdown fails
             }
         }
         
-        // Clear cache
         try {
+            std::scoped_lock lock(GetProfileCache().mutex);
             GetProfileCache().profiles.clear();
             GetProfileCache().cached = false;
         }
         catch (...) {
-            // Non-critical, continue
         }
         
-        // Delete handle
         delete apiHandle;
+        ClearCoreApiInteropLastError();
     }
     catch (...) {
-        // Ensure no exceptions escape from destroy
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_Destroy: unknown exception during cleanup");
     }
 }
 

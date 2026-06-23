@@ -135,9 +135,9 @@ public static class CrashHandler
         {
             Heartbeat();
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore errors
+            Debug.WriteLine($"[CrashHandler] Heartbeat failed: {ex.Message}");
         }
     }
 
@@ -156,9 +156,9 @@ public static class CrashHandler
         {
             ForceTerminate(exitCode);
         }
-        catch
+        catch (Exception ex)
         {
-            // If native call fails, use managed termination
+            Debug.WriteLine($"[CrashHandler] ForceTerminate failed: {ex.Message}");
             Environment.Exit((int)exitCode);
         }
     }
@@ -199,9 +199,9 @@ public static class CrashHandler
                     process.Kill();
                     killed++;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Ignore
+                    Debug.WriteLine($"[CrashHandler] Failed to kill process '{process.ProcessName}' ({process.Id}): {ex.Message}");
                 }
             }
         }
@@ -215,9 +215,9 @@ public static class CrashHandler
                     process.Kill();
                     killed++;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Ignore
+                    Debug.WriteLine($"[CrashHandler] Failed to kill process '{process.ProcessName}' ({process.Id}): {ex.Message}");
                 }
             }
         }
@@ -234,9 +234,9 @@ public static class CrashHandler
         {
             return IsAnotherInstanceRunning() == 1;
         }
-        catch
+        catch (Exception ex)
         {
-            // Fallback to managed code
+            Debug.WriteLine($"[CrashHandler] IsOtherInstanceRunning failed: {ex.Message}");
             int currentPid = Environment.ProcessId;
 
             foreach (var process in Process.GetProcessesByName("OpenWizz.UI"))
@@ -258,8 +258,9 @@ public static class CrashHandler
         {
             return GetOpenWizzInstanceCount();
         }
-        catch
+        catch (Exception ex)
         {
+            Debug.WriteLine($"[CrashHandler] GetInstanceCount failed: {ex.Message}");
             return Process.GetProcessesByName("OpenWizz.UI").Length;
         }
     }
@@ -276,16 +277,17 @@ public static class CrashHandler
         {
             return IsProcessResponding((uint)processId, (uint)timeoutMs) == 1;
         }
-        catch
+        catch (Exception ex)
         {
-            // Fallback to managed code
+            Debug.WriteLine($"[CrashHandler] CheckProcessResponding native call failed: {ex.Message}");
             try
             {
                 var process = Process.GetProcessById(processId);
                 return process.Responding;
             }
-            catch
+            catch (Exception fallbackEx)
             {
+                Debug.WriteLine($"[CrashHandler] CheckProcessResponding fallback failed: {fallbackEx.Message}");
                 return false;
             }
         }

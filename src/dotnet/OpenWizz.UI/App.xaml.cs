@@ -32,6 +32,13 @@ namespace OpenWizz.UI;
 /// </summary>
 public partial class App : System.Windows.Application
 {
+    private enum LogSeverity
+    {
+        Info,
+        Warn,
+        Error
+    }
+
     private IServiceProvider? _serviceProvider;
     private SplashScreenWindow? _splashScreen;
 
@@ -118,20 +125,31 @@ public partial class App : System.Windows.Application
     /// Gets a localized string by key using RESX resources.
     /// Key format: "Module.Key" (e.g., "Shared.App_Title", "Import.Header")
     /// </summary>
-    public static string L(string key) => LocalizationManager.Instance[key];
+    public static string L(string key) =>
+        string.IsNullOrWhiteSpace(key)
+            ? throw new ArgumentException("Resource key cannot be null or whitespace.", nameof(key))
+            : LocalizationManager.Instance[key];
 
     /// <summary>
     /// Gets a localized string with format parameters using RESX resources.
     /// </summary>
     public static string L(string key, params object[] args)
     {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            throw new ArgumentException("Resource key cannot be null or whitespace.", nameof(key));
+        }
+
+        ArgumentNullException.ThrowIfNull(args);
+
         var format = LocalizationManager.Instance[key];
         try
         {
             return string.Format(format, args);
         }
-        catch
+        catch (FormatException ex)
         {
+            Debug($"WARNING: Failed to format localization key '{key}': {ex.Message}");
             return format;
         }
     }
@@ -242,28 +260,27 @@ public partial class App : System.Windows.Application
 
     private async Task InitializeApplicationAsync()
     {
-        await UpdateSplashProgressAsync(10, L("Shared.Splash_ConfiguringServices"), L("Shared.Splash_SettingUpDI"), 200);
+        _splashScreen?.UpdateProgress(10, L("Shared.Splash_ConfiguringServices"), L("Shared.Splash_SettingUpDI"));
         ConfigureServices();
 
-        await UpdateSplashProgressAsync(20, L("Shared.Splash_RunningDiagnostics"), L("Shared.Splash_CheckingIssues"), 200);
-        _ = await RunStartupDiagnosticsAsync();
-
-        await UpdateSplashProgressAsync(30, L("Shared.Splash_CheckingDependencies"), L("Shared.Splash_VerifyingComponents"), 200);
-        await CheckAndHandleDependenciesAsync();
-
-        await UpdateSplashProgressAsync(35, L("Shared.Splash_LoadingTheme"), L("Shared.Splash_DetectingTheme"), 200);
+        _splashScreen?.UpdateProgress(35, L("Shared.Splash_LoadingTheme"), L("Shared.Splash_DetectingTheme"));
         ApplyThemeFromSettings();
 
-        await UpdateSplashProgressAsync(50, L("Shared.Splash_LoadingLocalization"), L("Shared.Splash_DetectingLanguage"), 200);
+        _splashScreen?.UpdateProgress(50, L("Shared.Splash_LoadingLocalization"), L("Shared.Splash_DetectingLanguage"));
 
-        await UpdateSplashProgressAsync(65, L("Shared.Splash_InitializingCore"), L("Shared.Splash_ConnectingLibrary"), 300);
+        _splashScreen?.UpdateProgress(65, L("Shared.Splash_InitializingCore"), L("Shared.Splash_ConnectingLibrary"));
         _serviceProvider?.GetRequiredService<ICoreApiService>()?.Initialize();
 
-        await UpdateSplashProgressAsync(75, L("Shared.Splash_InitializingPrivileges"), L("Shared.Splash_EnablingSecurityTokens"), 200);
-        await InitializePrivilegesAsync();
+        _splashScreen?.UpdateProgress(20, L("Shared.Splash_RunningDiagnostics"), L("Shared.Splash_CheckingIssues"));
 
-        await UpdateSplashProgressAsync(85, L("Shared.Splash_LoadingInterface"), L("Shared.Splash_PreparingWindow"), 200);
-        await UpdateSplashProgressAsync(95, L("Shared.Splash_Finalizing"), L("Shared.Splash_AlmostReady"), 150);
+        // Run I/O and external checks in parallel to optimize launch time
+        var diagTask = RunStartupDiagnosticsAsync();
+        var depTask = CheckAndHandleDependenciesAsync();
+        var privTask = InitializePrivilegesAsync();
+
+        await Task.WhenAll(diagTask, depTask, privTask);
+
+        _splashScreen?.UpdateProgress(85, L("Shared.Splash_LoadingInterface"), L("Shared.Splash_PreparingWindow"));
 
         var mainWindow = await CreateMainWindowWithFallbackAsync();
         if (mainWindow is null)
@@ -272,26 +289,35 @@ public partial class App : System.Windows.Application
         }
 
         _splashScreen?.SetSuccess(L("Shared.Splash_Ready"));
-        await Task.Delay(400);
+        await Task.Delay(200); // Short delay to let user see ready state
         await ShowMainWindowAndCloseSplashAsync(mainWindow);
     }
 
     private async Task UpdateSplashProgressAsync(int percent, string title, string subtitle, int delayMs)
     {
         _splashScreen?.UpdateProgress(percent, title, subtitle);
-        await Task.Delay(delayMs);
+        await Task.Delay(Math.Min(delayMs, 10)); // Reduce artificial delay
     }
 
     private static void ApplyThemeFromSettings()
     {
-        var settings = AppSettings.Load();
-        var savedTheme = settings.Theme switch
+        try
         {
-            "Light" => AppTheme.Light,
-            "Dark" => AppTheme.Dark,
-            _ => AppTheme.System
-        };
-        ThemeService.Instance.SetTheme(savedTheme);
+            var settings = AppSettings.Load();
+            var savedTheme = settings.Theme switch
+            {
+                "Light" => AppTheme.Light,
+                "Dark" => AppTheme.Dark,
+                _ => AppTheme.System
+            };
+
+            ThemeService.Instance.SetTheme(savedTheme);
+        }
+        catch (Exception ex)
+        {
+            Debug($"WARNING: Failed to apply saved theme: {ex.Message}");
+            ThemeService.Instance.SetTheme(AppTheme.System);
+        }
     }
 
     private async Task InitializePrivilegesAsync()
@@ -558,7 +584,13 @@ public partial class App : System.Windows.Application
                 "Logs",
                 $"diagnostic_report_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
 
-            Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+            var logDirectory = Path.GetDirectoryName(logPath);
+            if (string.IsNullOrWhiteSpace(logDirectory))
+            {
+                throw new InvalidOperationException("Unable to determine diagnostic report directory.");
+            }
+
+            Directory.CreateDirectory(logDirectory);
             await File.WriteAllTextAsync(logPath, report.ToString());
             errorMessage.AppendLine($"Full report: {logPath}");
         }
@@ -607,7 +639,7 @@ public partial class App : System.Windows.Application
         try
         {
             var missingOptional = await DependencyManagerService.GetMissingOptionalDependenciesAsync();
-            await HandleMissingOptionalDependenciesAsync(missingOptional);
+            HandleMissingOptionalDependencies(missingOptional);
 
             var missingRequired = await DependencyManagerService.GetMissingRequiredDependenciesAsync();
             await HandleRequiredDependenciesAsync(missingRequired);
@@ -618,7 +650,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private async Task HandleMissingOptionalDependenciesAsync(IReadOnlyCollection<DependencyInfo> missingOptional)
+    private void HandleMissingOptionalDependencies(IReadOnlyCollection<DependencyInfo> missingOptional)
     {
         if (missingOptional.Count == 0)
         {
@@ -636,8 +668,6 @@ public partial class App : System.Windows.Application
                 Debug($"Optional dependency '{dep.Name}' noted but not auto-installing (only zstd is handled)");
             }
         });
-
-        await Task.CompletedTask;
     }
 
     private static void CacheDependencyStatus(IEnumerable<DependencyInfo> dependencies)
@@ -700,12 +730,35 @@ public partial class App : System.Windows.Application
         {
             foreach (var dep in missingRequired)
             {
-                await DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep);
+                var notifyOperation = Dispatcher.InvokeAsync(() =>
+                    DependencyManagerService.NotifyUserAboutMissingDependencyAsync(dep));
+                var notificationTask = await notifyOperation.Task;
+                await notificationTask;
             }
         });
     }
 
     [System.Diagnostics.Conditional("DEBUG")]
-    private static void Debug(string message) =>
-        System.Diagnostics.Debug.WriteLine($"[App] {message}");
+    private static void Debug(string message)
+    {
+        var severity = ParseLogSeverity(message);
+        System.Diagnostics.Debug.WriteLine($"[App][{severity.ToString().ToUpperInvariant()}] {message}");
+    }
+
+    private static LogSeverity ParseLogSeverity(string message)
+    {
+        if (message.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase) ||
+            message.StartsWith("CRITICAL", StringComparison.OrdinalIgnoreCase))
+        {
+            return LogSeverity.Error;
+        }
+
+        if (message.StartsWith("WARNING", StringComparison.OrdinalIgnoreCase) ||
+            message.StartsWith("WARN", StringComparison.OrdinalIgnoreCase))
+        {
+            return LogSeverity.Warn;
+        }
+
+        return LogSeverity.Info;
+    }
 }

@@ -104,7 +104,7 @@ public partial class ProgressDialog : Window
     public void UpdateProgress(int percentage)
     {
         // Throttle updates - only update if changed by at least 1% or at 100%
-        if (percentage != 100 && Math.Abs(percentage - _lastReportedPercent) < 1)
+        if (percentage != 100 && percentage == _lastReportedPercent)
         {
             return;
         }

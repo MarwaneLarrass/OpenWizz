@@ -17,6 +17,7 @@
 // ============================================================================
 
 #include "pch.h"
+#include "CoreApiExports_Internal.hpp"
 #include "../include/CryptoEngine.hpp"
 #include "../include/IntegrityVerifier.hpp"
 #include "../include/SanitizationFilter.hpp"
@@ -87,9 +88,30 @@ struct ExportedVssSnapshotInfo {
 // Helper Functions
 // ============================================================================
 
-static void SafeCopyWString(wchar_t* dest, size_t destSize, const std::wstring& src) {
-    if (dest && destSize > 0) {
-        wcsncpy_s(dest, destSize, src.c_str(), _TRUNCATE);
+namespace {
+    void SafeCopyWString(wchar_t* dest, size_t destSize, const std::wstring& src) {
+        if (dest && destSize > 0) {
+            wcsncpy_s(dest, destSize, src.c_str(), _TRUNCATE);
+        }
+    }
+
+    void SetSecurityInteropError(int32_t code, const wchar_t* message) {
+        SetCoreApiInteropLastError(code, message ? message : L"Security operation failed");
+    }
+
+    void SetSecurityExceptionError(const wchar_t* context, const std::exception* ex = nullptr) {
+        if (ex) {
+            const std::wstring msg = std::wstring(context ? context : L"Security operation") + L" exception: " + SecureCharToWString(ex->what());
+            SetSecurityInteropError(ERROR_UNHANDLED_EXCEPTION, msg.c_str());
+            return;
+        }
+
+        const std::wstring msg = std::wstring(context ? context : L"Security operation") + L": unhandled exception";
+        SetSecurityInteropError(ERROR_UNHANDLED_EXCEPTION, msg.c_str());
+    }
+
+    void ClearSecurityInteropSuccess() {
+        ClearCoreApiInteropLastError();
     }
 }
 
@@ -101,16 +123,28 @@ extern "C" {
 
 __declspec(dllexport) void* __stdcall Crypto_Create() {
     try {
-        return new CryptoEngine();
+        auto handle = std::make_unique<CryptoEngine>();
+        ClearSecurityInteropSuccess();
+        return handle.release();
+    }
+    catch (const std::bad_alloc&) {
+        SetSecurityInteropError(ERROR_OUTOFMEMORY, L"Crypto_Create: out of memory");
+        return nullptr;
+    }
+    catch (const std::exception& ex) {
+        SetSecurityExceptionError(L"Crypto_Create", &ex);
+        return nullptr;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Crypto_Create");
         return nullptr;
     }
 }
 
 __declspec(dllexport) void __stdcall Crypto_Destroy(void* handle) {
     if (handle) {
-        delete static_cast<CryptoEngine*>(handle);
+        std::unique_ptr<CryptoEngine> engine(static_cast<CryptoEngine*>(handle));
+        ClearSecurityInteropSuccess();
     }
 }
 
@@ -121,7 +155,10 @@ __declspec(dllexport) int32_t __stdcall Crypto_Initialize(
     wchar_t* recoveryKeyOut,
     int32_t recoveryKeyBufferSize) {
     
-    if (!handle || !password) return 0;
+    if (!handle || !password) {
+        SetSecurityInteropError(ERROR_INVALID_PARAMETER, L"Crypto_Initialize: handle/password are required");
+        return 0;
+    }
     
     try {
         auto* crypto = static_cast<CryptoEngine*>(handle);
@@ -131,9 +168,20 @@ __declspec(dllexport) int32_t __stdcall Crypto_Initialize(
             SafeCopyWString(recoveryKeyOut, static_cast<size_t>(recoveryKeyBufferSize), recoveryKey);
         }
         
-        return crypto->IsInitialized() ? 1 : 0;
+        if (!crypto->IsInitialized()) {
+            SetSecurityInteropError(ERROR_GEN_FAILURE, L"Crypto_Initialize: engine not initialized");
+            return 0;
+        }
+
+        ClearSecurityInteropSuccess();
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        SetSecurityExceptionError(L"Crypto_Initialize", &ex);
+        return 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Crypto_Initialize");
         return 0;
     }
 }
@@ -151,6 +199,7 @@ __declspec(dllexport) int32_t __stdcall Crypto_EncryptFile(
         return result.success ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Crypto_EncryptFile");
         return 0;
     }
 }
@@ -168,6 +217,7 @@ __declspec(dllexport) int32_t __stdcall Crypto_DecryptFile(
         return result.success ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Crypto_DecryptFile");
         return 0;
     }
 }
@@ -201,6 +251,7 @@ __declspec(dllexport) int32_t __stdcall Crypto_InitializeWithRecoveryKey(
         return crypto->InitializeFromHeader(header, recoveryKey, true) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Crypto_InitializeWithRecoveryKey");
         return 0;
     }
 }
@@ -211,16 +262,18 @@ __declspec(dllexport) int32_t __stdcall Crypto_InitializeWithRecoveryKey(
 
 __declspec(dllexport) void* __stdcall Integrity_Create() {
     try {
-        return new IntegrityVerifier();
+        auto handle = std::make_unique<IntegrityVerifier>();
+        return handle.release();
     }
     catch (...) {
+        SetSecurityExceptionError(L"Integrity_Create");
         return nullptr;
     }
 }
 
 __declspec(dllexport) void __stdcall Integrity_Destroy(void* handle) {
     if (handle) {
-        delete static_cast<IntegrityVerifier*>(handle);
+        std::unique_ptr<IntegrityVerifier> verifier(static_cast<IntegrityVerifier*>(handle));
     }
 }
 
@@ -242,6 +295,7 @@ __declspec(dllexport) int32_t __stdcall Integrity_GenerateManifest(
         return verifier->SaveManifest(manifest, manifestPath) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Integrity_GenerateManifest");
         return 0;
     }
 }
@@ -283,28 +337,32 @@ __declspec(dllexport) int32_t __stdcall Integrity_VerifyManifest(
 }
 
 __declspec(dllexport) int32_t __stdcall Integrity_ComputeFileHash(
-void* handle,
-const wchar_t* filePath,
-int32_t algorithm,
-wchar_t* hashOut,
-int32_t hashBufferSize) {
-    
-if (!handle || !filePath || !hashOut || hashBufferSize <= 0) return 0;
-    
-try {
-    // Use the standalone CalculateFileSha256 function
-    Hash256 hash;
-    if (!CalculateFileSha256(filePath, hash)) {
+    void* handle,
+    const wchar_t* filePath,
+    [[maybe_unused]] int32_t algorithm,
+    wchar_t* hashOut,
+    int32_t hashBufferSize)
+{
+    if (!handle || !filePath || !hashOut || hashBufferSize <= 0) {
         return 0;
     }
-        
-    std::wstring hashStr = HashToHexString(hash);
-    if (hashStr.empty()) return 0;
-        
-    SafeCopyWString(hashOut, static_cast<size_t>(hashBufferSize), hashStr);
-    return 1;
-}
+
+    try {
+        Hash256 hash;
+        if (!CalculateFileSha256(filePath, hash)) {
+            return 0;
+        }
+
+        std::wstring hashStr = HashToHexString(hash);
+        if (hashStr.empty()) {
+            return 0;
+        }
+
+        SafeCopyWString(hashOut, static_cast<size_t>(hashBufferSize), hashStr);
+        return 1;
+    }
     catch (...) {
+        SetSecurityExceptionError(L"Integrity_ComputeFileHash");
         return 0;
     }
 }
@@ -315,16 +373,18 @@ try {
 
 __declspec(dllexport) void* __stdcall Sanitize_Create() {
     try {
-        return new SanitizationFilter();
+        auto handle = std::make_unique<SanitizationFilter>();
+        return handle.release();
     }
     catch (...) {
+        SetSecurityExceptionError(L"Sanitize_Create");
         return nullptr;
     }
 }
 
 __declspec(dllexport) void __stdcall Sanitize_Destroy(void* handle) {
     if (handle) {
-        delete static_cast<SanitizationFilter*>(handle);
+        std::unique_ptr<SanitizationFilter> filter(static_cast<SanitizationFilter*>(handle));
     }
 }
 
@@ -338,7 +398,9 @@ __declspec(dllexport) void __stdcall Sanitize_EnableCategories(
         auto* filter = static_cast<SanitizationFilter*>(handle);
         filter->EnableCategories(static_cast<FilterCategory>(categories));
     }
-    catch (...) {}
+    catch (...) {
+        SetSecurityExceptionError(L"Sanitize_EnableCategories");
+    }
 }
 
 __declspec(dllexport) int32_t __stdcall Sanitize_ShouldExclude(
@@ -353,6 +415,7 @@ __declspec(dllexport) int32_t __stdcall Sanitize_ShouldExclude(
         return filter->ShouldExclude(path, isDirectory != 0) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Sanitize_ShouldExclude");
         return 0;
     }
 }
@@ -369,6 +432,7 @@ __declspec(dllexport) int32_t __stdcall Sanitize_AddCustomPattern(
         return 1;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Sanitize_AddCustomPattern");
         return 0;
     }
 }
@@ -379,16 +443,18 @@ __declspec(dllexport) int32_t __stdcall Sanitize_AddCustomPattern(
 
 __declspec(dllexport) void* __stdcall Vss_Create() {
     try {
-        return new VssEnforcer();
+        auto handle = std::make_unique<VssEnforcer>();
+        return handle.release();
     }
     catch (...) {
+        SetSecurityExceptionError(L"Vss_Create");
         return nullptr;
     }
 }
 
 __declspec(dllexport) void __stdcall Vss_Destroy(void* handle) {
     if (handle) {
-        delete static_cast<VssEnforcer*>(handle);
+        std::unique_ptr<VssEnforcer> enforcer(static_cast<VssEnforcer*>(handle));
     }
 }
 
@@ -397,6 +463,7 @@ __declspec(dllexport) int32_t __stdcall Vss_IsAvailable() {
         return VssEnforcer::IsVssAvailable() ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Vss_IsAvailable");
         return 0;
     }
 }
@@ -426,6 +493,7 @@ __declspec(dllexport) int32_t __stdcall Vss_CreateSnapshot(
         return 1;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Vss_CreateSnapshot");
         return 0;
     }
 }
@@ -441,6 +509,7 @@ __declspec(dllexport) int32_t __stdcall Vss_DeleteSnapshot(
         return enforcer->DeleteSnapshot(*snapshotId) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Vss_DeleteSnapshot");
         return 0;
     }
 }
@@ -463,6 +532,7 @@ __declspec(dllexport) int32_t __stdcall Vss_GetSnapshotPath(
         return 1;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Vss_GetSnapshotPath");
         return 0;
     }
 }
@@ -491,6 +561,7 @@ __declspec(dllexport) int32_t __stdcall Sid_TranslateAcl(
         return translator.TranslateFileSecurity(path) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Sid_TranslateAcl");
         return 0;
     }
 }
@@ -510,6 +581,7 @@ __declspec(dllexport) int32_t __stdcall Sid_GetFileSddl(
         return 1;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Sid_GetFileSddl");
         return 0;
     }
 }
@@ -524,6 +596,7 @@ __declspec(dllexport) int32_t __stdcall Sid_SetFileSddl(
         return SddlPreserver::SetFileSddl(path, sddl) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Sid_SetFileSddl");
         return 0;
     }
 }
@@ -544,6 +617,7 @@ __declspec(dllexport) int32_t __stdcall Sid_ExportSddlManifest(
         return preserver.SaveManifest(manifest, manifestPath) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Sid_ExportSddlManifest");
         return 0;
     }
 }
@@ -574,6 +648,7 @@ __declspec(dllexport) int32_t __stdcall Sid_RestoreSddlManifest(
         return result.success ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Sid_RestoreSddlManifest");
         return 0;
     }
 }
@@ -623,6 +698,7 @@ __declspec(dllexport) int32_t __stdcall Archive_CreateSecure(
         return 1;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Archive_CreateSecure");
         result->success = 0;
         SafeCopyWString(result->message, 512, L"Exception during archive creation");
         return 0;
@@ -654,6 +730,7 @@ __declspec(dllexport) int32_t __stdcall Archive_ExtractSecure(
         return 1;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Archive_ExtractSecure");
         result->success = 0;
         SafeCopyWString(result->message, 512, L"Exception during archive extraction");
         return 0;
@@ -680,6 +757,7 @@ __declspec(dllexport) int32_t __stdcall Archive_VerifyIntegrity(
         return 1;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Archive_VerifyIntegrity");
         result->success = 0;
         SafeCopyWString(result->message, 512, L"Exception during integrity verification");
         return 0;
@@ -693,6 +771,7 @@ __declspec(dllexport) int32_t __stdcall Archive_IsEncrypted(const wchar_t* archi
         return IsArchiveEncrypted(archivePath) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Archive_IsEncrypted");
         return 0;
     }
 }
@@ -704,6 +783,7 @@ __declspec(dllexport) int32_t __stdcall Archive_HasRecoveryKey(const wchar_t* ar
         return HasRecoveryKey(archivePath) ? 1 : 0;
     }
     catch (...) {
+        SetSecurityExceptionError(L"Archive_HasRecoveryKey");
         return 0;
     }
 }

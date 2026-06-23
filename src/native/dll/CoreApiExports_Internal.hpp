@@ -14,6 +14,7 @@
 #include <memory>
 #include <vector>
 #include <mutex>
+#include <cwchar>
 
 // Using MigrationTool namespace in this internal header is acceptable
 // because this header is only included by CoreApiExports*.cpp files
@@ -362,4 +363,50 @@ inline void ConvertResult(const MigrationTool::OwResult& src, ExportedResult* ds
              src.error.message.c_str(), _TRUNCATE);
     wcsncpy_s(dst->error.context, _countof(dst->error.context), 
              src.error.context.c_str(), _TRUNCATE);
+}
+
+// =========================================================================
+// Shared Thread-Local Error Helpers
+// =========================================================================
+
+inline constexpr int32_t CoreApiInteropErrorMessageCapacity = 512;
+
+inline thread_local int32_t g_coreApiInteropLastErrorCode = ERROR_SUCCESS;
+inline thread_local wchar_t g_coreApiInteropLastErrorMessage[CoreApiInteropErrorMessageCapacity] = L"";
+
+inline void ClearCoreApiInteropLastError() noexcept {
+    g_coreApiInteropLastErrorCode = ERROR_SUCCESS;
+    g_coreApiInteropLastErrorMessage[0] = L'\0';
+    ::SetLastError(ERROR_SUCCESS);
+}
+
+inline void SetCoreApiInteropLastError(
+    const int32_t errorCode,
+    const wchar_t* const message) noexcept
+{
+    g_coreApiInteropLastErrorCode = errorCode;
+    ::SetLastError(static_cast<DWORD>(errorCode));
+
+    if (message && message[0] != L'\0') {
+        wcsncpy_s(
+            g_coreApiInteropLastErrorMessage,
+            CoreApiInteropErrorMessageCapacity,
+            message,
+            _TRUNCATE);
+    }
+    else {
+        swprintf_s(
+            g_coreApiInteropLastErrorMessage,
+            CoreApiInteropErrorMessageCapacity,
+            L"Error code: %d",
+            errorCode);
+    }
+}
+
+inline int32_t GetCoreApiInteropLastErrorCode() noexcept {
+    return g_coreApiInteropLastErrorCode;
+}
+
+inline const wchar_t* GetCoreApiInteropLastErrorMessage() noexcept {
+    return g_coreApiInteropLastErrorMessage;
 }

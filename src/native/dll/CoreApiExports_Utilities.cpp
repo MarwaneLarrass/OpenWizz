@@ -165,10 +165,15 @@ __declspec(dllexport) int32_t __stdcall CoreApi_IsProfilesCached() {
 /// </summary>
 __declspec(dllexport) int32_t __stdcall CoreApi_GetLastError() {
     try {
+        const int32_t interopCode = GetCoreApiInteropLastErrorCode();
+        if (interopCode != ERROR_SUCCESS) {
+            return interopCode;
+        }
+
         return static_cast<int32_t>(GetLastError());
     }
     catch (...) {
-        return 0;
+        return static_cast<int32_t>(ERROR_GEN_FAILURE);
     }
 }
 
@@ -182,6 +187,13 @@ __declspec(dllexport) int32_t __stdcall CoreApi_GetLastErrorMessage(
     if (!buffer || bufferSize < 1) return 0;
     
     try {
+        const wchar_t* interopMessage = GetCoreApiInteropLastErrorMessage();
+        const int32_t interopCode = GetCoreApiInteropLastErrorCode();
+        if (interopCode != ERROR_SUCCESS && interopMessage && interopMessage[0] != L'\0') {
+            wcsncpy_s(buffer, bufferSize, interopMessage, _TRUNCATE);
+            return 1;
+        }
+
         const DWORD errorCode = GetLastError();
         
         LPWSTR lpMsgBuf = nullptr;
@@ -200,7 +212,6 @@ __declspec(dllexport) int32_t __stdcall CoreApi_GetLastErrorMessage(
             return 1;
         }
         
-        // Fallback
         swprintf_s(buffer, bufferSize, L"Error code: %lu", errorCode);
         return 1;
     }

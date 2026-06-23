@@ -30,23 +30,39 @@ extern "C" {
 // =========================================================================
 
 __declspec(dllexport) int32_t __stdcall CoreApi_GetProfileCount(void* handle) {
-    if (!handle) return 0;
+    if (!handle) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_GetProfileCount: handle is null");
+        return 0;
+    }
     
     try {
-    std::scoped_lock lock(GetProfileCache().mutex);
+        std::scoped_lock lock(GetProfileCache().mutex);
         
-    if (GetProfileCache().cached) {
+        if (GetProfileCache().cached) {
+            ClearCoreApiInteropLastError();
             return static_cast<int32_t>(GetProfileCache().profiles.size());
         }
         
         const auto* apiHandle = ToHandle(handle);
-        if (!apiHandle || !apiHandle->get()) return 0;
+        if (!apiHandle || !apiHandle->get()) {
+            SetCoreApiInteropLastError(ERROR_INVALID_HANDLE, L"CoreApi_GetProfileCount: invalid API handle");
+            return 0;
+        }
         
         GetProfileCache().profiles = apiHandle->get()->ScanProfiles();
         GetProfileCache().cached = true;
+        ClearCoreApiInteropLastError();
         return static_cast<int32_t>(GetProfileCache().profiles.size());
     }
+    catch (const std::exception& ex) {
+        std::wstring message = L"CoreApi_GetProfileCount exception: ";
+        const std::string what = ex.what();
+        message.append(what.begin(), what.end());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, message.c_str());
+        return 0;
+    }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_GetProfileCount: unknown exception");
         return 0;
     }
 }
@@ -56,20 +72,27 @@ __declspec(dllexport) int32_t __stdcall CoreApi_GetProfile(
     const int32_t index, 
     ExportedProfile* profile) 
 {
-    if (!handle || !profile || index < 0) return 0;
+    if (!handle || !profile || index < 0) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_GetProfile: invalid handle/profile/index");
+        return 0;
+    }
     
     try {
         std::scoped_lock lock(GetProfileCache().mutex);
         
         if (!GetProfileCache().cached) {
             const auto* apiHandle = ToHandle(handle);
-            if (!apiHandle || !apiHandle->get()) return 0;
+            if (!apiHandle || !apiHandle->get()) {
+                SetCoreApiInteropLastError(ERROR_INVALID_HANDLE, L"CoreApi_GetProfile: invalid API handle");
+                return 0;
+            }
             
             GetProfileCache().profiles = apiHandle->get()->ScanProfiles();
             GetProfileCache().cached = true;
         }
         
         if (index >= static_cast<int32_t>(GetProfileCache().profiles.size())) {
+            SetCoreApiInteropLastError(ERROR_INVALID_INDEX, L"CoreApi_GetProfile: index out of range");
             return 0;
         }
 
@@ -93,9 +116,18 @@ __declspec(dllexport) int32_t __stdcall CoreApi_GetProfile(
         profile->profileSize = static_cast<int64_t>(p.profileSize);
         profile->lastUseTime = p.lastUseTime;
 
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        std::wstring message = L"CoreApi_GetProfile exception: ";
+        const std::string what = ex.what();
+        message.append(what.begin(), what.end());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, message.c_str());
+        return 0;
+    }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_GetProfile: unknown exception");
         return 0;
     }
 }
@@ -106,7 +138,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_GetProfiles(
     const int32_t maxCount,
     int32_t* actualCount)
 {
-    if (!handle || !profiles || maxCount <= 0 || !actualCount) return 0;
+    if (!handle || !profiles || maxCount <= 0 || !actualCount) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_GetProfiles: invalid arguments");
+        return 0;
+    }
     
     *actualCount = 0;
     
@@ -115,7 +150,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_GetProfiles(
         
         if (!GetProfileCache().cached) {
             const auto* apiHandle = ToHandle(handle);
-            if (!apiHandle || !apiHandle->get()) return 0;
+            if (!apiHandle || !apiHandle->get()) {
+                SetCoreApiInteropLastError(ERROR_INVALID_HANDLE, L"CoreApi_GetProfiles: invalid API handle");
+                return 0;
+            }
             
             GetProfileCache().profiles = apiHandle->get()->ScanProfiles();
             GetProfileCache().cached = true;
@@ -147,9 +185,18 @@ __declspec(dllexport) int32_t __stdcall CoreApi_GetProfiles(
         }
         
         *actualCount = toCopy;
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        std::wstring message = L"CoreApi_GetProfiles exception: ";
+        const std::string what = ex.what();
+        message.append(what.begin(), what.end());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, message.c_str());
+        return 0;
+    }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_GetProfiles: unknown exception");
         return 0;
     }
 }
@@ -159,7 +206,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_CheckProfileExists(
     const wchar_t* username,
     ExportedProfileConflictInfo* conflictInfo)
 {
-    if (!handle || !username || !conflictInfo) return 0;
+    if (!handle || !username || !conflictInfo) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_CheckProfileExists: invalid arguments");
+        return 0;
+    }
 
     memset(conflictInfo, 0, sizeof(ExportedProfileConflictInfo));
 
@@ -168,7 +218,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_CheckProfileExists(
         
         if (!GetProfileCache().cached) {
             const auto* apiHandle = ToHandle(handle);
-            if (!apiHandle || !apiHandle->get()) return 0;
+            if (!apiHandle || !apiHandle->get()) {
+                SetCoreApiInteropLastError(ERROR_INVALID_HANDLE, L"CoreApi_CheckProfileExists: invalid API handle");
+                return 0;
+            }
             
             GetProfileCache().profiles = apiHandle->get()->ScanProfiles();
             GetProfileCache().cached = true;
@@ -186,6 +239,7 @@ __declspec(dllexport) int32_t __stdcall CoreApi_CheckProfileExists(
                 wcsncpy_s(conflictInfo->username, 
                          _countof(conflictInfo->username),
                          profile.username.c_str(), _TRUNCATE);
+                ClearCoreApiInteropLastError();
                 return 1;
             }
         }
@@ -194,9 +248,18 @@ __declspec(dllexport) int32_t __stdcall CoreApi_CheckProfileExists(
         wcsncpy_s(conflictInfo->username, 
                  _countof(conflictInfo->username),
                  username, _TRUNCATE);
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        std::wstring message = L"CoreApi_CheckProfileExists exception: ";
+        const std::string what = ex.what();
+        message.append(what.begin(), what.end());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, message.c_str());
+        return 0;
+    }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_CheckProfileExists: unknown exception");
         return 0;
     }
 }
@@ -209,7 +272,10 @@ __declspec(dllexport) uint64_t __stdcall CoreApi_CalculateProfileSize(
     const wchar_t* profilePath,
     int32_t useParallel)
 {
-    if (!profilePath) return 0;
+    if (!profilePath) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_CalculateProfileSize: profilePath is required");
+        return 0;
+    }
     
     try {
         SizeCalculationOptions options;
@@ -218,9 +284,23 @@ __declspec(dllexport) uint64_t __stdcall CoreApi_CalculateProfileSize(
         options.followSymlinks = false;
         
         auto result = ProfileSizeCalculator::CalculateDirectorySize(profilePath, options);
-        return result.success ? result.totalSize : 0;
+        if (!result.success) {
+            SetCoreApiInteropLastError(ERROR_GEN_FAILURE, result.errorMessage.empty() ? L"CoreApi_CalculateProfileSize failed" : result.errorMessage.c_str());
+            return 0;
+        }
+
+        ClearCoreApiInteropLastError();
+        return result.totalSize;
+    }
+    catch (const std::exception& ex) {
+        std::wstring message = L"CoreApi_CalculateProfileSize exception: ";
+        const std::string what = ex.what();
+        message.append(what.begin(), what.end());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, message.c_str());
+        return 0;
     }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_CalculateProfileSize: unknown exception");
         return 0;
     }
 }
@@ -231,7 +311,10 @@ __declspec(dllexport) int32_t __stdcall CoreApi_CalculateMultipleProfileSizes(
     uint64_t* sizes,
     int32_t useParallel)
 {
-    if (!profilePaths || !sizes || pathCount <= 0) return 0;
+    if (!profilePaths || !sizes || pathCount <= 0) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"CoreApi_CalculateMultipleProfileSizes: invalid arguments");
+        return 0;
+    }
     
     try {
         std::vector<std::wstring> paths;
@@ -258,10 +341,19 @@ __declspec(dllexport) int32_t __stdcall CoreApi_CalculateMultipleProfileSizes(
                 sizes[i] = 0;
             }
         }
-        
+
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        std::wstring message = L"CoreApi_CalculateMultipleProfileSizes exception: ";
+        const std::string what = ex.what();
+        message.append(what.begin(), what.end());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, message.c_str());
+        return 0;
+    }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"CoreApi_CalculateMultipleProfileSizes: unknown exception");
         return 0;
     }
 }

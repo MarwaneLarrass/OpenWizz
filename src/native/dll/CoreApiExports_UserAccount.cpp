@@ -87,6 +87,80 @@ namespace {
         if (pGroupBuf) NetApiBufferFree(pGroupBuf);
         return isAdmin;
     }
+
+    void InitUserResult(ExportedResult* result) {
+        if (!result) {
+            return;
+        }
+        memset(result, 0, sizeof(ExportedResult));
+    }
+
+    void SetUserResultFailure(
+        ExportedResult* result,
+        OwErrorCode errorCode,
+        const wchar_t* message,
+        const wchar_t* context,
+        DWORD win32Code = ERROR_GEN_FAILURE)
+    {
+        if (!result) {
+            if (message) {
+                SetCoreApiInteropLastError(static_cast<int32_t>(win32Code), message);
+            }
+            else {
+                SetCoreApiInteropLastError(static_cast<int32_t>(win32Code), L"Operation failed");
+            }
+            return;
+        }
+
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(errorCode);
+        if (message) {
+            wcsncpy_s(result->error.message, _countof(result->error.message), message, _TRUNCATE);
+        }
+        if (context) {
+            wcsncpy_s(result->error.context, _countof(result->error.context), context, _TRUNCATE);
+        }
+
+        SetCoreApiInteropLastError(
+            static_cast<int32_t>(win32Code),
+            result->error.message[0] != L'\0' ? result->error.message : L"Operation failed");
+    }
+
+    void SetUserResultSuccess(ExportedResult* result) {
+        if (!result) {
+            return;
+        }
+
+        result->success = 1;
+        ClearCoreApiInteropLastError();
+    }
+
+    void SetUserUnhandledException(
+        ExportedResult* result,
+        const wchar_t* context,
+        const std::exception* ex = nullptr)
+    {
+        if (!result) {
+            SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"Unhandled exception");
+            return;
+        }
+
+        result->success = 0;
+        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
+        if (context) {
+            wcsncpy_s(result->error.context, _countof(result->error.context), context, _TRUNCATE);
+        }
+
+        if (ex) {
+            const std::wstring msg = L"Exception: " + SecureCharToWString(ex->what());
+            wcsncpy_s(result->error.message, _countof(result->error.message), msg.c_str(), _TRUNCATE);
+        }
+        else {
+            wcscpy_s(result->error.message, _countof(result->error.message), L"Unhandled exception");
+        }
+
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, result->error.message);
+    }
     
     /// <summary>
     /// Fill user info structure (extracted helper)
@@ -150,12 +224,23 @@ namespace {
 /// Check if a local user account exists
 /// </summary>
 __declspec(dllexport) int32_t __stdcall UserAccount_Exists(const wchar_t* username) {
-    if (!username || wcslen(username) == 0) return 0;
+    if (!username || wcslen(username) == 0) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"UserAccount_Exists: username cannot be empty");
+        return 0;
+    }
     
     try {
-        return UserAccountManager::UserExists(username) ? 1 : 0;
+        const int32_t exists = UserAccountManager::UserExists(username) ? 1 : 0;
+        ClearCoreApiInteropLastError();
+        return exists;
+    }
+    catch (const std::exception& ex) {
+        const std::wstring msg = L"UserAccount_Exists exception: " + SecureCharToWString(ex.what());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, msg.c_str());
+        return 0;
     }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"UserAccount_Exists: unhandled exception");
         return 0;
     }
 }
@@ -181,9 +266,13 @@ __declspec(dllexport) int32_t __stdcall UserAccount_Create(
     const ExportedCreateUserOptions* options,
     ExportedResult* result)
 {
-    if (!options || !result) return 0;
+    if (!options || !result) {
+        SetUserResultFailure(result, OwErrorCode::INVALID_PARAMETER,
+            L"UserAccount_Create: options and result are required", L"UserAccount_Create", ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     
-    memset(result, 0, sizeof(ExportedResult));
+    InitUserResult(result);
     
     try {
         const std::wstring username = options->username;
@@ -192,20 +281,16 @@ __declspec(dllexport) int32_t __stdcall UserAccount_Create(
         std::wstring description = options->description;
         
         if (username.empty()) {
-            result->success = 0;
-            result->error.code = static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER);
-            wcscpy_s(result->error.message, L"Username cannot be empty");
-            wcscpy_s(result->error.context, L"UserAccount_Create");
+            SetUserResultFailure(result, OwErrorCode::INVALID_PARAMETER,
+                L"Username cannot be empty", L"UserAccount_Create", ERROR_INVALID_PARAMETER);
             return 0;
         }
         
         // Validate username format - reject domain format (DOMAIN\User)
         if (username.find(L'\\') != std::wstring::npos) {
-            result->success = 0;
-            result->error.code = static_cast<int32_t>(OwErrorCode::INVALID_PARAMETER);
-            wcscpy_s(result->error.message, 
-                L"Cannot create domain accounts. Use local username only (without DOMAIN\\ prefix).");
-            wcscpy_s(result->error.context, L"UserAccount_Create");
+            SetUserResultFailure(result, OwErrorCode::INVALID_PARAMETER,
+                L"Cannot create domain accounts. Use local username only (without DOMAIN\\ prefix).",
+                L"UserAccount_Create", ERROR_INVALID_PARAMETER);
             return 0;
         }
         
@@ -219,11 +304,11 @@ __declspec(dllexport) int32_t __stdcall UserAccount_Create(
             username, password, fullName, description);
         
         if (!createResult.success) {
-            result->success = 0;
-            result->error.code = static_cast<int32_t>(createResult.error.code);
-            wcsncpy_s(result->error.message, _countof(result->error.message),
-                     createResult.error.message.c_str(), _TRUNCATE);
-            wcscpy_s(result->error.context, L"UserAccount_Create");
+            SetUserResultFailure(result,
+                createResult.error.code,
+                createResult.error.message.c_str(),
+                L"UserAccount_Create",
+                ERROR_GEN_FAILURE);
             return 0;
         }
         
@@ -259,28 +344,21 @@ __declspec(dllexport) int32_t __stdcall UserAccount_Create(
                             MAX_RETRIES, lastErrorMsg.c_str());
                 wcsncpy_s(result->error.message, _countof(result->error.message),
                          warningMsg, _TRUNCATE);
+                wcscpy_s(result->error.context, L"UserAccount_Create");
+                SetCoreApiInteropLastError(ERROR_RETRY, result->error.message);
                 return 1;
             }
         }
         
-        result->success = 1;
+        SetUserResultSuccess(result);
         return 1;
     }
     catch (const std::exception& ex) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        
-        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
-        wcsncpy_s(result->error.message, _countof(result->error.message), 
-                 msg.c_str(), _TRUNCATE);
-        wcscpy_s(result->error.context, L"UserAccount_Create");
+        SetUserUnhandledException(result, L"UserAccount_Create", &ex);
         return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, L"Unhandled exception");
-        wcscpy_s(result->error.context, L"UserAccount_Create");
+        SetUserUnhandledException(result, L"UserAccount_Create");
         return 0;
     }
 }
@@ -304,12 +382,20 @@ __declspec(dllexport) int32_t __stdcall UserAccount_GetCount() {
         }
         
         if (nStatus == NERR_Success || nStatus == ERROR_MORE_DATA) {
+            ClearCoreApiInteropLastError();
             return static_cast<int32_t>(dwTotalEntries);
         }
         
+        SetCoreApiInteropLastError(static_cast<int32_t>(nStatus), L"UserAccount_GetCount: NetUserEnum failed");
+        return 0;
+    }
+    catch (const std::exception& ex) {
+        const std::wstring msg = L"UserAccount_GetCount exception: " + SecureCharToWString(ex.what());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, msg.c_str());
         return 0;
     }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"UserAccount_GetCount: unhandled exception");
         return 0;
     }
 }
@@ -338,7 +424,10 @@ __declspec(dllexport) int32_t __stdcall UserAccount_GetList(
     int32_t maxCount,
     int32_t* actualCount)
 {
-    if (!users || maxCount <= 0 || !actualCount) return 0;
+    if (!users || maxCount <= 0 || !actualCount) {
+        SetCoreApiInteropLastError(ERROR_INVALID_PARAMETER, L"UserAccount_GetList: invalid arguments");
+        return 0;
+    }
     
     *actualCount = 0;
     memset(users, 0, sizeof(ExportedUserInfo) * maxCount);
@@ -348,8 +437,6 @@ __declspec(dllexport) int32_t __stdcall UserAccount_GetList(
         DWORD dwEntriesRead = 0;
         DWORD dwTotalEntries = 0;
         
-        // NOTE: FILTER_NORMAL_ACCOUNT only returns LOCAL accounts
-        // Domain accounts must be enumerated through ProfileList registry
         const NET_API_STATUS nStatus = NetUserEnum(
             nullptr, 1, FILTER_NORMAL_ACCOUNT,
             reinterpret_cast<LPBYTE*>(&pBuf), MAX_PREFERRED_LENGTH,
@@ -357,10 +444,10 @@ __declspec(dllexport) int32_t __stdcall UserAccount_GetList(
         
         if (nStatus != NERR_Success && nStatus != ERROR_MORE_DATA) {
             if (pBuf) NetApiBufferFree(pBuf);
+            SetCoreApiInteropLastError(static_cast<int32_t>(nStatus), L"UserAccount_GetList: NetUserEnum failed");
             return 0;
         }
         
-        // Process users
         int32_t count = 0;
         auto* pTmpBuf = pBuf;
         for (DWORD i = 0; i < dwEntriesRead && count < maxCount; i++) {
@@ -374,9 +461,16 @@ __declspec(dllexport) int32_t __stdcall UserAccount_GetList(
         *actualCount = count;
         if (pBuf) NetApiBufferFree(pBuf);
         
+        ClearCoreApiInteropLastError();
         return 1;
     }
+    catch (const std::exception& ex) {
+        const std::wstring msg = L"UserAccount_GetList exception: " + SecureCharToWString(ex.what());
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, msg.c_str());
+        return 0;
+    }
     catch (...) {
+        SetCoreApiInteropLastError(ERROR_UNHANDLED_EXCEPTION, L"UserAccount_GetList: unhandled exception");
         return 0;
     }
 }
@@ -388,28 +482,37 @@ __declspec(dllexport) int32_t __stdcall UserAccount_AddToAdministrators(
     const wchar_t* username,
     ExportedResult* result)
 {
-    if (!username || !result) return 0;
+    if (!username || !result) {
+        SetUserResultFailure(result, OwErrorCode::INVALID_PARAMETER,
+            L"UserAccount_AddToAdministrators: username and result are required",
+            L"UserAccount_AddToAdministrators", ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     
-    memset(result, 0, sizeof(ExportedResult));
+    InitUserResult(result);
     
     try {
         auto adminResult = UserAccountManager::AddToAdministrators(username);
         
-        result->success = adminResult.success ? 1 : 0;
         if (!adminResult.success) {
-            result->error.code = static_cast<int32_t>(adminResult.error.code);
-            wcsncpy_s(result->error.message, _countof(result->error.message),
-                     adminResult.error.message.c_str(), _TRUNCATE);
+            SetUserResultFailure(result,
+                adminResult.error.code,
+                adminResult.error.message.c_str(),
+                L"UserAccount_AddToAdministrators",
+                ERROR_GEN_FAILURE);
+            return 0;
         }
+
         wcscpy_s(result->error.context, L"UserAccount_AddToAdministrators");
-        
-        return adminResult.success ? 1 : 0;
+        SetUserResultSuccess(result);
+        return 1;
+    }
+    catch (const std::exception& ex) {
+        SetUserUnhandledException(result, L"UserAccount_AddToAdministrators", &ex);
+        return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, L"Unhandled exception");
-        wcscpy_s(result->error.context, L"UserAccount_AddToAdministrators");
+        SetUserUnhandledException(result, L"UserAccount_AddToAdministrators");
         return 0;
     }
 }
@@ -421,12 +524,16 @@ __declspec(dllexport) int32_t __stdcall UserAccount_InitializeProfile(
     const wchar_t* username,
     ExportedResult* result)
 {
-    if (!username || !result) return 0;
+    if (!username || !result) {
+        SetUserResultFailure(result, OwErrorCode::INVALID_PARAMETER,
+            L"UserAccount_InitializeProfile: username and result are required",
+            L"UserAccount_InitializeProfile", ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     
-    memset(result, 0, sizeof(ExportedResult));
+    InitUserResult(result);
     
     try {
-        // Get Users folder path
         wchar_t usersPath[MAX_PATH] = {0};
         DWORD len = GetEnvironmentVariableW(L"SYSTEMDRIVE", usersPath, MAX_PATH);
         if (len == 0 || len >= MAX_PATH) {
@@ -435,29 +542,29 @@ __declspec(dllexport) int32_t __stdcall UserAccount_InitializeProfile(
         wcscat_s(usersPath, L"\\Users\\");
         wcscat_s(usersPath, username);
         
-        // Create main directory
         if (!CreateDirectoryW(usersPath, nullptr)) {
             const DWORD err = GetLastError();
             if (err != ERROR_ALREADY_EXISTS) {
-                result->success = 0;
-                result->error.code = static_cast<int32_t>(OwErrorCode::DIRECTORY_CREATE_FAILED);
-                swprintf_s(result->error.message, L"Failed to create profile directory: %lu", err);
-                wcscpy_s(result->error.context, L"UserAccount_InitializeProfile");
+                wchar_t msg[512] = {0};
+                swprintf_s(msg, L"Failed to create profile directory: %lu", err);
+                SetUserResultFailure(result, OwErrorCode::DIRECTORY_CREATE_FAILED,
+                    msg, L"UserAccount_InitializeProfile", err);
                 return 0;
             }
         }
         
-        // Create subdirectories (ignore return value - best effort)
         [[maybe_unused]] const bool subDirsCreated = CreateProfileDirectories(usersPath);
         
-        result->success = 1;
+        wcscpy_s(result->error.context, L"UserAccount_InitializeProfile");
+        SetUserResultSuccess(result);
         return 1;
     }
+    catch (const std::exception& ex) {
+        SetUserUnhandledException(result, L"UserAccount_InitializeProfile", &ex);
+        return 0;
+    }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, L"Unhandled exception");
-        wcscpy_s(result->error.context, L"UserAccount_InitializeProfile");
+        SetUserUnhandledException(result, L"UserAccount_InitializeProfile");
         return 0;
     }
 }
@@ -469,42 +576,37 @@ __declspec(dllexport) int32_t __stdcall UserAccount_DeleteLocalUser(
     const wchar_t* username,
     ExportedResult* result)
 {
-    if (!username || !result) return 0;
+    if (!username || !result) {
+        SetUserResultFailure(result, OwErrorCode::INVALID_PARAMETER,
+            L"UserAccount_DeleteLocalUser: username and result are required",
+            L"UserAccount_DeleteLocalUser", ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     
-    memset(result, 0, sizeof(ExportedResult));
+    InitUserResult(result);
     
     try {
         auto deleteResult = UserAccountManager::DeleteLocalUser(username);
         
-        result->success = deleteResult.success ? 1 : 0;
         if (!deleteResult.success) {
-            result->error.code = static_cast<int32_t>(deleteResult.error.code);
-            wcsncpy_s(result->error.message, _countof(result->error.message),
-                     deleteResult.error.message.c_str(), _TRUNCATE);
-            wcsncpy_s(result->error.context, _countof(result->error.context),
-                     deleteResult.error.context.c_str(), _TRUNCATE);
+            SetUserResultFailure(result,
+                deleteResult.error.code,
+                deleteResult.error.message.c_str(),
+                deleteResult.error.context.empty() ? L"UserAccount_DeleteLocalUser" : deleteResult.error.context.c_str(),
+                ERROR_GEN_FAILURE);
+            return 0;
         }
-        else {
-            wcscpy_s(result->error.context, L"UserAccount_DeleteLocalUser");
-        }
-        
-        return deleteResult.success ? 1 : 0;
+
+        wcscpy_s(result->error.context, L"UserAccount_DeleteLocalUser");
+        SetUserResultSuccess(result);
+        return 1;
     }
     catch (const std::exception& ex) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        
-        std::wstring msg = L"Exception: " + SecureCharToWString(ex.what());
-        wcsncpy_s(result->error.message, _countof(result->error.message), 
-                 msg.c_str(), _TRUNCATE);
-        wcscpy_s(result->error.context, L"UserAccount_DeleteLocalUser");
+        SetUserUnhandledException(result, L"UserAccount_DeleteLocalUser", &ex);
         return 0;
     }
     catch (...) {
-        result->success = 0;
-        result->error.code = static_cast<int32_t>(OwErrorCode::INTERNAL_EXCEPTION);
-        wcscpy_s(result->error.message, L"Unhandled exception");
-        wcscpy_s(result->error.context, L"UserAccount_DeleteLocalUser");
+        SetUserUnhandledException(result, L"UserAccount_DeleteLocalUser");
         return 0;
     }
 }

@@ -47,8 +47,8 @@ msbuild OpenWizz.sln /t:Clean,Build /p:Configuration=Release /p:Platform=x64
 # List installed packages
 .\vcpkg\vcpkg.exe list
 
-# Check build output
-Get-Item "ui\bin\Debug\net10.0-windows10.0.17763.0\win-x64\OpenWizz.dll"
+# Check managed UI build output
+Get-Item "src\dotnet\OpenWizz.UI\bin\x64\Debug\net10.0-windows10.0.17763.0\OpenWizz.UI.exe"
 ```
 
 ## Build Configurations
@@ -103,7 +103,7 @@ msbuild OpenWizz.sln /t:Clean
 
 | Old Way | New Way (vcpkg) |
 |---------|-----------------|
-| Manual download zstd | `.\setup-build.ps1` |
+| Manual download zstd | `.\setup.ps1` |
 | Clone and build source | vcpkg handles it |
 | Copy files manually | Automatic integration |
 | 5-10 minute setup | 2-3 minute setup |
@@ -113,8 +113,8 @@ msbuild OpenWizz.sln /t:Clean
 
 - **vcpkg.json** - Defines dependencies
 - **Directory.Build.props** - Enables vcpkg
-- **setup-build.ps1** - Setup script
-- **install-vcpkg.ps1** - vcpkg installer
+- **setup.ps1** - Setup script
+- **OpenWizz.sln** - Main solution entry point
 
 ## Need Help?
 
@@ -125,4 +125,4 @@ msbuild OpenWizz.sln /t:Clean
 
 ---
 
-**TL;DR**: Run `.\setup-build.ps1` and you're done!
+**TL;DR**: Run `.\setup.ps1` and you're done!
