@@ -6,7 +6,7 @@ use crate::scan::{Entry, Inventory, already_compressed, extension};
 use crate::settings::{Compression, xml_value};
 use crate::volumes::{VolumeReader, VolumeWriter};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
 use std::io::{BufWriter, Cursor, Read, Seek, Write};
 use std::os::windows::fs::{FileExt, OpenOptionsExt};
@@ -253,8 +253,9 @@ fn is_hive(name: &str) -> bool {
     name.starts_with("ntuser.dat") || name.starts_with("usrclass.dat")
 }
 
+/// Archive écrite mais pas encore à sa place : `writer.commit()` la valide, sinon elle est effacée.
 pub struct Packed {
-    pub files: Vec<PathBuf>,
+    pub writer: VolumeWriter,
     pub bytes: u64,
     pub manifest: Manifest,
 }
@@ -443,8 +444,8 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
     zip.start_file(MANIFEST, options).map_err(|e| fail(&e))?;
     zip.write_all(&serde_json::to_vec_pretty(&manifest).map_err(|e| fail(&e))?).map_err(|e| fail(&e))?;
     let writer = zip.finish().map_err(|e| fail(&e))?.into_inner().map_err(|e| fail(&e))?;
-    let bytes = writer.len();
-    Ok(Packed { files: writer.commit().map_err(|e| fail(&e))?, bytes, manifest })
+    writer.sync().map_err(|e| fail(&e))?;
+    Ok(Packed { bytes: writer.len(), writer, manifest })
 }
 
 // ---------------------------------------------------------------- lecture
@@ -483,6 +484,8 @@ pub struct Archive {
     /// Le registre du profil est présent : l'archive peut devenir un profil Windows complet.
     pub has_registry: bool,
     pub has_extras: bool,
+    /// Emplacements d'origine des dossiers en plus, sans leurs sous-dossiers.
+    pub extra_folders: Vec<PathBuf>,
     password: Option<String>,
     zip: ZipArchive<VolumeReader>,
 }
@@ -589,6 +592,7 @@ impl Archive {
             bytes: items.iter().map(|i| i.size).sum(),
             has_registry: items.iter().any(|i| matches!(&i.place, Place::Profile(p) if p.eq_ignore_ascii_case("NTUSER.DAT"))),
             has_extras: items.iter().any(|i| matches!(i.place, Place::Extra(..))),
+            extra_folders: extra_folders(&items),
             items: Arc::new(items),
             password: password.map(Into::into),
             zip,
@@ -716,9 +720,58 @@ fn aside_folder(profile: &Path) -> PathBuf {
     std::iter::once(base).chain((1..).map(|i| profile.join(format!("Transferred Documents ({i})")))).find(|p| !p.exists()).unwrap()
 }
 
+/// Dossier d'origine d'un élément venu d'un dossier en plus.
+fn extra_folder(item: &Item) -> Option<&Path> {
+    match &item.place {
+        Place::Extra(origin, _) if item.dir => Some(origin),
+        Place::Extra(origin, _) => Some(origin.parent().unwrap_or(origin)),
+        _ => None,
+    }
+}
+
+fn extra_folders(items: &[Item]) -> Vec<PathBuf> {
+    // L'ordre des chemins place chaque dossier juste avant ses sous-dossiers.
+    let all: BTreeSet<&Path> = items.iter().filter_map(extra_folder).filter(|p| !p.as_os_str().is_empty()).collect();
+    let mut top: Vec<PathBuf> = vec![];
+    for dir in all {
+        if !top.last().is_some_and(|t| dir.starts_with(t)) {
+            top.push(dir.into());
+        }
+    }
+    top
+}
+
+/// Chemin réel en minuscules : un nom court (`PROGRA~1`) ou une jonction ne cache pas sa destination.
+fn real_path(path: &Path) -> PathBuf {
+    let real = path.ancestors().find_map(|a| Some(a.canonicalize().ok()?.join(path.strip_prefix(a).ok()?)));
+    real.unwrap_or_else(|| path.into()).to_string_lossy().trim_start_matches(r"\\?\").to_lowercase().into()
+}
+
+/// Dossiers de Windows et des programmes : une archive ne doit rien pouvoir y écrire.
+fn is_system(dir: &Path, roots: &[PathBuf]) -> bool {
+    if let Some(share) = dir.to_string_lossy().strip_prefix(r"\\") {
+        // Les partages d'administration (`C$`) mènent au disque entier d'un ordinateur, celui-ci compris.
+        return share.split('\\').nth(1).is_some_and(|s| s.ends_with('$'));
+    }
+    let dir = real_path(dir);
+    roots.iter().any(|r| dir.starts_with(r))
+}
+
+/// Dans son propre dossier, le fond d'écran ne prend jamais la place d'une image du profil.
+pub fn wallpaper_path(profile: &Path, name: &str) -> PathBuf {
+    profile.join("Pictures").join("Fond d'écran").join(name)
+}
+
 /// Décide du sort de chaque fichier sans rien écrire. C'est aussi ce que montre la simulation.
 pub fn plan(archive: &Archive, target: &Target, chosen: Option<&[bool]>) -> Plan {
     let aside = aside_folder(&target.profile);
+    let roots: Vec<PathBuf> = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"]
+        .iter()
+        .filter_map(|name| std::env::var_os(name))
+        .map(|p| real_path(Path::new(&p)))
+        .collect();
+    let mut system: HashSet<&Path> = archive.items.iter().filter_map(extra_folder).collect();
+    system.retain(|dir| !target.extras_aside && is_system(dir, &roots));
     let step = |item: &Item| {
         if chosen.is_some_and(|c| !c[item.index]) {
             return None;
@@ -727,16 +780,18 @@ pub fn plan(archive: &Archive, target: &Target, chosen: Option<&[bool]>) -> Plan
             Place::Internal => return None,
             Place::Profile(rel) if target.merge && is_hive(rel.rsplit('\\').next().unwrap_or(rel)) => return None,
             Place::Profile(rel) => target.profile.join(rel),
-            Place::Wallpaper(name) => target.profile.join("Pictures").join(name),
+            Place::Wallpaper(name) => wallpaper_path(&target.profile, name),
             Place::Extra(origin, rel) => {
                 let taken = !item.dir && !target.overwrite && origin.exists();
-                if target.extras_aside || taken || origin.as_os_str().is_empty() { aside.join(rel) } else { origin.clone() }
+                let refused = extra_folder(item).is_some_and(|dir| system.contains(dir));
+                if target.extras_aside || taken || refused || origin.as_os_str().is_empty() { aside.join(rel) } else { origin.clone() }
             }
         };
         let action = match dest.symlink_metadata() {
             Err(_) => Action::New,
             Ok(_) if item.dir => Action::Keep,
             Ok(m) if m.is_dir() => Action::Keep,
+            Ok(_) if matches!(item.place, Place::Wallpaper(_)) => Action::Keep,
             Ok(_) if target.overwrite => Action::Replace,
             // Les dates d'un zip sont arrondies à 2 secondes.
             Ok(m) if m.modified().is_ok_and(|t| item.modified > t + Duration::from_secs(2)) => Action::Replace,
@@ -798,9 +853,8 @@ pub fn extract(archive: &Archive, plan: &Plan, job: &Job) -> Res<usize> {
             job.current(&step.dest.to_string_lossy());
         }
         // Écrit à côté puis renomme : un fichier existant n'est jamais laissé à moitié écrit.
-        let mut temp = step.dest.as_os_str().to_owned();
-        temp.push(".owtmp");
-        let temp = PathBuf::from(temp);
+        // Le nom provisoire est court : ajouté au vrai nom, il dépasserait parfois les 255 caractères permis.
+        let temp = step.dest.with_file_name(format!("~{}.owtmp", item.index));
         let mut run = || -> std::io::Result<()> {
             let mut file = File::create(&temp)?;
             archive.read_into(zip, item.index, &mut file, job)?;

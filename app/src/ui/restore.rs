@@ -273,6 +273,13 @@ impl App {
             if extras && self.restore.kind != Kind::Extract {
                 let text = "Ranger les dossiers en plus dans « Transferred Documents », pas à leur place d'origine";
                 changed |= ui.checkbox(&mut self.settings.no_restore, text).changed();
+                let folders = self.opened.archive.as_ref().map_or(&[][..], |a| &a.extra_folders);
+                if !self.settings.no_restore && !folders.is_empty() {
+                    muted(ui, "Ces dossiers seront écrits hors du profil. Ceux de Windows et des programmes seront rangés à part :");
+                    ScrollArea::vertical().id_salt("en-plus").max_height(80.0).auto_shrink([false, true]).show(ui, |ui| {
+                        folders.iter().for_each(|f| _ = muted(ui, f.display().to_string()));
+                    });
+                }
             }
             if changed {
                 self.restore.plan = None;

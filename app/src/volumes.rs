@@ -59,16 +59,29 @@ pub struct VolumeWriter {
 impl VolumeWriter {
     pub fn create(base: &Path, volume: Option<u64>) -> io::Result<Self> {
         let mut w = Self { base: base.to_path_buf(), volume, files: vec![], pos: 0, len: 0, committed: false };
+        // Les restes d'une sauvegarde interrompue se mêleraient aux nouveaux morceaux à la relecture.
+        loop {
+            let old = existing(&w.part_base());
+            if old.is_empty() {
+                break;
+            }
+            old.iter().try_for_each(std::fs::remove_file)?;
+        }
         w.add_file()?;
         Ok(w)
     }
 
-    fn target(&self, index: usize) -> PathBuf {
-        if self.volume.is_some() { volume_path(&self.base, index) } else { self.base.clone() }
+    fn named(&self, base: &Path, index: usize) -> PathBuf {
+        if self.volume.is_some() { volume_path(base, index) } else { base.to_path_buf() }
+    }
+
+    /// Archive pas encore validée, à ouvrir comme une autre pour la vérifier.
+    pub fn part_base(&self) -> PathBuf {
+        suffixed(&self.base, ".part")
     }
 
     fn part(&self, index: usize) -> PathBuf {
-        suffixed(&self.target(index), ".part")
+        self.named(&self.part_base(), index)
     }
 
     fn add_file(&mut self) -> io::Result<()> {
@@ -80,15 +93,16 @@ impl VolumeWriter {
         self.len
     }
 
+    pub fn sync(&self) -> io::Result<()> {
+        self.files.iter().try_for_each(File::sync_all)
+    }
+
     /// Met l'archive finie à sa place, et enlève l'ancienne seulement à ce moment-là.
     pub fn commit(mut self) -> io::Result<Vec<PathBuf>> {
-        for f in &self.files {
-            f.sync_all()?;
-        }
         let count = self.files.len();
         self.files.clear();
         let old = existing(&self.base);
-        let done: Vec<PathBuf> = (0..count).map(|i| self.target(i)).collect();
+        let done: Vec<PathBuf> = (0..count).map(|i| self.named(&self.base, i)).collect();
         for (i, target) in done.iter().enumerate() {
             std::fs::rename(self.part(i), target)?;
         }
@@ -223,7 +237,11 @@ mod tests {
         std::fs::write(&base, "ancienne").unwrap();
         let data: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
 
+        for rest in ["a.trans.zip.part", "a.trans.zip.part.001", "a.trans.zip.part.002"] {
+            std::fs::write(dir.join(rest), "reste").unwrap();
+        }
         let mut w = VolumeWriter::create(&base, Some(70_000)).unwrap();
+        assert_eq!(existing(&w.part_base()).len(), 1, "les restes ont disparu");
         w.write_all(&data).unwrap();
         w.seek(SeekFrom::Start(69_999)).unwrap();
         w.write_all(&[1, 2, 3]).unwrap();

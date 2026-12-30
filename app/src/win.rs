@@ -498,14 +498,20 @@ pub fn adapt_registry(change: &HiveChange) -> Res<usize> {
 }
 
 fn move_shell_folders(root: &RegKey, old: &str, new: &Path) {
-    let folders = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders";
-    let Ok(key) = root.open_subkey_with_flags(folders, KEY_READ | KEY_WRITE) else { return };
-    let names: Vec<String> = key.enum_values().flatten().map(|v| v.0).collect();
-    for name in names {
-        if let Ok(value) = key.get_value::<String, _>(&name)
-            && let Some(rest) = strip_path_prefix(&value, old)
-        {
-            let _ = key.set_value(&name, &format!("{}{rest}", new.display()));
+    // Windows lit surtout « User Shell Folders », où OneDrive écrit des chemins complets.
+    for folders in ["Shell Folders", "User Shell Folders"] {
+        let folders = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\{folders}");
+        let Ok(key) = root.open_subkey_with_flags(folders, KEY_READ | KEY_WRITE) else { continue };
+        let names: Vec<_> = key.enum_values().flatten().map(|(name, value)| (name, value.vtype)).collect();
+        for (name, kind) in names {
+            if let Ok(value) = key.get_value::<String, _>(&name)
+                && let Some(rest) = strip_path_prefix(&value, old)
+            {
+                let moved = format!("{}{rest}", new.display());
+                let mut value = winreg::types::ToRegValue::to_reg_value(&moved);
+                value.vtype = kind;
+                let _ = key.set_raw_value(&name, &value);
+            }
         }
     }
 }
@@ -743,7 +749,16 @@ mod tests {
             let (key, _) = root.create_subkey(folders).unwrap();
             key.set_value("Personal", &r"C:\Users\old\Documents").unwrap();
             key.set_value("Common", &r"C:\ProgramData").unwrap();
+            let (user, _) = root.create_subkey(folders.replace("Shell Folders", "User Shell Folders")).unwrap();
+            for (name, text) in [("Personal", r"C:\Users\old\OneDrive\Documents"), ("Desktop", r"%USERPROFILE%\Desktop")] {
+                let mut value = winreg::types::ToRegValue::to_reg_value(&text);
+                value.vtype = REG_EXPAND_SZ;
+                user.set_raw_value(name, &value).unwrap();
+            }
             move_shell_folders(&root, r"C:\Users\old", Path::new(r"C:\Users\neuf"));
+            assert_eq!(user.get_value::<String, _>("Personal").unwrap(), r"C:\Users\neuf\OneDrive\Documents");
+            assert_eq!(user.get_value::<String, _>("Desktop").unwrap(), r"%USERPROFILE%\Desktop");
+            assert!(user.get_raw_value("Personal").unwrap().vtype == REG_EXPAND_SZ);
             assert_eq!(key.get_value::<String, _>("Personal").unwrap(), r"C:\Users\neuf\Documents");
             assert_eq!(key.get_value::<String, _>("Common").unwrap(), r"C:\ProgramData");
         }

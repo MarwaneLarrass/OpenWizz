@@ -79,3 +79,6 @@ Renommage par `SetComputerNameEx`, jonction au domaine facultative, redémarrage
 - Tolérance de 2 s dans la comparaison des dates : c'est la précision du format zip.
 - Fichiers « en ligne seulement » (OneDrive) non téléchargés, mais comptés et signalés.
 - Caches et fichiers temporaires ignorés par défaut, réglable.
+- Dossiers en plus venus de Windows, de Program Files ou de ProgramData : toujours rangés dans `Transferred Documents`.
+- Fond d'écran restauré dans `Pictures\Fond d'écran`, sans jamais remplacer une image.
+- L'archive est vérifiée avant de remplacer la précédente.

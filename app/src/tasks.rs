@@ -91,7 +91,8 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
     let packed = archive::pack(&inv, manifest, wallpaper.as_deref(), &options, job)?;
     drop(shadow);
 
-    let result = Archive::open(&packed.files[0], b.password.as_deref()).map_err(|_| "L'archive écrite ne se relit pas.")?;
+    // Vérifiée avant de prendre sa place : une archive ratée n'efface jamais la précédente.
+    let result = Archive::open(&packed.writer.part_base(), b.password.as_deref()).map_err(|_| "L'archive écrite ne se relit pas.")?;
     if !result.has_registry {
         job.warn("Les réglages Windows du profil sont verrouillés et n'ont pas été copiés : cette archive peut être fusionnée ou extraite, mais pas devenir un nouveau profil. Relance en administrateur pour les inclure.");
     }
@@ -102,6 +103,8 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
             return Err(format!("L'archive est abîmée ({}). Le disque de destination est peut-être défaillant : recommence sur un autre disque.", bad[0]));
         }
     }
+    drop(result);
+    let files = packed.writer.commit().map_err(|e| format!("Mise en place de l'archive : {e}"))?;
     let skipped = packed.manifest.skipped.len() as u64;
     let mut facts = vec![
         ("Fichiers copiés".to_string(), format::number(packed.manifest.files)),
@@ -109,8 +112,8 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
         ("Taille de l'archive".into(), format::size(packed.bytes)),
         ("Vérification".into(), if b.settings.verify { "réussie" } else { "non demandée" }.into()),
     ];
-    if packed.files.len() > 1 {
-        facts.push(("Morceaux".into(), packed.files.len().to_string()));
+    if files.len() > 1 {
+        facts.push(("Morceaux".into(), files.len().to_string()));
     }
     if inv.caches_skipped > 0 {
         facts.push(("Caches laissés de côté".into(), format::size(inv.caches_skipped)));
@@ -121,7 +124,7 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
             job.info(format!("Laissé de côté : {name}"));
         }
     }
-    Ok(Report { title: "Profil sauvegardé".into(), facts, path: packed.files.first().cloned(), warnings: job.warnings(), restart: false })
+    Ok(Report { title: "Profil sauvegardé".into(), facts, path: files.first().cloned(), warnings: job.warnings(), restart: false })
 }
 
 // ---------------------------------------------------------------- restauration
@@ -198,7 +201,9 @@ impl Restore {
             Mode::Extract(p) => (p.clone(), false),
         };
         let extras_aside = self.extras_aside || matches!(self.mode, Mode::Extract(_));
-        Ok(Target { profile, merge, overwrite: self.overwrite, extras_aside })
+        // Pour un nouveau profil, l'écran ne propose pas d'écraser : les dossiers en plus déjà là sont gardés.
+        let overwrite = self.overwrite && !matches!(self.mode, Mode::NewProfile(_));
+        Ok(Target { profile, merge, overwrite, extras_aside })
     }
 
     fn plan_for(&self, target: &Target) -> Plan {
@@ -295,7 +300,7 @@ impl Restore {
             job.step("Adaptation du profil au compte", 0);
             win::secure_profile_folder(folder, &sid)?;
             let wallpaper = self.archive.items.iter().find_map(|i| match &i.place {
-                Place::Wallpaper(name) => Some(folder.join("Pictures").join(name)),
+                Place::Wallpaper(name) => Some(archive::wallpaper_path(folder, name)),
                 _ => None,
             });
             let change = HiveChange {
@@ -647,10 +652,94 @@ mod tests {
         let inv = scan::inventory(&p.path, &Settings::default(), &[], &|p: &Path| p.to_path_buf(), &job).unwrap();
         let options = PackOptions { dest: t.0.join("m.trans.zip"), password: None, compression: Compression::None, volume: Some(3_000_000) };
         let packed = archive::pack(&inv, Manifest::default(), None, &options, &job).unwrap();
-        assert_eq!(packed.files.len(), 5);
-        assert!(open(&packed.files[0], None).verify(&Job::new()).unwrap().is_empty());
-        fs::remove_file(&packed.files[4]).unwrap();
-        assert!(matches!(Archive::open(&packed.files[0], None), Err(OpenError::Other(_))));
+        assert!(open(&packed.writer.part_base(), None).verify(&Job::new()).unwrap().is_empty());
+        let files = packed.writer.commit().unwrap();
+        assert_eq!(files.len(), 5);
+        assert!(open(&files[0], None).verify(&Job::new()).unwrap().is_empty());
+        fs::remove_file(&files[4]).unwrap();
+        assert!(matches!(Archive::open(&files[0], None), Err(OpenError::Other(_))));
+    }
+
+    #[test]
+    fn stopping_during_the_check_keeps_the_previous_archive() {
+        let t = Temp::new("precedente");
+        let dest = t.put("p.trans.zip", b"archive precedente");
+        // Le mot de passe ralentit la relecture : l'arrêt arrive toujours pendant celle-ci.
+        let b = Backup { profile: fake_profile(&t), settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: Some("clé".into()) };
+        let job = std::sync::Arc::new(Job::new());
+        let other = job.clone();
+        let person = std::thread::spawn(move || {
+            while !other.state().step.starts_with("Vérification") {
+                std::thread::yield_now();
+            }
+            other.cancel();
+        });
+        assert!(backup(&b, &job).is_err());
+        person.join().unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), b"archive precedente");
+        assert_eq!(fs::read_dir(&t.0).unwrap().count(), 2, "aucun fichier .part ne reste");
+    }
+
+    #[test]
+    fn new_profile_never_overwrites_extra_folders() {
+        let t = Temp::new("dossier-en-plus");
+        let extra = t.put(r"Data\a.txt", b"ancien");
+        let dest = save(&t, None, |s| s.include = vec![extra.parent().unwrap().display().to_string()]);
+        let archive = open(&dest, None);
+        assert_eq!(archive.extra_folders, [extra.parent().unwrap()]);
+        let mode = Mode::NewProfile(Account { user: "ow-essai".into(), ..Default::default() });
+        let plan = Restore { archive, mode, overwrite: true, extras_aside: false, chosen: None }.simulate().unwrap();
+        assert_eq!(plan.replaced, 0);
+        assert!(plan.steps.iter().any(|s| s.dest.ends_with(r"Data\a.txt") && s.dest != extra), "rangé à part");
+    }
+
+    #[test]
+    fn extra_folders_never_reach_windows() {
+        let t = Temp::new("systeme");
+        let path = t.0.join("s.zip");
+        let drive = std::env::var("SystemDrive").unwrap().replace(':', "");
+        let bad = ["Windows/System32/x.dll", "wInDoWs/x.exe", "Program Files/x/x.exe", "ProgramData/x.txt", "Users/All Users/x.txt"];
+        let mut names: Vec<String> = bad.iter().map(|b| format!("__dossiers__/{drive}/{b}")).collect();
+        names.push("__dossiers__/UNC/localhost/C$/x.txt".into());
+        let good = format!("__dossiers__/{drive}/ow-essai/Windows/x.txt");
+        let mut files: Vec<(&str, &[u8])> = vec![("openwizz.json", br#"{"version":1,"user":"joe"}"#), (&good, b"x")];
+        files.extend(names.iter().map(|n| (n.as_str(), b"x".as_slice())));
+        zip_of(&path, &files);
+        let plan = Restore { archive: open(&path, None), mode: Mode::Merge(t.0.clone()), overwrite: true, extras_aside: false, chosen: None }.simulate().unwrap();
+        let (inside, outside): (Vec<_>, Vec<_>) = plan.steps.iter().map(|s| &s.dest).partition(|d| d.starts_with(&t.0));
+        assert_eq!((inside.len(), outside.len()), (names.len(), 1), "{outside:?}");
+    }
+
+    #[test]
+    fn longest_names_survive() {
+        let t = Temp::new("nom-long");
+        let name = format!("{}.txt", "a".repeat(251));
+        let profile = fake_profile(&t);
+        t.put(&format!(r"Léa\{name}"), b"x");
+        let dest = t.0.join("l.trans.zip");
+        backup(&Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: None }, &Job::new()).unwrap();
+        restore(open(&dest, None), Mode::Extract(t.0.join("s")), false, false);
+        assert_eq!(fs::read(t.0.join("s").join(name)).unwrap(), b"x");
+    }
+
+    #[test]
+    fn wallpaper_never_replaces_a_picture() {
+        let t = Temp::new("fond");
+        t.put(r"P\NTUSER.DAT", b"x");
+        t.put(r"P\Pictures\fond.jpg", b"photo du profil");
+        let image = t.put("fond.jpg", b"fond");
+        let job = Job::new();
+        let inv = scan::inventory(&t.0.join("P"), &Settings::default(), &[], &|p: &Path| p.to_path_buf(), &job).unwrap();
+        let options = PackOptions { dest: t.0.join("w.trans.zip"), password: None, compression: Compression::None, volume: None };
+        let files = archive::pack(&inv, Manifest::default(), Some(&image), &options, &job).unwrap().writer.commit().unwrap();
+        let out = t.0.join("s");
+        restore(open(&files[0], None), Mode::Extract(out.clone()), false, false);
+        assert_eq!(fs::read(out.join(r"Pictures\fond.jpg")).unwrap(), b"photo du profil");
+        let placed = archive::wallpaper_path(&out, "fond.jpg");
+        assert_eq!(fs::read(&placed).unwrap(), b"fond");
+        fs::write(&placed, "autre image").unwrap();
+        restore(open(&files[0], None), Mode::Extract(out), true, false);
+        assert_eq!(fs::read(&placed).unwrap(), b"autre image");
     }
 
     #[test]
