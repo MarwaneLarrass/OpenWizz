@@ -17,3 +17,7 @@
 /reference/
 /transcript.json
 /usage.json
+
+# Profile archives made by the app: they hold personal files
+*.trans.zip
+*.trans.zip.*
