@@ -1,74 +1,82 @@
 # OpenWizz
 
-OpenWizz moves a Windows user profile from one PC to another. It packs your files, desktop, settings and wallpaper into a single archive, then restores them on the new computer.
+**Move your Windows profile to another PC: files, desktop, settings and wallpaper, in one archive.**
 
-It is a Windows desktop app written in Rust. The interface is in French.
+[![Build](https://github.com/MarwaneLarrass/OpenWizz/actions/workflows/build.yml/badge.svg)](https://github.com/MarwaneLarrass/OpenWizz/actions/workflows/build.yml)
 
-> **Before you rely on it:** creating a full Windows profile on a new PC has not yet been tested from start to finish. Try it in a virtual machine first, and keep the old PC until you have checked the result.
+[**Download the latest version**](https://github.com/MarwaneLarrass/OpenWizz/releases/latest) · 64-bit Windows 10 or 11 · English and French
 
-## Back up a profile
+![OpenWizz home screen](docs/home.png)
 
-1. Open **Sauvegarder** and choose a profile.
-2. Untick the folders you don't want to take.
-3. Choose where to save the archive: an external drive, a USB stick or a network folder.
+> [!WARNING]
+> Creating a full Windows profile on a new PC has not yet been tested from start to finish. Try it in a virtual machine first, and keep the old PC until you have checked the result.
 
-Optional settings:
+## Features
 
-- Protect the archive with a password (AES-256). A lost password cannot be recovered.
-- Split the archive into 4 GB parts. On FAT32 drives, this happens automatically when the profile is larger than that.
-- Leave out caches and temporary files.
-- Read the archive back at the end to check every file.
+- **One archive for a whole profile**, with optional AES-256 password protection.
+- **Three ways to restore:** recreate the Windows account, add the files to an existing profile, or just extract them to a folder.
+- **Preview before restoring:** see which files would be added or replaced before anything is written.
+- **Browse an archive** and extract a single file without restoring everything.
+- **Copies profiles that are in use**, when run as administrator.
+- **Checks every file** in the archive before it replaces your previous backup.
+- **Adapts to your drives:** parallel reads on SSDs, one group of files at a time on hard drives, and 4 GB parts on FAT32 drives.
+- **Works offline.** It's a single `.exe` with nothing to install.
+- **Opens archives made with Transwiz.**
 
-OneDrive files that exist only online are not downloaded. The app tells you how many were left out.
+## Get started
 
-## Restore a profile
+1. Download `openwizz.exe` from the [latest release](https://github.com/MarwaneLarrass/OpenWizz/releases/latest).
+2. Open it. The program isn't signed, so Windows may show a SmartScreen warning.
 
-Open **Restaurer**, choose a `.trans.zip` archive (or its first part, `.001`), then pick one of three options:
+The app starts in the language of Windows. You can switch between English and French under **Settings**.
 
-| Option | What it does |
-|---|---|
-| **Créer le profil Windows** | Gives an account its files, desktop and settings back. It can create the account. Needs administrator rights. |
-| **Compléter un profil** | Adds the files to a profile already in use, without changing its settings. The newer version of each file is kept unless you choose otherwise. |
-| **Extraire dans un dossier** | Copies the files to a folder of your choice. |
+### Back up a profile
 
-OpenWizz can also open archives made with Transwiz.
+1. On the old PC, open **Back up** and choose a profile.
+2. If the profile is in use, click **Restart as administrator**. Otherwise its Windows settings can't be copied, and neither can files locked by other programs.
+3. Untick the folders you don't want to take.
+4. Click **Back up…** and choose where to save the archive: an external drive, a USB stick or a network folder.
 
-## Backing up a profile that is in use
+If you set a password, keep it safe: nobody can open the archive without it.
 
-Run OpenWizz as administrator (**Mode administrateur** in the app). It then copies from a snapshot of the drive, so open files and the profile's Windows settings can be read while you keep working.
+### Restore a profile
 
-Without administrator rights, files locked by other programs and those Windows settings may be missing. An archive without the settings can't be used to create a full profile.
+On the new PC, open **Restore** and choose the `.trans.zip` archive, or its first part (`.001`). Then pick an option:
 
-## Hard drives and SSDs
+| Option | What it does | Administrator rights |
+|---|---|---|
+| **Create Windows profile** | Gives an account its files, desktop and settings back. It can create the account for you. | Required |
+| **Add to a profile** | Adds the files to a profile already in use, without changing its settings. The newer version of each file is kept, unless you choose otherwise. | Only for another account's profile |
+| **Extract to a folder** | Copies the files wherever you want. | Not needed |
 
-OpenWizz detects the type of drive. On an SSD it reads many files at once. On a hard drive it reads one group of files at a time, to avoid slowing the drive down.
+![Restoring a profile](docs/restore.png)
+
+## What isn't copied
+
+- **Installed programs.** Reinstall them on the new PC; the settings they keep in your profile are copied.
+- **Online-only OneDrive files.** They stay in the cloud, and the app tells you how many there are.
+- **Caches and temporary files**, unless you turn that option off.
+
+## How it copies a profile in use
+
+Windows locks the files that programs are using, including `NTUSER.DAT`, which holds the profile's settings. As administrator, OpenWizz asks Windows for a snapshot of the drive (Volume Shadow Copy) and copies from that, so the locks don't matter and you can keep working. The snapshot is deleted at the end.
+
+If Windows can't create a snapshot, OpenWizz asks it to export the profile's registry instead. Other locked files get a second try, and any that still can't be read are listed in the log.
 
 ## Build from source
 
-You need Windows and:
-
-- [Rust](https://rustup.rs), a recent stable version
-- the Visual Studio C++ Build Tools, which Rust uses on Windows
+You need Windows, a recent stable version of [Rust](https://rustup.rs) and the Visual Studio C++ Build Tools.
 
 ```powershell
 git clone https://github.com/MarwaneLarrass/OpenWizz.git
 cd OpenWizz\app
+cargo test
 cargo build --release
 ```
 
-The program is then at `app\target\release\openwizz.exe`.
+The program is then at `target\release\openwizz.exe`.
 
-To run the tests, from the `app` folder:
-
-```powershell
-cargo test
-```
-
-## How it works
-
-[app/MECHANICS.md](app/MECHANICS.md) (in French) describes the archive format, the restore rules and the design choices.
-
-The earlier C++/C# version is still in the Git history, up to commit `a50bd87`.
+[app/MECHANICS.md](app/MECHANICS.md) (in French) describes the archive format, the restore rules and the design choices. The earlier C++/C# version is still in the Git history, up to commit `a50bd87`.
 
 ## License
 
