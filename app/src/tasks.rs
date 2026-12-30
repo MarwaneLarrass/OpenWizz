@@ -1,0 +1,675 @@
+//! Les deux grandes opérations, de bout en bout : sauvegarder un profil, et le remettre en place.
+
+use crate::archive::{self, Action, Archive, Manifest, PackOptions, Place, Plan, Target};
+use crate::format;
+use crate::job::{Job, Report};
+use crate::scan::{self, Profile};
+use crate::settings::{Compression, Settings};
+use crate::volumes::VOLUME_SIZE;
+use crate::win::{self, HiveChange, NewAccount, Shadow};
+use std::path::{Path, PathBuf};
+
+type Res<T> = Result<T, String>;
+
+const HIDDEN: u32 = 0x2;
+const SYSTEM: u32 = 0x4;
+const READ_ONLY: u32 = 0x1;
+
+// ---------------------------------------------------------------- sauvegarde
+
+pub struct Backup {
+    pub profile: Profile,
+    pub settings: Settings,
+    /// Dossiers décochés dans l'analyse, relatifs au profil.
+    pub excluded: Vec<String>,
+    pub dest: PathBuf,
+    pub password: Option<String>,
+}
+
+pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
+    let source = &b.profile.path;
+    job.step("Préparation", 0);
+    let mut shadow = None;
+    if win::is_admin() {
+        win::enable_privileges();
+        match Shadow::create(source) {
+            Ok(s) => shadow = Some(s),
+            Err(e) => job.warn(format!("Copie figée du disque impossible, les fichiers ouverts peuvent manquer ({e})")),
+        }
+    } else {
+        job.info("Sans droits administrateur : les fichiers ouverts par d'autres programmes peuvent manquer.");
+    }
+    let map = |p: &Path| shadow.as_ref().map_or(p.to_path_buf(), |s| s.map(p));
+
+    job.step("Recherche des fichiers", 0);
+    let inv = scan::inventory(source, &b.settings, &b.excluded, &map, job)?;
+    for text in &inv.unreadable {
+        job.warn(text);
+    }
+    if inv.online_only > 0 {
+        job.warn(format!("{} en ligne seulement (OneDrive) : non copiés, ils restent dans le nuage.", format::count(inv.online_only, "fichier")));
+    }
+    let total = inv.bytes();
+    if let Some(free) = win::free_space(&b.dest)
+        && free < total
+    {
+        let text = format!("{} libres sur la destination pour {} à copier.", format::size(free), format::size(total));
+        if b.settings.compression == Compression::None {
+            return Err(format!("Place insuffisante : {text}"));
+        }
+        job.warn(format!("La place risque de manquer : {text}"));
+    }
+
+    let split = b.settings.split || (total > VOLUME_SIZE && win::is_fat32(&b.dest));
+    if split && !b.settings.split {
+        job.info("Ce disque (FAT32) refuse les fichiers de plus de 4 Go : l'archive est découpée en morceaux.");
+    }
+
+    job.step("Création de l'archive", total);
+    let system = std::env::var("SystemRoot").unwrap_or_default().to_lowercase();
+    // Les images de Windows existent déjà sur l'autre ordinateur, et celles du profil sont déjà dans l'archive.
+    let wallpaper = b.profile.sid.as_deref().and_then(win::wallpaper).filter(|w| {
+        let w = w.to_string_lossy().to_lowercase();
+        !w.starts_with(&system) && !w.starts_with(&source.to_string_lossy().to_lowercase())
+    });
+    let manifest = Manifest {
+        os: win::windows_version(),
+        domain: b.profile.domain.clone(),
+        user: b.profile.user.clone(),
+        sid: b.profile.sid.clone().unwrap_or_default(),
+        computer: win::computer_name(),
+        profile_path: source.to_string_lossy().into(),
+        extras: b.settings.include.clone(),
+        ..Default::default()
+    };
+    let options = PackOptions {
+        dest: b.dest.clone(),
+        password: b.password.clone(),
+        compression: b.settings.compression,
+        volume: split.then_some(VOLUME_SIZE),
+    };
+    let packed = archive::pack(&inv, manifest, wallpaper.as_deref(), &options, job)?;
+    drop(shadow);
+
+    let result = Archive::open(&packed.files[0], b.password.as_deref()).map_err(|_| "L'archive écrite ne se relit pas.")?;
+    if !result.has_registry {
+        job.warn("Les réglages Windows du profil sont verrouillés et n'ont pas été copiés : cette archive peut être fusionnée ou extraite, mais pas devenir un nouveau profil. Relance en administrateur pour les inclure.");
+    }
+    if b.settings.verify {
+        job.step("Vérification de l'archive", packed.manifest.bytes);
+        let bad = result.verify(job)?;
+        if !bad.is_empty() {
+            return Err(format!("L'archive est abîmée ({}). Le disque de destination est peut-être défaillant : recommence sur un autre disque.", bad[0]));
+        }
+    }
+    let skipped = packed.manifest.skipped.len() as u64;
+    let mut facts = vec![
+        ("Fichiers copiés".to_string(), format::number(packed.manifest.files)),
+        ("Données".into(), format::size(packed.manifest.bytes)),
+        ("Taille de l'archive".into(), format::size(packed.bytes)),
+        ("Vérification".into(), if b.settings.verify { "réussie" } else { "non demandée" }.into()),
+    ];
+    if packed.files.len() > 1 {
+        facts.push(("Morceaux".into(), packed.files.len().to_string()));
+    }
+    if inv.caches_skipped > 0 {
+        facts.push(("Caches laissés de côté".into(), format::size(inv.caches_skipped)));
+    }
+    if skipped > 0 {
+        facts.push(("Fichiers verrouillés laissés de côté".into(), format::number(skipped)));
+        for name in &packed.manifest.skipped {
+            job.info(format!("Laissé de côté : {name}"));
+        }
+    }
+    Ok(Report { title: "Profil sauvegardé".into(), facts, path: packed.files.first().cloned(), warnings: job.warnings(), restart: false })
+}
+
+// ---------------------------------------------------------------- restauration
+
+#[derive(Clone, Default)]
+pub struct Account {
+    /// Vide pour un compte de cet ordinateur.
+    pub domain: String,
+    pub user: String,
+    /// Créer ce compte s'il n'existe pas.
+    pub create: Option<NewAccount>,
+    pub default_logon: bool,
+    pub rename: Option<String>,
+    /// Utilisateur et mot de passe autorisés à joindre l'ordinateur au domaine.
+    pub join: Option<(String, String)>,
+}
+
+#[derive(Clone)]
+pub enum Mode {
+    /// Devient le profil Windows d'un compte.
+    NewProfile(Account),
+    /// Complète un profil existant.
+    Merge(PathBuf),
+    /// Sort simplement les fichiers dans un dossier.
+    Extract(PathBuf),
+}
+
+pub struct Restore {
+    pub archive: Archive,
+    pub mode: Mode,
+    pub overwrite: bool,
+    pub extras_aside: bool,
+    /// Un oui ou un non par élément de l'archive ; `None` pour tout prendre.
+    pub chosen: Option<Vec<bool>>,
+}
+
+/// Nom de dossier libre : `nom`, `nom.DOMAINE`, puis `nom.DOMAINE.000`…
+pub fn new_folder(base: &Path, domain: &str, user: &str) -> Res<PathBuf> {
+    let domain = if win::is_local(domain) { win::computer_name() } else { domain.to_string() };
+    let suffix = domain.split('.').next().unwrap_or_default().to_uppercase();
+    let numbered = (0..1000).map(|i| format!("{user}.{suffix}.{i:03}"));
+    [user.to_string(), format!("{user}.{suffix}")]
+        .into_iter()
+        .chain(numbered)
+        .map(|name| base.join(name))
+        .find(|p| p.symlink_metadata().is_err())
+        .ok_or_else(|| "Aucun nom de dossier libre pour ce profil.".into())
+}
+
+/// Le nom sert aussi de nom de dossier : il ne doit rien contenir qui mène ailleurs.
+pub fn valid_user(name: &str) -> Res<()> {
+    let bad = name.trim().is_empty()
+        || name.trim() != name
+        || name.ends_with('.')
+        || name.chars().count() > 64
+        || name.contains(|c: char| c.is_control() || "\"/\\[]:;|=,+*?<>@".contains(c));
+    if bad { Err("Ce nom d'utilisateur n'est pas accepté par Windows.".into()) } else { Ok(()) }
+}
+
+pub fn valid_computer(name: &str) -> Res<()> {
+    let ok = (1..=15).contains(&name.len())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !name.chars().all(|c| c.is_ascii_digit())
+        && !name.starts_with('-')
+        && !name.ends_with('-');
+    if ok { Ok(()) } else { Err("Nom d'ordinateur : 15 lettres, chiffres ou tirets au plus, et pas seulement des chiffres.".into()) }
+}
+
+impl Restore {
+    fn target(&self) -> Res<Target> {
+        let (profile, merge) = match &self.mode {
+            Mode::NewProfile(a) => (new_folder(&win::profiles_directory(), &a.domain, &a.user)?, false),
+            Mode::Merge(p) => (p.clone(), true),
+            Mode::Extract(p) => (p.clone(), false),
+        };
+        let extras_aside = self.extras_aside || matches!(self.mode, Mode::Extract(_));
+        Ok(Target { profile, merge, overwrite: self.overwrite, extras_aside })
+    }
+
+    fn plan_for(&self, target: &Target) -> Plan {
+        archive::plan(&self.archive, target, self.chosen.as_deref())
+    }
+
+    /// Ce que ferait la restauration, sans rien écrire.
+    pub fn simulate(&self) -> Res<Plan> {
+        Ok(self.plan_for(&self.target()?))
+    }
+
+    pub fn run(&self, job: &Job) -> Res<Report> {
+        match &self.mode {
+            Mode::NewProfile(account) => self.run_new(account, job),
+            Mode::Merge(path) | Mode::Extract(path) => {
+                if win::is_admin() {
+                    win::enable_privileges();
+                }
+                if matches!(self.mode, Mode::Merge(_)) && !path.is_dir() {
+                    return Err("Le profil à compléter est introuvable.".into());
+                }
+                let (plan, failed) = self.write(&self.target()?, job)?;
+                let title = if matches!(self.mode, Mode::Merge(_)) { "Profil complété" } else { "Fichiers extraits" };
+                Ok(report(title, &plan, failed, path, job))
+            }
+        }
+    }
+
+    fn write(&self, target: &Target, job: &Job) -> Res<(Plan, usize)> {
+        job.step("Comparaison avec le disque", 0);
+        let plan = self.plan_for(target);
+        if let Some(free) = win::free_space(&target.profile)
+            && free < plan.bytes
+        {
+            return Err(format!("Place insuffisante : il faut {} et il reste {}.", format::size(plan.bytes), format::size(free)));
+        }
+        job.step("Copie des fichiers", plan.bytes);
+        let failed = archive::extract(&self.archive, &plan, job)?;
+        for step in plan.steps.iter().filter(|s| s.action != Action::Keep) {
+            // Le zip ne garde pas les attributs : ceux-ci donnent leurs icônes et leurs noms aux dossiers.
+            if step.dest.file_name().is_some_and(|n| n.eq_ignore_ascii_case("desktop.ini")) {
+                win::set_attributes(&step.dest, HIDDEN | SYSTEM);
+                step.dest.parent().inspect(|p| win::set_attributes(p, READ_ONLY));
+            }
+        }
+        Ok((plan, failed))
+    }
+
+    fn run_new(&self, account: &Account, job: &Job) -> Res<Report> {
+        if !win::is_admin() {
+            return Err("Il faut les droits administrateur pour créer un profil Windows.".into());
+        }
+        if !self.archive.has_registry {
+            return Err("Cette archive ne contient pas les réglages Windows du profil. Choisis plutôt « Compléter un profil » ou « Extraire ».".into());
+        }
+        valid_user(&account.user)?;
+        if let Some(name) = &account.rename {
+            valid_computer(name)?;
+        }
+        win::enable_privileges();
+        let manifest = &self.archive.manifest;
+        let local = win::is_local(&account.domain);
+        let mut restart = false;
+        if let (false, Some((user, password))) = (local, &account.join) {
+            job.step("Ajout de l'ordinateur au domaine", 0);
+            win::join_domain(&account.domain, user, password)?;
+            restart = true;
+        }
+        job.step("Recherche du compte", 0);
+        let domain = if local { win::computer_name() } else { account.domain.clone() };
+        let sid = match win::sid_of(&domain, &account.user) {
+            Some(sid) => sid,
+            None if local => {
+                let new = account.create.as_ref().ok_or("Ce compte n'existe pas sur cet ordinateur.")?;
+                win::create_account(&account.user, new)?;
+                job.info(format!("Compte « {} » créé.", account.user));
+                win::sid_of(&domain, &account.user).ok_or("Le compte créé est introuvable.")?
+            }
+            // Hors ligne, un compte de domaine garde le même identifiant d'un ordinateur à l'autre.
+            None if manifest.domain.eq_ignore_ascii_case(&domain) && manifest.user.eq_ignore_ascii_case(&account.user) && !manifest.sid.is_empty() => {
+                job.warn("Le domaine ne répond pas : l'identifiant noté dans l'archive est utilisé.");
+                manifest.sid.clone()
+            }
+            None => return Err(format!("Le compte {domain}\\{} est introuvable.", account.user)),
+        };
+        if win::is_loaded(&sid) {
+            return Err("La session de ce compte est ouverte. Ferme-la, puis recommence depuis un autre compte.".into());
+        }
+
+        let target = self.target()?;
+        let folder = &target.profile;
+        let work = || -> Res<(Plan, usize)> {
+            let done = self.write(&target, job)?;
+            job.step("Adaptation du profil au compte", 0);
+            win::secure_profile_folder(folder, &sid)?;
+            let wallpaper = self.archive.items.iter().find_map(|i| match &i.place {
+                Place::Wallpaper(name) => Some(folder.join("Pictures").join(name)),
+                _ => None,
+            });
+            let change = HiveChange {
+                old_sid: Some(manifest.sid.as_str()).filter(|s| !s.is_empty()),
+                new_sid: &sid,
+                old_path: &manifest.profile_path,
+                new_path: folder,
+                wallpaper: wallpaper.as_deref(),
+            };
+            let locked = win::adapt_registry(&change)?;
+            if locked > 0 {
+                job.warn(format!("{} du registre n'ont pas pu être adaptées.", format::count(locked as u64, "clé")));
+            }
+            win::set_attributes(&folder.join("NTUSER.DAT"), HIDDEN | SYSTEM);
+            win::set_attributes(&folder.join("AppData"), HIDDEN);
+            let before = win::profile_path(&sid);
+            win::register_profile(&sid, folder)?;
+            if let Some(old) = before.filter(|o| o.is_dir()) {
+                job.info(format!("L'ancien dossier du compte reste sur le disque : {}", old.display()));
+            }
+            Ok(done)
+        };
+        let (plan, failed) = work().inspect_err(|_| {
+            // Le dossier n'existait pas avant : un profil à moitié écrit ne doit pas rester.
+            let _ = std::fs::remove_dir_all(folder);
+        })?;
+        if account.default_logon {
+            win::set_default_logon(&account.domain, &account.user, &sid).unwrap_or_else(|e| job.warn(e));
+        }
+        if let Some(name) = &account.rename {
+            match win::rename_computer(name) {
+                Ok(()) => restart = true,
+                Err(e) => job.warn(e),
+            }
+        }
+        let mut r = report("Profil installé", &plan, failed, folder, job);
+        r.facts.push(("Compte".into(), format!("{domain}\\{}", account.user)));
+        r.restart = restart;
+        Ok(r)
+    }
+}
+
+fn report(title: &str, plan: &Plan, failed: usize, path: &Path, job: &Job) -> Report {
+    let mut facts = vec![
+        ("Nouveaux fichiers".to_string(), format::number(plan.new)),
+        ("Fichiers remplacés".into(), format::number(plan.replaced)),
+        ("Fichiers gardés tels quels".into(), format::number(plan.kept)),
+        ("Données écrites".into(), format::size(plan.bytes)),
+    ];
+    if failed > 0 {
+        facts.push(("Fichiers en échec".into(), format::number(failed as u64)));
+    }
+    Report { title: title.into(), facts, path: Some(path.to_path_buf()), warnings: job.warnings(), restart: false }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::archive::OpenError;
+    use std::fs;
+    use std::io::Write;
+    use std::time::{Duration, SystemTime};
+
+    struct Temp(PathBuf);
+
+    impl Temp {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("ow-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn put(&self, rel: &str, data: &[u8]) -> PathBuf {
+            let path = self.0.join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, data).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn fake_profile(t: &Temp) -> Profile {
+        t.put(r"Léa\NTUSER.DAT", b"regf faux registre");
+        t.put(r"Léa\Documents\été à la mer.txt", "accents é à ü 日本".as_bytes());
+        t.put(r"Léa\Documents\vide.txt", b"");
+        t.put(r"Léa\Pictures\gros.bin", &(0..12_000_000u32).map(|i| (i * 7 % 253) as u8).collect::<Vec<_>>());
+        t.put(r"Léa\Music\chanson.mp3", b"musique");
+        t.put(r"Léa\AppData\Local\Temp\cache.tmp", &[0; 5000]);
+        fs::create_dir_all(t.0.join(r"Léa\Dossier vide")).unwrap();
+        for i in 0..1500 {
+            t.put(&format!(r"Léa\Documents\Lot\{i}.txt"), format!("fichier {i}").as_bytes());
+        }
+        Profile { domain: "PC".into(), user: "Léa".into(), sid: None, path: t.0.join("Léa"), assigned: false, loaded: false, last_used: None }
+    }
+
+    fn save(t: &Temp, password: Option<&str>, change: impl FnOnce(&mut Settings)) -> PathBuf {
+        let mut settings = Settings { exclude_types: vec![".mp3".into()], ..Default::default() };
+        change(&mut settings);
+        let dest = t.0.join("lea.trans.zip");
+        let b = Backup { profile: fake_profile(t), settings, excluded: vec![], dest: dest.clone(), password: password.map(Into::into) };
+        let job = Job::new();
+        let r = backup(&b, &job).unwrap();
+        assert_eq!(r.warnings, 0, "{}", job.log_text());
+        dest
+    }
+
+    fn open(path: &Path, password: Option<&str>) -> Archive {
+        match Archive::open(path, password) {
+            Ok(a) => a,
+            Err(OpenError::Other(e)) => panic!("{e}"),
+            Err(_) => panic!("mot de passe"),
+        }
+    }
+
+    fn restore(archive: Archive, mode: Mode, overwrite: bool, aside: bool) -> Report {
+        let job = Job::new();
+        let r = Restore { archive, mode, overwrite, extras_aside: aside, chosen: None }.run(&job).unwrap();
+        assert_eq!(r.warnings, 0, "{}", job.log_text());
+        r
+    }
+
+    fn same_files(a: &Path, b: &Path) {
+        for item in fs::read_dir(a).unwrap().flatten() {
+            let other = b.join(item.file_name());
+            if item.path().is_dir() {
+                same_files(&item.path(), &other);
+            } else {
+                assert!(fs::read(item.path()).unwrap() == fs::read(&other).unwrap(), "{}", other.display());
+                let date = |p: &Path| p.metadata().unwrap().modified().unwrap().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs_f64();
+                assert!((date(&item.path()) - date(&other)).abs() <= 2.0, "date de {}", other.display());
+            }
+        }
+    }
+
+    #[test]
+    fn round_trip_with_filters() {
+        let t = Temp::new("aller-retour");
+        let extra = t.put(r"Data\a.pdf", b"pdf");
+        t.put(r"Data\b.txt", b"non");
+        let archive = open(&save(&t, None, |s| s.include = vec![format!(r"{}\*.pdf", extra.parent().unwrap().display())]), None);
+        assert!(archive.has_registry && !archive.encrypted);
+        assert_eq!(archive.manifest.user, "Léa");
+        let out = t.0.join("sortie");
+        restore(archive, Mode::Extract(out.clone()), false, false);
+        assert!(!out.join(r"Music\chanson.mp3").exists() && !out.join(r"AppData\Local\Temp").exists());
+        assert!(out.join("Dossier vide").is_dir());
+        fs::remove_file(t.0.join(r"Léa\Music\chanson.mp3")).unwrap();
+        fs::remove_dir_all(t.0.join(r"Léa\AppData\Local\Temp")).unwrap();
+        same_files(&t.0.join("Léa"), &out);
+        let inner = extra.parent().unwrap().to_string_lossy().replace(':', "");
+        let aside = out.join("Transferred Documents").join(inner);
+        assert_eq!(fs::read(aside.join("a.pdf")).unwrap(), b"pdf");
+        assert!(!aside.join("b.txt").exists());
+    }
+
+    #[test]
+    fn password_protects_the_archive() {
+        let t = Temp::new("secret");
+        let path = save(&t, Some("sésame"), |_| ());
+        assert!(matches!(Archive::open(&path, None), Err(OpenError::NeedPassword)));
+        assert!(matches!(Archive::open(&path, Some("faux")), Err(OpenError::WrongPassword)));
+        let out = t.0.join("sortie");
+        restore(open(&path, Some("sésame")), Mode::Extract(out.clone()), false, false);
+        assert_eq!(fs::read(out.join(r"Documents\Lot\42.txt")).unwrap(), b"fichier 42");
+        let raw = fs::read(&path).unwrap();
+        assert!(!raw.windows(10).any(|w| w == b"fichier 42"));
+    }
+
+    #[test]
+    fn merge_keeps_newer_files_and_registry() {
+        let t = Temp::new("fusion");
+        let archive = open(&save(&t, None, |_| ()), None);
+        let day = Duration::from_secs(86_400);
+        let set = |p: &Path, time| fs::File::options().write(true).open(p).unwrap().set_modified(time).unwrap();
+        let old = t.put(r"cible\Documents\Lot\1.txt", b"ancien");
+        set(&old, SystemTime::now() - day);
+        let recent = t.put(r"cible\Documents\Lot\2.txt", b"plus recent");
+        set(&recent, SystemTime::now() + day);
+        let hive = t.put(r"cible\NTUSER.DAT", b"registre en service");
+        set(&hive, SystemTime::now() - day);
+        let cible = t.0.join("cible");
+
+        let r = Restore { archive: archive.clone(), mode: Mode::Merge(cible.clone()), overwrite: false, extras_aside: false, chosen: None };
+        let plan = r.simulate().unwrap();
+        assert_eq!((plan.replaced, plan.kept), (1, 1));
+        assert_eq!(fs::read(&old).unwrap(), b"ancien", "la simulation n'écrit rien");
+        restore(archive.clone(), Mode::Merge(cible.clone()), false, false);
+        assert_eq!(fs::read(&old).unwrap(), b"fichier 1");
+        assert_eq!(fs::read(&recent).unwrap(), b"plus recent");
+        assert_eq!(fs::read(&hive).unwrap(), b"registre en service");
+
+        win::set_attributes(&recent, READ_ONLY);
+        restore(archive, Mode::Merge(cible), true, false);
+        assert_eq!(fs::read(&recent).unwrap(), b"fichier 2");
+        assert_eq!(fs::read(&hive).unwrap(), b"registre en service");
+    }
+
+    #[test]
+    fn locked_file_asks_and_archive_stays_valid() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let t = Temp::new("verrou");
+        let profile = fake_profile(&t);
+        let small = t.put(r"Léa\Documents\ouvert.docx", b"x");
+        let _a = fs::File::options().read(true).share_mode(0).open(&small).unwrap();
+        let _b = fs::File::options().read(true).share_mode(0).open(profile.path.join(r"Pictures\gros.bin")).unwrap();
+        let dest = t.0.join("v.trans.zip");
+        let b = Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: None };
+        if win::is_admin() {
+            return; // le cliché du disque lirait ces fichiers
+        }
+        let job = std::sync::Arc::new(Job::new());
+        let other = job.clone();
+        let person = std::thread::spawn(move || {
+            while other.state().question.is_none() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            other.answer(crate::job::Answer::AlwaysIgnore);
+        });
+        let r = backup(&b, &job).unwrap();
+        person.join().unwrap();
+        assert_eq!(r.warnings, 2, "{}", job.log_text());
+        let archive = open(&dest, None);
+        assert_eq!(archive.manifest.skipped.len(), 2);
+        assert!(archive.verify(&Job::new()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn cancelling_leaves_nothing() {
+        let t = Temp::new("annule");
+        let b = Backup { profile: fake_profile(&t), settings: Settings::default(), excluded: vec![], dest: t.0.join("c.trans.zip"), password: None };
+        let job = Job::new();
+        job.cancel();
+        assert!(backup(&b, &job).is_err());
+        assert_eq!(fs::read_dir(&t.0).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn damage_is_detected() {
+        let t = Temp::new("abime");
+        let path = save(&t, None, |s| s.compression = Compression::None);
+        let mut raw = fs::read(&path).unwrap();
+        let at = raw.windows(10).position(|w| w == b"fichier 42").unwrap();
+        raw[at] ^= 1;
+        fs::write(&path, raw).unwrap();
+        assert_eq!(open(&path, None).verify(&Job::new()).unwrap().len(), 1);
+    }
+
+    fn zip_of(path: &Path, files: &[(&str, &[u8])]) {
+        let mut z = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        for (name, data) in files {
+            z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn reads_an_archive_of_the_original() {
+        let t = Temp::new("ancienne");
+        let path = t.0.join("vieux.trans.zip");
+        let xml = "<Transfer><OS>6.1</OS><DomainName>BUREAU</DomainName><Username>joe</Username><UserSid>S-1-5-21-1-2-3-1001</UserSid><Path>C:\\Users\\joe</Path></Transfer>";
+        zip_of(&path, &[
+            ("transfer.transfer.xml", xml.as_bytes()),
+            ("Documents\\lettre.txt", b"bonjour"),
+            ("81C5A8FA-085A-43c7-B2D5-0B20CDA20279", b"registre"),
+            ("822868F4-B303-4c0a-A281-58A05E64FD38/ExportedRegistryKeys.dat", b"interne"),
+            ("ee26c452-2646-43c7-a12c-22f3bf3f2f2e", b"image"),
+        ]);
+        let archive = open(&path, None);
+        assert!(archive.manifest.legacy && archive.has_registry);
+        assert_eq!((archive.manifest.domain.as_str(), archive.manifest.user.as_str()), ("BUREAU", "joe"));
+        let out = t.0.join("sortie");
+        let r = restore(archive, Mode::Extract(out.clone()), false, false);
+        assert_eq!(r.facts[0].1, "3");
+        assert_eq!(fs::read(out.join(r"Documents\lettre.txt")).unwrap(), b"bonjour");
+        assert_eq!(fs::read(out.join("NTUSER.DAT")).unwrap(), b"registre");
+    }
+
+    #[test]
+    fn very_large_files_survive() {
+        let t = Temp::new("tres-gros");
+        let mut seed = 7u64;
+        let noise: Vec<u8> = (0..66 << 17)
+            .flat_map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                seed.to_le_bytes()
+            })
+            .collect();
+        t.put(r"P\NTUSER.DAT", b"x");
+        t.put(r"P\hasard.pak", &noise);
+        t.put(r"P\texte.sql", &b"une ligne qui se repete\n".repeat(3_000_000));
+        let profile = Profile { domain: "".into(), user: "P".into(), sid: None, path: t.0.join("P"), assigned: false, loaded: false, last_used: None };
+        let dest = t.0.join("p.trans.zip");
+        let b = Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: Some("clé".into()) };
+        backup(&b, &Job::new()).unwrap();
+        let archive = open(&dest, Some("clé"));
+        assert!(archive.archive_bytes < noise.len() as u64 + (4 << 20), "le texte est compressé");
+        restore(archive, Mode::Extract(t.0.join("s")), false, false);
+        same_files(&t.0.join("P"), &t.0.join("s"));
+    }
+
+    #[test]
+    fn archives_made_before_the_new_name_still_open() {
+        let t = Temp::new("avant");
+        let path = t.0.join("avant.trans.zip");
+        zip_of(&path, &[("Documents/a.txt", b"a"), ("profil-express.json", br#"{"version":1,"user":"joe"}"#)]);
+        let archive = open(&path, None);
+        assert_eq!((archive.manifest.user.as_str(), archive.manifest.legacy), ("joe", false));
+        restore(archive, Mode::Extract(t.0.join("s")), false, false);
+        assert_eq!(fs::read_dir(t.0.join("s")).unwrap().count(), 1, "le manifeste n'est pas extrait");
+    }
+
+    #[test]
+    fn odd_folders_and_junctions_are_not_followed() {
+        let t = Temp::new("points");
+        let p = fake_profile(&t);
+        fs::create_dir(format!(r"\\?\{}\Documents\...", p.path.display())).unwrap();
+        let link = p.path.join("Jonction");
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(p.path.join("Documents")).output().unwrap();
+        assert!(made.status.success());
+        let inv = scan::inventory(&p.path, &Settings::default(), &[], &|p: &Path| p.to_path_buf(), &Job::new()).unwrap();
+        assert_eq!(inv.unreadable.len(), 1);
+        assert_eq!(inv.entries.iter().filter(|e| !e.dir).count(), 1505);
+    }
+
+    #[test]
+    fn dangerous_names_are_refused() {
+        let t = Temp::new("danger");
+        for (i, name) in ["../dehors.txt", "a/../../b", "C:/Windows/x", "__dossiers__/C/../x", "a:flux", ".. /x", "a/.. /x"].iter().enumerate() {
+            let path = t.0.join(format!("{i}.zip"));
+            zip_of(&path, &[("transfer.transfer.xml", b"<A></A>"), (name, b"x")]);
+            assert!(matches!(Archive::open(&path, None), Err(OpenError::Other(_))), "{name}");
+        }
+    }
+
+    #[test]
+    fn split_archive_reads_back_and_misses_nothing_silently() {
+        let t = Temp::new("morceaux");
+        let p = fake_profile(&t);
+        let job = Job::new();
+        let inv = scan::inventory(&p.path, &Settings::default(), &[], &|p: &Path| p.to_path_buf(), &job).unwrap();
+        let options = PackOptions { dest: t.0.join("m.trans.zip"), password: None, compression: Compression::None, volume: Some(3_000_000) };
+        let packed = archive::pack(&inv, Manifest::default(), None, &options, &job).unwrap();
+        assert_eq!(packed.files.len(), 5);
+        assert!(open(&packed.files[0], None).verify(&Job::new()).unwrap().is_empty());
+        fs::remove_file(&packed.files[4]).unwrap();
+        assert!(matches!(Archive::open(&packed.files[0], None), Err(OpenError::Other(_))));
+    }
+
+    #[test]
+    fn names_are_checked() {
+        assert!(valid_user("Léa Martin").is_ok());
+        for bad in ["", "..", "a/b", r"a\b", "x.", " x", "a:b"] {
+            assert!(valid_user(bad).is_err(), "{bad}");
+        }
+        assert!(valid_computer("PC-SALON").is_ok());
+        assert!(valid_computer("12345").is_err() && valid_computer("PC SALON").is_err());
+    }
+
+    #[test]
+    fn folder_names_follow_windows() {
+        let t = Temp::new("noms");
+        assert_eq!(new_folder(&t.0, "corp.example.com", "joe").unwrap(), t.0.join("joe"));
+        fs::create_dir(t.0.join("joe")).unwrap();
+        assert_eq!(new_folder(&t.0, "corp.example.com", "joe").unwrap(), t.0.join("joe.CORP"));
+        fs::create_dir(t.0.join("joe.CORP")).unwrap();
+        assert_eq!(new_folder(&t.0, "corp.example.com", "joe").unwrap(), t.0.join("joe.CORP.000"));
+    }
+}

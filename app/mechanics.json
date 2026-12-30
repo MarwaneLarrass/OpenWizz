@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "values": [
+    {"name": "extension de l'archive", "group": "sauvegarde", "value": ".trans.zip", "source": "function 0x481a40"},
+    {"name": "attribut des jonctions ignorées", "group": "sauvegarde", "value": 1024, "source": "function 0x475ec0"},
+    {"name": "noms ignorés s'ils sont verrouillés", "group": "sauvegarde", "value": "index.dat|hgfs.dat|MSIMGSIZ.DAT|FXSAPIDebugLogFile.txt", "source": "function 0x475c00"},
+    {"name": "débuts de nom ignorés s'ils sont verrouillés", "group": "sauvegarde", "value": "NTUSER.DAT|UsrClass.dat", "source": "function 0x475ec0"},
+    {"name": "types ignorés s'ils sont verrouillés", "group": "sauvegarde", "value": ".db|.log|.log1|.tmp|.dat|.etl|.shadow|.ini|.lock|.leveldb*|.localstorage*", "source": "function 0x475ec0"},
+    {"name": "vérification après écriture", "group": "sauvegarde", "value": true, "source": "function 0x47d850"},
+    {"name": "dossiers exclus de la liste des profils", "group": "profils", "value": "All Users|Default User|Default", "source": "function 0x48ca90"},
+    {"name": "fichier exigé dans un profil", "group": "profils", "value": "NTUSER.DAT", "source": "function 0x48ca90"},
+    {"name": "manifeste d'origine", "group": "archive", "value": "transfer.transfer.xml", "source": "function 0x47eb50"},
+    {"name": "copie du registre dans l'archive d'origine", "group": "archive", "value": "81C5A8FA-085A-43c7-B2D5-0B20CDA20279", "source": "function 0x48d5b0"},
+    {"name": "fond d'écran dans l'archive d'origine", "group": "archive", "value": "ee26c452-2646-43c7-a12c-22f3bf3f2f2e", "source": "function 0x48d5b0"},
+    {"name": "dernier numéro de dossier de secours", "group": "restauration", "value": 999, "source": "function 0x40c770"},
+    {"name": "droits du dossier (GENERIC_ALL)", "group": "restauration", "value": 268435456, "source": "function 0x402170"},
+    {"name": "attributs de NTUSER.DAT", "group": "restauration", "value": 6, "source": "function 0x48d5b0"},
+    {"name": "fusion : le plus récent gagne", "group": "restauration", "value": true, "source": "function 0x48d5b0"},
+    {"name": "dossier des fichiers mis de côté", "group": "restauration", "value": "Transferred Documents", "source": "function 0x4783e0"},
+    {"name": "ouverture de session automatique", "group": "session", "value": "0", "source": "function 0x408220"},
+    {"name": "taille d'un volume", "group": "archive", "value": 4293918720, "unit": "octets", "estimated": true},
+    {"name": "seuil des petits fichiers", "group": "performance", "value": 8388608, "unit": "octets", "estimated": true},
+    {"name": "seuil des fichiers moyens", "group": "performance", "value": 67108864, "unit": "octets", "estimated": true},
+    {"name": "tolérance sur les dates", "group": "restauration", "value": 2, "unit": "s", "estimated": true}
+  ]
+}

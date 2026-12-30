@@ -1,0 +1,387 @@
+//! Écran « Sauvegarder » : choix du profil, des dossiers et des options.
+
+use super::*;
+use crate::archive::EXTENSION;
+use crate::scan::{Analysis, KINDS, folder_label};
+use crate::settings::Compression;
+use crate::tasks::{self, Backup};
+use crate::volumes;
+
+type Analysed = Result<Analysis, String>;
+
+#[derive(Default)]
+pub struct State {
+    pub chosen: Option<PathBuf>,
+    pub show_unassigned: bool,
+    analysis: Option<Analysed>,
+    pending: Option<(Arc<Job>, Receiver<Analysed>)>,
+    /// Dossiers décochés.
+    excluded: Vec<String>,
+    protect: bool,
+    password: String,
+    confirm: String,
+}
+
+impl State {
+    pub fn poll(&mut self) -> bool {
+        if let Some(result) = self.pending.as_ref().and_then(|p| p.1.try_recv().ok()) {
+            self.pending = None;
+            self.analysis = Some(result);
+        }
+        self.pending.is_some()
+    }
+
+    /// À relancer quand le profil ou les filtres changent.
+    pub fn analyse(&mut self, settings: &Settings) {
+        if let Some((job, _)) = self.pending.take() {
+            job.cancel();
+        }
+        self.analysis = None;
+        let Some(path) = self.chosen.clone() else { return };
+        let job = Arc::new(Job::new());
+        let (shared, settings) = (job.clone(), settings.clone());
+        self.pending = Some((job, background(move || scan::analyse(&path, &settings, &shared))));
+    }
+
+    fn password_problem(&self) -> Option<&'static str> {
+        match () {
+            _ if !self.protect => None,
+            _ if self.password.is_empty() => Some("Écris un mot de passe, ou décoche la protection."),
+            _ if self.password != self.confirm => Some("Les deux mots de passe sont différents."),
+            _ => None,
+        }
+    }
+}
+
+impl App {
+    pub fn add_profile(&mut self, path: &Path) {
+        match Profile::from_folder(path) {
+            Ok(p) => {
+                self.backup.show_unassigned |= !p.assigned;
+                self.choose_profile(p.path.clone());
+                if !self.profiles.iter().any(|k| scan::same_path(&k.path, &p.path)) {
+                    self.profiles.push(p);
+                }
+            }
+            Err(e) => self.dialog = Some(Dialog::Message(e)),
+        }
+    }
+
+    fn choose_profile(&mut self, path: PathBuf) {
+        self.backup.chosen = Some(path);
+        self.backup.excluded.clear();
+        self.backup.analyse(&self.settings);
+    }
+
+    /// Relit les profils et les disques à part : un domaine injoignable fait attendre longtemps.
+    pub fn refresh_profiles(&mut self) {
+        self.loading = Some(background(|| (scan::list_profiles(), win::drives())));
+    }
+
+    pub fn receive_profiles(&mut self) {
+        let Some((profiles, drives)) = self.loading.as_ref().and_then(|rx| rx.try_recv().ok()) else { return };
+        self.loading = None;
+        self.drives = drives;
+        // Un profil choisi à la main hors du dossier des utilisateurs doit rester dans la liste.
+        let by_hand = self.profiles.iter().find(|p| Some(&p.path) == self.backup.chosen.as_ref()).cloned();
+        self.profiles = profiles;
+        if let Some(p) = by_hand.filter(|p| !self.profiles.iter().any(|k| scan::same_path(&k.path, &p.path))) {
+            self.profiles.push(p);
+        }
+        self.restore.suggest(&self.profiles);
+    }
+
+    pub fn backup_page(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
+        self.backup_footer(ui, frame);
+        page(ui, |ui| {
+            title(ui, "Sauvegarder un profil", "Tes fichiers et tes réglages dans une seule archive, à emporter sur un autre ordinateur.");
+            let height = ui.available_height();
+            ui.horizontal_top(|ui| {
+                let side = if ui.available_width() < 760.0 { 232.0 } else { 272.0 };
+                ui.allocate_ui(vec2(side, height), |ui| ui.vertical(|ui| self.profile_list(ui, frame)));
+                ui.add_space(8.0);
+                ui.vertical(|ui| {
+                    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                        self.folders(ui);
+                        self.backup_options(ui);
+                        self.biggest_files(ui);
+                    });
+                });
+            });
+        });
+    }
+
+    fn profile_list(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
+        section(ui, "Profil");
+        let mut pick = None;
+        let list = ScrollArea::vertical().max_height(ui.available_height() - 92.0).auto_shrink([false, true]);
+        list.show(ui, |ui| {
+            for p in self.profiles.iter().filter(|p| p.assigned || self.backup.show_unassigned) {
+                let selected = self.backup.chosen.as_ref() == Some(&p.path);
+                if profile_row(ui, p, selected).clicked() && !selected {
+                    pick = Some(p.path.clone());
+                }
+            }
+        });
+        if let Some(path) = pick {
+            self.choose_profile(path);
+        }
+        if !self.backup.show_unassigned && self.profiles.iter().any(|p| !p.assigned) {
+            let n = self.profiles.iter().filter(|p| !p.assigned).count();
+            if ui.button(format!("Afficher {n} sans compte")).clicked() {
+                self.dialog = Some(Dialog::Unassigned);
+            }
+        }
+        if ui.button("Choisir un dossier…").clicked()
+            && let Some(path) = rfd::FileDialog::new().set_parent(frame).pick_folder()
+        {
+            self.add_profile(&path);
+        }
+    }
+
+    fn folders(&mut self, ui: &mut Ui) {
+        let mut add_outside = None;
+        let analysis = match &self.backup.analysis {
+            Some(Ok(a)) => a,
+            Some(Err(e)) => return notice(ui, e),
+            None => {
+                card(ui, |ui| match &self.backup.pending {
+                    Some((job, _)) => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            let files = format::number(job.files.load(Relaxed));
+                            ui.label(format!("Analyse du profil : {files} fichiers, {}", format::size(job.done.load(Relaxed))));
+                        });
+                    }
+                    None => {
+                        section(ui, "Choisis un profil à gauche");
+                        muted(ui, "Son contenu s'affichera ici, dossier par dossier. Tu pourras décocher ce que tu ne veux pas emporter.");
+                    }
+                });
+                return;
+            }
+        };
+        let excluded = &mut self.backup.excluded;
+        let total = analysis.kept(excluded);
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(strong(format::size(total.bytes)).size(28.0));
+                muted(ui, format!("à emporter, en {}", format::count(total.files, "fichier")));
+            });
+            let width = ui.available_width();
+            kinds_bar(ui, &total.kinds, total.bytes, vec2(width, 14.0));
+            ui.add_space(4.0);
+            let mut order: Vec<usize> = (0..KINDS.len()).filter(|&k| total.kinds[k] > 0).collect();
+            order.sort_by_key(|&k| std::cmp::Reverse(total.kinds[k]));
+            ui.columns(4, |c| {
+                for (n, &k) in order.iter().enumerate() {
+                    let ui = &mut c[n % 4];
+                    ui.spacing_mut().item_spacing = vec2(6.0, 1.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().interact_size.y = 18.0;
+                        let (dot, _) = ui.allocate_exact_size(vec2(9.0, 9.0), Sense::hover());
+                        ui.painter().circle_filled(dot.center(), 4.5, palette(ui).kinds[k]);
+                        ui.add(Label::new(RichText::new(KINDS[k]).small().color(palette(ui).muted)).truncate());
+                    });
+                    ui.label(strong(format::size(total.kinds[k])));
+                    ui.add_space(6.0);
+                }
+            });
+        });
+        let outside: Vec<String> = analysis.outside.iter().map(|p| p.to_string_lossy().into_owned()).filter(|p| !self.settings.include.contains(p)).collect();
+        if !outside.is_empty() {
+            notice(ui, &format!("Des dossiers personnels sont rangés hors du profil et ne sont pas compris : {}.", outside.join(", ")));
+            add_outside = ui.button("Les emporter aussi").clicked().then_some(outside);
+        }
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                section(ui, "Contenu");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if !excluded.is_empty() && ui.link("Tout cocher").clicked() {
+                        excluded.clear();
+                    }
+                });
+            });
+            ui.spacing_mut().interact_size.y = 24.0;
+            let most = analysis.folders.first().map_or(1, |f| f.bytes);
+            for f in &analysis.folders {
+                ui.horizontal(|ui| {
+                    let mut on = !excluded.contains(&f.name);
+                    let narrow = ui.available_width() < 480.0;
+                    let name_width = ui.available_width() - if narrow { 200.0 } else { 300.0 };
+                    // Les réglages Windows et les dossiers en plus se retirent dans « Réglages », pas ici.
+                    let fixed = f.name.is_empty() || f.name == "+";
+                    let left = Layout::left_to_right(Align::Center);
+                    ui.allocate_ui_with_layout(vec2(name_width, 24.0), left, |ui| {
+                        ui.set_width(name_width);
+                        if ui.add_enabled(!fixed, Checkbox::new(&mut on, Atom::from(folder_label(&f.name)).atom_shrink(true))).changed() {
+                            if on { excluded.retain(|e| *e != f.name) } else { excluded.push(f.name.clone()) }
+                        }
+                    });
+                    kinds_bar(ui, if on { &f.kinds } else { &[0; 8] }, most, vec2(110.0, 7.0));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.allocate_ui_with_layout(vec2(78.0, 24.0), Layout::right_to_left(Align::Center), |ui| {
+                            ui.set_width(78.0);
+                            ui.label(strong(format::size(f.bytes)));
+                        });
+                        if !narrow {
+                            ui.label(RichText::new(format::count(f.files, "fichier")).small().color(palette(ui).muted));
+                        }
+                    });
+                });
+            }
+        });
+        let mut notes = vec![];
+        if analysis.caches > 0 {
+            notes.push(format!("{} de caches et de fichiers temporaires laissés de côté.", format::size(analysis.caches)));
+        }
+        if analysis.online_only > 0 {
+            notes.push(format!("{} en ligne seulement (OneDrive), non copiés.", format::count(analysis.online_only, "fichier")));
+        }
+        if analysis.unreadable > 0 {
+            let advice = if self.admin { "Le journal de la sauvegarde en donnera la liste." } else { "Relance en administrateur pour les inclure." };
+            notes.push(format!("Dossiers illisibles : {}. {advice}", analysis.unreadable));
+        }
+        for note in notes {
+            muted(ui, note);
+        }
+        if let Some(outside) = add_outside {
+            self.settings.include.extend(outside);
+            self.save_settings();
+            self.backup.analyse(&self.settings);
+        }
+    }
+
+    fn biggest_files(&self, ui: &mut Ui) {
+        let Some(Ok(analysis)) = &self.backup.analysis else { return };
+        if analysis.biggest.is_empty() {
+            return;
+        }
+        card(ui, |ui| {
+            section(ui, "Plus gros fichiers");
+            ui.spacing_mut().interact_size.y = 20.0;
+            for (path, bytes) in &analysis.biggest {
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(strong(format::size(*bytes)));
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.add(Label::new(RichText::new(path).color(palette(ui).muted)).truncate()).on_hover_text(path);
+                        });
+                    });
+                });
+            }
+        });
+    }
+
+    fn backup_options(&mut self, ui: &mut Ui) {
+        card(ui, |ui| {
+            section(ui, "Options");
+            let mut changed = false;
+            ui.horizontal(|ui| {
+                ui.label("Compression");
+                for (value, name) in Compression::ALL {
+                    changed |= ui.selectable_value(&mut self.settings.compression, value, name).changed();
+                }
+            });
+            changed |= ui.checkbox(&mut self.settings.verify, "Relire l'archive à la fin pour vérifier chaque fichier").changed();
+            changed |= ui.checkbox(&mut self.settings.split, "Découper en morceaux de 4 Go, pour une clé USB").changed();
+            let caches = ui.checkbox(&mut self.settings.skip_caches, "Laisser de côté les caches et les fichiers temporaires").changed();
+            if changed || caches {
+                self.save_settings();
+            }
+            if caches {
+                self.backup.analyse(&self.settings);
+            }
+            ui.checkbox(&mut self.backup.protect, "Protéger par un mot de passe");
+            if self.backup.protect {
+                field(ui, "Mot de passe", &mut self.backup.password, true);
+                field(ui, "Encore une fois", &mut self.backup.confirm, true);
+                muted(ui, "Sans ce mot de passe, personne ne pourra rouvrir l'archive, toi non plus.");
+            }
+        });
+    }
+
+    fn backup_footer(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
+        let problem = self.backup.password_problem();
+        let summary = self.backup.analysis.as_ref().and_then(|a| a.as_ref().ok()).map(|a| {
+            let kept = a.kept(&self.backup.excluded);
+            let estimate = kept.estimate(self.settings.compression != Compression::None);
+            (format!("{}, {}", format::count(kept.files, "fichier"), format::size(kept.bytes)), format!("Archive d'environ {}", format::size(estimate)))
+        });
+        footer(ui, |ui| {
+            match (&summary, problem) {
+                (_, Some(text)) => _ = ui.label(RichText::new(text).color(palette(ui).warn)),
+                (Some((content, estimate)), _) => {
+                    ui.label(strong(content));
+                    muted(ui, estimate);
+                }
+                _ => _ = muted(ui, "Aucun profil choisi."),
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if primary(ui, problem.is_none() && self.backup.chosen.is_some(), "Sauvegarder…").clicked() {
+                    self.choose_destination(frame);
+                }
+            });
+        });
+    }
+
+    fn choose_destination(&mut self, frame: &eframe::Frame) {
+        let Some(profile) = self.profiles.iter().find(|p| Some(&p.path) == self.backup.chosen.as_ref()) else { return };
+        let name = format!("{}-{}{EXTENSION}", profile.user, format::file_date(std::time::SystemTime::now()));
+        let dialog = rfd::FileDialog::new().set_parent(frame).set_file_name(name).add_filter("Archive de profil", &["zip"]);
+        let Some(asked) = dialog.save_file() else { return };
+        let dest = with_extension(&asked);
+        // Windows a déjà posé la question pour le nom exact, pas pour les morceaux ni pour l'extension ajoutée.
+        let confirmed = dest == asked && dest.is_file();
+        if !confirmed && !volumes::existing(&dest).is_empty() {
+            self.dialog = Some(Dialog::Replace(dest));
+        } else {
+            self.start_backup(dest);
+        }
+    }
+
+    pub fn start_backup(&mut self, dest: PathBuf) {
+        let Some(profile) = self.profiles.iter().find(|p| Some(&p.path) == self.backup.chosen.as_ref()).cloned() else { return };
+        let b = Backup {
+            settings: Settings { history: vec![], ..self.settings.clone() },
+            excluded: self.backup.excluded.clone(),
+            password: self.backup.protect.then(|| self.backup.password.clone()),
+            profile,
+            dest,
+        };
+        let detail = format!("{} vers {}", b.profile.user, b.dest.display());
+        self.begin("Sauvegarde", detail, move |job| tasks::backup(&b, job));
+    }
+}
+
+fn with_extension(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if text.to_lowercase().ends_with(EXTENSION) {
+        return path.to_path_buf();
+    }
+    let cut = if text.to_lowercase().ends_with(".zip") { &text[..text.len() - 4] } else { &text };
+    PathBuf::from(format!("{cut}{EXTENSION}"))
+}
+
+fn profile_row(ui: &mut Ui, p: &Profile, selected: bool) -> Response {
+    let tag = match () {
+        _ if p.loaded => "Session ouverte",
+        _ if !p.assigned => "Sans compte",
+        _ => "",
+    };
+    let used = p.last_used.map_or("Dernière utilisation inconnue".into(), |t| format!("Utilisé le {}", format::date(t)));
+    let owner = if p.domain.is_empty() { p.user.clone() } else { format!("{}\\{}", p.domain, p.user) };
+    person(ui, selected, &p.user, [p.path.display().to_string(), used], tag).on_hover_text(owner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archive_name_always_ends_the_same_way() {
+        for name in [r"D:\a", r"D:\a.zip", r"D:\a.trans.zip"] {
+            assert_eq!(with_extension(Path::new(name)), Path::new(r"D:\a.trans.zip"));
+        }
+    }
+}

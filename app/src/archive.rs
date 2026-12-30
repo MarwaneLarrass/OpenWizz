@@ -1,0 +1,822 @@
+//! Archives `.trans.zip` : création en parallèle, lecture, vérification et extraction.
+//! Les archives de l'application d'origine se lisent aussi.
+
+use crate::job::{Answer, Job};
+use crate::scan::{Entry, Inventory, already_compressed, extension};
+use crate::settings::{Compression, xml_value};
+use crate::volumes::{VolumeReader, VolumeWriter};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::fs::File;
+use std::io::{BufWriter, Cursor, Read, Seek, Write};
+use std::os::windows::fs::{FileExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::mpsc::{TryRecvError, channel};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, SystemTime};
+use windows::Win32::Foundation::FILETIME;
+use windows::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
+use windows::Win32::System::WindowsProgramming::{DosDateTimeToFileTime, FileTimeToDosDateTime};
+use zip::write::SimpleFileOptions;
+use zip::{AesMode, CompressionMethod, DateTime, ZipArchive, ZipWriter};
+
+pub const EXTENSION: &str = ".trans.zip";
+const MANIFEST: &str = "openwizz.json";
+/// Nom du manifeste avant le changement de nom de l'application.
+const FIRST_MANIFEST: &str = "profil-express.json";
+const EXTRA: &str = "__dossiers__/";
+const WALLPAPER: &str = "__fond-ecran__/";
+/// Jusqu'à cette taille, les fichiers sont regroupés par lots.
+const SMALL: u64 = 8 << 20;
+/// Au-delà, un fichier est écrit en continu, sans passer en entier en mémoire.
+const MEDIUM: u64 = 64 << 20;
+
+// Noms de service des archives d'origine (voir MECHANICS.md).
+const OLD_MANIFEST: &str = "transfer.transfer.xml";
+const OLD_HIVE: &str = "81c5a8fa-085a-43c7-b2d5-0b20cda20279";
+const OLD_WALLPAPER: &str = "ee26c452-2646-43c7-a12c-22f3bf3f2f2e";
+const OLD_FOLDERS: &str = "19f5d17c-2c07-4490-aba0-32cd971a4f29";
+const OLD_DATA: &str = "822868f4-b303-4c0a-a281-58a05e64fd38";
+
+type Res<T> = Result<T, String>;
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Manifest {
+    pub version: u32,
+    pub os: String,
+    pub domain: String,
+    pub user: String,
+    pub sid: String,
+    pub computer: String,
+    pub profile_path: String,
+    /// Secondes depuis 1970.
+    pub created: u64,
+    pub files: u64,
+    pub bytes: u64,
+    /// Décalage horaire des dates de l'archive, en unités de 100 ns.
+    pub utc_offset: i64,
+    pub extras: Vec<String>,
+    pub skipped: Vec<String>,
+    /// Vrai pour une archive de l'application d'origine.
+    #[serde(skip)]
+    pub legacy: bool,
+}
+
+// ---------------------------------------------------------------- dates
+
+const EPOCH_1601: u64 = 11_644_473_600;
+
+fn to_ticks(t: SystemTime) -> i64 {
+    let since = t.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+    ((since.as_secs() + EPOCH_1601) * 10_000_000 + since.subsec_nanos() as u64 / 100) as i64
+}
+
+fn filetime(ticks: i64) -> FILETIME {
+    FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 }
+}
+
+fn ticks(f: FILETIME) -> i64 {
+    ((f.dwHighDateTime as i64) << 32) | f.dwLowDateTime as i64
+}
+
+fn local_offset() -> i64 {
+    let now = to_ticks(SystemTime::now());
+    let mut local = FILETIME::default();
+    unsafe { FileTimeToLocalFileTime(&filetime(now), &mut local) }.map_or(0, |_| ticks(local) - now)
+}
+
+fn to_dos(time: SystemTime, offset: i64) -> DateTime {
+    let (mut date, mut clock) = (0, 0);
+    unsafe { FileTimeToDosDateTime(&filetime(to_ticks(time) + offset), &mut date, &mut clock) }
+        .ok()
+        .and_then(|_| DateTime::try_from_msdos(date, clock).ok())
+        .unwrap_or_default()
+}
+
+fn from_dos(time: DateTime, offset: i64) -> SystemTime {
+    let mut file = FILETIME::default();
+    match unsafe { DosDateTimeToFileTime(time.datepart(), time.timepart(), &mut file) } {
+        Ok(_) => {
+            let unix = (ticks(file) - offset).max(0) as u64 / 10_000_000;
+            SystemTime::UNIX_EPOCH + Duration::from_secs(unix.saturating_sub(EPOCH_1601))
+        }
+        Err(_) => SystemTime::UNIX_EPOCH,
+    }
+}
+
+// ---------------------------------------------------------------- création
+
+pub struct PackOptions {
+    pub dest: PathBuf,
+    pub password: Option<String>,
+    pub compression: Compression,
+    /// Taille d'un morceau, ou un seul fichier.
+    pub volume: Option<u64>,
+}
+
+/// `C:\Data` devient `__dossiers__/C/Data/`, pour retrouver l'emplacement d'origine au retour.
+pub fn extra_prefix(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let inner = match text.strip_prefix(r"\\") {
+        Some(share) => format!("UNC/{}", share.replace('\\', "/")),
+        None => text.replace(':', "").replace('\\', "/"),
+    };
+    format!("{EXTRA}{}/", inner.trim_matches('/'))
+}
+
+struct Packer<'a> {
+    inv: &'a Inventory,
+    opts: &'a PackOptions,
+    offset: i64,
+}
+
+impl Packer<'_> {
+    fn path(&self, e: &Entry) -> PathBuf {
+        self.inv.roots[e.root as usize].path.join(&*e.rel)
+    }
+
+    fn name(&self, e: &Entry) -> String {
+        format!("{}{}", self.inv.roots[e.root as usize].prefix, e.rel.replace('\\', "/"))
+    }
+
+    fn level(&self, e: &Entry) -> Option<i64> {
+        self.opts.compression.level().filter(|_| !already_compressed(&extension(&e.rel)))
+    }
+
+    fn options(&self, e: &Entry, level: Option<i64>, large: bool) -> zip::write::FileOptions<'_, '_, ()> {
+        file_options(level, self.opts.password.as_deref()).last_modified_time(to_dos(e.modified, self.offset)).large_file(large)
+    }
+
+    /// Ajoute un petit fichier lu d'un coup : en cas d'erreur, rien n'est écrit dans l'archive.
+    fn add_small<W: Write + Seek>(&self, zip: &mut ZipWriter<W>, e: &Entry) -> std::io::Result<()> {
+        let mut data = Vec::with_capacity(e.size as usize);
+        open_shared(&self.path(e))?.read_to_end(&mut data)?;
+        zip.start_file(self.name(e), self.options(e, self.level(e), data.len() as u64 > u32::MAX as u64))?;
+        zip.write_all(&data)
+    }
+
+    fn add_big<W: Write + Seek>(&self, zip: &mut ZipWriter<W>, e: &Entry, job: &Job) -> std::io::Result<()> {
+        let mut file = open_shared(&self.path(e))?;
+        let level = self.level(e).filter(|_| shrinks(&file, e.size));
+        file.rewind()?;
+        zip.start_file(self.name(e), self.options(e, level, true))?;
+        let result = copy(&mut file, zip, job);
+        if result.is_err() {
+            zip.abort_file()?;
+        }
+        result
+    }
+}
+
+fn file_options<'a>(level: Option<i64>, password: Option<&'a str>) -> zip::write::FileOptions<'a, 'a, ()> {
+    let method = if level.is_some() { CompressionMethod::Deflated } else { CompressionMethod::Stored };
+    let options = zip::write::FileOptions::<()>::default().compression_method(method).compression_level(level);
+    match password {
+        Some(p) => options.with_aes_encryption(AesMode::Aes256, p),
+        None => options,
+    }
+}
+
+fn open_shared(path: &Path) -> std::io::Result<File> {
+    // Sémantique de sauvegarde : avec les droits administrateur, lit aussi les fichiers des autres comptes.
+    File::options().read(true).custom_flags(0x0200_0000).open(path)
+}
+
+/// Essaie trois extraits du fichier. Un jeu ou une base chiffrée ne rétrécit pas : le stocker tel quel
+/// donne la même taille, bien plus vite.
+fn shrinks(file: &File, size: u64) -> bool {
+    const PART: usize = 1 << 16;
+    let mut sample = vec![0; 3 * PART];
+    for (i, part) in sample.chunks_exact_mut(PART).enumerate() {
+        if !file.seek_read(part, size / 4 * (i as u64 + 1)).is_ok_and(|n| n == PART) {
+            return true;
+        }
+    }
+    let mut zip = ZipWriter::new(Cursor::new(vec![]));
+    let written = zip.start_file("x", file_options(Some(1), None)).is_ok() && zip.write_all(&sample).is_ok();
+    !written || zip.finish().is_ok_and(|c| c.into_inner().len() < sample.len() / 100 * 97)
+}
+
+/// Limite la mémoire prise par les lots lus mais pas encore écrits dans l'archive.
+struct Budget(Mutex<u64>, Condvar);
+
+impl Budget {
+    fn take(&self, bytes: u64, stop: impl Fn() -> bool) -> bool {
+        let mut free = self.0.lock().unwrap();
+        while *free < bytes {
+            if stop() {
+                return false;
+            }
+            free = self.1.wait_timeout(free, Duration::from_millis(100)).unwrap().0;
+        }
+        *free -= bytes;
+        true
+    }
+
+    fn give(&self, bytes: u64) {
+        *self.0.lock().unwrap() += bytes;
+        self.1.notify_all();
+    }
+}
+
+fn copy(from: &mut impl Read, to: &mut impl Write, job: &Job) -> std::io::Result<()> {
+    let mut buffer = vec![0; 1 << 18];
+    loop {
+        if job.cancelled() {
+            return Err(std::io::Error::other(crate::job::CANCELLED));
+        }
+        let n = from.read(&mut buffer)?;
+        if n == 0 {
+            return Ok(());
+        }
+        to.write_all(&buffer[..n])?;
+        job.done.fetch_add(n as u64, Relaxed);
+    }
+}
+
+/// Fichiers que l'application d'origine ignore sans question quand ils sont illisibles.
+fn ignorable(rel: &str, error: &std::io::Error) -> bool {
+    let name = rel.rsplit('\\').next().unwrap_or(rel).to_lowercase();
+    let ext = extension(&name);
+    error.kind() == std::io::ErrorKind::NotFound
+        || ["index.dat", "hgfs.dat", "msimgsiz.dat", "fxsapidebuglogfile.txt"].contains(&name.as_str())
+        || is_hive(&name)
+        || ["", ".db", ".log", ".log1", ".tmp", ".dat", ".etl", ".shadow", ".ini", ".lock"].contains(&ext.as_str())
+        || ext.starts_with(".leveldb")
+        || ext.starts_with(".localstorage")
+}
+
+fn is_hive(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.starts_with("ntuser.dat") || name.starts_with("usrclass.dat")
+}
+
+pub struct Packed {
+    pub files: Vec<PathBuf>,
+    pub bytes: u64,
+    pub manifest: Manifest,
+}
+
+/// Un lot compressé en mémoire, prêt à rejoindre l'archive.
+struct Batch<'a> {
+    zip: Vec<u8>,
+    failures: Vec<(&'a Entry, std::io::Error)>,
+    files: u64,
+    bytes: u64,
+    /// Mémoire à rendre au budget.
+    weight: u64,
+}
+
+/// Prévient les fils qui attendent de la mémoire, même si l'écriture s'arrête sur une erreur.
+struct End<'a>(&'a AtomicBool);
+
+impl Drop for End<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Relaxed);
+    }
+}
+
+/// Crée l'archive. Les fichiers petits et moyens sont compressés sur tous les cœurs ;
+/// ce fil assemble les lots et traite les gros fichiers entre deux.
+pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, opts: &PackOptions, job: &Job) -> Res<Packed> {
+    let fail = |e: &dyn std::fmt::Display| format!("Écriture de l'archive : {e}");
+    let writer = VolumeWriter::create(&opts.dest, opts.volume).map_err(|e| fail(&e))?;
+    let mut zip = ZipWriter::new(BufWriter::with_capacity(1 << 20, writer));
+    let packer = Packer { inv, opts, offset: local_offset() };
+
+    // L'archive ne doit pas se contenir elle-même. Le nom seul écarte presque tout, sans composer le chemin.
+    let dest = opts.dest.to_string_lossy().to_lowercase();
+    let dest_name = dest.rsplit('\\').next().unwrap_or(&dest);
+    let own = |e: &Entry| {
+        e.rel.rsplit('\\').next().is_some_and(|name| name.to_lowercase().starts_with(dest_name)) && {
+            let path = packer.path(e).to_string_lossy().to_lowercase();
+            dest.get(2..).is_some_and(|d| path.find(d).is_some_and(|at| at + d.len() == path.len() || path[at + d.len()..].starts_with('.')))
+        }
+    };
+    let mut batches: Vec<Vec<&Entry>> = vec![];
+    let mut small: Vec<&Entry> = vec![];
+    let mut big: Vec<&Entry> = vec![];
+    let mut weight = 0;
+    for e in inv.entries.iter().filter(|e| !own(e)) {
+        if e.dir {
+            let options = SimpleFileOptions::default().last_modified_time(to_dos(e.modified, packer.offset));
+            zip.add_directory(packer.name(e), options).map_err(|e| fail(&e))?;
+        } else if e.size > MEDIUM {
+            big.push(e);
+        } else if e.size > SMALL {
+            batches.push(vec![e]);
+        } else {
+            if weight > SMALL || small.len() >= 512 {
+                batches.push(std::mem::take(&mut small));
+                weight = 0;
+            }
+            weight += e.size;
+            small.push(e);
+        }
+    }
+    batches.push(small);
+
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
+    let next = AtomicUsize::new(0);
+    let mut failures: Vec<(&Entry, std::io::Error)> = vec![];
+    let mut written = (0u64, 0u64);
+    let budget = Budget(Mutex::new((crate::win::free_memory() / 4).clamp(256 << 20, 2 << 30)), Condvar::new());
+    let ended = AtomicBool::new(false);
+    std::thread::scope(|scope| -> Res<()> {
+        let _end = End(&ended);
+        let (tx, rx) = channel::<Res<Batch>>();
+        for _ in 0..workers {
+            let (tx, next, batches, packer, budget, ended) = (tx.clone(), &next, &batches, &packer, &budget, &ended);
+            scope.spawn(move || {
+                while let Some(list) = batches.get(next.fetch_add(1, Relaxed)) {
+                    let weight = list.iter().map(|e| e.size).sum();
+                    if !budget.take(weight, || job.cancelled() || ended.load(Relaxed)) {
+                        return;
+                    }
+                    let mut mini = ZipWriter::new(Cursor::new(Vec::new()));
+                    let mut batch = Batch { zip: vec![], failures: vec![], files: 0, bytes: 0, weight };
+                    for e in list {
+                        if job.cancelled() {
+                            return;
+                        }
+                        let added = if e.size > SMALL {
+                            packer.add_big(&mut mini, e, job)
+                        } else {
+                            job.done.fetch_add(e.size, Relaxed);
+                            packer.add_small(&mut mini, e)
+                        };
+                        match added {
+                            Ok(()) => {
+                                batch.files += 1;
+                                batch.bytes += e.size;
+                            }
+                            Err(error) => batch.failures.push((*e, error)),
+                        }
+                        job.files.fetch_add(1, Relaxed);
+                    }
+                    if let Some(e) = list.last() {
+                        job.current(&e.rel);
+                    }
+                    let done = mini.finish().map(|c| Batch { zip: c.into_inner(), ..batch }).map_err(|e| e.to_string());
+                    if tx.send(done).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        drop(tx);
+        let mut big = big.into_iter();
+        loop {
+            job.check()?;
+            let message = match rx.try_recv() {
+                Ok(m) => Some(m),
+                Err(TryRecvError::Disconnected) if big.len() == 0 => break,
+                Err(_) => match big.next() {
+                    Some(e) => {
+                        job.current(&e.rel);
+                        match packer.add_big(&mut zip, e, job) {
+                            Ok(()) => written = (written.0 + 1, written.1 + e.size),
+                            Err(error) => failures.push((e, error)),
+                        }
+                        job.files.fetch_add(1, Relaxed);
+                        None
+                    }
+                    None => rx.recv().ok(),
+                },
+            };
+            if let Some(batch) = message {
+                let batch = batch.map_err(|e| fail(&e))?;
+                let mini = ZipArchive::new(Cursor::new(batch.zip)).map_err(|e| fail(&e))?;
+                zip.merge_archive(mini).map_err(|e| fail(&e))?;
+                budget.give(batch.weight);
+                failures.extend(batch.failures);
+                written = (written.0 + batch.files, written.1 + batch.bytes);
+            }
+        }
+        Ok(())
+    })?;
+    job.check()?;
+
+    for (e, mut error) in failures {
+        let shown = e.rel.replace('/', "\\");
+        loop {
+            // Un disque plein ne se règle pas en ignorant des fichiers.
+            if error.kind() == std::io::ErrorKind::StorageFull {
+                return Err("Il n'y a plus assez de place sur le disque de destination.".into());
+            }
+            if ignorable(&e.rel, &error) {
+                manifest.skipped.push(shown);
+                break;
+            }
+            match job.ask(&shown, &error.to_string()) {
+                Answer::Abort => return Err(crate::job::CANCELLED.into()),
+                Answer::Retry => match if e.size > SMALL { packer.add_big(&mut zip, e, job) } else { packer.add_small(&mut zip, e) } {
+                    Ok(()) => {
+                        written = (written.0 + 1, written.1 + e.size);
+                        break;
+                    }
+                    Err(again) => error = again,
+                },
+                Answer::Ignore | Answer::AlwaysIgnore => {
+                    job.warn(format!("Fichier non copié : {shown} ({error})"));
+                    manifest.skipped.push(shown);
+                    break;
+                }
+            }
+        }
+    }
+
+    let options = file_options(Some(6), opts.password.as_deref());
+    if let Some(image) = wallpaper
+        && let Ok(data) = std::fs::read(image)
+    {
+        let name = image.file_name().unwrap_or_default().to_string_lossy();
+        zip.start_file(format!("{WALLPAPER}{name}"), options).map_err(|e| fail(&e))?;
+        zip.write_all(&data).map_err(|e| fail(&e))?;
+    }
+    (manifest.files, manifest.bytes) = written;
+    manifest.version = 1;
+    manifest.utc_offset = packer.offset;
+    manifest.created = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs();
+    zip.start_file(MANIFEST, options).map_err(|e| fail(&e))?;
+    zip.write_all(&serde_json::to_vec_pretty(&manifest).map_err(|e| fail(&e))?).map_err(|e| fail(&e))?;
+    let writer = zip.finish().map_err(|e| fail(&e))?.into_inner().map_err(|e| fail(&e))?;
+    let bytes = writer.len();
+    Ok(Packed { files: writer.commit().map_err(|e| fail(&e))?, bytes, manifest })
+}
+
+// ---------------------------------------------------------------- lecture
+
+/// Ce qu'un élément de l'archive devient une fois restauré.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Place {
+    /// Chemin relatif au profil.
+    Profile(String),
+    /// Dossier en plus : emplacement d'origine, et chemin de repli.
+    Extra(PathBuf, String),
+    Wallpaper(String),
+    /// Données de service, jamais extraites.
+    Internal,
+}
+
+#[derive(Clone)]
+pub struct Item {
+    pub index: usize,
+    pub place: Place,
+    pub size: u64,
+    pub modified: SystemTime,
+    pub dir: bool,
+}
+
+#[derive(Clone)]
+pub struct Archive {
+    pub path: PathBuf,
+    pub manifest: Manifest,
+    /// Partagés : copier l'archive ne recopie pas des centaines de milliers d'éléments.
+    pub items: Arc<Vec<Item>>,
+    pub encrypted: bool,
+    pub archive_bytes: u64,
+    pub files: u64,
+    pub bytes: u64,
+    /// Le registre du profil est présent : l'archive peut devenir un profil Windows complet.
+    pub has_registry: bool,
+    pub has_extras: bool,
+    password: Option<String>,
+    zip: ZipArchive<VolumeReader>,
+}
+
+pub enum OpenError {
+    NeedPassword,
+    WrongPassword,
+    Other(String),
+}
+
+/// Refuse tout nom qui sortirait du dossier de destination.
+fn safe_relative(name: &str) -> Option<String> {
+    let parts: Vec<&str> = name.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    // « .. » suivi d'espaces ou de points mène aussi au dossier parent sous Windows.
+    let bad = |p: &&str| p.trim_matches(['.', ' ']).is_empty() || p.contains([':', '\0', '*', '?', '"', '<', '>', '|']);
+    (!parts.is_empty() && !parts.iter().any(|p| bad(&p))).then(|| parts.join("\\"))
+}
+
+fn place(name: &str, has_hive: &dyn Fn(&str) -> bool) -> Option<Place> {
+    let rel = safe_relative(name)?;
+    let lower = rel.to_lowercase();
+    if [MANIFEST, FIRST_MANIFEST, OLD_MANIFEST, OLD_FOLDERS].contains(&lower.as_str()) {
+        return Some(Place::Internal);
+    }
+    if lower == OLD_WALLPAPER {
+        return Some(Place::Wallpaper("Fond d'écran.jpg".into()));
+    }
+    if let Some(rest) = name.strip_prefix(WALLPAPER) {
+        return Some(Place::Wallpaper(safe_relative(rest)?));
+    }
+    if let Some(rest) = name.strip_prefix(EXTRA) {
+        let rest = safe_relative(rest)?;
+        let (head, tail) = rest.split_once('\\').unwrap_or((&rest, ""));
+        let origin = match head {
+            "UNC" => PathBuf::from(format!(r"\\{tail}")),
+            d if d.len() == 1 && d.as_bytes()[0].is_ascii_alphabetic() => PathBuf::from(format!("{d}:\\{tail}")),
+            _ => return None,
+        };
+        return Some(Place::Extra(origin, rest));
+    }
+    if let Some(rest) = lower.strip_prefix(OLD_DATA) {
+        let service = rest.is_empty() || rest == "\\exportedregistrykeys.dat" || rest.starts_with("\\registry");
+        // L'emplacement d'origine n'est pas noté dans ces archives : le chemin vide force le repli.
+        let kept = rel[OLD_DATA.len()..].trim_start_matches('\\').to_string();
+        return Some(if service { Place::Internal } else { Place::Extra(PathBuf::new(), kept) });
+    }
+    if let Some(dir) = lower.strip_suffix(OLD_HIVE) {
+        let real = format!("{}{}", &rel[..dir.len()], if dir.is_empty() { "NTUSER.DAT" } else { "UsrClass.dat" });
+        return Some(if has_hive(&real.to_lowercase()) { Place::Internal } else { Place::Profile(real) });
+    }
+    Some(Place::Profile(rel))
+}
+
+impl Archive {
+    pub fn open(path: &Path, password: Option<&str>) -> Result<Self, OpenError> {
+        let other = |e: String| OpenError::Other(e);
+        let reader = VolumeReader::open(path).map_err(|e| other(format!("Ouverture de l'archive : {e}")))?;
+        let archive_bytes = reader.len();
+        let mut zip = ZipArchive::new(reader).map_err(|_| {
+            other("Ce fichier n'est pas une archive de profil valide, ou il en manque une partie. Vérifie que tous les morceaux (.001, .002…) sont dans le même dossier.".into())
+        })?;
+        // Tout vient de la table finale : aucun accès aux fichiers eux-mêmes, dispersés dans l'archive.
+        let names = zip.file_names().map(|n| Ok(n?.into_owned())).collect::<zip::result::ZipResult<Vec<String>>>();
+        let names = names.map_err(|e| other(format!("Archive abîmée : {e}")))?;
+        let find = |name: &str| names.iter().position(|n| n.trim_start_matches(['/', '\\']).eq_ignore_ascii_case(name));
+        let (index, legacy) = match (find(MANIFEST).or_else(|| find(FIRST_MANIFEST)), find(OLD_MANIFEST)) {
+            (Some(i), _) => (i, false),
+            (None, Some(i)) => (i, true),
+            _ => return Err(other("Ce fichier zip ne contient pas de profil : son manifeste est absent.".into())),
+        };
+        // Dans une archive d'origine, seuls les fichiers du profil peuvent être protégés.
+        let locked = (0..zip.len()).find(|&i| zip.by_index_data(i).is_ok_and(|f| f.encrypted()));
+        if let Some(first) = locked {
+            let Some(p) = password else { return Err(OpenError::NeedPassword) };
+            let probe = if zip.by_index_data(index).is_ok_and(|f| f.encrypted()) { index } else { first };
+            if read_all(&mut zip, probe, Some(p)).is_err() {
+                return Err(OpenError::WrongPassword);
+            }
+        }
+        let text = read_all(&mut zip, index, password).map_err(|e| other(format!("Manifeste illisible : {e}")))?;
+        let manifest = if legacy {
+            old_manifest(&decode(&text))
+        } else {
+            serde_json::from_slice(&text).map_err(|e| other(format!("Manifeste illisible : {e}")))?
+        };
+        let hives: Vec<String> =
+            names.iter().filter(|n| is_hive(n.rsplit(['/', '\\']).next().unwrap_or(n))).map(|n| n.replace('/', "\\").to_lowercase()).collect();
+        let mut items = Vec::with_capacity(zip.len());
+        for (i, name) in names.iter().enumerate() {
+            let file = zip.by_index_data(i).map_err(|e| other(format!("Archive abîmée : {e}")))?;
+            let Some(place) = place(name, &|n| hives.iter().any(|h| h == n)) else {
+                return Err(other(format!("Archive refusée : elle contient un chemin dangereux ({name}).")));
+            };
+            let modified = file.last_modified().map_or(SystemTime::UNIX_EPOCH, |t| from_dos(t, manifest.utc_offset));
+            let dir = file.is_dir() || name.ends_with('\\');
+            items.push(Item { index: i, place, size: file.size(), modified, dir });
+        }
+        Ok(Self {
+            path: path.to_path_buf(),
+            manifest,
+            encrypted: locked.is_some(),
+            archive_bytes,
+            files: items.iter().filter(|i| !i.dir).count() as u64,
+            bytes: items.iter().map(|i| i.size).sum(),
+            has_registry: items.iter().any(|i| matches!(&i.place, Place::Profile(p) if p.eq_ignore_ascii_case("NTUSER.DAT"))),
+            has_extras: items.iter().any(|i| matches!(i.place, Place::Extra(..))),
+            items: Arc::new(items),
+            password: password.map(Into::into),
+            zip,
+        })
+    }
+
+    /// Lit chaque fichier en entier et contrôle sa somme. Rend les noms abîmés.
+    pub fn verify(&self, job: &Job) -> Res<Vec<String>> {
+        let bad = Mutex::new(vec![]);
+        self.each(&(0..self.items.len()).collect::<Vec<_>>(), job, &|zip, i| {
+            let item = &self.items[i];
+            if !item.dir && let Err(e) = self.read_into(zip, item.index, &mut std::io::sink(), job) {
+                bad.lock().unwrap().push(format!("{} ({e})", name_of(zip, item.index)));
+            }
+        })?;
+        Ok(bad.into_inner().unwrap())
+    }
+
+    /// Répartit le travail sur plusieurs fils, chacun avec sa propre vue de l'archive.
+    fn each(&self, list: &[usize], job: &Job, work: &(dyn Fn(&mut ZipArchive<VolumeReader>, usize) + Sync)) -> Res<()> {
+        let next = AtomicUsize::new(0);
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8);
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    let mut zip = self.zip.clone();
+                    while let Some(&i) = list.get(next.fetch_add(1, Relaxed)) {
+                        if job.cancelled() {
+                            return;
+                        }
+                        work(&mut zip, i);
+                        job.files.fetch_add(1, Relaxed);
+                    }
+                });
+            }
+        });
+        job.check()
+    }
+
+    fn read_into(&self, zip: &mut ZipArchive<VolumeReader>, index: usize, to: &mut impl Write, job: &Job) -> std::io::Result<()> {
+        copy(&mut entry(zip, index, self.password.as_deref())?, to, job)
+    }
+}
+
+fn name_of(zip: &mut ZipArchive<VolumeReader>, index: usize) -> String {
+    zip.by_index_data(index).ok().and_then(|f| Some(f.name().ok()?.into_owned())).unwrap_or_default()
+}
+
+fn entry<'a>(zip: &'a mut ZipArchive<VolumeReader>, index: usize, password: Option<&str>) -> zip::result::ZipResult<zip::read::ZipFile<'a, VolumeReader>> {
+    let locked = zip.by_index_data(index)?.encrypted();
+    match password {
+        Some(p) if locked => zip.by_index_decrypt(index, p.as_bytes()),
+        _ => zip.by_index(index),
+    }
+}
+
+fn read_all(zip: &mut ZipArchive<VolumeReader>, index: usize, password: Option<&str>) -> std::io::Result<Vec<u8>> {
+    let mut data = vec![];
+    entry(zip, index, password)?.read_to_end(&mut data)?;
+    Ok(data)
+}
+
+/// Le manifeste d'origine peut être en UTF-8 ou en UTF-16.
+pub fn decode(bytes: &[u8]) -> String {
+    match bytes {
+        [0xFF, 0xFE, rest @ ..] => {
+            String::from_utf16_lossy(&rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>())
+        }
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
+fn old_manifest(xml: &str) -> Manifest {
+    let get = |tag| xml_value(xml, tag).unwrap_or_default();
+    Manifest {
+        os: format!("Windows {}", get("OS")),
+        domain: get("DomainName"),
+        user: get("Username"),
+        sid: get("UserSid"),
+        computer: get("LocalComputerName"),
+        profile_path: get("Path"),
+        files: get("FileCount").parse().unwrap_or(0),
+        utc_offset: local_offset(),
+        legacy: true,
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------- extraction
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Action {
+    New,
+    Replace,
+    Keep,
+}
+
+pub struct Step {
+    pub item: usize,
+    pub dest: PathBuf,
+    pub action: Action,
+}
+
+pub struct Target {
+    pub profile: PathBuf,
+    /// Profil déjà en service : ses fichiers de registre ne sont jamais touchés.
+    pub merge: bool,
+    pub overwrite: bool,
+    /// Range les dossiers en plus dans le profil au lieu de leur emplacement d'origine.
+    pub extras_aside: bool,
+}
+
+#[derive(Default)]
+pub struct Plan {
+    pub steps: Vec<Step>,
+    pub new: u64,
+    pub replaced: u64,
+    pub kept: u64,
+    pub bytes: u64,
+}
+
+/// « Transferred Documents », puis « Transferred Documents (1) »…
+fn aside_folder(profile: &Path) -> PathBuf {
+    let base = profile.join("Transferred Documents");
+    std::iter::once(base).chain((1..).map(|i| profile.join(format!("Transferred Documents ({i})")))).find(|p| !p.exists()).unwrap()
+}
+
+/// Décide du sort de chaque fichier sans rien écrire. C'est aussi ce que montre la simulation.
+pub fn plan(archive: &Archive, target: &Target, chosen: Option<&[bool]>) -> Plan {
+    let aside = aside_folder(&target.profile);
+    let step = |item: &Item| {
+        if chosen.is_some_and(|c| !c[item.index]) {
+            return None;
+        }
+        let dest = match &item.place {
+            Place::Internal => return None,
+            Place::Profile(rel) if target.merge && is_hive(rel.rsplit('\\').next().unwrap_or(rel)) => return None,
+            Place::Profile(rel) => target.profile.join(rel),
+            Place::Wallpaper(name) => target.profile.join("Pictures").join(name),
+            Place::Extra(origin, rel) => {
+                let taken = !item.dir && !target.overwrite && origin.exists();
+                if target.extras_aside || taken || origin.as_os_str().is_empty() { aside.join(rel) } else { origin.clone() }
+            }
+        };
+        let action = match dest.symlink_metadata() {
+            Err(_) => Action::New,
+            Ok(_) if item.dir => Action::Keep,
+            Ok(m) if m.is_dir() => Action::Keep,
+            Ok(_) if target.overwrite => Action::Replace,
+            // Les dates d'un zip sont arrondies à 2 secondes.
+            Ok(m) if m.modified().is_ok_and(|t| item.modified > t + Duration::from_secs(2)) => Action::Replace,
+            Ok(_) => Action::Keep,
+        };
+        Some(Step { item: item.index, dest, action })
+    };
+    // Interroger le disque pour chaque fichier est long : le travail est partagé entre plusieurs fils.
+    let steps: Vec<Step> = std::thread::scope(|scope| {
+        let step = &step;
+        let parts = archive.items.chunks(archive.items.len() / 8 + 1);
+        let threads: Vec<_> = parts.map(|part| scope.spawn(move || part.iter().filter_map(step).collect::<Vec<_>>())).collect();
+        threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    let mut plan = Plan::default();
+    for Step { item, action, .. } in &steps {
+        let item = &archive.items[*item];
+        if !item.dir {
+            match action {
+                Action::New => plan.new += 1,
+                Action::Replace => plan.replaced += 1,
+                Action::Keep => plan.kept += 1,
+            }
+            if *action != Action::Keep {
+                plan.bytes += item.size;
+            }
+        }
+    }
+    plan.steps = steps;
+    plan
+}
+
+/// Écrit les fichiers prévus. Rend le nombre d'échecs, chacun noté dans le journal.
+pub fn extract(archive: &Archive, plan: &Plan, job: &Job) -> Res<usize> {
+    let mut dirs = BTreeSet::new();
+    let mut list = vec![];
+    for (i, step) in plan.steps.iter().enumerate() {
+        if archive.items[step.item].dir {
+            dirs.insert(step.dest.as_path());
+        } else if step.action != Action::Keep {
+            dirs.extend(step.dest.parent());
+            list.push(i);
+        }
+    }
+    let failed = AtomicUsize::new(0);
+    let problem = |path: &Path, e: &std::io::Error| {
+        failed.fetch_add(1, Relaxed);
+        job.warn(format!("Non restauré : {} ({e})", path.display()));
+    };
+    for dir in dirs {
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            problem(dir, &e);
+        }
+    }
+    archive.each(&list, job, &|zip, i| {
+        let step = &plan.steps[i];
+        let item = &archive.items[step.item];
+        if i % 64 == 0 {
+            job.current(&step.dest.to_string_lossy());
+        }
+        // Écrit à côté puis renomme : un fichier existant n'est jamais laissé à moitié écrit.
+        let mut temp = step.dest.as_os_str().to_owned();
+        temp.push(".owtmp");
+        let temp = PathBuf::from(temp);
+        let mut run = || -> std::io::Result<()> {
+            let mut file = File::create(&temp)?;
+            archive.read_into(zip, item.index, &mut file, job)?;
+            file.set_modified(item.modified)?;
+            drop(file);
+            if step.action == Action::Replace {
+                crate::win::set_attributes(&step.dest, 0x80); // lecture seule ou caché bloquerait le remplacement
+            }
+            std::fs::rename(&temp, &step.dest)
+        };
+        if let Err(e) = run() {
+            let _ = std::fs::remove_file(&temp);
+            if !job.cancelled() {
+                problem(&step.dest, &e);
+            }
+        }
+    })?;
+    Ok(failed.into_inner())
+}
