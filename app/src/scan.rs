@@ -57,9 +57,9 @@ impl Profile {
         match path.join("NTUSER.DAT").symlink_metadata() {
             Ok(_) => Ok(Self::unassigned(path.to_path_buf())),
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                Err("Ce dossier appartient à un autre compte. Relance l'application en administrateur pour l'ouvrir.".into())
+                Err(tr!("Ce dossier appartient à un autre compte. Relance l'application en administrateur pour l'ouvrir.", "This folder belongs to another account. Restart the app as administrator to open it.").into())
             }
-            Err(_) => Err("Ce dossier n'est pas un profil Windows : il ne contient pas de fichier NTUSER.DAT.".into()),
+            Err(_) => Err(tr!("Ce dossier n'est pas un profil Windows : il ne contient pas de fichier NTUSER.DAT.", "This folder isn't a Windows profile: it has no NTUSER.DAT file.").into()),
         }
     }
 
@@ -168,7 +168,7 @@ pub fn inventory(profile: &Path, settings: &Settings, excluded: &[String], map: 
         if path.is_dir() {
             roots.push(Root { prefix: crate::archive::extra_prefix(&path), path: map(&path), types });
         } else {
-            missing.push(format!("Dossier en plus introuvable : {}", path.display()));
+            missing.push(trf!("Dossier en plus introuvable : {}", "Extra folder not found: {}", path.display()));
         }
     }
     let filter = Filter {
@@ -237,7 +237,7 @@ fn read_folder(root: &Root, index: u16, rel: &str, in_cache: bool, filter: &Filt
         Ok(items) => items,
         Err(e) => {
             if !in_cache {
-                out.unreadable.push(format!("Dossier illisible : {} ({e})", if rel.is_empty() { &root.prefix } else { rel }));
+                out.unreadable.push(trf!("Dossier illisible : {} ({e})", "Folder can't be read: {} ({e})", if rel.is_empty() { &root.prefix } else { rel }));
             }
             return subdirs;
         }
@@ -249,7 +249,7 @@ fn read_folder(root: &Root, index: u16, rel: &str, in_cache: bool, filter: &Filt
             // Un disque abîmé rend la même erreur sans fin : la lecture de ce dossier s'arrête là.
             Err(e) => {
                 if !in_cache {
-                    out.unreadable.push(format!("Dossier lu en partie seulement : {} ({e})", if rel.is_empty() { &root.prefix } else { rel }));
+                    out.unreadable.push(trf!("Dossier lu en partie seulement : {} ({e})", "Folder only partly read: {} ({e})", if rel.is_empty() { &root.prefix } else { rel }));
                 }
                 break;
             }
@@ -259,12 +259,12 @@ fn read_folder(root: &Root, index: u16, rel: &str, in_cache: bool, filter: &Filt
             continue;
         }
         let Some(name) = item.file_name().to_str().map(str::to_owned) else {
-            out.unreadable.push(format!("Nom de fichier invalide dans : {rel}"));
+            out.unreadable.push(trf!("Nom de fichier invalide dans : {rel}", "Invalid file name in: {rel}"));
             continue;
         };
         // Windows efface ces points et ces espaces en ouvrant : « ... » mènerait au dossier lui-même, sans fin.
         if name.ends_with(['.', ' ']) {
-            out.unreadable.push(format!("Nom que Windows ne sait pas rouvrir : {rel}\\{name}"));
+            out.unreadable.push(trf!("Nom que Windows ne sait pas rouvrir : {rel}\\{name}", "Name that Windows can't reopen: {rel}\\{name}"));
             continue;
         }
         let path = if rel.is_empty() { name } else { format!("{rel}\\{name}") };
@@ -303,7 +303,9 @@ fn read_folder(root: &Root, index: u16, rel: &str, in_cache: bool, filter: &Filt
 // ---------------------------------------------------------------- analyse
 
 /// Types de fichiers, dans l'ordre des couleurs de l'interface.
-pub const KINDS: [&str; 8] = ["Images", "Vidéos", "Musique", "Documents", "Archives", "Courrier", "Programmes", "Autres"];
+pub fn kinds() -> [&'static str; 8] {
+    ["Images", tr!("Vidéos", "Videos"), tr!("Musique", "Music"), "Documents", "Archives", tr!("Courrier", "Mail"), tr!("Programmes", "Programs"), tr!("Autres", "Other")]
+}
 
 /// Contenu d'un dossier, ou de plusieurs réunis.
 #[derive(Clone, Default)]
@@ -311,7 +313,7 @@ pub struct Share {
     pub name: String,
     pub bytes: u64,
     pub files: u64,
-    /// Octets par type, dans l'ordre de `KINDS`.
+    /// Octets par type, dans l'ordre de `kinds`.
     pub kinds: [u64; 8],
     /// Octets déjà compressés, qui ne se réduiront plus.
     stored: u64,
@@ -358,7 +360,7 @@ pub fn already_compressed(ext: &str) -> bool {
     )
 }
 
-/// Indice dans `KINDS`.
+/// Indice dans `kinds`.
 fn kind(ext: &str) -> usize {
     match ext {
         ".jpg" | ".jpeg" | ".png" | ".gif" | ".webp" | ".heic" | ".bmp" | ".tif" | ".tiff" | ".raw" | ".cr2" | ".nef" | ".psd" | ".svg" => 0,
@@ -410,9 +412,14 @@ pub fn analyse(profile: &Path, settings: &Settings, job: &Job) -> Result<Analysi
     })
 }
 
-/// Nom français d'un dossier connu de Windows.
+/// Nom d'un dossier connu de Windows, dans la langue choisie.
 pub fn folder_label(name: &str) -> &str {
     match name {
+        "AppData" => tr!("Réglages des applications", "App settings"),
+        "" => tr!("Réglages Windows du profil", "Profile's Windows settings"),
+        "+" => tr!("Dossiers en plus", "Extra folders"),
+        // Windows range ses dossiers sous leur nom anglais.
+        _ if crate::lang::english() => name,
         "Desktop" => "Bureau",
         "Documents" => "Documents",
         "Downloads" => "Téléchargements",
@@ -425,9 +432,6 @@ pub fn folder_label(name: &str) -> &str {
         "Searches" => "Recherches",
         "Saved Games" => "Parties enregistrées",
         "3D Objects" => "Objets 3D",
-        "AppData" => "Réglages des applications",
-        "" => "Réglages Windows du profil",
-        "+" => "Dossiers en plus",
         other => other,
     }
 }

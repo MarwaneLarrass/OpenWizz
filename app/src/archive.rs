@@ -238,7 +238,7 @@ fn copy(from: &mut impl Read, to: &mut impl Write, job: &Job) -> std::io::Result
     let mut buffer = vec![0; 1 << 18];
     loop {
         if job.cancelled() {
-            return Err(std::io::Error::other(crate::job::CANCELLED));
+            return Err(std::io::Error::other(crate::job::cancelled_text()));
         }
         let n = from.read(&mut buffer)?;
         if n == 0 {
@@ -295,7 +295,7 @@ impl Drop for End<'_> {
 /// Crée l'archive. Les fichiers petits et moyens sont compressés sur tous les cœurs ;
 /// ce fil assemble les lots et traite les gros fichiers entre deux.
 pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, opts: &PackOptions, job: &Job) -> Res<Packed> {
-    let fail = |e: &dyn std::fmt::Display| format!("Écriture de l'archive : {e}");
+    let fail = |e: &dyn std::fmt::Display| trf!("Écriture de l'archive : {e}", "Writing the archive: {e}");
     let writer = VolumeWriter::create(&opts.dest, opts.volume).map_err(|e| fail(&e))?;
     let mut zip = ZipWriter::new(BufWriter::with_capacity(1 << 20, writer));
     let packer = Packer { inv, opts, offset: local_offset() };
@@ -433,7 +433,7 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
         loop {
             // Un disque plein ne se règle pas en ignorant des fichiers.
             if error.kind() == std::io::ErrorKind::StorageFull {
-                return Err("Il n'y a plus assez de place sur le disque de destination.".into());
+                return Err(tr!("Il n'y a plus assez de place sur le disque de destination.", "There isn't enough space left on the destination drive.").into());
             }
             let retry = std::mem::take(&mut again);
             if !retry && ignorable(&e.rel, &error) {
@@ -441,7 +441,7 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
                 break;
             }
             match if retry { Answer::Retry } else { job.ask(&shown, &error.to_string()) } {
-                Answer::Abort => return Err(crate::job::CANCELLED.into()),
+                Answer::Abort => return Err(crate::job::cancelled_text().into()),
                 Answer::Retry => match packer.add(&mut zip, e, job) {
                     Ok(()) => {
                         written = (written.0 + 1, written.1 + e.size);
@@ -450,7 +450,7 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
                     Err(new) => error = new,
                 },
                 Answer::Ignore | Answer::AlwaysIgnore => {
-                    job.warn(format!("Fichier non copié : {shown} ({error})"));
+                    job.warn(trf!("Fichier non copié : {shown} ({error})", "File not copied: {shown} ({error})"));
                     manifest.skipped.push(shown);
                     break;
                 }
@@ -542,7 +542,7 @@ fn place(name: &str, has_hive: &dyn Fn(&str) -> bool) -> Option<Place> {
         return Some(Place::Internal);
     }
     if lower == OLD_WALLPAPER {
-        return Some(Place::Wallpaper("Fond d'écran.jpg".into()));
+        return Some(Place::Wallpaper(tr!("Fond d'écran.jpg", "Wallpaper.jpg").into()));
     }
     if let Some(rest) = name.strip_prefix(WALLPAPER) {
         return Some(Place::Wallpaper(safe_relative(rest)?));
@@ -573,19 +573,19 @@ fn place(name: &str, has_hive: &dyn Fn(&str) -> bool) -> Option<Place> {
 impl Archive {
     pub fn open(path: &Path, password: Option<&str>) -> Result<Self, OpenError> {
         let other = |e: String| OpenError::Other(e);
-        let reader = VolumeReader::open(path).map_err(|e| other(format!("Ouverture de l'archive : {e}")))?;
+        let reader = VolumeReader::open(path).map_err(|e| other(trf!("Ouverture de l'archive : {e}", "Opening the archive: {e}")))?;
         let archive_bytes = reader.len();
         let mut zip = ZipArchive::new(reader).map_err(|_| {
-            other("Ce fichier n'est pas une archive de profil valide, ou il en manque une partie. Vérifie que tous les morceaux (.001, .002…) sont dans le même dossier.".into())
+            other(tr!("Ce fichier n'est pas une archive de profil valide, ou il en manque une partie. Vérifie que tous les morceaux (.001, .002…) sont dans le même dossier.", "This file isn't a valid profile archive, or part of it is missing. Check that all the parts (.001, .002…) are in the same folder.").into())
         })?;
         // Tout vient de la table finale : aucun accès aux fichiers eux-mêmes, dispersés dans l'archive.
         let names = zip.file_names().map(|n| Ok(n?.into_owned())).collect::<zip::result::ZipResult<Vec<String>>>();
-        let names = names.map_err(|e| other(format!("Archive abîmée : {e}")))?;
+        let names = names.map_err(|e| other(trf!("Archive abîmée : {e}", "Damaged archive: {e}")))?;
         let find = |name: &str| names.iter().position(|n| n.trim_start_matches(['/', '\\']).eq_ignore_ascii_case(name));
         let (index, legacy) = match (find(MANIFEST).or_else(|| find(FIRST_MANIFEST)), find(OLD_MANIFEST)) {
             (Some(i), _) => (i, false),
             (None, Some(i)) => (i, true),
-            _ => return Err(other("Ce fichier zip ne contient pas de profil : son manifeste est absent.".into())),
+            _ => return Err(other(tr!("Ce fichier zip ne contient pas de profil : son manifeste est absent.", "This zip file doesn't contain a profile: its manifest is missing.").into())),
         };
         // Dans une archive d'origine, seuls les fichiers du profil peuvent être protégés.
         let locked = (0..zip.len()).find(|&i| zip.by_index_data(i).is_ok_and(|f| f.encrypted()));
@@ -596,19 +596,19 @@ impl Archive {
                 return Err(OpenError::WrongPassword);
             }
         }
-        let text = read_all(&mut zip, index, password).map_err(|e| other(format!("Manifeste illisible : {e}")))?;
+        let text = read_all(&mut zip, index, password).map_err(|e| other(trf!("Manifeste illisible : {e}", "Manifest can't be read: {e}")))?;
         let manifest = if legacy {
             old_manifest(&decode(&text))
         } else {
-            serde_json::from_slice(&text).map_err(|e| other(format!("Manifeste illisible : {e}")))?
+            serde_json::from_slice(&text).map_err(|e| other(trf!("Manifeste illisible : {e}", "Manifest can't be read: {e}")))?
         };
         let hives: Vec<String> =
             names.iter().filter(|n| is_hive(n.rsplit(['/', '\\']).next().unwrap_or(n))).map(|n| n.replace('/', "\\").to_lowercase()).collect();
         let mut items = Vec::with_capacity(zip.len());
         for (i, name) in names.iter().enumerate() {
-            let file = zip.by_index_data(i).map_err(|e| other(format!("Archive abîmée : {e}")))?;
+            let file = zip.by_index_data(i).map_err(|e| other(trf!("Archive abîmée : {e}", "Damaged archive: {e}")))?;
             let Some(place) = place(name, &|n| hives.iter().any(|h| h == n)) else {
-                return Err(other(format!("Archive refusée : elle contient un chemin dangereux ({name}).")));
+                return Err(other(trf!("Archive refusée : elle contient un chemin dangereux ({name}).", "Archive rejected: it contains an unsafe path ({name}).")));
             };
             let modified = file.last_modified().map_or(SystemTime::UNIX_EPOCH, |t| from_dos(t, manifest.utc_offset));
             let dir = file.is_dir() || name.ends_with('\\');
@@ -791,7 +791,7 @@ fn is_system(dir: &Path, roots: &[PathBuf]) -> bool {
 
 /// Dans son propre dossier, le fond d'écran ne prend jamais la place d'une image du profil.
 pub fn wallpaper_path(profile: &Path, name: &str) -> PathBuf {
-    profile.join("Pictures").join("Fond d'écran").join(name)
+    profile.join("Pictures").join(tr!("Fond d'écran", "Wallpaper")).join(name)
 }
 
 /// Décide du sort de chaque fichier sans rien écrire. C'est aussi ce que montre la simulation.
@@ -871,7 +871,7 @@ pub fn extract(archive: &Archive, plan: &Plan, job: &Job) -> Res<usize> {
     let failed = AtomicUsize::new(0);
     let problem = |path: &Path, e: &std::io::Error| {
         failed.fetch_add(1, Relaxed);
-        job.warn(format!("Non restauré : {} ({e})", path.display()));
+        job.warn(trf!("Non restauré : {} ({e})", "Not restored: {} ({e})", path.display()));
     };
     for dir in dirs {
         if let Err(e) = std::fs::create_dir_all(dir) {

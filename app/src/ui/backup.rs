@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::archive::EXTENSION;
-use crate::scan::{Analysis, KINDS, folder_label};
+use crate::scan::{Analysis, folder_label};
 use crate::settings::Compression;
 use crate::tasks::{self, Backup};
 use crate::volumes;
@@ -46,8 +46,8 @@ impl State {
     fn password_problem(&self) -> Option<&'static str> {
         match () {
             _ if !self.protect => None,
-            _ if self.password.is_empty() => Some("Écris un mot de passe, ou décoche la protection."),
-            _ if self.password != self.confirm => Some("Les deux mots de passe sont différents."),
+            _ if self.password.is_empty() => Some(tr!("Écris un mot de passe, ou décoche la protection.", "Enter a password, or turn off password protection.")),
+            _ if self.password != self.confirm => Some(tr!("Les deux mots de passe sont différents.", "The two passwords don't match.")),
             _ => None,
         }
     }
@@ -94,7 +94,7 @@ impl App {
     pub fn backup_page(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
         self.backup_footer(ui, frame);
         page(ui, |ui| {
-            title(ui, "Sauvegarder un profil", "Tes fichiers et tes réglages dans une seule archive, à emporter sur un autre ordinateur.");
+            title(ui, tr!("Sauvegarder un profil", "Back up a profile"), tr!("Tes fichiers et tes réglages dans une seule archive, à emporter sur un autre ordinateur.", "Your files and settings in a single archive, ready to take to another computer."));
             let height = ui.available_height();
             ui.horizontal_top(|ui| {
                 let side = if ui.available_width() < 760.0 { 232.0 } else { 272.0 };
@@ -113,7 +113,7 @@ impl App {
     }
 
     fn profile_list(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
-        section(ui, "Profil");
+        section(ui, tr!("Profil", "Profile"));
         let mut pick = None;
         let list = ScrollArea::vertical().max_height(ui.available_height() - 92.0).auto_shrink([false, true]);
         list.show(ui, |ui| {
@@ -129,11 +129,11 @@ impl App {
         }
         if !self.backup.show_unassigned && self.profiles.iter().any(|p| !p.assigned) {
             let n = self.profiles.iter().filter(|p| !p.assigned).count();
-            if ui.button(format!("Afficher {n} sans compte")).clicked() {
+            if ui.button(trf!("Afficher {n} sans compte", "Show {n} without an account")).clicked() {
                 self.dialog = Some(Dialog::Unassigned);
             }
         }
-        if ui.button("Choisir un dossier…").clicked()
+        if ui.button(tr!("Choisir un dossier…", "Choose a folder…")).clicked()
             && let Some(path) = rfd::FileDialog::new().set_parent(frame).pick_folder()
         {
             self.add_profile(&path);
@@ -143,8 +143,8 @@ impl App {
     /// Proposé avant tout réglage : la fenêtre relancée repart des choix par défaut.
     fn open_profile(&mut self, ui: &mut Ui) {
         if !self.admin && self.profiles.iter().any(|p| p.loaded && Some(&p.path) == self.backup.chosen.as_ref()) {
-            notice(ui, "Ce profil est ouvert en ce moment. Pour copier aussi ses réglages Windows et les fichiers utilisés par d'autres programmes, relance en administrateur.");
-            if ui.button("Relancer en administrateur").clicked() {
+            notice(ui, tr!("Ce profil est ouvert en ce moment. Pour copier aussi ses réglages Windows et les fichiers utilisés par d'autres programmes, relance en administrateur.", "This profile is in use. To also copy its Windows settings and files used by other programs, restart as administrator."));
+            if ui.button(tr!("Relancer en administrateur", "Restart as administrator")).clicked() {
                 self.elevate(ui.ctx());
             }
         }
@@ -161,12 +161,12 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.spinner();
                             let files = format::number(job.files.load(Relaxed));
-                            ui.label(format!("Analyse du profil : {files} fichiers, {}", format::size(job.done.load(Relaxed))));
+                            ui.label(trf!("Analyse du profil : {files} fichiers, {}", "Scanning the profile: {files} files, {}", format::size(job.done.load(Relaxed))));
                         });
                     }
                     None => {
-                        section(ui, "Choisis un profil à gauche");
-                        muted(ui, "Son contenu s'affichera ici, dossier par dossier. Tu pourras décocher ce que tu ne veux pas emporter.");
+                        section(ui, tr!("Choisis un profil à gauche", "Choose a profile on the left"));
+                        muted(ui, tr!("Son contenu s'affichera ici, dossier par dossier. Tu pourras décocher ce que tu ne veux pas emporter.", "Its contents will appear here, folder by folder. You can untick anything you don't want to take."));
                     }
                 });
                 return;
@@ -177,12 +177,12 @@ impl App {
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(strong(format::size(total.bytes)).size(28.0));
-                muted(ui, format!("à emporter, en {}", format::count(total.files, "fichier")));
+                muted(ui, trf!("à emporter, en {}", "to take, in {}", format::count(total.files, tr!("fichier", "file"))));
             });
             let width = ui.available_width();
             kinds_bar(ui, &total.kinds, total.bytes, vec2(width, 14.0));
             ui.add_space(4.0);
-            let mut order: Vec<usize> = (0..KINDS.len()).filter(|&k| total.kinds[k] > 0).collect();
+            let mut order: Vec<usize> = (0..total.kinds.len()).filter(|&k| total.kinds[k] > 0).collect();
             order.sort_by_key(|&k| std::cmp::Reverse(total.kinds[k]));
             ui.columns(4, |c| {
                 for (n, &k) in order.iter().enumerate() {
@@ -192,7 +192,7 @@ impl App {
                         ui.spacing_mut().interact_size.y = 18.0;
                         let (dot, _) = ui.allocate_exact_size(vec2(9.0, 9.0), Sense::hover());
                         ui.painter().circle_filled(dot.center(), 4.5, palette(ui).kinds[k]);
-                        ui.add(Label::new(RichText::new(KINDS[k]).small().color(palette(ui).muted)).truncate());
+                        ui.add(Label::new(RichText::new(scan::kinds()[k]).small().color(palette(ui).muted)).truncate());
                     });
                     ui.label(strong(format::size(total.kinds[k])));
                     ui.add_space(6.0);
@@ -201,14 +201,14 @@ impl App {
         });
         let outside: Vec<String> = analysis.outside.iter().map(|p| p.to_string_lossy().into_owned()).filter(|p| !self.settings.include.contains(p)).collect();
         if !outside.is_empty() {
-            notice(ui, &format!("Des dossiers personnels sont rangés hors du profil et ne sont pas compris : {}.", outside.join(", ")));
-            add_outside = ui.button("Les emporter aussi").clicked().then_some(outside);
+            notice(ui, &trf!("Des dossiers personnels sont rangés hors du profil et ne sont pas compris : {}.", "Some personal folders are stored outside the profile and aren't included: {}.", outside.join(", ")));
+            add_outside = ui.button(tr!("Les emporter aussi", "Include them too")).clicked().then_some(outside);
         }
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                section(ui, "Contenu");
+                section(ui, tr!("Contenu", "Contents"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !excluded.is_empty() && ui.link("Tout cocher").clicked() {
+                    if !excluded.is_empty() && ui.link(tr!("Tout cocher", "Select all")).clicked() {
                         excluded.clear();
                     }
                 });
@@ -236,7 +236,7 @@ impl App {
                             ui.label(strong(format::size(f.bytes)));
                         });
                         if !narrow {
-                            ui.label(RichText::new(format::count(f.files, "fichier")).small().color(palette(ui).muted));
+                            ui.label(RichText::new(format::count(f.files, tr!("fichier", "file"))).small().color(palette(ui).muted));
                         }
                     });
                 });
@@ -244,14 +244,14 @@ impl App {
         });
         let mut notes = vec![];
         if analysis.caches > 0 {
-            notes.push(format!("{} de caches et de fichiers temporaires laissés de côté.", format::size(analysis.caches)));
+            notes.push(trf!("{} de caches et de fichiers temporaires laissés de côté.", "{} of caches and temporary files left out.", format::size(analysis.caches)));
         }
         if analysis.online_only > 0 {
-            notes.push(format!("{} en ligne seulement (OneDrive), non copiés.", format::count(analysis.online_only, "fichier")));
+            notes.push(trf!("{} en ligne seulement (OneDrive), non copiés.", "{} online only (OneDrive), not copied.", format::count(analysis.online_only, tr!("fichier", "file"))));
         }
         if analysis.unreadable > 0 {
-            let advice = if self.admin { "Le journal de la sauvegarde en donnera la liste." } else { "Relance en administrateur pour les inclure." };
-            notes.push(format!("Dossiers illisibles : {}. {advice}", analysis.unreadable));
+            let advice = if self.admin { tr!("Le journal de la sauvegarde en donnera la liste.", "The backup log will list them.") } else { tr!("Relance en administrateur pour les inclure.", "Restart as administrator to include them.") };
+            notes.push(trf!("Dossiers illisibles : {}. {advice}", "Unreadable folders: {}. {advice}", analysis.unreadable));
         }
         for note in notes {
             muted(ui, note);
@@ -269,7 +269,7 @@ impl App {
             return;
         }
         card(ui, |ui| {
-            section(ui, "Plus gros fichiers");
+            section(ui, tr!("Plus gros fichiers", "Largest files"));
             ui.spacing_mut().interact_size.y = 20.0;
             for (path, bytes) in &analysis.biggest {
                 ui.horizontal(|ui| {
@@ -290,24 +290,24 @@ impl App {
             let mut changed = false;
             ui.horizontal(|ui| {
                 ui.label("Compression");
-                for (value, name) in Compression::ALL {
+                for (value, name) in Compression::all() {
                     changed |= ui.selectable_value(&mut self.settings.compression, value, name).changed();
                 }
             });
-            changed |= ui.checkbox(&mut self.settings.verify, "Relire l'archive à la fin pour vérifier chaque fichier").changed();
-            changed |= ui.checkbox(&mut self.settings.split, "Découper en morceaux de 4 Go, pour une clé USB").changed();
-            let caches = ui.checkbox(&mut self.settings.skip_caches, "Laisser de côté les caches et les fichiers temporaires").changed();
+            changed |= ui.checkbox(&mut self.settings.verify, tr!("Relire l'archive à la fin pour vérifier chaque fichier", "Read the archive back at the end to check every file")).changed();
+            changed |= ui.checkbox(&mut self.settings.split, tr!("Découper en morceaux de 4 Go, pour une clé USB", "Split into 4 GB parts, for a USB stick")).changed();
+            let caches = ui.checkbox(&mut self.settings.skip_caches, tr!("Laisser de côté les caches et les fichiers temporaires", "Leave out caches and temporary files")).changed();
             if changed || caches {
                 self.save_settings();
             }
             if caches {
                 self.backup.analyse(&self.settings);
             }
-            ui.checkbox(&mut self.backup.protect, "Protéger par un mot de passe");
+            ui.checkbox(&mut self.backup.protect, tr!("Protéger par un mot de passe", "Protect with a password"));
             if self.backup.protect {
-                field(ui, "Mot de passe", &mut self.backup.password, true);
-                field(ui, "Encore une fois", &mut self.backup.confirm, true);
-                muted(ui, "Sans ce mot de passe, personne ne pourra rouvrir l'archive, toi non plus.");
+                field(ui, tr!("Mot de passe", "Password"), &mut self.backup.password, true);
+                field(ui, tr!("Encore une fois", "Confirm password"), &mut self.backup.confirm, true);
+                muted(ui, tr!("Sans ce mot de passe, personne ne pourra rouvrir l'archive, toi non plus.", "Without this password, nobody can open the archive again, not even you."));
             }
         });
     }
@@ -317,7 +317,7 @@ impl App {
         let summary = self.backup.analysis.as_ref().and_then(|a| a.as_ref().ok()).map(|a| {
             let kept = a.kept(&self.backup.excluded);
             let estimate = kept.estimate(self.settings.compression != Compression::None);
-            (format!("{}, {}", format::count(kept.files, "fichier"), format::size(kept.bytes)), format!("Archive d'environ {}", format::size(estimate)))
+            (format!("{}, {}", format::count(kept.files, tr!("fichier", "file")), format::size(kept.bytes)), trf!("Archive d'environ {}", "Archive of about {}", format::size(estimate)))
         });
         footer(ui, |ui| {
             match (&summary, problem) {
@@ -326,10 +326,10 @@ impl App {
                     ui.label(strong(content));
                     muted(ui, estimate);
                 }
-                _ => _ = muted(ui, "Aucun profil choisi."),
+                _ => _ = muted(ui, tr!("Aucun profil choisi.", "No profile chosen.")),
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if primary(ui, problem.is_none() && self.backup.chosen.is_some(), "Sauvegarder…").clicked() {
+                if primary(ui, problem.is_none() && self.backup.chosen.is_some(), tr!("Sauvegarder…", "Back up…")).clicked() {
                     self.choose_destination(frame);
                 }
             });
@@ -339,7 +339,7 @@ impl App {
     fn choose_destination(&mut self, frame: &eframe::Frame) {
         let Some(profile) = self.profiles.iter().find(|p| Some(&p.path) == self.backup.chosen.as_ref()) else { return };
         let name = format!("{}-{}{EXTENSION}", profile.user, format::file_date(std::time::SystemTime::now()));
-        let dialog = rfd::FileDialog::new().set_parent(frame).set_file_name(name).add_filter("Archive de profil", &["zip"]);
+        let dialog = rfd::FileDialog::new().set_parent(frame).set_file_name(name).add_filter(tr!("Archive de profil", "Profile archive"), &["zip"]);
         let Some(asked) = dialog.save_file() else { return };
         let dest = with_extension(&asked);
         // Windows a déjà posé la question pour le nom exact, pas pour les morceaux ni pour l'extension ajoutée.
@@ -360,8 +360,8 @@ impl App {
             profile,
             dest,
         };
-        let detail = format!("{} vers {}", b.profile.user, b.dest.display());
-        self.begin("Sauvegarde", detail, move |job| tasks::backup(&b, job));
+        let detail = trf!("{} vers {}", "{} to {}", b.profile.user, b.dest.display());
+        self.begin(tr!("Sauvegarde", "Backup"), detail, move |job| tasks::backup(&b, job));
     }
 }
 
@@ -376,11 +376,11 @@ fn with_extension(path: &Path) -> PathBuf {
 
 fn profile_row(ui: &mut Ui, p: &Profile, selected: bool) -> Response {
     let tag = match () {
-        _ if p.loaded => "Session ouverte",
-        _ if !p.assigned => "Sans compte",
+        _ if p.loaded => tr!("Session ouverte", "Signed in"),
+        _ if !p.assigned => tr!("Sans compte", "No account"),
         _ => "",
     };
-    let used = p.last_used.map_or("Dernière utilisation inconnue".into(), |t| format!("Utilisé le {}", format::date(t)));
+    let used = p.last_used.map_or(tr!("Dernière utilisation inconnue", "Last used: unknown").into(), |t| trf!("Utilisé le {}", "Last used {}", format::date(t)));
     let owner = if p.domain.is_empty() { p.user.clone() } else { format!("{}\\{}", p.domain, p.user) };
     person(ui, selected, &p.user, [p.path.display().to_string(), used], tag).on_hover_text(owner)
 }

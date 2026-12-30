@@ -75,6 +75,12 @@ impl State {
         row.picked = if on { row.items.len() } else { 0 };
     }
 
+    /// Les dossiers de service changent de nom avec la langue : retour à la racine, sans rien décocher.
+    pub fn relabel(&mut self) {
+        self.folder.clear();
+        self.wanted = None;
+    }
+
     fn clear(&mut self) {
         self.selected.fill(false);
         self.rows.iter_mut().for_each(|r| r.picked = 0);
@@ -86,8 +92,8 @@ impl State {
 fn shown(item: &Item) -> Option<Cow<'_, str>> {
     match &item.place {
         Place::Profile(p) => Some(p.into()),
-        Place::Extra(_, p) => Some(format!("Dossiers en plus\\{p}").into()),
-        Place::Wallpaper(p) => Some(format!("Fond d'écran\\{p}").into()),
+        Place::Extra(_, p) => Some(trf!("Dossiers en plus\\{p}", "Extra folders\\{p}").into()),
+        Place::Wallpaper(p) => Some(trf!("Fond d'écran\\{p}", "Wallpaper\\{p}").into()),
         Place::Internal => None,
     }
 }
@@ -148,7 +154,7 @@ impl App {
     pub fn explorer_page(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
         if self.opened.archive.is_none() {
             return page(ui, |ui| {
-                title(ui, "Explorer une archive", "Retrouve un fichier précis et sors-le sans tout restaurer.");
+                title(ui, tr!("Explorer une archive", "Browse an archive"), tr!("Retrouve un fichier précis et sors-le sans tout restaurer.", "Find a specific file and extract it without restoring everything."));
                 self.archive_card(ui, frame);
             });
         }
@@ -158,16 +164,16 @@ impl App {
             let s = &mut self.explorer;
             let mut change = false;
             ui.horizontal(|ui| {
-                ui.heading("Explorer une archive");
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| change = ui.button("Changer d'archive…").clicked());
+                ui.heading(tr!("Explorer une archive", "Browse an archive"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| change = ui.button(tr!("Changer d'archive…", "Change archive…")).clicked());
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let hint = "Chercher dans ce dossier et ses sous-dossiers";
+                let hint = tr!("Chercher dans ce dossier et ses sous-dossiers", "Search this folder and its subfolders");
                 ui.label(icon('\u{E721}', 16.0).color(palette(ui).muted));
                 let edit = TextEdit::singleline(&mut s.query).hint_text(hint).desired_width(ui.available_width() - 48.0).margin(Margin::symmetric(10, 7));
                 ui.add(edit);
-                if !s.query.is_empty() && icon_button(ui, '\u{E894}', "Effacer la recherche").clicked() {
+                if !s.query.is_empty() && icon_button(ui, '\u{E894}', tr!("Effacer la recherche", "Clear search")).clicked() {
                     s.query.clear();
                 }
             });
@@ -189,8 +195,8 @@ impl App {
                 if s.rows.is_empty() {
                     match () {
                         _ if s.pending.is_some() => _ = ui.spinner(),
-                        _ if s.query.is_empty() => _ = muted(ui, "Ce dossier est vide."),
-                        _ => _ = muted(ui, "Aucun fichier ne correspond."),
+                        _ if s.query.is_empty() => _ = muted(ui, tr!("Ce dossier est vide.", "This folder is empty.")),
+                        _ => _ = muted(ui, tr!("Aucun fichier ne correspond.", "No matching files.")),
                     }
                 }
                 ui.spacing_mut().item_spacing.y = 2.0;
@@ -219,15 +225,15 @@ impl App {
         let any = self.explorer.picked > 0;
         footer(ui, |ui| {
             if any {
-                ui.label(strong(format!("{}, {}", format::count(self.explorer.files, "fichier"), format::size(self.explorer.bytes))));
-                if ui.link("Tout décocher").clicked() {
+                ui.label(strong(format!("{}, {}", format::count(self.explorer.files, tr!("fichier", "file")), format::size(self.explorer.bytes))));
+                if ui.link(tr!("Tout décocher", "Clear selection")).clicked() {
                     self.explorer.clear();
                 }
             } else {
-                muted(ui, "Coche des fichiers ou des dossiers pour les sortir de l'archive.");
+                muted(ui, tr!("Coche des fichiers ou des dossiers pour les sortir de l'archive.", "Tick files or folders to extract them from the archive."));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if primary(ui, any, "Extraire…").clicked()
+                if primary(ui, any, tr!("Extraire…", "Extract…")).clicked()
                     && let Some(folder) = rfd::FileDialog::new().set_parent(frame).pick_folder()
                     && let Some(archive) = self.opened.archive.clone()
                 {
@@ -269,7 +275,7 @@ fn row_ui(ui: &mut Ui, index: usize, row: &Row, toggle: &mut Option<(usize, bool
             cell(ui, 84.0, strong(format::size(row.size)));
             let known = row.modified > SystemTime::UNIX_EPOCH;
             cell(ui, 140.0, RichText::new(if known { format::date(row.modified) } else { String::new() }).small().color(p.muted));
-            cell(ui, 100.0, RichText::new(if row.folder.is_some() { format::count(row.files, "fichier") } else { String::new() }).small().color(p.muted));
+            cell(ui, 100.0, RichText::new(if row.folder.is_some() { format::count(row.files, tr!("fichier", "file")) } else { String::new() }).small().color(p.muted));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| match &row.folder {
                 Some(folder) => {
                     if ui.add(Button::new(strong(&row.name)).frame(false).truncate()).on_hover_cursor(CursorIcon::PointingHand).clicked() {

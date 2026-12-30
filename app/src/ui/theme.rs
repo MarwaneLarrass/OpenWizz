@@ -16,7 +16,7 @@ pub struct Palette {
     pub warn: Color32,
     pub warn_soft: Color32,
     pub sidebar: Color32,
-    /// Une couleur par type de fichier, dans l'ordre de `scan::KINDS`.
+    /// Une couleur par type de fichier, dans l'ordre de `scan::kinds`.
     pub kinds: [Color32; 8],
     pub shadow: Shadow,
 }

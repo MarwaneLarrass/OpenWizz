@@ -1,5 +1,6 @@
 //! Réglages et historique, gardés dans %APPDATA%, et lecture des anciens fichiers `.config`.
 
+use crate::lang::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -12,8 +13,9 @@ pub enum Compression {
 }
 
 impl Compression {
-    pub const ALL: [(Self, &str); 4] =
-        [(Self::None, "Aucune"), (Self::Fast, "Rapide"), (Self::Normal, "Normale"), (Self::Max, "Maximale")];
+    pub fn all() -> [(Self, &'static str); 4] {
+        [(Self::None, tr!("Aucune", "None")), (Self::Fast, tr!("Rapide", "Fast")), (Self::Normal, tr!("Normale", "Normal")), (Self::Max, tr!("Maximale", "Maximum"))]
+    }
 
     pub fn level(self) -> Option<i64> {
         match self {
@@ -54,6 +56,8 @@ pub struct Settings {
     pub overwrite: bool,
     pub domain: String,
     pub dark: bool,
+    /// Rien : la langue de Windows.
+    pub language: Option<Lang>,
     pub history: Vec<HistoryEntry>,
 }
 
@@ -71,6 +75,7 @@ impl Default for Settings {
             overwrite: false,
             domain: String::new(),
             dark: false,
+            language: None,
             history: vec![],
         }
     }
@@ -109,7 +114,7 @@ impl Settings {
     pub fn import(&mut self, xml: &str) -> Result<(), String> {
         let xml = strip_comments(xml);
         if !xml.contains("<Parameters") {
-            return Err("Ce fichier n'est pas un fichier de réglages de l'ancienne application.".into());
+            return Err(tr!("Ce fichier n'est pas un fichier de réglages de l'ancienne application.", "This isn't a settings file from the previous app.").into());
         }
         let flag = |name| xml_value(&xml, name).map(|v| v.eq_ignore_ascii_case("true"));
         if let Some(v) = xml_value(&xml, "Include") {

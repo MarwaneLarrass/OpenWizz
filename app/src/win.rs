@@ -45,22 +45,22 @@ fn check(code: WIN32_ERROR, what: &str) -> Res<()> {
     if code == ERROR_SUCCESS {
         Ok(())
     } else {
-        Err(format!("{what} : {}", std::io::Error::from_raw_os_error(code.0 as i32)))
+        Err(trf!("{what} : {}", "{what}: {}", std::io::Error::from_raw_os_error(code.0 as i32)))
     }
 }
 
 fn net(code: u32, what: &str) -> Res<()> {
     let text = match code {
         0 => return Ok(()),
-        2224 => "ce compte existe déjà".into(),
-        2245 => "le mot de passe ne respecte pas les règles de cet ordinateur".into(),
-        2202 => "ce nom d'utilisateur n'est pas valide".into(),
-        2691 => "l'ordinateur est déjà dans un domaine".into(),
-        1355 => "domaine introuvable".into(),
-        1326 => "nom d'utilisateur ou mot de passe refusé".into(),
+        2224 => tr!("ce compte existe déjà", "this account already exists").into(),
+        2245 => tr!("le mot de passe ne respecte pas les règles de cet ordinateur", "the password doesn't meet this computer's requirements").into(),
+        2202 => tr!("ce nom d'utilisateur n'est pas valide", "this user name isn't valid").into(),
+        2691 => tr!("l'ordinateur est déjà dans un domaine", "the computer is already in a domain").into(),
+        1355 => tr!("domaine introuvable", "domain not found").into(),
+        1326 => tr!("nom d'utilisateur ou mot de passe refusé", "user name or password rejected").into(),
         c => std::io::Error::from_raw_os_error(c as i32).to_string(),
     };
-    Err(format!("{what} : {text}"))
+    Err(trf!("{what} : {text}", "{what}: {text}"))
 }
 
 // ---------------------------------------------------------------- identité
@@ -72,7 +72,7 @@ impl Sid {
     pub fn parse(text: &str) -> Res<Self> {
         let mut sid = PSID::default();
         unsafe {
-            ConvertStringSidToSidW(&HSTRING::from(text), &mut sid).map_err(|e| format!("SID {text} : {}", e.message()))?;
+            ConvertStringSidToSidW(&HSTRING::from(text), &mut sid).map_err(|e| trf!("SID {text} : {}", "SID {text}: {}", e.message()))?;
             let bytes = std::slice::from_raw_parts(sid.0 as *const u8, GetLengthSid(sid) as usize).to_vec();
             LocalFree(Some(HLOCAL(sid.0)));
             Ok(Self(bytes))
@@ -270,7 +270,7 @@ pub fn register_profile(sid: &str, path: &Path) -> Res<()> {
         let bytes = Sid::parse(sid).map_err(std::io::Error::other)?.0;
         key.set_raw_value("Sid", &winreg::RegValue { bytes: bytes.into(), vtype: REG_BINARY })
     };
-    run().map_err(|e| format!("Inscription du profil auprès de Windows : {e}"))
+    run().map_err(|e| trf!("Inscription du profil auprès de Windows : {e}", "Registering the profile with Windows: {e}"))
 }
 
 pub fn set_default_logon(domain: &str, user: &str, sid: &str) -> Res<()> {
@@ -289,7 +289,7 @@ pub fn set_default_logon(domain: &str, user: &str, sid: &str) -> Res<()> {
         key.set_value("LastLoggedOnUserSID", &sid)?;
         key.set_value("SelectedUserSID", &sid)
     };
-    run().map_err(|e| format!("Compte proposé à l'ouverture de session : {e}"))
+    run().map_err(|e| trf!("Compte proposé à l'ouverture de session : {e}", "Account suggested at sign-in: {e}"))
 }
 
 // ---------------------------------------------------------------- droits sur les fichiers
@@ -301,7 +301,7 @@ pub fn secure_profile_folder(path: &Path, sid: &str) -> Res<()> {
     let entries = sids.each_ref().map(full_access);
     unsafe {
         let mut acl = std::ptr::null_mut();
-        check(SetEntriesInAclW(Some(&entries), None, &mut acl), "Droits du dossier")?;
+        check(SetEntriesInAclW(Some(&entries), None, &mut acl), tr!("Droits du dossier", "Folder permissions"))?;
         let set = SetNamedSecurityInfoW(
             &name,
             SE_FILE_OBJECT,
@@ -312,7 +312,7 @@ pub fn secure_profile_folder(path: &Path, sid: &str) -> Res<()> {
             None,
         );
         LocalFree(Some(HLOCAL(acl as *mut c_void)));
-        check(set, "Droits du dossier")?;
+        check(set, tr!("Droits du dossier", "Folder permissions"))?;
         check(
             TreeSetNamedSecurityInfoW(
                 &name,
@@ -327,7 +327,7 @@ pub fn secure_profile_folder(path: &Path, sid: &str) -> Res<()> {
                 ProgressInvokeNever,
                 None,
             ),
-            "Propriétaire du dossier",
+            tr!("Propriétaire du dossier", "Folder owner"),
         )
     }
 }
@@ -484,12 +484,12 @@ impl Hive {
     fn load(file: &Path) -> Res<Self> {
         let name = HSTRING::from(format!("OpenWizz-{}", std::process::id()));
         let code = unsafe { RegLoadKeyW(windows::Win32::System::Registry::HKEY_USERS, &name, &HSTRING::from(file.as_os_str())) };
-        check(code, &format!("Chargement de {}", file.display()))?;
+        check(code, &trf!("Chargement de {}", "Loading {}", file.display()))?;
         Ok(Self(name))
     }
 
     fn open(&self) -> Res<RegKey> {
-        hku().open_subkey_with_flags(self.0.to_string_lossy(), KEY_ALL_ACCESS).map_err(|e| format!("Registre du profil : {e}"))
+        hku().open_subkey_with_flags(self.0.to_string_lossy(), KEY_ALL_ACCESS).map_err(|e| trf!("Registre du profil : {e}", "Profile registry: {e}"))
     }
 }
 
@@ -574,13 +574,13 @@ fn give_to(root: &RegKey, change: &HiveChange) -> Res<usize> {
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
         let handle = HANDLE(raw(root).0);
         let info = DACL_SECURITY_INFORMATION;
-        check(GetSecurityInfo(handle, SE_REGISTRY_KEY, info, None, None, Some(&mut old_acl), None, Some(&mut descriptor)), "Droits du registre")?;
+        check(GetSecurityInfo(handle, SE_REGISTRY_KEY, info, None, None, Some(&mut old_acl), None, Some(&mut descriptor)), tr!("Droits du registre", "Registry permissions"))?;
         let made = SetEntriesInAclW(Some(&entries), Some(old_acl), &mut acl);
         LocalFree(Some(HLOCAL(descriptor.0)));
-        check(made, "Droits du registre")?;
+        check(made, tr!("Droits du registre", "Registry permissions"))?;
         let set = SetSecurityInfo(handle, SE_REGISTRY_KEY, info, None, None, Some(acl), None);
         LocalFree(Some(HLOCAL(acl as *mut c_void)));
-        check(set, "Droits du registre")?;
+        check(set, tr!("Droits du registre", "Registry permissions"))?;
     }
     let old = change.old_sid.filter(|s| *s != change.new_sid).and_then(|s| Sid::parse(s).ok());
     // Deux SID d'utilisateur ont la même longueur, donc le remplacement se fait sur place.
@@ -674,14 +674,14 @@ pub fn create_account(user: &str, new: &NewAccount) -> Res<()> {
         ..Default::default()
     };
     unsafe {
-        net(NetUserAdd(PCWSTR::null(), 3, &info as *const _ as *const u8, None), "Création du compte")?;
-        let sid = sid_of(&computer_name(), user).ok_or("Le compte créé est introuvable.")?;
+        net(NetUserAdd(PCWSTR::null(), 3, &info as *const _ as *const u8, None), tr!("Création du compte", "Creating the account"))?;
+        let sid = sid_of(&computer_name(), user).ok_or(tr!("Le compte créé est introuvable.", "The new account can't be found."))?;
         let sid = Sid::parse(&sid)?;
         let member = LOCALGROUP_MEMBERS_INFO_0 { lgrmi0_sid: sid.psid() };
         // Le nom du groupe change avec la langue de Windows : on le retrouve par son SID.
-        let group = account_of(if new.admin { ADMINS } else { USERS }).ok_or("Groupe d'utilisateurs introuvable.")?.1;
+        let group = account_of(if new.admin { ADMINS } else { USERS }).ok_or(tr!("Groupe d'utilisateurs introuvable.", "User group not found."))?.1;
         let code = NetLocalGroupAddMembers(PCWSTR::null(), &HSTRING::from(group), 0, &member as *const _ as *const u8, 1);
-        if code == 1378 { Ok(()) } else { net(code, "Ajout du compte à son groupe") }
+        if code == 1378 { Ok(()) } else { net(code, tr!("Ajout du compte à son groupe", "Adding the account to its group")) }
     }
 }
 
@@ -689,7 +689,7 @@ pub fn rename_computer(name: &str) -> Res<()> {
     unsafe {
         SetComputerNameExW(ComputerNamePhysicalNetBIOS, &HSTRING::from(name))
             .and_then(|_| SetComputerNameExW(ComputerNamePhysicalDnsHostname, &HSTRING::from(name)))
-            .map_err(|e| format!("Changement du nom de l'ordinateur : {}", e.message()))
+            .map_err(|e| trf!("Changement du nom de l'ordinateur : {}", "Renaming the computer: {}", e.message()))
     }
 }
 
@@ -698,7 +698,7 @@ pub fn join_domain(domain: &str, user: &str, password: &str) -> Res<()> {
     let code = unsafe {
         NetJoinDomain(PCWSTR::null(), &HSTRING::from(domain), PCWSTR::null(), &HSTRING::from(user), &HSTRING::from(password), options)
     };
-    net(code, "Ajout de l'ordinateur au domaine")
+    net(code, tr!("Ajout de l'ordinateur au domaine", "Joining the computer to the domain"))
 }
 
 pub fn restart() {
@@ -717,11 +717,11 @@ impl SavedHives {
     pub fn save(sid: &str) -> Res<Self> {
         let mut saved = Self::default();
         for (key, rel) in [(sid.to_string(), "NTUSER.DAT"), (format!("{sid}_Classes"), r"AppData\Local\Microsoft\Windows\UsrClass.dat")] {
-            let key = hku().open_subkey(&key).map_err(|e| format!("Registre du profil : {e}"))?;
+            let key = hku().open_subkey(&key).map_err(|e| trf!("Registre du profil : {e}", "Profile registry: {e}"))?;
             let copy = std::env::temp_dir().join(format!("openwizz-{}-{}.hive", std::process::id(), saved.0.len()));
             let _ = std::fs::remove_file(&copy); // Windows refuse d'écrire sur un fichier existant
             saved.0.push((rel, copy.clone()));
-            check(unsafe { RegSaveKeyExW(raw(&key), &HSTRING::from(copy.as_os_str()), None, REG_LATEST_FORMAT) }, "Copie du registre du profil")?;
+            check(unsafe { RegSaveKeyExW(raw(&key), &HSTRING::from(copy.as_os_str()), None, REG_LATEST_FORMAT) }, tr!("Copie du registre du profil", "Copying the profile registry"))?;
         }
         Ok(saved)
     }
@@ -770,7 +770,7 @@ impl Shadow {
              if($r.ReturnValue -ne 0){{throw \"code $($r.ReturnValue)\"}};\
              $s=Get-CimInstance Win32_ShadowCopy -Filter \"ID='$($r.ShadowID)'\";\"$($s.ID)|$($s.DeviceObject)\""
         ))?;
-        let (id, device) = out.split_once('|').ok_or("réponse inattendue de Windows")?;
+        let (id, device) = out.split_once('|').ok_or(tr!("réponse inattendue de Windows", "unexpected answer from Windows"))?;
         Ok(Self { id: id.into(), device: device.into(), drive: drive.into() })
     }
 

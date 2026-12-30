@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-pub const CANCELLED: &str = "Opération annulée.";
+pub fn cancelled_text() -> &'static str {
+    tr!("Opération annulée.", "Operation cancelled.")
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Level {
@@ -72,7 +74,7 @@ impl Job {
         std::thread::spawn(move || {
             crate::win::keep_awake();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&shared)))
-                .unwrap_or_else(|_| Err("Erreur interne inattendue.".into()));
+                .unwrap_or_else(|_| Err(tr!("Erreur interne inattendue.", "Unexpected internal error.").into()));
             shared.state().result = Some(result);
         });
         job
@@ -121,7 +123,7 @@ impl Job {
     }
 
     pub fn check(&self) -> Result<(), String> {
-        if self.cancelled() { Err(CANCELLED.into()) } else { Ok(()) }
+        if self.cancelled() { Err(cancelled_text().into()) } else { Ok(()) }
     }
 
     pub fn ask(&self, file: &str, error: &str) -> Answer {

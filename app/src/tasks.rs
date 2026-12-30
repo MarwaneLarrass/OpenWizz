@@ -29,7 +29,7 @@ pub struct Backup {
 
 pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
     let source = &b.profile.path;
-    job.step("Préparation", 0);
+    job.step(tr!("Préparation", "Preparing"), 0);
     let folders: Vec<PathBuf> = std::iter::once(source.clone()).chain(b.settings.include.iter().map(|i| parse_include(i).0)).collect();
     let mut shadows = vec![];
     let mut hives = SavedHives::default();
@@ -39,7 +39,7 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
         for drive in folders.iter().filter_map(|f| win::drive_of(f)).collect::<BTreeSet<_>>() {
             match Shadow::create(&drive) {
                 Ok(s) => shadows.push(s),
-                Err(e) => job.warn(format!("Copie figée du disque {drive} impossible, les fichiers ouverts peuvent manquer ({e})")),
+                Err(e) => job.warn(trf!("Copie figée du disque {drive} impossible, les fichiers ouverts peuvent manquer ({e})", "Couldn't take a snapshot of drive {drive}, so open files may be missing ({e})")),
             }
         }
         if let Some(sid) = b.profile.sid.as_deref().filter(|s| win::is_loaded(s) && !shadows.iter().any(|s| s.map(source).is_some())) {
@@ -49,39 +49,39 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
             }
         }
     } else {
-        job.info("Sans droits administrateur : les fichiers ouverts par d'autres programmes peuvent manquer.");
+        job.info(tr!("Sans droits administrateur : les fichiers ouverts par d'autres programmes peuvent manquer.", "Without administrator rights, files open in other programs may be missing."));
     }
     let map = |p: &Path| shadows.iter().find_map(|s| s.map(p)).unwrap_or_else(|| p.to_path_buf());
     let one_at_a_time = folders.iter().any(|f| win::spins(f));
     if one_at_a_time {
-        job.info("Disque dur : les fichiers sont lus l'un après l'autre.");
+        job.info(tr!("Disque dur : les fichiers sont lus l'un après l'autre.", "Hard drive: files are read one after another."));
     }
 
-    job.step("Recherche des fichiers", 0);
+    job.step(tr!("Recherche des fichiers", "Finding files"), 0);
     let inv = scan::inventory(source, &b.settings, &b.excluded, &map, job)?;
     for text in &inv.unreadable {
         job.warn(text);
     }
     if inv.online_only > 0 {
-        job.warn(format!("{} en ligne seulement (OneDrive) : non copiés, ils restent dans le nuage.", format::count(inv.online_only, "fichier")));
+        job.warn(trf!("{} en ligne seulement (OneDrive) : non copiés, ils restent dans le nuage.", "{} online only (OneDrive): not copied, still in the cloud.", format::count(inv.online_only, tr!("fichier", "file"))));
     }
     let total = inv.bytes();
     if let Some(free) = win::free_space(&b.dest)
         && free < total
     {
-        let text = format!("{} libres sur la destination pour {} à copier.", format::size(free), format::size(total));
+        let text = trf!("{} libres sur la destination pour {} à copier.", "{} free on the destination, {} to copy.", format::size(free), format::size(total));
         if b.settings.compression == Compression::None {
-            return Err(format!("Place insuffisante : {text}"));
+            return Err(trf!("Place insuffisante : {text}", "Not enough space: {text}"));
         }
-        job.warn(format!("La place risque de manquer : {text}"));
+        job.warn(trf!("La place risque de manquer : {text}", "Space may run out: {text}"));
     }
 
     let split = b.settings.split || (total > VOLUME_SIZE && win::is_fat32(&b.dest));
     if split && !b.settings.split {
-        job.info("Ce disque (FAT32) refuse les fichiers de plus de 4 Go : l'archive est découpée en morceaux.");
+        job.info(tr!("Ce disque (FAT32) refuse les fichiers de plus de 4 Go : l'archive est découpée en morceaux.", "This drive (FAT32) can't hold files over 4 GB, so the archive is split into parts."));
     }
 
-    job.step("Création de l'archive", total);
+    job.step(tr!("Création de l'archive", "Creating the archive"), total);
     let system = std::env::var("SystemRoot").unwrap_or_default().to_lowercase();
     // Les images de Windows existent déjà sur l'autre ordinateur, et celles du profil sont déjà dans l'archive.
     let wallpaper = b.profile.sid.as_deref().and_then(win::wallpaper).filter(|w| {
@@ -110,39 +110,39 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
     drop(shadows);
 
     // Vérifiée avant de prendre sa place : une archive ratée n'efface jamais la précédente.
-    let result = Archive::open(&packed.writer.part_base(), b.password.as_deref()).map_err(|_| "L'archive écrite ne se relit pas.")?;
+    let result = Archive::open(&packed.writer.part_base(), b.password.as_deref()).map_err(|_| tr!("L'archive écrite ne se relit pas.", "The new archive can't be read back."))?;
     if !result.has_registry {
-        job.warn("Les réglages Windows du profil sont verrouillés et n'ont pas été copiés : cette archive peut être fusionnée ou extraite, mais pas devenir un nouveau profil. Relance en administrateur pour les inclure.");
+        job.warn(tr!("Les réglages Windows du profil sont verrouillés et n'ont pas été copiés : cette archive peut être fusionnée ou extraite, mais pas devenir un nouveau profil. Relance en administrateur pour les inclure.", "The profile's Windows settings are locked and weren't copied. You can merge or extract this archive, but not create a new profile from it. Restart as administrator to include them."));
     }
     if b.settings.verify {
-        job.step("Vérification de l'archive", packed.manifest.bytes);
+        job.step(tr!("Vérification de l'archive", "Checking the archive"), packed.manifest.bytes);
         let bad = result.verify(job)?;
         if !bad.is_empty() {
-            return Err(format!("L'archive est abîmée ({}). Le disque de destination est peut-être défaillant : recommence sur un autre disque.", bad[0]));
+            return Err(trf!("L'archive est abîmée ({}). Le disque de destination est peut-être défaillant : recommence sur un autre disque.", "The archive is damaged ({}). The destination drive may be failing: try again on another drive.", bad[0]));
         }
     }
     drop(result);
-    let files = packed.writer.commit().map_err(|e| format!("Mise en place de l'archive : {e}"))?;
+    let files = packed.writer.commit().map_err(|e| trf!("Mise en place de l'archive : {e}", "Saving the archive: {e}"))?;
     let skipped = packed.manifest.skipped.len() as u64;
     let mut facts = vec![
-        ("Fichiers copiés".to_string(), format::number(packed.manifest.files)),
-        ("Données".into(), format::size(packed.manifest.bytes)),
-        ("Taille de l'archive".into(), format::size(packed.bytes)),
-        ("Vérification".into(), if b.settings.verify { "réussie" } else { "non demandée" }.into()),
+        (tr!("Fichiers copiés", "Files copied").to_string(), format::number(packed.manifest.files)),
+        (tr!("Données", "Data").into(), format::size(packed.manifest.bytes)),
+        (tr!("Taille de l'archive", "Archive size").into(), format::size(packed.bytes)),
+        (tr!("Vérification", "Check").into(), if b.settings.verify { tr!("réussie", "passed") } else { tr!("non demandée", "not requested") }.into()),
     ];
     if files.len() > 1 {
-        facts.push(("Morceaux".into(), files.len().to_string()));
+        facts.push((tr!("Morceaux", "Parts").into(), files.len().to_string()));
     }
     if inv.caches_skipped > 0 {
-        facts.push(("Caches laissés de côté".into(), format::size(inv.caches_skipped)));
+        facts.push((tr!("Caches laissés de côté", "Caches left out").into(), format::size(inv.caches_skipped)));
     }
     if skipped > 0 {
-        facts.push(("Fichiers verrouillés laissés de côté".into(), format::number(skipped)));
+        facts.push((tr!("Fichiers verrouillés laissés de côté", "Locked files left out").into(), format::number(skipped)));
         for name in &packed.manifest.skipped {
-            job.info(format!("Laissé de côté : {name}"));
+            job.info(trf!("Laissé de côté : {name}", "Left out: {name}"));
         }
     }
-    Ok(Report { title: "Profil sauvegardé".into(), facts, path: files.first().cloned(), warnings: job.warnings(), restart: false })
+    Ok(Report { title: tr!("Profil sauvegardé", "Profile backed up").into(), facts, path: files.first().cloned(), warnings: job.warnings(), restart: false })
 }
 
 // ---------------------------------------------------------------- restauration
@@ -189,7 +189,7 @@ pub fn new_folder(base: &Path, domain: &str, user: &str) -> Res<PathBuf> {
         .chain(numbered)
         .map(|name| base.join(name))
         .find(|p| p.symlink_metadata().is_err())
-        .ok_or_else(|| "Aucun nom de dossier libre pour ce profil.".into())
+        .ok_or_else(|| tr!("Aucun nom de dossier libre pour ce profil.", "No free folder name for this profile.").into())
 }
 
 /// Le nom sert aussi de nom de dossier : il ne doit rien contenir qui mène ailleurs.
@@ -199,7 +199,7 @@ pub fn valid_user(name: &str) -> Res<()> {
         || name.ends_with('.')
         || name.chars().count() > 64
         || name.contains(|c: char| c.is_control() || "\"/\\[]:;|=,+*?<>@".contains(c));
-    if bad { Err("Ce nom d'utilisateur n'est pas accepté par Windows.".into()) } else { Ok(()) }
+    if bad { Err(tr!("Ce nom d'utilisateur n'est pas accepté par Windows.", "Windows doesn't accept this user name.").into()) } else { Ok(()) }
 }
 
 pub fn valid_computer(name: &str) -> Res<()> {
@@ -208,7 +208,7 @@ pub fn valid_computer(name: &str) -> Res<()> {
         && !name.chars().all(|c| c.is_ascii_digit())
         && !name.starts_with('-')
         && !name.ends_with('-');
-    if ok { Ok(()) } else { Err("Nom d'ordinateur : 15 lettres, chiffres ou tirets au plus, et pas seulement des chiffres.".into()) }
+    if ok { Ok(()) } else { Err(tr!("Nom d'ordinateur : 15 lettres, chiffres ou tirets au plus, et pas seulement des chiffres.", "Computer name: up to 15 letters, digits or hyphens, and not digits only.").into()) }
 }
 
 impl Restore {
@@ -241,24 +241,24 @@ impl Restore {
                     win::enable_privileges();
                 }
                 if matches!(self.mode, Mode::Merge(_)) && !path.is_dir() {
-                    return Err("Le profil à compléter est introuvable.".into());
+                    return Err(tr!("Le profil à compléter est introuvable.", "The profile to add files to can't be found.").into());
                 }
                 let (plan, failed) = self.write(&self.target()?, job)?;
-                let title = if matches!(self.mode, Mode::Merge(_)) { "Profil complété" } else { "Fichiers extraits" };
+                let title = if matches!(self.mode, Mode::Merge(_)) { tr!("Profil complété", "Files added to the profile") } else { tr!("Fichiers extraits", "Files extracted") };
                 Ok(report(title, &plan, failed, path, job))
             }
         }
     }
 
     fn write(&self, target: &Target, job: &Job) -> Res<(Plan, usize)> {
-        job.step("Comparaison avec le disque", 0);
+        job.step(tr!("Comparaison avec le disque", "Comparing with the drive"), 0);
         let plan = self.plan_for(target);
         if let Some(free) = win::free_space(&target.profile)
             && free < plan.bytes
         {
-            return Err(format!("Place insuffisante : il faut {} et il reste {}.", format::size(plan.bytes), format::size(free)));
+            return Err(trf!("Place insuffisante : il faut {} et il reste {}.", "Not enough space: {} needed, {} available.", format::size(plan.bytes), format::size(free)));
         }
-        job.step("Copie des fichiers", plan.bytes);
+        job.step(tr!("Copie des fichiers", "Copying files"), plan.bytes);
         let failed = archive::extract(&self.archive, &plan, job)?;
         for step in plan.steps.iter().filter(|s| s.action != Action::Keep) {
             // Le zip ne garde pas les attributs : ceux-ci donnent leurs icônes et leurs noms aux dossiers.
@@ -272,10 +272,10 @@ impl Restore {
 
     fn run_new(&self, account: &Account, job: &Job) -> Res<Report> {
         if !win::is_admin() {
-            return Err("Il faut les droits administrateur pour créer un profil Windows.".into());
+            return Err(tr!("Il faut les droits administrateur pour créer un profil Windows.", "Creating a Windows profile requires administrator rights.").into());
         }
         if !self.archive.has_registry {
-            return Err("Cette archive ne contient pas les réglages Windows du profil. Choisis plutôt « Compléter un profil » ou « Extraire ».".into());
+            return Err(tr!("Cette archive ne contient pas les réglages Windows du profil. Choisis plutôt « Compléter un profil » ou « Extraire ».", "This archive doesn't contain the profile's Windows settings. Choose “Add to a profile” or “Extract to a folder” instead.").into());
         }
         valid_user(&account.user)?;
         if let Some(name) = &account.rename {
@@ -286,36 +286,36 @@ impl Restore {
         let local = win::is_local(&account.domain);
         let mut restart = false;
         if let (false, Some((user, password))) = (local, &account.join) {
-            job.step("Ajout de l'ordinateur au domaine", 0);
+            job.step(tr!("Ajout de l'ordinateur au domaine", "Joining the computer to the domain"), 0);
             win::join_domain(&account.domain, user, password)?;
             restart = true;
         }
-        job.step("Recherche du compte", 0);
+        job.step(tr!("Recherche du compte", "Finding the account"), 0);
         let domain = if local { win::computer_name() } else { account.domain.clone() };
         let sid = match win::sid_of(&domain, &account.user) {
             Some(sid) => sid,
             None if local => {
-                let new = account.create.as_ref().ok_or("Ce compte n'existe pas sur cet ordinateur.")?;
+                let new = account.create.as_ref().ok_or(tr!("Ce compte n'existe pas sur cet ordinateur.", "This account doesn't exist on this computer."))?;
                 win::create_account(&account.user, new)?;
-                job.info(format!("Compte « {} » créé.", account.user));
-                win::sid_of(&domain, &account.user).ok_or("Le compte créé est introuvable.")?
+                job.info(trf!("Compte « {} » créé.", "Account “{}” created.", account.user));
+                win::sid_of(&domain, &account.user).ok_or(tr!("Le compte créé est introuvable.", "The new account can't be found."))?
             }
             // Hors ligne, un compte de domaine garde le même identifiant d'un ordinateur à l'autre.
             None if manifest.domain.eq_ignore_ascii_case(&domain) && manifest.user.eq_ignore_ascii_case(&account.user) && !manifest.sid.is_empty() => {
-                job.warn("Le domaine ne répond pas : l'identifiant noté dans l'archive est utilisé.");
+                job.warn(tr!("Le domaine ne répond pas : l'identifiant noté dans l'archive est utilisé.", "The domain isn't responding: using the ID stored in the archive."));
                 manifest.sid.clone()
             }
-            None => return Err(format!("Le compte {domain}\\{} est introuvable.", account.user)),
+            None => return Err(trf!("Le compte {domain}\\{} est introuvable.", "The account {domain}\\{} can't be found.", account.user)),
         };
         if win::is_loaded(&sid) {
-            return Err("La session de ce compte est ouverte. Ferme-la, puis recommence depuis un autre compte.".into());
+            return Err(tr!("La session de ce compte est ouverte. Ferme-la, puis recommence depuis un autre compte.", "This account is signed in. Sign it out, then try again from another account.").into());
         }
 
         let target = self.target()?;
         let folder = &target.profile;
         let work = || -> Res<(Plan, usize)> {
             let done = self.write(&target, job)?;
-            job.step("Adaptation du profil au compte", 0);
+            job.step(tr!("Adaptation du profil au compte", "Adapting the profile to the account"), 0);
             win::secure_profile_folder(folder, &sid)?;
             let wallpaper = self.archive.items.iter().find_map(|i| match &i.place {
                 Place::Wallpaper(name) => Some(archive::wallpaper_path(folder, name)),
@@ -330,14 +330,14 @@ impl Restore {
             };
             let locked = win::adapt_registry(&change)?;
             if locked > 0 {
-                job.warn(format!("{} du registre n'ont pas pu être adaptées.", format::count(locked as u64, "clé")));
+                job.warn(trf!("{} du registre n'ont pas pu être adaptées.", "Couldn't adapt {} in the registry.", format::count(locked as u64, tr!("clé", "key"))));
             }
             win::set_attributes(&folder.join("NTUSER.DAT"), HIDDEN | SYSTEM);
             win::set_attributes(&folder.join("AppData"), HIDDEN);
             let before = win::profile_path(&sid);
             win::register_profile(&sid, folder)?;
             if let Some(old) = before.filter(|o| o.is_dir()) {
-                job.info(format!("L'ancien dossier du compte reste sur le disque : {}", old.display()));
+                job.info(trf!("L'ancien dossier du compte reste sur le disque : {}", "The account's old folder is still on the drive: {}", old.display()));
             }
             Ok(done)
         };
@@ -354,8 +354,8 @@ impl Restore {
                 Err(e) => job.warn(e),
             }
         }
-        let mut r = report("Profil installé", &plan, failed, folder, job);
-        r.facts.push(("Compte".into(), format!("{domain}\\{}", account.user)));
+        let mut r = report(tr!("Profil installé", "Profile installed"), &plan, failed, folder, job);
+        r.facts.push((tr!("Compte", "Account").into(), format!("{domain}\\{}", account.user)));
         r.restart = restart;
         Ok(r)
     }
@@ -363,13 +363,13 @@ impl Restore {
 
 fn report(title: &str, plan: &Plan, failed: usize, path: &Path, job: &Job) -> Report {
     let mut facts = vec![
-        ("Nouveaux fichiers".to_string(), format::number(plan.new)),
-        ("Fichiers remplacés".into(), format::number(plan.replaced)),
-        ("Fichiers gardés tels quels".into(), format::number(plan.kept)),
-        ("Données écrites".into(), format::size(plan.bytes)),
+        (tr!("Nouveaux fichiers", "New files").to_string(), format::number(plan.new)),
+        (tr!("Fichiers remplacés", "Files replaced").into(), format::number(plan.replaced)),
+        (tr!("Fichiers gardés tels quels", "Files left as they were").into(), format::number(plan.kept)),
+        (tr!("Données écrites", "Data written").into(), format::size(plan.bytes)),
     ];
     if failed > 0 {
-        facts.push(("Fichiers en échec".into(), format::number(failed as u64)));
+        facts.push((tr!("Fichiers en échec", "Failed files").into(), format::number(failed as u64)));
     }
     Report { title: title.into(), facts, path: Some(path.to_path_buf()), warnings: job.warnings(), restart: false }
 }

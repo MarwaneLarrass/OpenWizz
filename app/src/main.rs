@@ -1,6 +1,9 @@
 //! OpenWizz : emporter un profil Windows d'un ordinateur à l'autre.
 #![windows_subsystem = "windows"]
 
+#[macro_use]
+mod lang;
+
 mod archive;
 mod format;
 mod job;

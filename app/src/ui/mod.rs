@@ -8,7 +8,8 @@ mod theme;
 
 use crate::archive::{Archive, OpenError};
 use crate::format;
-use crate::job::{Answer, CANCELLED, Job, Level, Report};
+use crate::job::{Answer, Job, Level, Report, cancelled_text};
+use crate::lang::{self, Lang};
 use crate::scan::{self, Profile};
 use crate::settings::{HistoryEntry, Settings};
 use crate::tasks::{Mode, Restore};
@@ -32,14 +33,17 @@ pub enum Page {
     Settings,
 }
 
-const PAGES: [(Page, char, &str, &str); 6] = [
-    (Page::Home, '\u{E80F}', "Accueil", "accueil"),
-    (Page::Backup, '\u{E74E}', "Sauvegarder", "sauvegarder"),
-    (Page::Restore, '\u{E777}', "Restaurer", "restaurer"),
-    (Page::Explorer, '\u{E8B7}', "Explorer une archive", "explorer"),
-    (Page::History, '\u{E81C}', "Historique", "historique"),
-    (Page::Settings, '\u{E713}', "Réglages", "reglages"),
-];
+/// Écran, icône, nom affiché, et nom pour `--page`.
+fn pages() -> [(Page, char, &'static str, &'static str); 6] {
+    [
+        (Page::Home, '\u{E80F}', tr!("Accueil", "Home"), "accueil"),
+        (Page::Backup, '\u{E74E}', tr!("Sauvegarder", "Back up"), "sauvegarder"),
+        (Page::Restore, '\u{E777}', tr!("Restaurer", "Restore"), "restaurer"),
+        (Page::Explorer, '\u{E8B7}', tr!("Explorer une archive", "Browse an archive"), "explorer"),
+        (Page::History, '\u{E81C}', tr!("Historique", "History"), "historique"),
+        (Page::Settings, '\u{E713}', tr!("Réglages", "Settings"), "reglages"),
+    ]
+}
 
 #[derive(Default)]
 pub struct Args {
@@ -119,6 +123,7 @@ fn show_in_explorer(path: &Path) {
 impl App {
     pub fn new(cc: &eframe::CreationContext, args: Args) -> Self {
         let settings = Settings::load();
+        lang::set(settings.language.unwrap_or_else(Lang::of_windows));
         install(&cc.egui_ctx, settings.dark);
         let icon = window_icon();
         let logo = ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
@@ -144,7 +149,7 @@ impl App {
             settings,
         };
         app.refresh_profiles();
-        if let Some(p) = args.page.and_then(|name| PAGES.iter().find(|p| p.3 == name)) {
+        if let Some(p) = args.page.and_then(|name| pages().into_iter().find(|p| p.3 == name)) {
             app.page = p.0;
         }
         if let Some(path) = args.profile {
@@ -206,7 +211,7 @@ impl App {
     }
 
     fn choose_archive(&mut self, frame: &eframe::Frame) {
-        let dialog = rfd::FileDialog::new().set_parent(frame).add_filter("Archive de profil", &["zip", "001"]);
+        let dialog = rfd::FileDialog::new().set_parent(frame).add_filter(tr!("Archive de profil", "Profile archive"), &["zip", "001"]);
         if let Some(path) = dialog.pick_file() {
             self.open_archive(path);
         }
@@ -247,7 +252,7 @@ impl App {
                 Err(OpenError::NeedPassword) => self.opened.asks_password = true,
                 Err(OpenError::WrongPassword) => {
                     self.opened.asks_password = true;
-                    self.opened.error = Some("Mot de passe refusé.".into());
+                    self.opened.error = Some(tr!("Mot de passe refusé.", "Wrong password.").into());
                 }
                 Err(OpenError::Other(e)) => self.opened.error = Some(e),
             }
@@ -261,12 +266,12 @@ impl App {
         if self.screenshot.is_none()
             && let Err(e) = self.settings.save()
         {
-            self.dialog = Some(Dialog::Message(format!("Les réglages n'ont pas pu être enregistrés : {e}")));
+            self.dialog = Some(Dialog::Message(trf!("Les réglages n'ont pas pu être enregistrés : {e}", "Couldn't save the settings: {e}")));
         }
     }
 
     fn elevate(&mut self, ctx: &Context) {
-        let page = PAGES.iter().find(|p| p.0 == self.page).map_or("accueil", |p| p.3);
+        let page = pages().iter().find(|p| p.0 == self.page).map_or("accueil", |p| p.3);
         let mut args = vec!["--page".to_string(), page.into()];
         if let Some(p) = &self.backup.chosen {
             args.extend(["--profile".into(), p.to_string_lossy().into()]);
@@ -294,14 +299,14 @@ impl App {
             });
             ui.add_space(16.0);
             ui.spacing_mut().item_spacing.y = 4.0;
-            for (page, code, name, _) in PAGES {
+            for (page, code, name, _) in pages() {
                 if nav(ui, code, name, self.page == page && self.running.is_none(), !busy).clicked() {
                     self.running = None;
                     self.page = page;
                 }
             }
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                let (code, name) = if self.settings.dark { ('\u{E706}', "Thème clair") } else { ('\u{E708}', "Thème sombre") };
+                let (code, name) = if self.settings.dark { ('\u{E706}', tr!("Thème clair", "Light theme")) } else { ('\u{E708}', tr!("Thème sombre", "Dark theme")) };
                 if nav(ui, code, name, false, true).clicked() {
                     self.settings.dark = !self.settings.dark;
                     self.save_settings();
@@ -311,13 +316,13 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.add_space(16.0);
                         ui.label(icon(shield, 14.0).color(NAV_SOFT));
-                        ui.label(RichText::new("Mode administrateur actif").small().color(NAV_SOFT));
+                        ui.label(RichText::new(tr!("Mode administrateur actif", "Administrator mode is on")).small().color(NAV_SOFT));
                     });
                 } else {
-                    if nav(ui, shield, "Mode administrateur", false, !busy).clicked() {
+                    if nav(ui, shield, tr!("Mode administrateur", "Administrator mode"), false, !busy).clicked() {
                         self.elevate(ui.ctx());
                     }
-                    let text = "Droits limités : les autres comptes et les fichiers ouverts sont hors de portée.";
+                    let text = tr!("Droits limités : les autres comptes et les fichiers ouverts sont hors de portée.", "Limited rights: other accounts and open files can't be accessed.");
                     let margin = Margin { left: 16, right: 0, top: 0, bottom: 4 };
                     Frame::new().inner_margin(margin).show(ui, |ui| ui.add(Label::new(RichText::new(text).small().color(NAV_SOFT)).wrap()));
                 }
@@ -339,16 +344,16 @@ impl App {
             return self.result_page(ui, &job, result);
         }
         footer(ui, |ui| {
-            muted(ui, "L'ordinateur doit rester allumé jusqu'à la fin.");
+            muted(ui, tr!("L'ordinateur doit rester allumé jusqu'à la fin.", "Keep the computer on until this finishes."));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let stopping = job.cancelled();
-                if ui.add_enabled(!stopping, Button::new(if stopping { "Arrêt en cours…" } else { "Annuler" })).clicked() {
+                if ui.add_enabled(!stopping, Button::new(if stopping { tr!("Arrêt en cours…", "Stopping…") } else { tr!("Annuler", "Cancel") })).clicked() {
                     self.dialog = Some(Dialog::Cancel);
                 }
             });
         });
         page(ui, |ui| {
-            title(ui, &format!("{action} en cours"), &detail);
+            title(ui, &trf!("{action} en cours", "{action} in progress"), &detail);
             let (step, current, begun) = {
                 let s = job.state();
                 (s.step.clone(), s.current.clone(), s.step_started.unwrap_or(job.started))
@@ -360,7 +365,7 @@ impl App {
                     section(ui, &step);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if total > 0 {
-                            ui.label(strong(format!("{:.0} %", (fraction * 100.0).floor())).size(28.0));
+                            ui.label(strong(trf!("{:.0} %", "{:.0}%", (fraction * 100.0).floor())).size(28.0));
                         } else {
                             ui.spinner();
                         }
@@ -375,10 +380,10 @@ impl App {
                 let left = if speed > 0.0 && total > 0 { format::duration((total.saturating_sub(done) as f64 / speed) as u64) } else { "—".into() };
                 ui.columns(4, |c| {
                     for (ui, (name, value)) in c.iter_mut().zip([
-                        ("Données", if total > 0 { format!("{} sur {}", format::size(done), format::size(total)) } else { format::size(done) }),
-                        ("Fichiers", format::number(files)),
-                        ("Vitesse", if speed > 0.0 { format!("{}/s", format::size(speed as u64)) } else { "—".into() }),
-                        ("Temps restant", left),
+                        (tr!("Données", "Data"), if total > 0 { trf!("{} sur {}", "{} of {}", format::size(done), format::size(total)) } else { format::size(done) }),
+                        (tr!("Fichiers", "Files"), format::number(files)),
+                        (tr!("Vitesse", "Speed"), if speed > 0.0 { format!("{}/s", format::size(speed as u64)) } else { "—".into() }),
+                        (tr!("Temps restant", "Time left"), left),
                     ]) {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         muted(ui, name);
@@ -386,12 +391,12 @@ impl App {
                     }
                 });
                 ui.add_space(6.0);
-                let elapsed = format!("Commencé il y a {}", format::duration(job.started.elapsed().as_secs()));
+                let elapsed = trf!("Commencé il y a {}", "Started {} ago", format::duration(job.started.elapsed().as_secs()));
                 let current = RichText::new(if current.is_empty() { &elapsed } else { &current }).small().color(palette(ui).muted);
                 ui.add(Label::new(current).truncate()).on_hover_text(elapsed);
             });
             ui.add_space(8.0);
-            section(ui, "Journal");
+            section(ui, tr!("Journal", "Log"));
             log(ui, &job);
         });
     }
@@ -399,17 +404,17 @@ impl App {
     fn result_page(&mut self, ui: &mut Ui, job: &Job, result: Result<Report, String>) {
         let mut close = false;
         footer(ui, |ui| {
-            if ui.button("Enregistrer le journal…").clicked() {
+            if ui.button(tr!("Enregistrer le journal…", "Save log…")).clicked() {
                 self.export(&job.log_text());
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                close = primary(ui, true, "Terminer").clicked();
+                close = primary(ui, true, tr!("Terminer", "Done")).clicked();
                 if let Ok(r) = &result {
-                    if r.restart && ui.button("Redémarrer maintenant").clicked() {
+                    if r.restart && ui.button(tr!("Redémarrer maintenant", "Restart now")).clicked() {
                         win::restart();
                     }
                     if let Some(path) = &r.path
-                        && ui.button("Ouvrir l'emplacement").clicked()
+                        && ui.button(tr!("Ouvrir l'emplacement", "Show in folder")).clicked()
                     {
                         show_in_explorer(path);
                     }
@@ -422,24 +427,24 @@ impl App {
                     let path = r.path.as_ref().map_or(String::new(), |p| p.display().to_string());
                     outcome(ui, '\u{E73E}', palette(ui).data, &r.title, &path);
                     if r.restart {
-                        notice(ui, "Redémarre l'ordinateur pour que tous les changements prennent effet.");
+                        notice(ui, tr!("Redémarre l'ordinateur pour que tous les changements prennent effet.", "Restart the computer for all the changes to take effect."));
                     }
                     if r.warnings > 0 {
-                        notice(ui, &format!("{} à lire dans le journal ci-dessous.", format::count(r.warnings as u64, "avertissement")));
+                        notice(ui, &trf!("{} à lire dans le journal ci-dessous.", "{} in the log below.", format::count(r.warnings as u64, tr!("avertissement", "warning"))));
                     }
                     card(ui, |ui| {
                         ui.spacing_mut().interact_size.y = 20.0;
                         r.facts.iter().for_each(|(name, value)| fact(ui, name, value));
                     });
                 }
-                Err(e) if e == CANCELLED => outcome(ui, '\u{E711}', palette(ui).muted, "Opération annulée", "Aucun fichier n'a été laissé à moitié écrit."),
+                Err(e) if e == cancelled_text() => outcome(ui, '\u{E711}', palette(ui).muted, tr!("Opération annulée", "Operation cancelled"), tr!("Aucun fichier n'a été laissé à moitié écrit.", "No file was left half-written.")),
                 Err(e) => {
-                    outcome(ui, '\u{E7BA}', palette(ui).warn, "L'opération n'a pas abouti", "Rien n'a été effacé dans le profil de départ.");
+                    outcome(ui, '\u{E7BA}', palette(ui).warn, tr!("L'opération n'a pas abouti", "The operation failed"), tr!("Rien n'a été effacé dans le profil de départ.", "Nothing was deleted from the original profile."));
                     notice(ui, e);
                 }
             }
             ui.add_space(8.0);
-            section(ui, "Journal");
+            section(ui, tr!("Journal", "Log"));
             log(ui, job);
         });
         if close {
@@ -448,11 +453,11 @@ impl App {
     }
 
     fn export(&mut self, text: &str) {
-        let name = format!("journal-{}.txt", format::file_date(std::time::SystemTime::now()));
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("Texte", &["txt"]).save_file()
+        let name = trf!("journal-{}.txt", "log-{}.txt", format::file_date(std::time::SystemTime::now()));
+        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter(tr!("Texte", "Text"), &["txt"]).save_file()
             && let Err(e) = std::fs::write(path, format!("\u{feff}{text}"))
         {
-            self.dialog = Some(Dialog::Message(format!("Le journal n'a pas pu être enregistré : {e}")));
+            self.dialog = Some(Dialog::Message(trf!("Le journal n'a pas pu être enregistré : {e}", "Couldn't save the log: {e}")));
         }
     }
 
@@ -462,13 +467,13 @@ impl App {
         if let Some(job) = self.running.as_ref().map(|r| r.job.clone()) {
             let question = job.state().question.clone();
             if let Some((file, error)) = question {
-                modal(ui, "Fichier inaccessible", |ui| {
+                modal(ui, tr!("Fichier inaccessible", "File can't be accessed"), |ui| {
                     ui.add(Label::new(strong(&file)).wrap());
                     ui.add(Label::new(&error).wrap());
-                    muted(ui, "Ferme le programme qui l'utilise, puis réessaie.");
+                    muted(ui, tr!("Ferme le programme qui l'utilise, puis réessaie.", "Close the program that's using it, then try again."));
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let choices = [("Réessayer", Answer::Retry), ("Ignorer", Answer::Ignore), ("Toujours ignorer", Answer::AlwaysIgnore), ("Abandonner", Answer::Abort)];
+                        let choices = [(tr!("Réessayer", "Try again"), Answer::Retry), (tr!("Ignorer", "Skip"), Answer::Ignore), (tr!("Toujours ignorer", "Always skip"), Answer::AlwaysIgnore), (tr!("Abandonner", "Stop"), Answer::Abort)];
                         for (name, answer) in choices {
                             let button = if answer == Answer::Retry { primary(ui, true, name) } else { ui.button(name) };
                             if button.clicked() {
@@ -482,34 +487,34 @@ impl App {
         }
         let Some(dialog) = self.dialog.take() else { return };
         let (heading, text, yes, no) = match &dialog {
-            Dialog::Message(text) => ("À savoir", text.clone(), "Compris", None),
+            Dialog::Message(text) => (tr!("À savoir", "Notice"), text.clone(), tr!("Compris", "OK"), None),
             Dialog::Cancel => (
-                "Arrêter l'opération ?",
-                "Une sauvegarde inachevée est effacée. Pendant une restauration, les fichiers déjà copiés dans un dossier existant y restent.".into(),
-                "Arrêter",
-                Some("Continuer"),
+                tr!("Arrêter l'opération ?", "Stop the operation?"),
+                tr!("Une sauvegarde inachevée est effacée. Pendant une restauration, les fichiers déjà copiés dans un dossier existant y restent.", "An unfinished backup is deleted. If you stop a restore, files already copied to an existing folder stay there.").into(),
+                tr!("Arrêter", "Stop"),
+                Some(tr!("Continuer", "Keep going")),
             ),
             Dialog::Unassigned => (
-                "Profils sans compte",
-                "Ces dossiers ne sont reliés à aucun compte Windows : ils viennent souvent d'un ancien disque ou d'un compte supprimé. Vérifie que c'est bien le profil voulu avant de le sauvegarder.".into(),
-                "Les afficher",
-                Some("Annuler"),
+                tr!("Profils sans compte", "Profiles without an account"),
+                tr!("Ces dossiers ne sont reliés à aucun compte Windows : ils viennent souvent d'un ancien disque ou d'un compte supprimé. Vérifie que c'est bien le profil voulu avant de le sauvegarder.", "These folders aren't linked to any Windows account. They often come from an old drive or a deleted account. Check that it's the profile you want before backing it up.").into(),
+                tr!("Les afficher", "Show them"),
+                Some(tr!("Annuler", "Cancel")),
             ),
             Dialog::Replace(path) => (
-                "Remplacer l'archive ?",
-                format!("Une archive porte déjà ce nom : {}. Elle sera remplacée à la fin de la nouvelle sauvegarde.", path.display()),
-                "Remplacer",
-                Some("Annuler"),
+                tr!("Remplacer l'archive ?", "Replace the archive?"),
+                trf!("Une archive porte déjà ce nom : {}. Elle sera remplacée à la fin de la nouvelle sauvegarde.", "An archive with this name already exists: {}. It will be replaced when the new backup finishes.", path.display()),
+                tr!("Remplacer", "Replace"),
+                Some(tr!("Annuler", "Cancel")),
             ),
             Dialog::Merge(r) => (
-                "Compléter ce profil ?",
-                format!(
-                    "Les fichiers de l'archive vont rejoindre {}. {} Ceux qui sont remplacés ne pourront pas être récupérés ; « Simuler » en donne la liste.",
+                tr!("Compléter ce profil ?", "Add files to this profile?"),
+                trf!(
+                    "Les fichiers de l'archive vont rejoindre {}. {} Ceux qui sont remplacés ne pourront pas être récupérés ; « Simuler » en donne la liste.", "The files in the archive will be added to {}. {} Replaced files can't be recovered; “Preview” lists them.",
                     if let Mode::Merge(p) = &r.mode { p.display().to_string() } else { String::new() },
-                    if r.overwrite { "Tous les fichiers de même nom seront remplacés." } else { "Les fichiers de même nom plus anciens seront remplacés." }
+                    if r.overwrite { tr!("Tous les fichiers de même nom seront remplacés.", "All files with the same name will be replaced.") } else { tr!("Les fichiers de même nom plus anciens seront remplacés.", "Older files with the same name will be replaced.") }
                 ),
-                "Compléter",
-                Some("Annuler"),
+                tr!("Compléter", "Add files"),
+                Some(tr!("Annuler", "Cancel")),
             ),
         };
         let mut answer = None;
@@ -558,7 +563,7 @@ fn drop_hint(ui: &Ui) {
     let area = ui.ctx().content_rect();
     painter.rect_filled(area, 0.0, p.background.gamma_multiply(0.96));
     painter.rect(area.shrink(18.0), 16.0, Color32::TRANSPARENT, Stroke::new(2.0, p.accent), StrokeKind::Inside);
-    let text = "Dépose l'archive, ou le dossier d'un profil";
+    let text = tr!("Dépose l'archive, ou le dossier d'un profil", "Drop the archive or a profile folder");
     painter.text(area.center(), Align2::CENTER_CENTER, text, FontId::new(22.0, bold()), p.text);
 }
 
@@ -614,7 +619,7 @@ impl eframe::App for App {
         }
         let busy = self.busy();
         let title = match &self.running {
-            Some(r) if busy => format!("{:.0} % — {}", (r.job.progress() * 100.0).floor(), crate::APP),
+            Some(r) if busy => trf!("{:.0} % — {}", "{:.0}% — {}", (r.job.progress() * 100.0).floor(), crate::APP),
             _ => crate::APP.into(),
         };
         if self.window_title != title {
@@ -753,10 +758,20 @@ mod tests {
         wait_for(&mut h, "Fichiers extraits");
         assert_eq!(std::fs::read_to_string(out.join(r"Documents\lettre.txt")).unwrap(), "bonjour");
 
-        for (page, _, name, _) in PAGES {
+        for (page, _, name, _) in pages() {
             click(&mut h, name);
             assert!(h.state().page == page);
         }
+        // Les réglages sont affichés en dernier ; le choix y change tous les écrans.
+        click(&mut h, "English");
+        assert_eq!(pages().map(|p| p.2), ["Home", "Back up", "Restore", "Browse an archive", "History", "Settings"]);
+        for (page, _, name, _) in pages() {
+            click(&mut h, name);
+            assert!(h.state().page == page);
+        }
+        assert!(h.state().settings.language == Some(Lang::English));
+        click(&mut h, "Français");
+        click(&mut h, "Accueil");
         std::fs::remove_dir_all(dir).unwrap();
         std::fs::remove_dir_all(std::env::temp_dir().join(crate::APP)).unwrap();
     }

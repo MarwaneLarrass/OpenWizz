@@ -86,25 +86,25 @@ impl State {
 
     fn mode(&mut self) -> Result<Mode, String> {
         match self.kind {
-            Kind::Merge => self.merge_into.clone().map(Mode::Merge).ok_or_else(|| "Choisis le profil à compléter.".into()),
-            Kind::Extract => self.extract_to.clone().map(Mode::Extract).ok_or_else(|| "Choisis le dossier de destination.".into()),
+            Kind::Merge => self.merge_into.clone().map(Mode::Merge).ok_or_else(|| tr!("Choisis le profil à compléter.", "Choose the profile to add files to.").into()),
+            Kind::Extract => self.extract_to.clone().map(Mode::Extract).ok_or_else(|| tr!("Choisis le dossier de destination.", "Choose the destination folder.").into()),
             Kind::New => {
                 valid_user(&self.account.user)?;
                 let local = win::is_local(&self.account.domain);
                 let create = local && !self.exists();
                 if create {
                     if self.account.user.chars().count() > 20 {
-                        return Err("Le nom d'un nouveau compte est limité à 20 caractères.".into());
+                        return Err(tr!("Le nom d'un nouveau compte est limité à 20 caractères.", "A new account name can have up to 20 characters.").into());
                     }
                     if self.new.password != self.confirm {
-                        return Err("Les deux mots de passe du compte sont différents.".into());
+                        return Err(tr!("Les deux mots de passe du compte sont différents.", "The two account passwords don't match.").into());
                     }
                 }
                 if self.rename {
                     valid_computer(&self.computer)?;
                 }
                 if self.join && !local && self.join_user.is_empty() {
-                    return Err("Indique qui peut ajouter l'ordinateur au domaine.".into());
+                    return Err(tr!("Indique qui peut ajouter l'ordinateur au domaine.", "Enter an account that can join the computer to the domain.").into());
                 }
                 Ok(Mode::NewProfile(Account {
                     create: create.then(|| self.new.clone()),
@@ -124,7 +124,7 @@ impl App {
             self.restore_footer(ui);
         }
         page(ui, |ui| {
-            title(ui, "Restaurer un profil", if ready { "" } else { "Ouvre une archive créée ici, ou avec l'ancienne application." });
+            title(ui, tr!("Restaurer un profil", "Restore a profile"), if ready { "" } else { tr!("Ouvre une archive créée ici, ou avec l'ancienne application.", "Open an archive made with this app or the previous one.") });
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 self.archive_card(ui, frame);
                 if self.opened.archive.is_some() {
@@ -144,21 +144,21 @@ impl App {
                 ui.horizontal(|ui| {
                     section(ui, &if m.domain.is_empty() { m.user.clone() } else { format!("{}\\{}", m.domain, m.user) });
                     if a.encrypted {
-                        badge(ui, "Protégée");
+                        badge(ui, tr!("Protégée", "Protected"));
                     }
                     if m.legacy {
-                        badge(ui, "Ancienne application");
+                        badge(ui, tr!("Ancienne application", "Previous app"));
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| change = ui.button("Changer d'archive…").clicked());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| change = ui.button(tr!("Changer d'archive…", "Change archive…")).clicked());
                 });
                 ui.add(Label::new(RichText::new(a.path.display().to_string()).small().color(palette(ui).muted)).truncate());
                 ui.add_space(4.0);
                 ui.columns(4, |c| {
-                    let made = if m.created > 0 { format::date(format::from_unix(m.created)) } else { "Date inconnue".into() };
+                    let made = if m.created > 0 { format::date(format::from_unix(m.created)) } else { tr!("Date inconnue", "Unknown date").into() };
                     for (ui, (name, value)) in c.iter_mut().zip([
-                        ("Créée le", made),
-                        ("Ordinateur", if m.computer.is_empty() { m.os.clone() } else { m.computer.clone() }),
-                        ("Contenu", format!("{}, {}", format::count(a.files, "fichier"), format::size(a.bytes))),
+                        (tr!("Créée le", "Created"), made),
+                        (tr!("Ordinateur", "Computer"), if m.computer.is_empty() { m.os.clone() } else { m.computer.clone() }),
+                        (tr!("Contenu", "Contents"), format!("{}, {}", format::count(a.files, tr!("fichier", "file")), format::size(a.bytes))),
                         ("Archive", format::size(a.archive_bytes)),
                     ]) {
                         ui.spacing_mut().item_spacing.y = 2.0;
@@ -176,26 +176,26 @@ impl App {
             if self.opened.pending.is_some() {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Ouverture de l'archive…");
+                    ui.label(tr!("Ouverture de l'archive…", "Opening the archive…"));
                 });
                 return;
             }
             if self.opened.asks_password {
-                section(ui, "Cette archive est protégée");
-                let r = field(ui, "Mot de passe", &mut self.opened.password, true);
+                section(ui, tr!("Cette archive est protégée", "This archive is protected"));
+                let r = field(ui, tr!("Mot de passe", "Password"), &mut self.opened.password, true);
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 if let Some(e) = &self.opened.error {
                     notice(ui, e);
                 }
                 ui.horizontal(|ui| {
-                    let go = primary(ui, !self.opened.password.is_empty(), "Ouvrir").clicked();
+                    let go = primary(ui, !self.opened.password.is_empty(), tr!("Ouvrir", "Open")).clicked();
                     if (go || enter)
                         && !self.opened.password.is_empty()
                         && let Some(path) = self.opened.path.clone()
                     {
                         self.open_archive(path);
                     }
-                    if ui.button("Changer d'archive…").clicked() {
+                    if ui.button(tr!("Changer d'archive…", "Change archive…")).clicked() {
                         self.choose_archive(frame);
                     }
                 });
@@ -210,10 +210,10 @@ impl App {
                 tile(ui, spot.center(), 64.0, 18.0, palette(ui).data, icon('\u{E8E5}', 28.0));
                 ui.add_space(4.0);
                 // Windows bloque le glisser-déposer vers une fenêtre d'administrateur.
-                section(ui, if self.admin { "Choisis une archive" } else { "Dépose une archive ici" });
-                muted(ui, "Un fichier .trans.zip, ou le premier morceau .001");
+                section(ui, if self.admin { tr!("Choisis une archive", "Choose an archive") } else { tr!("Dépose une archive ici", "Drop an archive here") });
+                muted(ui, tr!("Un fichier .trans.zip, ou le premier morceau .001", "A .trans.zip file, or the first part (.001)"));
                 ui.add_space(6.0);
-                if primary(ui, true, "Choisir une archive…").clicked() {
+                if primary(ui, true, tr!("Choisir une archive…", "Choose an archive…")).clicked() {
                     self.choose_archive(frame);
                 }
                 ui.add_space(34.0);
@@ -225,13 +225,13 @@ impl App {
         let registry = self.opened.archive.as_ref().is_some_and(|a| a.has_registry);
         let before = self.restore.kind;
         ui.add_space(4.0);
-        section(ui, "Que faire de ce profil ?");
+        section(ui, tr!("Que faire de ce profil ?", "What do you want to do with this profile?"));
         let height = if ui.available_width() < 800.0 { 122.0 } else { 104.0 };
         ui.columns(3, |c| {
             for (ui, (kind, code, name, text, on)) in c.iter_mut().zip([
-                (Kind::New, '\u{E8FA}', "Créer le profil Windows", "Le compte retrouve ses fichiers, son bureau et ses réglages.", registry),
-                (Kind::Merge, '\u{E8C8}', "Compléter un profil", "Ajoute les fichiers à un profil déjà utilisé, sans toucher à ses réglages.", true),
-                (Kind::Extract, '\u{E8DE}', "Extraire dans un dossier", "Copie simplement les fichiers où tu veux.", true),
+                (Kind::New, '\u{E8FA}', tr!("Créer le profil Windows", "Create Windows profile"), tr!("Le compte retrouve ses fichiers, son bureau et ses réglages.", "The account gets its files, desktop and settings back."), registry),
+                (Kind::Merge, '\u{E8C8}', tr!("Compléter un profil", "Add to a profile"), tr!("Ajoute les fichiers à un profil déjà utilisé, sans toucher à ses réglages.", "Adds the files to a profile already in use, without changing its settings."), true),
+                (Kind::Extract, '\u{E8DE}', tr!("Extraire dans un dossier", "Extract to a folder"), tr!("Copie simplement les fichiers où tu veux.", "Simply copies the files wherever you want."), true),
             ]) {
                 if choice(ui, self.restore.kind == kind, on, code, name, text, height).clicked() {
                     self.restore.kind = kind;
@@ -242,16 +242,16 @@ impl App {
             self.restore.plan = None;
         }
         if !registry {
-            muted(ui, "Cette archive ne contient pas les réglages Windows du profil : elle ne peut pas créer un profil complet.");
+            muted(ui, tr!("Cette archive ne contient pas les réglages Windows du profil : elle ne peut pas créer un profil complet.", "This archive doesn't contain the profile's Windows settings, so it can't create a full profile."));
         }
         card(ui, |ui| {
             match self.restore.kind {
                 Kind::New => self.account_form(ui),
                 Kind::Merge => self.merge_form(ui, frame),
                 Kind::Extract => {
-                    let shown = self.restore.extract_to.as_ref().map_or("Aucun dossier choisi".into(), |p| p.display().to_string());
+                    let shown = self.restore.extract_to.as_ref().map_or(tr!("Aucun dossier choisi", "No folder chosen").into(), |p| p.display().to_string());
                     ui.horizontal(|ui| {
-                        if ui.button("Choisir le dossier…").clicked()
+                        if ui.button(tr!("Choisir le dossier…", "Choose folder…")).clicked()
                             && let Some(path) = rfd::FileDialog::new().set_parent(frame).pick_folder()
                         {
                             self.restore.extract_to = Some(path);
@@ -264,18 +264,18 @@ impl App {
             ui.separator();
             let mut changed = false;
             if self.restore.kind != Kind::New {
-                changed |= ui.checkbox(&mut self.settings.overwrite, "Toujours remplacer les fichiers existants").changed();
+                changed |= ui.checkbox(&mut self.settings.overwrite, tr!("Toujours remplacer les fichiers existants", "Always replace existing files")).changed();
                 if !self.settings.overwrite {
-                    muted(ui, "Sinon, le fichier le plus récent est gardé.");
+                    muted(ui, tr!("Sinon, le fichier le plus récent est gardé.", "Otherwise, the newer file is kept."));
                 }
             }
             let extras = self.opened.archive.as_ref().is_some_and(|a| a.has_extras);
             if extras && self.restore.kind != Kind::Extract {
-                let text = "Ranger les dossiers en plus dans « Transferred Documents », pas à leur place d'origine";
+                let text = tr!("Ranger les dossiers en plus dans « Transferred Documents », pas à leur place d'origine", "Put extra folders in “Transferred Documents” instead of their original location");
                 changed |= ui.checkbox(&mut self.settings.no_restore, text).changed();
                 let folders = self.opened.archive.as_ref().map_or(&[][..], |a| &a.extra_folders);
                 if !self.settings.no_restore && !folders.is_empty() {
-                    muted(ui, "Ces dossiers seront écrits hors du profil. Ceux de Windows et des programmes seront rangés à part :");
+                    muted(ui, tr!("Ces dossiers seront écrits hors du profil. Ceux de Windows et des programmes seront rangés à part :", "These folders will be written outside the profile. Those belonging to Windows and programs will be stored separately:"));
                     ScrollArea::vertical().id_salt("en-plus").max_height(80.0).auto_shrink([false, true]).show(ui, |ui| {
                         folders.iter().for_each(|f| _ = muted(ui, f.display().to_string()));
                     });
@@ -291,14 +291,14 @@ impl App {
     fn merge_form(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
         let before = self.restore.merge_into.clone();
         ui.horizontal(|ui| {
-            ui.label("Profil à compléter");
-            let shown = before.as_ref().map_or("Choisir…".into(), |p| p.display().to_string());
+            ui.label(tr!("Profil à compléter", "Profile to add files to"));
+            let shown = before.as_ref().map_or(tr!("Choisir…", "Choose…").into(), |p| p.display().to_string());
             ComboBox::from_id_salt("fusion").width(300.0).selected_text(shown).show_ui(ui, |ui| {
                 for p in self.profiles.iter().filter(|p| p.assigned) {
                     ui.selectable_value(&mut self.restore.merge_into, Some(p.path.clone()), format!("{}   {}", p.user, p.path.display()));
                 }
             });
-            if ui.button("Autre dossier…").clicked()
+            if ui.button(tr!("Autre dossier…", "Other folder…")).clicked()
                 && let Some(path) = rfd::FileDialog::new().set_parent(frame).pick_folder()
             {
                 match Profile::from_folder(&path) {
@@ -312,57 +312,57 @@ impl App {
         }
         let open = self.profiles.iter().any(|p| p.loaded && Some(&p.path) == self.restore.merge_into.as_ref());
         if open {
-            muted(ui, "Ferme tes programmes avant de commencer : un fichier ouvert ne peut pas être remplacé.");
+            muted(ui, tr!("Ferme tes programmes avant de commencer : un fichier ouvert ne peut pas être remplacé.", "Close your programs before you start: an open file can't be replaced."));
         }
     }
 
     fn account_form(&mut self, ui: &mut Ui) {
         if !self.admin {
-            notice(ui, "Créer un profil Windows demande les droits administrateur.");
-            if ui.button("Relancer en administrateur").clicked() {
+            notice(ui, tr!("Créer un profil Windows demande les droits administrateur.", "Creating a Windows profile requires administrator rights."));
+            if ui.button(tr!("Relancer en administrateur", "Restart as administrator")).clicked() {
                 self.elevate(ui.ctx());
             }
             return;
         }
         let s = &mut self.restore;
-        section(ui, "Compte de destination");
-        field(ui, "Nom d'utilisateur", &mut s.account.user, false);
-        let r = field(ui, "Domaine", &mut s.account.domain, false);
-        r.on_hover_text("Vide pour un compte de cet ordinateur");
+        section(ui, tr!("Compte de destination", "Destination account"));
+        field(ui, tr!("Nom d'utilisateur", "User name"), &mut s.account.user, false);
+        let r = field(ui, tr!("Domaine", "Domain"), &mut s.account.domain, false);
+        r.on_hover_text(tr!("Vide pour un compte de cet ordinateur", "Leave empty for an account on this computer"));
         let local = win::is_local(&s.account.domain);
         if local && valid_user(&s.account.user).is_ok() {
             if s.exists() {
-                muted(ui, "Ce compte existe sur cet ordinateur. Son profil sera remplacé par celui de l'archive ; l'ancien dossier reste sur le disque.");
+                muted(ui, tr!("Ce compte existe sur cet ordinateur. Son profil sera remplacé par celui de l'archive ; l'ancien dossier reste sur le disque.", "This account exists on this computer. Its profile will be replaced by the one in the archive; the old folder stays on the drive."));
             } else {
                 ui.add_space(4.0);
-                section(ui, "Nouveau compte sur cet ordinateur");
-                field(ui, "Nom complet", &mut s.new.full_name, false);
+                section(ui, tr!("Nouveau compte sur cet ordinateur", "New account on this computer"));
+                field(ui, tr!("Nom complet", "Full name"), &mut s.new.full_name, false);
                 field(ui, "Description", &mut s.new.description, false);
-                field(ui, "Mot de passe", &mut s.new.password, true);
-                field(ui, "Encore une fois", &mut s.confirm, true);
+                field(ui, tr!("Mot de passe", "Password"), &mut s.new.password, true);
+                field(ui, tr!("Encore une fois", "Confirm password"), &mut s.confirm, true);
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut s.new.admin, false, "Utilisateur standard");
-                    ui.radio_value(&mut s.new.admin, true, "Administrateur");
+                    ui.radio_value(&mut s.new.admin, false, tr!("Utilisateur standard", "Standard user"));
+                    ui.radio_value(&mut s.new.admin, true, tr!("Administrateur", "Administrator"));
                 });
                 // Windows refuse d'exiger un changement de mot de passe et de l'interdire à la fois.
                 let free = !s.new.cannot_change && !s.new.never_expires;
-                ui.add_enabled(free, Checkbox::new(&mut s.new.must_change, "Doit changer de mot de passe à la première ouverture"));
-                ui.add_enabled(!s.new.must_change, Checkbox::new(&mut s.new.cannot_change, "Ne peut pas changer de mot de passe"));
-                ui.add_enabled(!s.new.must_change, Checkbox::new(&mut s.new.never_expires, "Le mot de passe n'expire jamais"));
-                ui.checkbox(&mut s.new.disabled, "Compte désactivé");
+                ui.add_enabled(free, Checkbox::new(&mut s.new.must_change, tr!("Doit changer de mot de passe à la première ouverture", "Must change password at first sign-in")));
+                ui.add_enabled(!s.new.must_change, Checkbox::new(&mut s.new.cannot_change, tr!("Ne peut pas changer de mot de passe", "Can't change password")));
+                ui.add_enabled(!s.new.must_change, Checkbox::new(&mut s.new.never_expires, tr!("Le mot de passe n'expire jamais", "Password never expires")));
+                ui.checkbox(&mut s.new.disabled, tr!("Compte désactivé", "Account disabled"));
             }
         }
         if !local {
-            ui.checkbox(&mut s.join, "Ajouter d'abord cet ordinateur au domaine");
+            ui.checkbox(&mut s.join, tr!("Ajouter d'abord cet ordinateur au domaine", "Join this computer to the domain first"));
             if s.join {
-                field(ui, "Compte autorisé", &mut s.join_user, false);
-                field(ui, "Son mot de passe", &mut s.join_password, true);
+                field(ui, tr!("Compte autorisé", "Authorized account"), &mut s.join_user, false);
+                field(ui, tr!("Son mot de passe", "Its password"), &mut s.join_password, true);
             }
         }
-        ui.checkbox(&mut s.account.default_logon, "Proposer ce compte à l'ouverture de session");
-        ui.checkbox(&mut s.rename, "Renommer cet ordinateur");
+        ui.checkbox(&mut s.account.default_logon, tr!("Proposer ce compte à l'ouverture de session", "Suggest this account at sign-in"));
+        ui.checkbox(&mut s.rename, tr!("Renommer cet ordinateur", "Rename this computer"));
         if s.rename {
-            field(ui, "Nouveau nom", &mut s.computer, false);
+            field(ui, tr!("Nouveau nom", "New name"), &mut s.computer, false);
         }
     }
 
@@ -370,19 +370,19 @@ impl App {
         if self.restore.pending.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Comparaison avec le disque…");
+                ui.label(tr!("Comparaison avec le disque…", "Comparing with the drive…"));
             });
         }
         match &self.restore.plan {
             Some(Err(e)) => notice(ui, e),
             Some(Ok(p)) => card(ui, |ui| {
-                section(ui, "Simulation : rien n'a été écrit");
+                section(ui, tr!("Simulation : rien n'a été écrit", "Preview: nothing has been written"));
                 ui.columns(4, |c| {
                     for (ui, (name, value)) in c.iter_mut().zip([
-                        ("Nouveaux", format::number(p.plan.new)),
-                        ("Remplacés", format::number(p.plan.replaced)),
-                        ("Gardés tels quels", format::number(p.plan.kept)),
-                        ("À écrire", format::size(p.plan.bytes)),
+                        (tr!("Nouveaux", "New"), format::number(p.plan.new)),
+                        (tr!("Remplacés", "Replaced"), format::number(p.plan.replaced)),
+                        (tr!("Gardés tels quels", "Left as they are"), format::number(p.plan.kept)),
+                        (tr!("À écrire", "To write"), format::size(p.plan.bytes)),
                     ]) {
                         muted(ui, name);
                         ui.label(strong(value).size(18.0));
@@ -390,7 +390,7 @@ impl App {
                 });
                 if !p.replaced.is_empty() {
                     ui.add_space(4.0);
-                    muted(ui, "Fichiers qui seraient remplacés :");
+                    muted(ui, tr!("Fichiers qui seraient remplacés :", "Files that would be replaced:"));
                     let rows = ScrollArea::vertical().id_salt("remplaces").max_height(140.0).auto_shrink([false, true]);
                     rows.show_rows(ui, 16.0, p.replaced.len(), |ui, range| {
                         for path in &p.replaced[range] {
@@ -404,7 +404,7 @@ impl App {
     }
 
     fn restore_job(&mut self) -> Result<Restore, String> {
-        let archive = self.opened.archive.clone().ok_or("Aucune archive ouverte.")?;
+        let archive = self.opened.archive.clone().ok_or(tr!("Aucune archive ouverte.", "No archive is open."))?;
         let mode = self.restore.mode()?;
         Ok(Restore { archive, mode, overwrite: self.settings.overwrite, extras_aside: self.settings.no_restore, chosen: None })
     }
@@ -412,7 +412,7 @@ impl App {
     fn restore_footer(&mut self, ui: &mut Ui) {
         let allowed = self.admin || self.restore.kind != Kind::New;
         footer(ui, |ui| {
-            let simulate = ui.add_enabled(allowed && self.restore.pending.is_none(), Button::new("Simuler")).on_hover_text("Montre ce qui changerait, sans rien écrire");
+            let simulate = ui.add_enabled(allowed && self.restore.pending.is_none(), Button::new(tr!("Simuler", "Preview"))).on_hover_text(tr!("Montre ce qui changerait, sans rien écrire", "Shows what would change, without writing anything"));
             if simulate.clicked() {
                 match self.restore_job() {
                     Ok(r) => {
@@ -428,9 +428,9 @@ impl App {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let name = match self.restore.kind {
-                    Kind::New => "Créer le profil",
-                    Kind::Merge => "Compléter le profil",
-                    Kind::Extract => "Extraire",
+                    Kind::New => tr!("Créer le profil", "Create profile"),
+                    Kind::Merge => tr!("Compléter le profil", "Add to profile"),
+                    Kind::Extract => tr!("Extraire", "Extract"),
                 };
                 if primary(ui, allowed, name).clicked() {
                     match self.restore_job() {
@@ -445,13 +445,13 @@ impl App {
 
     pub fn start_restore(&mut self, r: Restore) {
         let target = match &r.mode {
-            Mode::NewProfile(a) => format!("le compte {}", a.user),
+            Mode::NewProfile(a) => trf!("le compte {}", "account {}", a.user),
             Mode::Merge(p) | Mode::Extract(p) => p.display().to_string(),
         };
         let name = r.archive.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         self.restore.plan = None;
         self.restore.checked = None;
-        let action = if matches!(r.mode, Mode::Extract(_)) { "Extraction" } else { "Restauration" };
-        self.begin(action, format!("{name} vers {target}"), move |job| r.run(job));
+        let action = if matches!(r.mode, Mode::Extract(_)) { "Extraction" } else { tr!("Restauration", "Restore") };
+        self.begin(action, trf!("{name} vers {target}", "{name} to {target}"), move |job| r.run(job));
     }
 }

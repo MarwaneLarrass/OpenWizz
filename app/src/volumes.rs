@@ -171,7 +171,7 @@ impl VolumeReader {
             files.push((file, len));
         }
         if files.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "fichier introuvable"));
+            return Err(io::Error::new(io::ErrorKind::NotFound, tr!("fichier introuvable", "file not found")));
         }
         let len = files.iter().map(|f| f.1).sum();
         Ok(Self { files: Arc::new(files), len, pos: 0, buffer: vec![], buffer_at: 0 })
