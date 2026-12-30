@@ -4,9 +4,10 @@ use crate::archive::{self, Action, Archive, Manifest, PackOptions, Place, Plan, 
 use crate::format;
 use crate::job::{Job, Report};
 use crate::scan::{self, Profile};
-use crate::settings::{Compression, Settings};
+use crate::settings::{Compression, Settings, parse_include};
 use crate::volumes::VOLUME_SIZE;
-use crate::win::{self, HiveChange, NewAccount, Shadow};
+use crate::win::{self, HiveChange, NewAccount, SavedHives, Shadow};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 type Res<T> = Result<T, String>;
@@ -29,17 +30,32 @@ pub struct Backup {
 pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
     let source = &b.profile.path;
     job.step("Préparation", 0);
-    let mut shadow = None;
+    let folders: Vec<PathBuf> = std::iter::once(source.clone()).chain(b.settings.include.iter().map(|i| parse_include(i).0)).collect();
+    let mut shadows = vec![];
+    let mut hives = SavedHives::default();
     if win::is_admin() {
         win::enable_privileges();
-        match Shadow::create(source) {
-            Ok(s) => shadow = Some(s),
-            Err(e) => job.warn(format!("Copie figée du disque impossible, les fichiers ouverts peuvent manquer ({e})")),
+        // Les dossiers en plus peuvent être sur d'autres disques que le profil.
+        for drive in folders.iter().filter_map(|f| win::drive_of(f)).collect::<BTreeSet<_>>() {
+            match Shadow::create(&drive) {
+                Ok(s) => shadows.push(s),
+                Err(e) => job.warn(format!("Copie figée du disque {drive} impossible, les fichiers ouverts peuvent manquer ({e})")),
+            }
+        }
+        if let Some(sid) = b.profile.sid.as_deref().filter(|s| win::is_loaded(s) && !shadows.iter().any(|s| s.map(source).is_some())) {
+            match SavedHives::save(sid) {
+                Ok(h) => hives = h,
+                Err(e) => job.warn(e),
+            }
         }
     } else {
         job.info("Sans droits administrateur : les fichiers ouverts par d'autres programmes peuvent manquer.");
     }
-    let map = |p: &Path| shadow.as_ref().map_or(p.to_path_buf(), |s| s.map(p));
+    let map = |p: &Path| shadows.iter().find_map(|s| s.map(p)).unwrap_or_else(|| p.to_path_buf());
+    let one_at_a_time = folders.iter().any(|f| win::spins(f));
+    if one_at_a_time {
+        job.info("Disque dur : les fichiers sont lus l'un après l'autre.");
+    }
 
     job.step("Recherche des fichiers", 0);
     let inv = scan::inventory(source, &b.settings, &b.excluded, &map, job)?;
@@ -87,9 +103,11 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
         password: b.password.clone(),
         compression: b.settings.compression,
         volume: split.then_some(VOLUME_SIZE),
+        one_at_a_time,
+        hives,
     };
     let packed = archive::pack(&inv, manifest, wallpaper.as_deref(), &options, job)?;
-    drop(shadow);
+    drop(shadows);
 
     // Vérifiée avant de prendre sa place : une archive ratée n'efface jamais la précédente.
     let result = Archive::open(&packed.writer.part_base(), b.password.as_deref()).map_err(|_| "L'archive écrite ne se relit pas.")?;
@@ -515,7 +533,11 @@ mod tests {
         let dest = t.0.join("v.trans.zip");
         let b = Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: None };
         if win::is_admin() {
-            return; // le cliché du disque lirait ces fichiers
+            // Le cliché du disque lit ces fichiers malgré leur verrou.
+            assert_eq!(backup(&b, &Job::new()).unwrap().warnings, 0);
+            let archive = open(&dest, None);
+            assert!(archive.manifest.skipped.is_empty() && archive.verify(&Job::new()).unwrap().is_empty());
+            return;
         }
         let job = std::sync::Arc::new(Job::new());
         let other = job.clone();
@@ -531,6 +553,31 @@ mod tests {
         let archive = open(&dest, None);
         assert_eq!(archive.manifest.skipped.len(), 2);
         assert!(archive.verify(&Job::new()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn hard_drive_mode_copies_the_same_files() {
+        let t = Temp::new("disque-dur");
+        let profile = fake_profile(&t);
+        // Un fichier de chaque sorte : lu par lot, seul, puis en continu.
+        t.put(r"Léa\Documents\moyen.bin", &vec![7; 9 << 20]);
+        t.put(r"Léa\Documents\enorme.bin", &vec![8; 65 << 20]);
+        let hive = t.put("copie.hive", b"registre copie");
+        let job = Job::new();
+        let inv = scan::inventory(&profile.path, &Settings::default(), &[], &|p: &Path| p.to_path_buf(), &job).unwrap();
+        let dest = t.0.join("d.trans.zip");
+        let hives = SavedHives(vec![("ntuser.dat", hive.clone())]);
+        let options = PackOptions { dest: dest.clone(), password: None, compression: Compression::Fast, volume: None, one_at_a_time: true, hives };
+        let packed = archive::pack(&inv, Manifest::default(), None, &options, &job).unwrap();
+        packed.writer.commit().unwrap();
+        drop(options);
+        assert!(!hive.exists(), "la copie du registre est effacée");
+        let out = t.0.join("sortie");
+        restore(open(&dest, None), Mode::Extract(out.clone()), false, false);
+        assert_eq!(fs::read(out.join("NTUSER.DAT")).unwrap(), b"registre copie");
+        for e in inv.entries.iter().filter(|e| !e.dir && !e.rel.eq_ignore_ascii_case("NTUSER.DAT")) {
+            assert!(fs::read(profile.path.join(&*e.rel)).unwrap() == fs::read(out.join(&*e.rel)).unwrap(), "{}", e.rel);
+        }
     }
 
     #[test]
@@ -650,7 +697,7 @@ mod tests {
         let p = fake_profile(&t);
         let job = Job::new();
         let inv = scan::inventory(&p.path, &Settings::default(), &[], &|p: &Path| p.to_path_buf(), &job).unwrap();
-        let options = PackOptions { dest: t.0.join("m.trans.zip"), password: None, compression: Compression::None, volume: Some(3_000_000) };
+        let options = PackOptions { dest: t.0.join("m.trans.zip"), password: None, compression: Compression::None, volume: Some(3_000_000), one_at_a_time: false, hives: SavedHives::default() };
         let packed = archive::pack(&inv, Manifest::default(), None, &options, &job).unwrap();
         assert!(open(&packed.writer.part_base(), None).verify(&Job::new()).unwrap().is_empty());
         let files = packed.writer.commit().unwrap();
@@ -730,7 +777,7 @@ mod tests {
         let image = t.put("fond.jpg", b"fond");
         let job = Job::new();
         let inv = scan::inventory(&t.0.join("P"), &Settings::default(), &[], &|p: &Path| p.to_path_buf(), &job).unwrap();
-        let options = PackOptions { dest: t.0.join("w.trans.zip"), password: None, compression: Compression::None, volume: None };
+        let options = PackOptions { dest: t.0.join("w.trans.zip"), password: None, compression: Compression::None, volume: None, one_at_a_time: false, hives: SavedHives::default() };
         let files = archive::pack(&inv, Manifest::default(), Some(&image), &options, &job).unwrap().writer.commit().unwrap();
         let out = t.0.join("s");
         restore(open(&files[0], None), Mode::Extract(out.clone()), false, false);

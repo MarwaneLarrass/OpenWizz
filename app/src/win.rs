@@ -1,6 +1,8 @@
 //! Tout ce qui parle directement à Windows : comptes, droits, registre des profils, cliché du disque.
 
 use std::ffi::c_void;
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -9,7 +11,9 @@ use windows::Win32::NetworkManagement::NetManagement::*;
 use windows::Win32::Security::Authorization::*;
 use windows::Win32::Security::*;
 use windows::Win32::Storage::FileSystem::*;
-use windows::Win32::System::Registry::{RegGetKeySecurity, RegLoadKeyW, RegSetKeySecurity, RegUnLoadKeyW};
+use windows::Win32::System::IO::DeviceIoControl;
+use windows::Win32::System::Ioctl::*;
+use windows::Win32::System::Registry::{REG_LATEST_FORMAT, RegGetKeySecurity, RegLoadKeyW, RegSaveKeyExW, RegSetKeySecurity, RegUnLoadKeyW};
 use windows::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
 use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
 use windows::Win32::System::SystemInformation::*;
@@ -383,6 +387,37 @@ pub fn is_fat32(path: &Path) -> bool {
     volume_of(path).is_some_and(|v| v.1.starts_with("FAT"))
 }
 
+/// Vrai pour un disque dur, dont le bras se déplace : y lire plusieurs fichiers à la fois ralentit tout.
+/// Un disque local qui ne répond pas (certains boîtiers USB) est traité comme un disque dur ; un partage réseau, non.
+pub fn spins(path: &Path) -> bool {
+    let (mut root, mut volume) = ([0u16; 261], [0u16; 261]);
+    let found = unsafe {
+        GetVolumePathNameW(&HSTRING::from(path.as_os_str()), &mut root).is_ok()
+            && GetVolumeNameForVolumeMountPointW(PCWSTR(root.as_ptr()), &mut volume).is_ok()
+    };
+    if !found {
+        return false;
+    }
+    // Aucun droit demandé sur le volume : la question marche sans être administrateur.
+    let device = std::fs::File::options().access_mode(0).open(text_of(&volume).trim_end_matches('\\'));
+    let Ok(device) = device else { return true };
+    let query = STORAGE_PROPERTY_QUERY { PropertyId: StorageDeviceSeekPenaltyProperty, QueryType: PropertyStandardQuery, ..Default::default() };
+    let mut answer = DEVICE_SEEK_PENALTY_DESCRIPTOR::default();
+    let asked = unsafe {
+        DeviceIoControl(
+            HANDLE(device.as_raw_handle()),
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            Some((&raw const query).cast()),
+            size_of_val(&query) as u32,
+            Some((&raw mut answer).cast()),
+            size_of_val(&answer) as u32,
+            None,
+            None,
+        )
+    };
+    asked.is_err() || answer.IncursSeekPenalty != 0
+}
+
 /// Les disques réseau sont laissés de côté : un partage absent ferait attendre longtemps.
 pub fn drives() -> Vec<Drive> {
     const REMOVABLE: u32 = 2;
@@ -670,7 +705,41 @@ pub fn restart() {
     let _ = Command::new("shutdown").args(["/r", "/t", "5"]).creation_flags(NO_WINDOW).spawn();
 }
 
+// ---------------------------------------------------------------- profil ouvert
+
+/// Copies du registre d'un profil ouvert, demandées à Windows quand le cliché du disque est impossible.
+/// Chaque chemin relatif au profil va avec sa copie provisoire, effacée à la fin.
+#[derive(Default)]
+pub struct SavedHives(pub Vec<(&'static str, PathBuf)>);
+
+impl SavedHives {
+    /// Demande les droits administrateur.
+    pub fn save(sid: &str) -> Res<Self> {
+        let mut saved = Self::default();
+        for (key, rel) in [(sid.to_string(), "NTUSER.DAT"), (format!("{sid}_Classes"), r"AppData\Local\Microsoft\Windows\UsrClass.dat")] {
+            let key = hku().open_subkey(&key).map_err(|e| format!("Registre du profil : {e}"))?;
+            let copy = std::env::temp_dir().join(format!("openwizz-{}-{}.hive", std::process::id(), saved.0.len()));
+            let _ = std::fs::remove_file(&copy); // Windows refuse d'écrire sur un fichier existant
+            saved.0.push((rel, copy.clone()));
+            check(unsafe { RegSaveKeyExW(raw(&key), &HSTRING::from(copy.as_os_str()), None, REG_LATEST_FORMAT) }, "Copie du registre du profil")?;
+        }
+        Ok(saved)
+    }
+}
+
+impl Drop for SavedHives {
+    fn drop(&mut self) {
+        self.0.iter().for_each(|(_, copy)| _ = std::fs::remove_file(copy));
+    }
+}
+
 // ---------------------------------------------------------------- cliché instantané du disque
+
+/// Lettre du disque, comme `C:` ; rien pour un partage réseau.
+pub fn drive_of(path: &Path) -> Option<String> {
+    let text = path.to_string_lossy();
+    text.get(..2).filter(|d| d.ends_with(':') && d.as_bytes()[0].is_ascii_alphabetic()).map(str::to_uppercase)
+}
 
 /// Cliché VSS : une copie figée du disque, où les fichiers ouverts restent lisibles. Supprimé à la fin.
 pub struct Shadow {
@@ -693,10 +762,8 @@ fn powershell(script: &str) -> Res<String> {
 }
 
 impl Shadow {
-    pub fn create(path: &Path) -> Res<Self> {
-        let text = path.to_string_lossy();
-        let drive = text.get(..2).filter(|d| d.ends_with(':') && d.as_bytes()[0].is_ascii_alphabetic());
-        let drive = drive.ok_or("ce dossier n'est pas sur un disque local")?.to_string();
+    /// `drive` vient de `drive_of`.
+    pub fn create(drive: &str) -> Res<Self> {
         let out = powershell(&format!(
             "$ErrorActionPreference='Stop';\
              $r=Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{{Volume='{drive}\\';Context='ClientAccessible'}};\
@@ -704,16 +771,12 @@ impl Shadow {
              $s=Get-CimInstance Win32_ShadowCopy -Filter \"ID='$($r.ShadowID)'\";\"$($s.ID)|$($s.DeviceObject)\""
         ))?;
         let (id, device) = out.split_once('|').ok_or("réponse inattendue de Windows")?;
-        Ok(Self { id: id.into(), device: device.into(), drive })
+        Ok(Self { id: id.into(), device: device.into(), drive: drive.into() })
     }
 
-    /// Chemin du même fichier dans le cliché ; inchangé s'il est sur un autre disque.
-    pub fn map(&self, path: &Path) -> PathBuf {
-        let text = path.to_string_lossy();
-        match text.get(..2) {
-            Some(d) if d.eq_ignore_ascii_case(&self.drive) => PathBuf::from(format!("{}{}", self.device, &text[2..])),
-            _ => path.to_path_buf(),
-        }
+    /// Chemin du même fichier dans le cliché ; rien s'il est sur un autre disque.
+    pub fn map(&self, path: &Path) -> Option<PathBuf> {
+        (drive_of(path)? == self.drive).then(|| format!("{}{}", self.device, &path.to_string_lossy()[2..]).into())
     }
 }
 
@@ -765,6 +828,18 @@ mod tests {
         for ext in ["dat", "dat.LOG1", "dat.LOG2"] {
             let _ = std::fs::remove_file(file.with_extension(ext));
         }
+    }
+
+    #[test]
+    fn open_registry_is_saved() {
+        // Windows réserve cette copie aux administrateurs.
+        let Some(open) = known_profiles().into_iter().find(|p| p.loaded && p.sid.len() > 20 && is_admin()) else { return };
+        enable_privileges();
+        let saved = SavedHives::save(&open.sid).unwrap();
+        let copies: Vec<PathBuf> = saved.0.iter().map(|s| s.1.clone()).collect();
+        assert!(copies.len() == 2 && copies.iter().all(|c| std::fs::read(c).unwrap().starts_with(b"regf")));
+        drop(saved);
+        assert!(!copies.iter().any(|c| c.exists()));
     }
 
     #[test]

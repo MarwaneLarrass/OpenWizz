@@ -82,3 +82,7 @@ Renommage par `SetComputerNameEx`, jonction au domaine facultative, redémarrage
 - Dossiers en plus venus de Windows, de Program Files ou de ProgramData : toujours rangés dans `Transferred Documents`.
 - Fond d'écran restauré dans `Pictures\Fond d'écran`, sans jamais remplacer une image.
 - L'archive est vérifiée avant de remplacer la précédente.
+- Disque dur reconnu par sa réponse à `IOCTL_STORAGE_QUERY_PROPERTY` : un seul lot lu à la fois, gros fichiers en dernier,
+  un fil pour vérifier et deux pour restaurer. Un disque local qui ne répond pas est traité de la même façon.
+- Profil ouvert, en administrateur : un cliché par disque concerné. Sans cliché, le registre est copié par `RegSaveKeyEx`.
+- Fichier illisible : un second essai à la fin, avant de l'ignorer ou de poser une question.

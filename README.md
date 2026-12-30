@@ -33,9 +33,15 @@ Open **Restaurer**, choose a `.trans.zip` archive (or its first part, `.001`), t
 
 OpenWizz can also open archives made with Transwiz.
 
-## Administrator rights
+## Backing up a profile that is in use
 
-You can back up your own files without them, but files in use and the profile's Windows settings may then be missing. An archive without those settings can't be used to create a full profile. To include them, click **Mode administrateur** in the app before you start.
+Run OpenWizz as administrator (**Mode administrateur** in the app). It then copies from a snapshot of the drive, so open files and the profile's Windows settings can be read while you keep working.
+
+Without administrator rights, files locked by other programs and those Windows settings may be missing. An archive without the settings can't be used to create a full profile.
+
+## Hard drives and SSDs
+
+OpenWizz detects the type of drive. On an SSD it reads many files at once. On a hard drive it reads one group of files at a time, to avoid slowing the drive down.
 
 ## Build from source
 

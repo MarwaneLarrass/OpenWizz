@@ -242,9 +242,18 @@ fn read_folder(root: &Root, index: u16, rel: &str, in_cache: bool, filter: &Filt
             return subdirs;
         }
     };
-    for item in items.flatten() {
+    for item in items {
         // `DirEntry::metadata` réutilise les données de la liste : aucun accès disque de plus.
-        let Ok(meta) = item.metadata() else { continue };
+        let (item, meta) = match item.and_then(|i| i.metadata().map(|m| (i, m))) {
+            Ok(both) => both,
+            // Un disque abîmé rend la même erreur sans fin : la lecture de ce dossier s'arrête là.
+            Err(e) => {
+                if !in_cache {
+                    out.unreadable.push(format!("Dossier lu en partie seulement : {} ({e})", if rel.is_empty() { &root.prefix } else { rel }));
+                }
+                break;
+            }
+        };
         let attributes = meta.file_attributes();
         if attributes & REPARSE_POINT != 0 && (meta.is_symlink() || !win::is_cloud(&item.path())) {
             continue;

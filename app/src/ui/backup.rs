@@ -102,6 +102,7 @@ impl App {
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                        self.open_profile(ui);
                         self.folders(ui);
                         self.backup_options(ui);
                         self.biggest_files(ui);
@@ -136,6 +137,16 @@ impl App {
             && let Some(path) = rfd::FileDialog::new().set_parent(frame).pick_folder()
         {
             self.add_profile(&path);
+        }
+    }
+
+    /// Proposé avant tout réglage : la fenêtre relancée repart des choix par défaut.
+    fn open_profile(&mut self, ui: &mut Ui) {
+        if !self.admin && self.profiles.iter().any(|p| p.loaded && Some(&p.path) == self.backup.chosen.as_ref()) {
+            notice(ui, "Ce profil est ouvert en ce moment. Pour copier aussi ses réglages Windows et les fichiers utilisés par d'autres programmes, relance en administrateur.");
+            if ui.button("Relancer en administrateur").clicked() {
+                self.elevate(ui.ctx());
+            }
         }
     }
 

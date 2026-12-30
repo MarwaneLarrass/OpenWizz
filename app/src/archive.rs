@@ -5,11 +5,12 @@ use crate::job::{Answer, Job};
 use crate::scan::{Entry, Inventory, already_compressed, extension};
 use crate::settings::{Compression, xml_value};
 use crate::volumes::{VolumeReader, VolumeWriter};
+use crate::win::{self, SavedHives};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
-use std::io::{BufWriter, Cursor, Read, Seek, Write};
-use std::os::windows::fs::{FileExt, OpenOptionsExt};
+use std::io::{BufWriter, Cursor, Read, Seek, SeekFrom, Write};
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{TryRecvError, channel};
@@ -114,6 +115,10 @@ pub struct PackOptions {
     pub compression: Compression,
     /// Taille d'un morceau, ou un seul fichier.
     pub volume: Option<u64>,
+    /// Disque dur : un seul lot est lu à la fois, la compression reste partagée entre les cœurs.
+    pub one_at_a_time: bool,
+    /// Fichiers du profil à lire ailleurs, car Windows les garde verrouillés.
+    pub hives: SavedHives,
 }
 
 /// `C:\Data` devient `__dossiers__/C/Data/`, pour retrouver l'emplacement d'origine au retour.
@@ -134,7 +139,8 @@ struct Packer<'a> {
 
 impl Packer<'_> {
     fn path(&self, e: &Entry) -> PathBuf {
-        self.inv.roots[e.root as usize].path.join(&*e.rel)
+        let saved = self.opts.hives.0.iter().find(|h| e.root == 0 && h.0.eq_ignore_ascii_case(&e.rel));
+        saved.map_or_else(|| self.inv.roots[e.root as usize].path.join(&*e.rel), |h| h.1.clone())
     }
 
     fn name(&self, e: &Entry) -> String {
@@ -149,20 +155,27 @@ impl Packer<'_> {
         file_options(level, self.opts.password.as_deref()).last_modified_time(to_dos(e.modified, self.offset)).large_file(large)
     }
 
-    /// Ajoute un petit fichier lu d'un coup : en cas d'erreur, rien n'est écrit dans l'archive.
-    fn add_small<W: Write + Seek>(&self, zip: &mut ZipWriter<W>, e: &Entry) -> std::io::Result<()> {
+    fn read(&self, e: &Entry) -> std::io::Result<Vec<u8>> {
         let mut data = Vec::with_capacity(e.size as usize);
         open_shared(&self.path(e))?.read_to_end(&mut data)?;
-        zip.start_file(self.name(e), self.options(e, self.level(e), data.len() as u64 > u32::MAX as u64))?;
-        zip.write_all(&data)
+        Ok(data)
     }
 
-    fn add_big<W: Write + Seek>(&self, zip: &mut ZipWriter<W>, e: &Entry, job: &Job) -> std::io::Result<()> {
-        let mut file = open_shared(&self.path(e))?;
-        let level = self.level(e).filter(|_| shrinks(&file, e.size));
+    /// Ajoute un fichier. Un petit est lu d'un coup : en cas d'erreur, rien n'est écrit dans l'archive.
+    fn add<W: Write + Seek>(&self, zip: &mut ZipWriter<W>, e: &Entry, job: &Job) -> std::io::Result<()> {
+        if e.size > SMALL { self.add_big(zip, e, &mut open_shared(&self.path(e))?, job) } else { self.add_small(zip, e, &self.read(e)?) }
+    }
+
+    fn add_small<W: Write + Seek>(&self, zip: &mut ZipWriter<W>, e: &Entry, data: &[u8]) -> std::io::Result<()> {
+        zip.start_file(self.name(e), self.options(e, self.level(e), data.len() as u64 > u32::MAX as u64))?;
+        zip.write_all(data)
+    }
+
+    fn add_big<W: Write + Seek>(&self, zip: &mut ZipWriter<W>, e: &Entry, file: &mut (impl Read + Seek), job: &Job) -> std::io::Result<()> {
+        let level = self.level(e).filter(|_| shrinks(file, e.size));
         file.rewind()?;
         zip.start_file(self.name(e), self.options(e, level, true))?;
-        let result = copy(&mut file, zip, job);
+        let result = copy(file, zip, job);
         if result.is_err() {
             zip.abort_file()?;
         }
@@ -186,11 +199,11 @@ fn open_shared(path: &Path) -> std::io::Result<File> {
 
 /// Essaie trois extraits du fichier. Un jeu ou une base chiffrée ne rétrécit pas : le stocker tel quel
 /// donne la même taille, bien plus vite.
-fn shrinks(file: &File, size: u64) -> bool {
+fn shrinks(file: &mut (impl Read + Seek), size: u64) -> bool {
     const PART: usize = 1 << 16;
     let mut sample = vec![0; 3 * PART];
     for (i, part) in sample.chunks_exact_mut(PART).enumerate() {
-        if !file.seek_read(part, size / 4 * (i as u64 + 1)).is_ok_and(|n| n == PART) {
+        if file.seek(SeekFrom::Start(size / 4 * (i as u64 + 1))).and_then(|_| file.read_exact(part)).is_err() {
             return true;
         }
     }
@@ -323,30 +336,41 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
     let next = AtomicUsize::new(0);
     let mut failures: Vec<(&Entry, std::io::Error)> = vec![];
     let mut written = (0u64, 0u64);
-    let budget = Budget(Mutex::new((crate::win::free_memory() / 4).clamp(256 << 20, 2 << 30)), Condvar::new());
+    let budget = Budget(Mutex::new((win::free_memory() / 4).clamp(256 << 20, 2 << 30)), Condvar::new());
     let ended = AtomicBool::new(false);
+    let disk = Mutex::new(());
     std::thread::scope(|scope| -> Res<()> {
         let _end = End(&ended);
         let (tx, rx) = channel::<Res<Batch>>();
         for _ in 0..workers {
-            let (tx, next, batches, packer, budget, ended) = (tx.clone(), &next, &batches, &packer, &budget, &ended);
+            let (tx, next, batches, packer, budget, ended, disk) = (tx.clone(), &next, &batches, &packer, &budget, &ended, &disk);
             scope.spawn(move || {
                 while let Some(list) = batches.get(next.fetch_add(1, Relaxed)) {
-                    let weight = list.iter().map(|e| e.size).sum();
+                    // Lu d'avance, un lot occupe la mémoire deux fois : tel quel, puis compressé.
+                    let weight = list.iter().map(|e| e.size).sum::<u64>() * if opts.one_at_a_time { 2 } else { 1 };
                     if !budget.take(weight, || job.cancelled() || ended.load(Relaxed)) {
                         return;
                     }
                     let mut mini = ZipWriter::new(Cursor::new(Vec::new()));
                     let mut batch = Batch { zip: vec![], failures: vec![], files: 0, bytes: 0, weight };
+                    let mut ready = vec![];
+                    if opts.one_at_a_time {
+                        let _turn = disk.lock().unwrap();
+                        ready = list.iter().take_while(|_| !job.cancelled()).map(|e| packer.read(e)).collect();
+                    }
+                    let mut ready = ready.into_iter();
                     for e in list {
                         if job.cancelled() {
                             return;
                         }
-                        let added = if e.size > SMALL {
-                            packer.add_big(&mut mini, e, job)
-                        } else {
+                        if e.size <= SMALL {
                             job.done.fetch_add(e.size, Relaxed);
-                            packer.add_small(&mut mini, e)
+                        }
+                        let added = match ready.next() {
+                            Some(Ok(data)) if e.size > SMALL => packer.add_big(&mut mini, e, &mut Cursor::new(data), job),
+                            Some(Ok(data)) => packer.add_small(&mut mini, e, &data),
+                            Some(Err(error)) => Err(error),
+                            None => packer.add(&mut mini, e, job),
                         };
                         match added {
                             Ok(()) => {
@@ -374,10 +398,12 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
             let message = match rx.try_recv() {
                 Ok(m) => Some(m),
                 Err(TryRecvError::Disconnected) if big.len() == 0 => break,
+                // Les gros fichiers attendent que les autres soient lus.
+                Err(TryRecvError::Empty) if opts.one_at_a_time => rx.recv().ok(),
                 Err(_) => match big.next() {
                     Some(e) => {
                         job.current(&e.rel);
-                        match packer.add_big(&mut zip, e, job) {
+                        match packer.add(&mut zip, e, job) {
                             Ok(()) => written = (written.0 + 1, written.1 + e.size),
                             Err(error) => failures.push((e, error)),
                         }
@@ -402,23 +428,26 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
 
     for (e, mut error) in failures {
         let shown = e.rel.replace('/', "\\");
+        // Un verrou ne dure souvent qu'un instant : un second essai passe avant toute question.
+        let mut again = error.kind() != std::io::ErrorKind::NotFound;
         loop {
             // Un disque plein ne se règle pas en ignorant des fichiers.
             if error.kind() == std::io::ErrorKind::StorageFull {
                 return Err("Il n'y a plus assez de place sur le disque de destination.".into());
             }
-            if ignorable(&e.rel, &error) {
+            let retry = std::mem::take(&mut again);
+            if !retry && ignorable(&e.rel, &error) {
                 manifest.skipped.push(shown);
                 break;
             }
-            match job.ask(&shown, &error.to_string()) {
+            match if retry { Answer::Retry } else { job.ask(&shown, &error.to_string()) } {
                 Answer::Abort => return Err(crate::job::CANCELLED.into()),
-                Answer::Retry => match if e.size > SMALL { packer.add_big(&mut zip, e, job) } else { packer.add_small(&mut zip, e) } {
+                Answer::Retry => match packer.add(&mut zip, e, job) {
                     Ok(()) => {
                         written = (written.0 + 1, written.1 + e.size);
                         break;
                     }
-                    Err(again) => error = again,
+                    Err(new) => error = new,
                 },
                 Answer::Ignore | Answer::AlwaysIgnore => {
                     job.warn(format!("Fichier non copié : {shown} ({error})"));
@@ -487,6 +516,8 @@ pub struct Archive {
     /// Emplacements d'origine des dossiers en plus, sans leurs sous-dossiers.
     pub extra_folders: Vec<PathBuf>,
     password: Option<String>,
+    /// Rangée sur un disque dur.
+    spins: bool,
     zip: ZipArchive<VolumeReader>,
 }
 
@@ -595,6 +626,7 @@ impl Archive {
             extra_folders: extra_folders(&items),
             items: Arc::new(items),
             password: password.map(Into::into),
+            spins: win::spins(path),
             zip,
         })
     }
@@ -602,7 +634,7 @@ impl Archive {
     /// Lit chaque fichier en entier et contrôle sa somme. Rend les noms abîmés.
     pub fn verify(&self, job: &Job) -> Res<Vec<String>> {
         let bad = Mutex::new(vec![]);
-        self.each(&(0..self.items.len()).collect::<Vec<_>>(), job, &|zip, i| {
+        self.each(&(0..self.items.len()).collect::<Vec<_>>(), if self.spins { 1 } else { 8 }, job, &|zip, i| {
             let item = &self.items[i];
             if !item.dir && let Err(e) = self.read_into(zip, item.index, &mut std::io::sink(), job) {
                 bad.lock().unwrap().push(format!("{} ({e})", name_of(zip, item.index)));
@@ -612,9 +644,9 @@ impl Archive {
     }
 
     /// Répartit le travail sur plusieurs fils, chacun avec sa propre vue de l'archive.
-    fn each(&self, list: &[usize], job: &Job, work: &(dyn Fn(&mut ZipArchive<VolumeReader>, usize) + Sync)) -> Res<()> {
+    fn each(&self, list: &[usize], most: usize, job: &Job, work: &(dyn Fn(&mut ZipArchive<VolumeReader>, usize) + Sync)) -> Res<()> {
         let next = AtomicUsize::new(0);
-        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8);
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(most);
         std::thread::scope(|scope| {
             for _ in 0..workers {
                 scope.spawn(|| {
@@ -846,7 +878,9 @@ pub fn extract(archive: &Archive, plan: &Plan, job: &Job) -> Res<usize> {
             problem(dir, &e);
         }
     }
-    archive.each(&list, job, &|zip, i| {
+    // Deux fils sur un disque dur : l'un écrit pendant que l'antivirus examine le fichier de l'autre.
+    let spins = archive.spins || plan.steps.first().is_some_and(|s| win::spins(&s.dest));
+    archive.each(&list, if spins { 2 } else { 8 }, job, &|zip, i| {
         let step = &plan.steps[i];
         let item = &archive.items[step.item];
         if i % 64 == 0 {
@@ -861,7 +895,7 @@ pub fn extract(archive: &Archive, plan: &Plan, job: &Job) -> Res<usize> {
             file.set_modified(item.modified)?;
             drop(file);
             if step.action == Action::Replace {
-                crate::win::set_attributes(&step.dest, 0x80); // lecture seule ou caché bloquerait le remplacement
+                win::set_attributes(&step.dest, 0x80); // lecture seule ou caché bloquerait le remplacement
             }
             std::fs::rename(&temp, &step.dest)
         };
