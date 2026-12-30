@@ -80,6 +80,10 @@ Renommage par `SetComputerNameEx`, jonction au domaine facultative, redémarrage
 - Fichiers « en ligne seulement » (OneDrive) non téléchargés, mais comptés et signalés.
 - Caches et fichiers temporaires ignorés par défaut, réglable.
 - Dossiers en plus venus de Windows, de Program Files ou de ProgramData : toujours rangés dans `Transferred Documents`.
+- Lien (jonction) qui mène hors du profil à compléter : jamais suivi, ses fichiers vont dans `Transferred Documents`.
+  L'emplacement réel est revérifié sur chaque fichier ouvert, au cas où un lien serait posé pendant la copie.
+- Dossier d'un nouveau profil protégé dès sa création, avant la copie : `C:\Users` laisse tout le monde lire ce qu'on y crée.
+- DLL et programmes de Windows pris seulement dans le dossier de Windows, jamais à côté de l'application.
 - Fond d'écran restauré dans `Pictures\Fond d'écran`, sans jamais remplacer une image.
 - L'archive est vérifiée avant de remplacer la précédente.
 - Disque dur reconnu par sa réponse à `IOCTL_STORAGE_QUERY_PROPERTY` : un seul lot lu à la fois, gros fichiers en dernier,

@@ -38,9 +38,15 @@ The app starts in the language of Windows. You can switch between English and Fr
 3. Untick the folders you don't want to take.
 4. Click **Back up…** and choose where to save the archive: an external drive, a USB stick or a network folder.
 
-If you set a password, keep it safe: nobody can open the archive without it.
+> [!IMPORTANT]
+> **Without a password, the archive isn't encrypted.** Anyone who gets the file can read everything in it, which can include private documents and browser sessions. Turn on **Protect with a password** and choose a long one. File and folder names stay visible even then.
+
+Keep the password safe: nobody can open the archive without it.
 
 ### Restore a profile
+
+> [!CAUTION]
+> **Only open archives you trust.** A malicious archive can add programs that run when you sign in, and can write files outside the profile. OpenWizz keeps archives out of the Windows and program folders, but it can't tell whether their contents are safe.
 
 On the new PC, open **Restore** and choose the `.trans.zip` archive, or its first part (`.001`). Then pick an option:
 
@@ -49,6 +55,8 @@ On the new PC, open **Restore** and choose the `.trans.zip` archive, or its firs
 | **Create Windows profile** | Gives an account its files, desktop and settings back. It can create the account for you. | Required |
 | **Add to a profile** | Adds the files to a profile already in use, without changing its settings. The newer version of each file is kept, unless you choose otherwise. | Only for another account's profile |
 | **Extract to a folder** | Copies the files wherever you want. | Not needed |
+
+If a folder in the existing profile is a link that leads outside it, OpenWizz doesn't follow it: those files go into `Transferred Documents` inside the profile instead, and the log tells you.
 
 ![Restoring a profile](docs/restore.png)
 

@@ -114,7 +114,7 @@ fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> R
 }
 
 fn show_in_explorer(path: &Path) {
-    let mut command = std::process::Command::new("explorer");
+    let mut command = win::windows_program("explorer.exe");
     if path.is_dir() {
         command.arg(path);
     } else {

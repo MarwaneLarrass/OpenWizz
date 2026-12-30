@@ -15,6 +15,7 @@ use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::*;
 use windows::Win32::System::Registry::{REG_LATEST_FORMAT, RegGetKeySecurity, RegLoadKeyW, RegSaveKeyExW, RegSetKeySecurity, RegUnLoadKeyW};
 use windows::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
+use windows::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories};
 use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::Threading::*;
@@ -61,6 +62,20 @@ fn net(code: u32, what: &str) -> Res<()> {
         c => std::io::Error::from_raw_os_error(c as i32).to_string(),
     };
     Err(trf!("{what} : {text}", "{what}: {text}"))
+}
+
+// ---------------------------------------------------------------- fichiers de Windows seulement
+
+/// Les DLL chargées pendant l'exécution viennent de System32 ; `build.rs` règle celles du démarrage.
+pub fn only_windows_dlls() {
+    let _ = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
+}
+
+/// Programme de Windows, par son chemin complet : un nom seul serait d'abord cherché à côté de l'application.
+pub fn windows_program(name: &str) -> Command {
+    let mut dir = [0u16; 261];
+    let n = unsafe { GetSystemWindowsDirectoryW(Some(&mut dir)) } as usize;
+    Command::new(Path::new(&String::from_utf16_lossy(&dir[..n])).join(name))
 }
 
 // ---------------------------------------------------------------- identité
@@ -302,8 +317,14 @@ pub fn set_default_logon(domain: &str, user: &str, sid: &str) -> Res<()> {
 
 // ---------------------------------------------------------------- droits sur les fichiers
 
-/// Contrôle total pour Système, Administrateurs et l'utilisateur, qui devient propriétaire de tout.
-pub fn secure_profile_folder(path: &Path, sid: &str) -> Res<()> {
+/// Crée le dossier avec le contrôle total pour Système, Administrateurs et l'utilisateur, et rien pour les autres.
+/// À faire avant d'y copier : `C:\Users` laisse tout le monde lire les dossiers qu'on y crée.
+pub fn create_private_folder(path: &Path, sid: &str) -> Res<()> {
+    std::fs::create_dir(path).map_err(|e| trf!("Création du dossier : {e}", "Creating the folder: {e}"))?;
+    protect(path, sid).inspect_err(|_| _ = std::fs::remove_dir(path))
+}
+
+fn protect(path: &Path, sid: &str) -> Res<()> {
     let sids = [Sid::parse(SYSTEM)?, Sid::parse(sid)?, Sid::parse(ADMINS)?];
     let name = HSTRING::from(path.as_os_str());
     let entries = sids.each_ref().map(full_access);
@@ -320,13 +341,20 @@ pub fn secure_profile_folder(path: &Path, sid: &str) -> Res<()> {
             None,
         );
         LocalFree(Some(HLOCAL(acl as *mut c_void)));
-        check(set, tr!("Droits du dossier", "Folder permissions"))?;
+        check(set, tr!("Droits du dossier", "Folder permissions"))
+    }
+}
+
+/// Rend l'utilisateur propriétaire du dossier et de tout son contenu.
+pub fn give_folder(path: &Path, sid: &str) -> Res<()> {
+    let sid = Sid::parse(sid)?;
+    unsafe {
         check(
             TreeSetNamedSecurityInfoW(
-                &name,
+                &HSTRING::from(path.as_os_str()),
                 SE_FILE_OBJECT,
                 OWNER_SECURITY_INFORMATION,
-                Some(sids[1].psid()),
+                Some(sid.psid()),
                 None,
                 None,
                 None,
@@ -347,6 +375,13 @@ fn full_access(sid: &Sid) -> EXPLICIT_ACCESS_W {
         grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
         Trustee: TRUSTEE_W { TrusteeForm: TRUSTEE_IS_SID, ptstrName: PWSTR(sid.0.as_ptr() as *mut u16), ..Default::default() },
     }
+}
+
+/// Emplacement réel d'un fichier ouvert, une fois tous les liens suivis.
+pub fn real_path_of(file: &std::fs::File) -> Option<PathBuf> {
+    let mut path = vec![0u16; 1 << 15];
+    let n = unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), &mut path, FILE_NAME_NORMALIZED) } as usize;
+    (1..path.len()).contains(&n).then(|| String::from_utf16_lossy(&path[..n]).into())
 }
 
 pub fn set_attributes(path: &Path, attributes: u32) {
@@ -710,7 +745,7 @@ pub fn join_domain(domain: &str, user: &str, password: &str) -> Res<()> {
 }
 
 pub fn restart() {
-    let _ = Command::new("shutdown").args(["/r", "/t", "5"]).creation_flags(NO_WINDOW).spawn();
+    let _ = windows_program(r"System32\shutdown.exe").args(["/r", "/t", "5"]).creation_flags(NO_WINDOW).spawn();
 }
 
 // ---------------------------------------------------------------- profil ouvert
@@ -757,7 +792,7 @@ pub struct Shadow {
 }
 
 fn powershell(script: &str) -> Res<String> {
-    let out = Command::new("powershell")
+    let out = windows_program(r"System32\WindowsPowerShell\v1.0\powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .creation_flags(NO_WINDOW)
         .output()
@@ -848,6 +883,59 @@ mod tests {
         assert!(copies.len() == 2 && copies.iter().all(|c| std::fs::read(c).unwrap().starts_with(b"regf")));
         drop(saved);
         assert!(!copies.iter().any(|c| c.exists()));
+    }
+
+    /// Chemin de la DLL de ce nom chargée par ce programme.
+    fn loaded_from(name: &str) -> String {
+        use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, LoadLibraryW};
+        let mut path = [0u16; 1024];
+        unsafe { GetModuleFileNameW(Some(LoadLibraryW(&HSTRING::from(name)).unwrap()), &mut path) };
+        text_of(&path).to_lowercase()
+    }
+
+    #[test]
+    fn files_next_to_the_app_are_never_run() {
+        let system = windows_program("System32").get_program().to_string_lossy().to_lowercase();
+        // Une au démarrage, l'autre pendant l'exécution.
+        let dlls = ["userenv.dll", "msimg32.dll"];
+        if std::env::var_os("OW_DLL").is_some() {
+            only_windows_dlls();
+            dlls.iter().for_each(|d| assert!(loaded_from(d).starts_with(&system), "{}", loaded_from(d)));
+            return;
+        }
+        for program in ["explorer.exe", r"System32\shutdown.exe", r"System32\WindowsPowerShell\v1.0\powershell.exe"] {
+            assert!(Path::new(windows_program(program).get_program()).is_file(), "{program}");
+        }
+        // Le même essai, relancé depuis un dossier où des copies attendent à côté du programme.
+        let dir = std::env::temp_dir().join(format!("ow-dll-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(std::env::current_exe().unwrap(), dir.join("app.exe")).unwrap();
+        dlls.iter().for_each(|d| _ = std::fs::copy(Path::new(&system).join(d), dir.join(d)).unwrap());
+        let out = Command::new(dir.join("app.exe")).args(["files_next_to", "--nocapture"]).env("OW_DLL", "1").output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let text = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success() && text.contains("1 passed"), "{text}");
+    }
+
+    #[test]
+    fn a_new_profile_folder_is_private_from_the_start() {
+        let base = std::env::temp_dir().join(format!("ow-prive-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        // Comme `C:\Users` : tout le monde peut lire ce qu'on y crée.
+        assert!(windows_program(r"System32\icacls.exe").arg(&base).args(["/grant", "*S-1-1-0:(OI)(CI)RX"]).output().unwrap().status.success());
+        let me = sid_of(&std::env::var("USERDOMAIN").unwrap(), &std::env::var("USERNAME").unwrap()).unwrap();
+        create_private_folder(&base.join("neuf"), &me).unwrap();
+        assert!(create_private_folder(&base.join("neuf"), &me).is_err(), "un dossier déjà là n'est jamais repris");
+        std::fs::create_dir(base.join("ordinaire")).unwrap();
+        let rights = |folder: &str| {
+            let file = base.join(folder).join("a.txt");
+            std::fs::write(&file, b"x").unwrap();
+            powershell(&format!("(Get-Acl -LiteralPath '{}').Sddl", file.display())).unwrap()
+        };
+        let (open, private) = (rights("ordinaire"), rights("neuf"));
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(open.contains(";;;WD)"), "{open}");
+        assert!(!private.contains(";;;WD)") && private.matches("(A;").count() == 3, "{private}");
     }
 
     #[test]

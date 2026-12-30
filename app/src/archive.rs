@@ -7,7 +7,7 @@ use crate::settings::{Compression, xml_value};
 use crate::volumes::{VolumeReader, VolumeWriter};
 use crate::win::{self, SavedHives};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::os::windows::fs::OpenOptionsExt;
@@ -744,12 +744,15 @@ pub struct Plan {
     pub replaced: u64,
     pub kept: u64,
     pub bytes: u64,
+    /// Fichiers rangés à part, car leur dossier est un lien qui mène hors du profil.
+    pub moved: u64,
+    profile: PathBuf,
 }
 
 /// « Transferred Documents », puis « Transferred Documents (1) »…
 fn aside_folder(profile: &Path) -> PathBuf {
     let base = profile.join("Transferred Documents");
-    std::iter::once(base).chain((1..).map(|i| profile.join(format!("Transferred Documents ({i})")))).find(|p| !p.exists()).unwrap()
+    std::iter::once(base).chain((1..).map(|i| profile.join(format!("Transferred Documents ({i})")))).find(|p| p.symlink_metadata().is_err()).unwrap()
 }
 
 /// Dossier d'origine d'un élément venu d'un dossier en plus.
@@ -776,7 +779,52 @@ fn extra_folders(items: &[Item]) -> Vec<PathBuf> {
 /// Chemin réel en minuscules : un nom court (`PROGRA~1`) ou une jonction ne cache pas sa destination.
 fn real_path(path: &Path) -> PathBuf {
     let real = path.ancestors().find_map(|a| Some(a.canonicalize().ok()?.join(path.strip_prefix(a).ok()?)));
-    real.unwrap_or_else(|| path.into()).to_string_lossy().trim_start_matches(r"\\?\").to_lowercase().into()
+    plain(&real.unwrap_or_else(|| path.into()))
+}
+
+fn plain(path: &Path) -> PathBuf {
+    path.to_string_lossy().trim_start_matches(r"\\?\").to_lowercase().into()
+}
+
+/// Dossiers de Windows et des programmes, par leur chemin réel.
+fn system_roots() -> Vec<PathBuf> {
+    ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"]
+        .iter()
+        .filter_map(|name| std::env::var_os(name))
+        .map(|p| real_path(Path::new(&p)))
+        .collect()
+}
+
+/// Dossier du profil où va cet élément.
+fn profile_folder(item: &Item) -> Option<PathBuf> {
+    match &item.place {
+        Place::Profile(rel) if item.dir => Some(rel.into()),
+        Place::Profile(rel) => Path::new(rel).parent().map(Into::into),
+        Place::Wallpaper(name) => wallpaper_path(Path::new(""), name).parent().map(Into::into),
+        _ => None,
+    }
+}
+
+/// Dossiers de l'archive qui, sur le disque, passent par un lien menant hors du profil.
+/// Sans cela, une personne pourrait faire écrire un administrateur n'importe où en plaçant un lien dans son profil.
+fn linked_outside(items: &[Item], profile: &Path) -> HashSet<PathBuf> {
+    let root = real_path(profile);
+    let mut known: HashMap<PathBuf, Option<bool>> = HashMap::new();
+    let mut folders: HashSet<PathBuf> = items.iter().filter_map(profile_folder).collect();
+    folders.retain(|folder| {
+        let mut at = profile.to_path_buf();
+        for part in folder {
+            at.push(part);
+            let leaves = known.entry(at.clone()).or_insert_with(|| Some(!plain(&at.canonicalize().ok()?).starts_with(&root)));
+            match leaves {
+                Some(false) => {}
+                Some(true) => return true,
+                None => return false, // pas encore créé, donc ses sous-dossiers non plus
+            }
+        }
+        false
+    });
+    folders
 }
 
 /// Dossiers de Windows et des programmes : une archive ne doit rien pouvoir y écrire.
@@ -797,22 +845,21 @@ pub fn wallpaper_path(profile: &Path, name: &str) -> PathBuf {
 /// Décide du sort de chaque fichier sans rien écrire. C'est aussi ce que montre la simulation.
 pub fn plan(archive: &Archive, target: &Target, chosen: Option<&[bool]>) -> Plan {
     let aside = aside_folder(&target.profile);
-    let roots: Vec<PathBuf> = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"]
-        .iter()
-        .filter_map(|name| std::env::var_os(name))
-        .map(|p| real_path(Path::new(&p)))
-        .collect();
+    let roots = system_roots();
+    let linked = linked_outside(&archive.items, &target.profile);
+    let is_linked = |item: &Item| !linked.is_empty() && profile_folder(item).is_some_and(|f| linked.contains(&f));
     let mut system: HashSet<&Path> = archive.items.iter().filter_map(extra_folder).collect();
     system.retain(|dir| !target.extras_aside && is_system(dir, &roots));
     let step = |item: &Item| {
         if chosen.is_some_and(|c| !c[item.index]) {
             return None;
         }
+        let profile = if is_linked(item) { &aside } else { &target.profile };
         let dest = match &item.place {
             Place::Internal => return None,
             Place::Profile(rel) if target.merge && is_hive(rel.rsplit('\\').next().unwrap_or(rel)) => return None,
-            Place::Profile(rel) => target.profile.join(rel),
-            Place::Wallpaper(name) => wallpaper_path(&target.profile, name),
+            Place::Profile(rel) => profile.join(rel),
+            Place::Wallpaper(name) => wallpaper_path(profile, name),
             Place::Extra(origin, rel) => {
                 let taken = !item.dir && !target.overwrite && origin.exists();
                 let refused = extra_folder(item).is_some_and(|dir| system.contains(dir));
@@ -838,7 +885,7 @@ pub fn plan(archive: &Archive, target: &Target, chosen: Option<&[bool]>) -> Plan
         let threads: Vec<_> = parts.map(|part| scope.spawn(move || part.iter().filter_map(step).collect::<Vec<_>>())).collect();
         threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
-    let mut plan = Plan::default();
+    let mut plan = Plan { profile: target.profile.clone(), ..Default::default() };
     for Step { item, action, .. } in &steps {
         let item = &archive.items[*item];
         if !item.dir {
@@ -849,6 +896,7 @@ pub fn plan(archive: &Archive, target: &Target, chosen: Option<&[bool]>) -> Plan
             }
             if *action != Action::Keep {
                 plan.bytes += item.size;
+                plan.moved += is_linked(item) as u64;
             }
         }
     }
@@ -880,6 +928,7 @@ pub fn extract(archive: &Archive, plan: &Plan, job: &Job) -> Res<usize> {
     }
     // Deux fils sur un disque dur : l'un écrit pendant que l'antivirus examine le fichier de l'autre.
     let spins = archive.spins || plan.steps.first().is_some_and(|s| win::spins(&s.dest));
+    let (root, system) = (real_path(&plan.profile), system_roots());
     archive.each(&list, if spins { 2 } else { 8 }, job, &|zip, i| {
         let step = &plan.steps[i];
         let item = &archive.items[step.item];
@@ -890,7 +939,15 @@ pub fn extract(archive: &Archive, plan: &Plan, job: &Job) -> Res<usize> {
         // Le nom provisoire est court : ajouté au vrai nom, il dépasserait parfois les 255 caractères permis.
         let temp = step.dest.with_file_name(format!("~{}.owtmp", item.index));
         let mut run = || -> std::io::Result<()> {
-            let mut file = File::create(&temp)?;
+            // Toujours un fichier neuf : un lien laissé sous ce nom ferait vider un autre fichier.
+            let _ = std::fs::remove_file(&temp);
+            let mut file = File::create_new(&temp)?;
+            // Un lien a pu être posé depuis la simulation : seul le fichier ouvert dit où il est vraiment.
+            let real = win::real_path_of(&file).map(|p| plain(&p));
+            let allowed = |p: PathBuf| if step.dest.starts_with(&plan.profile) { p.starts_with(&root) } else { !system.iter().any(|s| p.starts_with(s)) };
+            if !real.is_some_and(allowed) {
+                return Err(std::io::Error::other(tr!("ce dossier est un lien qui mène ailleurs", "this folder is a link that leads elsewhere")));
+            }
             archive.read_into(zip, item.index, &mut file, job)?;
             file.set_modified(item.modified)?;
             drop(file);

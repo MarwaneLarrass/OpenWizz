@@ -291,6 +291,9 @@ impl Restore {
         {
             return Err(trf!("Place insuffisante : il faut {} et il reste {}.", "Not enough space: {} needed, {} available.", format::size(plan.bytes), format::size(free)));
         }
+        if plan.moved > 0 {
+            job.warn(trf!("{} dans « Transferred Documents » : leur dossier d'origine est un lien qui mène hors du profil.", "{} put in “Transferred Documents”: their original folder is a link that leads outside the profile.", format::count(plan.moved, tr!("fichier rangé", "file"))));
+        }
         job.step(tr!("Copie des fichiers", "Copying files"), plan.bytes);
         let failed = archive::extract(&self.archive, &plan, job)?;
         for step in plan.steps.iter().filter(|s| s.action != Action::Keep) {
@@ -346,10 +349,11 @@ impl Restore {
 
         let target = self.target()?;
         let folder = &target.profile;
+        win::create_private_folder(folder, &sid)?;
         let work = || -> Res<(Plan, usize)> {
             let done = self.write(&target, job)?;
             job.step(tr!("Adaptation du profil au compte", "Adapting the profile to the account"), 0);
-            win::secure_profile_folder(folder, &sid)?;
+            win::give_folder(folder, &sid)?;
             let wallpaper = self.archive.items.iter().find_map(|i| match &i.place {
                 Place::Wallpaper(name) => Some(archive::wallpaper_path(folder, name)),
                 _ => None,
@@ -375,7 +379,7 @@ impl Restore {
             Ok(done)
         };
         let (plan, failed) = work().inspect_err(|_| {
-            // Le dossier n'existait pas avant : un profil à moitié écrit ne doit pas rester.
+            // Ce dossier vient d'être créé ici : un profil à moitié écrit ne doit pas rester.
             let _ = std::fs::remove_dir_all(folder);
         })?;
         if account.default_logon {
@@ -707,11 +711,53 @@ mod tests {
         let p = fake_profile(&t);
         fs::create_dir(format!(r"\\?\{}\Documents\...", p.path.display())).unwrap();
         let link = p.path.join("Jonction");
-        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(p.path.join("Documents")).output().unwrap();
-        assert!(made.status.success());
+        junction(&link, &p.path.join("Documents"));
         let inv = scan::inventory(&p.path, &Settings::default(), &[], &|p: &Path| p.to_path_buf(), &Job::new()).unwrap();
         assert_eq!(inv.unreadable.len(), 1);
         assert_eq!(inv.entries.iter().filter(|e| !e.dir).count(), 1505);
+    }
+
+    fn junction(link: &Path, to: &Path) {
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(link).arg(to).output().unwrap();
+        assert!(made.status.success());
+    }
+
+    #[test]
+    fn links_never_lead_outside_the_profile() {
+        let t = Temp::new("lien");
+        t.put(r"cible\NTUSER.DAT", b"x");
+        t.put(r"cible\Images\b.txt", b"x");
+        let outside = t.0.join("dehors");
+        fs::create_dir(&outside).unwrap();
+        junction(&t.0.join(r"cible\Documents"), &outside);
+        // Comme « Ma musique » de Windows : un lien vers un autre dossier du même profil reste suivi.
+        junction(&t.0.join(r"cible\Photos"), &t.0.join(r"cible\Images"));
+        let path = t.0.join("l.zip");
+        zip_of(&path, &[("openwizz.json", br#"{"version":1,"user":"joe"}"#), ("Documents/x.dll", b"x"), ("Documents/Sous/", b""), ("documents/Sous/y.dll", b"y"), ("Photos/c.txt", b"c")]);
+        let job = Job::new();
+        let r = Restore { archive: open(&path, None), mode: Mode::Merge(t.0.join("cible")), overwrite: true, extras_aside: false, chosen: None }.run(&job).unwrap();
+        assert_eq!(r.warnings, 1, "{}", job.log_text());
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        let aside = t.0.join(r"cible\Transferred Documents\Documents");
+        assert_eq!((fs::read(aside.join("x.dll")).unwrap(), fs::read(aside.join(r"Sous\y.dll")).unwrap()), (b"x".to_vec(), b"y".to_vec()));
+        assert_eq!(fs::read(t.0.join(r"cible\Images\c.txt")).unwrap(), b"c");
+    }
+
+    #[test]
+    fn a_link_made_during_the_copy_is_refused() {
+        let t = Temp::new("lien-tardif");
+        t.put(r"cible\NTUSER.DAT", b"x");
+        let (outside, folder) = (t.0.join("dehors"), t.0.join(r"cible\Documents"));
+        fs::create_dir(&outside).unwrap();
+        fs::create_dir(&folder).unwrap();
+        let path = t.0.join("l.zip");
+        zip_of(&path, &[("openwizz.json", br#"{"version":1,"user":"joe"}"#), ("Documents/x.dll", b"x")]);
+        let r = Restore { archive: open(&path, None), mode: Mode::Merge(t.0.join("cible")), overwrite: true, extras_aside: false, chosen: None };
+        let plan = r.simulate().unwrap();
+        fs::remove_dir(&folder).unwrap();
+        junction(&folder, &outside);
+        assert_eq!(archive::extract(&r.archive, &plan, &Job::new()).unwrap(), 1);
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
     }
 
     #[test]

@@ -17,6 +17,7 @@ mod win;
 pub const APP: &str = "OpenWizz";
 
 fn main() -> eframe::Result {
+    win::only_windows_dlls();
     win::silence_empty_drives();
     let mut args = ui::Args::default();
     let mut list = std::env::args_os().skip(1);
