@@ -85,4 +85,6 @@ Renommage par `SetComputerNameEx`, jonction au domaine facultative, redémarrage
 - Disque dur reconnu par sa réponse à `IOCTL_STORAGE_QUERY_PROPERTY` : un seul lot lu à la fois, gros fichiers en dernier,
   un fil pour vérifier et deux pour restaurer. Un disque local qui ne répond pas est traité de la même façon.
 - Profil ouvert, en administrateur : un cliché par disque concerné. Sans cliché, le registre est copié par `RegSaveKeyEx`.
+- Suppression d'un profil par `DeleteProfileW` : le compte reste. Refusée si sa session est ouverte, ou si un autre compte
+  utilise le même dossier.
 - Fichier illisible : un second essai à la fin, avant de l'ignorer ou de poser une question.

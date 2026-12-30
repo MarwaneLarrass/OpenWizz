@@ -6,7 +6,7 @@ use crate::job::{Job, Report};
 use crate::scan::{self, Profile};
 use crate::settings::{Compression, Settings, parse_include};
 use crate::volumes::VOLUME_SIZE;
-use crate::win::{self, HiveChange, NewAccount, SavedHives, Shadow};
+use crate::win::{self, HiveChange, KnownProfile, NewAccount, SavedHives, Shadow};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -143,6 +143,39 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
         }
     }
     Ok(Report { title: tr!("Profil sauvegardé", "Profile backed up").into(), facts, path: files.first().cloned(), warnings: job.warnings(), restart: false })
+}
+
+// ---------------------------------------------------------------- suppression
+
+/// Dossier à effacer. Refuse tout profil dont la session est ouverte, donc celui de la personne connectée.
+fn deletable<'a>(sid: &str, known: &'a [KnownProfile]) -> Res<&'a Path> {
+    let target = known.iter().find(|k| k.sid == sid).ok_or(tr!("Windows ne connaît pas ce profil.", "Windows doesn't know this profile."))?;
+    if target.loaded {
+        return Err(tr!("Ce profil est ouvert en ce moment : il ne peut pas être supprimé.", "This profile is in use, so it can't be deleted.").into());
+    }
+    // Après un passage vers un domaine, deux comptes partagent parfois un dossier : l'effacer viderait aussi l'autre.
+    let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+    if known.iter().any(|k| k.sid != sid && lower(&k.path).starts_with(lower(&target.path))) {
+        return Err(tr!("Un autre compte utilise ce même dossier : il ne peut pas être supprimé.", "Another account uses the same folder, so it can't be deleted.").into());
+    }
+    Ok(&target.path)
+}
+
+pub fn delete_profile(sid: &str, job: &Job) -> Res<Report> {
+    if !win::is_admin() {
+        return Err(tr!("Il faut les droits administrateur pour supprimer un profil.", "Deleting a profile requires administrator rights.").into());
+    }
+    job.step(tr!("Suppression du profil", "Deleting the profile"), 0);
+    // Relu maintenant : une session a pu s'ouvrir depuis l'affichage de la liste.
+    let known = win::known_profiles();
+    let folder = deletable(sid, &known)?;
+    win::enable_privileges();
+    win::delete_profile(sid)?;
+    if folder.exists() {
+        job.warn(trf!("Il reste des fichiers dans {}", "Some files are left in {}", folder.display()));
+    }
+    let facts = vec![(tr!("Dossier", "Folder").into(), folder.display().to_string())];
+    Ok(Report { title: tr!("Profil supprimé", "Profile deleted").into(), facts, path: None, warnings: job.warnings(), restart: false })
 }
 
 // ---------------------------------------------------------------- restauration
@@ -787,6 +820,42 @@ mod tests {
         fs::write(&placed, "autre image").unwrap();
         restore(open(&files[0], None), Mode::Extract(out), true, false);
         assert_eq!(fs::read(&placed).unwrap(), b"autre image");
+    }
+
+    #[test]
+    fn signed_in_profiles_are_never_deleted() {
+        let profile = |sid: &str, path: &str, loaded| KnownProfile { sid: sid.into(), path: path.into(), loaded };
+        let known = [
+            profile("moi", r"C:\Users\Joe", true),
+            profile("moi-domaine", r"c:\users\joe\", false),
+            profile("parent", r"C:\Users", false),
+            profile("autre", r"C:\Users\Joey", false),
+        ];
+        for refused in ["moi", "moi-domaine", "parent", "inconnu"] {
+            assert!(deletable(refused, &known).is_err(), "{refused}");
+        }
+        assert_eq!(deletable("autre", &known).unwrap(), Path::new(r"C:\Users\Joey"));
+        // Sur cet ordinateur aussi : la personne qui lance l'essai est connectée.
+        let real = win::known_profiles();
+        let open: Vec<_> = real.iter().filter(|k| k.loaded).collect();
+        assert!(!open.is_empty() && open.iter().all(|k| deletable(&k.sid, &real).is_err()));
+    }
+
+    #[test]
+    fn a_real_profile_is_deleted() {
+        // Crée un compte Windows : seulement sur les ordinateurs jetables de GitHub.
+        if std::env::var_os("GITHUB_ACTIONS").is_none() || !win::is_admin() {
+            return;
+        }
+        let (user, mut buffer) = ("ow-essai", [0u16; 260]);
+        win::create_account(user, &NewAccount { password: "Ow-essai-2026!".into(), ..Default::default() }).unwrap();
+        let sid = win::sid_of(&win::computer_name(), user).unwrap();
+        unsafe { windows::Win32::UI::Shell::CreateProfile(&windows::core::HSTRING::from(&sid), &windows::core::HSTRING::from(user), &mut buffer) }.unwrap();
+        let folder = win::profile_path(&sid).unwrap();
+        fs::write(folder.join("note.txt"), b"x").unwrap();
+        assert_eq!(delete_profile(&sid, &Job::new()).unwrap().warnings, 0);
+        assert!(!folder.exists() && win::profile_path(&sid).is_none());
+        assert!(win::sid_of(&win::computer_name(), user).is_some(), "le compte reste");
     }
 
     #[test]

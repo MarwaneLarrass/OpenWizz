@@ -60,6 +60,7 @@ enum Dialog {
     Unassigned,
     Replace(PathBuf),
     Merge(Box<Restore>),
+    Delete(Profile),
 }
 
 struct Running {
@@ -67,6 +68,8 @@ struct Running {
     action: String,
     detail: String,
     recorded: bool,
+    /// Suppression d'un profil : Windows ne sait pas l'interrompre.
+    deletes: bool,
 }
 
 /// Archive ouverte, partagée entre « Restaurer » et « Explorer ».
@@ -198,7 +201,7 @@ impl App {
     }
 
     fn begin(&mut self, action: &str, detail: String, work: impl FnOnce(&Job) -> Result<Report, String> + Send + 'static) {
-        self.running = Some(Running { job: Job::spawn(work), action: action.into(), detail, recorded: false });
+        self.running = Some(Running { job: Job::spawn(work), action: action.into(), detail, recorded: false, deletes: false });
     }
 
     fn open_archive(&mut self, path: PathBuf) {
@@ -339,6 +342,7 @@ impl App {
     fn running_page(&mut self, ui: &mut Ui) {
         let Some(run) = &self.running else { return };
         let (job, action, detail) = (run.job.clone(), run.action.clone(), run.detail.clone());
+        let deletes = run.deletes;
         let result = job.state().result.clone();
         if let Some(result) = result {
             return self.result_page(ui, &job, result);
@@ -347,7 +351,7 @@ impl App {
             muted(ui, tr!("L'ordinateur doit rester allumé jusqu'à la fin.", "Keep the computer on until this finishes."));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let stopping = job.cancelled();
-                if ui.add_enabled(!stopping, Button::new(if stopping { tr!("Arrêt en cours…", "Stopping…") } else { tr!("Annuler", "Cancel") })).clicked() {
+                if !deletes && ui.add_enabled(!stopping, Button::new(if stopping { tr!("Arrêt en cours…", "Stopping…") } else { tr!("Annuler", "Cancel") })).clicked() {
                     self.dialog = Some(Dialog::Cancel);
                 }
             });
@@ -403,6 +407,7 @@ impl App {
 
     fn result_page(&mut self, ui: &mut Ui, job: &Job, result: Result<Report, String>) {
         let mut close = false;
+        let deleted = self.running.as_ref().filter(|r| r.deletes).map(|r| r.detail.clone());
         footer(ui, |ui| {
             if ui.button(tr!("Enregistrer le journal…", "Save log…")).clicked() {
                 self.export(&job.log_text());
@@ -439,7 +444,9 @@ impl App {
                 }
                 Err(e) if e == cancelled_text() => outcome(ui, '\u{E711}', palette(ui).muted, tr!("Opération annulée", "Operation cancelled"), tr!("Aucun fichier n'a été laissé à moitié écrit.", "No file was left half-written.")),
                 Err(e) => {
-                    outcome(ui, '\u{E7BA}', palette(ui).warn, tr!("L'opération n'a pas abouti", "The operation failed"), tr!("Rien n'a été effacé dans le profil de départ.", "Nothing was deleted from the original profile."));
+                    let safe = tr!("Rien n'a été effacé dans le profil de départ.", "Nothing was deleted from the original profile.");
+                    let under = deleted.as_deref().unwrap_or(safe);
+                    outcome(ui, '\u{E7BA}', palette(ui).warn, tr!("L'opération n'a pas abouti", "The operation failed"), under);
                     notice(ui, e);
                 }
             }
@@ -516,6 +523,16 @@ impl App {
                 tr!("Compléter", "Add files"),
                 Some(tr!("Annuler", "Cancel")),
             ),
+            Dialog::Delete(p) => (
+                tr!("Supprimer ce profil ?", "Delete this profile?"),
+                trf!(
+                    "{} et tout son contenu seront effacés pour toujours, sans passer par la corbeille : documents, images, bureau et réglages. Si tu veux les garder, fais d'abord une sauvegarde.\n\nLe compte Windows n'est pas supprimé : il aura un profil neuf et vide à sa prochaine connexion.",
+                    "{} and everything in it will be deleted permanently, without going to the Recycle Bin: documents, pictures, desktop and settings. If you want to keep them, make a backup first.\n\nThis doesn't delete the Windows account: it gets a new, empty profile the next time it signs in.",
+                    p.path.display()
+                ),
+                tr!("Supprimer", "Delete"),
+                Some(tr!("Annuler", "Cancel")),
+            ),
         };
         let mut answer = None;
         let closed = modal(ui, heading, |ui| {
@@ -536,6 +553,7 @@ impl App {
             (Some(true), Dialog::Unassigned) => self.backup.show_unassigned = true,
             (Some(true), Dialog::Replace(path)) => self.start_backup(path),
             (Some(true), Dialog::Merge(r)) => self.start_restore(*r),
+            (Some(true), Dialog::Delete(p)) => self.start_delete(p),
             _ => {}
         }
     }
@@ -632,7 +650,9 @@ impl eframe::App for App {
         }
         if busy && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.dialog = Some(Dialog::Cancel);
+            if !self.running.as_ref().is_some_and(|r| r.deletes) {
+                self.dialog = Some(Dialog::Cancel);
+            }
         }
         if let Some(path) = &self.screenshot {
             // Attend aussi la fin d'une analyse ou d'une ouverture, sans dépasser une minute.
@@ -721,7 +741,7 @@ mod tests {
         std::fs::write(source.join(r"Documents\autre.txt"), "autre").unwrap();
         std::fs::write(source.join(r"Music\air.mp3"), "la la la").unwrap();
 
-        let args = Args { page: Some("sauvegarder".into()), profile: Some(source), ..Default::default() };
+        let args = Args { page: Some("sauvegarder".into()), profile: Some(source.clone()), ..Default::default() };
         let mut h = Harness::builder().with_size(vec2(1120.0, 740.0)).build_eframe(|cc| App::new(cc, args));
         wait_for(&mut h, "Contenu");
         h.get_by_role_and_label(Role::CheckBox, "Musique").click();
@@ -757,6 +777,25 @@ mod tests {
         click(&mut h, "Extraire");
         wait_for(&mut h, "Fichiers extraits");
         assert_eq!(std::fs::read_to_string(out.join(r"Documents\lettre.txt")).unwrap(), "bonjour");
+
+        // Suppression : un identifiant inventé, que Windows ne connaît pas. Rien ne peut être effacé.
+        click(&mut h, "Terminer");
+        click(&mut h, "Sauvegarder");
+        let mut fake = Profile { sid: Some("S-1-5-21-0-0-0-0".into()), assigned: true, loaded: true, ..h.state().profiles.iter().find(|p| p.user == "Zoé").unwrap().clone() };
+        for loaded in [true, false] {
+            fake.loaded = loaded;
+            (h.state_mut().admin, h.state_mut().profiles) = (true, vec![fake.clone()]);
+            h.step();
+            click(&mut h, "Supprimer ce profil…");
+            assert_eq!(h.query_by_label("Supprimer ce profil ?").is_some(), !loaded, "session ouverte : {loaded}");
+        }
+        click(&mut h, "Annuler");
+        assert!(h.state().running.is_none() && source.exists());
+        click(&mut h, "Supprimer ce profil…");
+        click(&mut h, "Supprimer");
+        wait_for(&mut h, "L'opération n'a pas abouti");
+        assert!(source.exists() && h.state().backup.chosen.is_none());
+        click(&mut h, "Terminer");
 
         for (page, _, name, _) in pages() {
             click(&mut h, name);

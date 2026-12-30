@@ -115,7 +115,7 @@ impl App {
     fn profile_list(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
         section(ui, tr!("Profil", "Profile"));
         let mut pick = None;
-        let list = ScrollArea::vertical().max_height(ui.available_height() - 92.0).auto_shrink([false, true]);
+        let list = ScrollArea::vertical().max_height(ui.available_height() - 132.0).auto_shrink([false, true]);
         list.show(ui, |ui| {
             for p in self.profiles.iter().filter(|p| p.assigned || self.backup.show_unassigned) {
                 let selected = self.backup.chosen.as_ref() == Some(&p.path);
@@ -138,6 +138,27 @@ impl App {
         {
             self.add_profile(&path);
         }
+        // Un dossier sans compte n'est pas un profil pour Windows : il s'efface comme un dossier ordinaire.
+        if let Some(p) = self.profiles.iter().find(|p| p.assigned && Some(&p.path) == self.backup.chosen.as_ref()) {
+            let refused = match () {
+                _ if p.loaded => tr!("Ce profil est ouvert en ce moment : il ne peut pas être supprimé.", "This profile is in use, so it can't be deleted."),
+                _ if !self.admin => tr!("Passe en mode administrateur pour supprimer ce profil.", "Switch to administrator mode to delete this profile."),
+                _ => "",
+            };
+            let button = Button::new(tr!("Supprimer ce profil…", "Delete this profile…"));
+            if ui.add_enabled(refused.is_empty(), button).on_disabled_hover_text(refused).clicked() {
+                self.dialog = Some(Dialog::Delete(p.clone()));
+            }
+        }
+    }
+
+    pub fn start_delete(&mut self, p: Profile) {
+        let Some(sid) = p.sid else { return };
+        // Arrête aussi l'analyse en cours, et un profil effacé ne doit pas rester dans la liste.
+        self.backup.chosen = None;
+        self.backup.analyse(&self.settings);
+        self.begin(tr!("Suppression", "Deletion"), p.path.display().to_string(), move |job| tasks::delete_profile(&sid, job));
+        self.running.as_mut().unwrap().deletes = true;
     }
 
     /// Proposé avant tout réglage : la fenêtre relancée repart des choix par défaut.

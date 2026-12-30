@@ -18,7 +18,7 @@ use windows::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErro
 use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::Threading::*;
-use windows::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
+use windows::Win32::UI::Shell::{DeleteProfileW, IsUserAnAdmin, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 use winreg::RegKey;
@@ -247,6 +247,14 @@ pub fn profile_path(sid: &str) -> Option<PathBuf> {
 pub fn is_loaded(sid: &str) -> bool {
     hku().open_subkey_with_flags(sid, KEY_READ).is_ok_and(|k| k.enum_keys().next().is_some())
         || hku().open_subkey(sid).is_err_and(|e| e.raw_os_error() == Some(5))
+}
+
+/// Efface le dossier d'un profil et son inscription dans Windows. Le compte, lui, reste.
+/// À n'appeler que par `tasks::delete_profile`, qui écarte les sessions ouvertes.
+pub fn delete_profile(sid: &str) -> Res<()> {
+    unsafe { DeleteProfileW(&HSTRING::from(sid), PCWSTR::null(), PCWSTR::null()) }.map_err(|e| {
+        trf!("Windows n'a pas pu tout effacer : {} Une partie du dossier a peut-être déjà disparu.", "Windows couldn't delete everything: {} Part of the folder may already be gone.", e.message())
+    })
 }
 
 /// Fond d'écran réglé pour ce compte, si sa session est ouverte.

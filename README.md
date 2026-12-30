@@ -20,6 +20,7 @@
 - **Copies profiles that are in use**, when run as administrator.
 - **Checks every file** in the archive before it replaces your previous backup.
 - **Adapts to your drives:** parallel reads on SSDs, one group of files at a time on hard drives, and 4 GB parts on FAT32 drives.
+- **Deletes old profiles** cleanly, and never one that is signed in.
 - **Works offline.** It's a single `.exe` with nothing to install.
 - **Opens archives made with Transwiz.**
 
@@ -50,6 +51,12 @@ On the new PC, open **Restore** and choose the `.trans.zip` archive, or its firs
 | **Extract to a folder** | Copies the files wherever you want. | Not needed |
 
 ![Restoring a profile](docs/restore.png)
+
+### Delete a profile
+
+In **Back up**, choose the profile and click **Delete this profile…** (administrator rights required). This permanently deletes its folder and settings, without using the Recycle Bin. The Windows account stays, and gets a new, empty profile at its next sign-in.
+
+You can't delete a profile that is signed in, including your own.
 
 ## What isn't copied
 
