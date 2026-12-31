@@ -27,6 +27,61 @@ impl Compression {
     }
 }
 
+/// Ce que la sauvegarde laisse de côté, en plus des choix faits dans les réglages.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize, clap::ValueEnum)]
+pub enum Preset {
+    #[default]
+    Standard,
+    #[value(alias = "bureautique")]
+    Office,
+    #[value(alias = "developpeur")]
+    Developer,
+    #[value(alias = "complet")]
+    Full,
+}
+
+impl Preset {
+    /// Nom affiché et explication.
+    pub fn all() -> [(Self, &'static str, &'static str); 4] {
+        [
+            (Self::Standard, "Standard", tr!("Tout le profil, sauf les caches.", "The whole profile, except caches.")),
+            (Self::Office, tr!("Bureautique", "Office"), tr!("Sans les caches, les jeux et leurs parties enregistrées, les machines virtuelles, les outils de développement et les dossiers de compilation.", "Without caches, games and their saves, virtual machines, development tools and build folders.")),
+            (Self::Developer, tr!("Développeur", "Developer"), tr!("Garde .gitconfig, .ssh, les extensions de VS Code et les réglages des terminaux. Sans les caches ni les dossiers de compilation des projets (node_modules, target, bin, obj).", "Keeps .gitconfig, .ssh, VS Code extensions and terminal settings. Without caches or project build folders (node_modules, target, bin, obj).")),
+            (Self::Full, tr!("Complet", "Full"), tr!("Tout, même les caches. Seuls les fichiers temporaires de Windows restent.", "Everything, even caches. Only Windows temporary files are left out.")),
+        ]
+    }
+
+    pub fn skips_caches(self) -> bool {
+        self != Self::Full
+    }
+
+    pub fn skips_builds(self) -> bool {
+        matches!(self, Self::Office | Self::Developer)
+    }
+
+    /// Dossiers laissés de côté, relatifs au profil.
+    pub fn folders(self) -> &'static [&'static str] {
+        match self {
+            Self::Standard | Self::Developer => &[],
+            Self::Office => &[
+                r".android", r".cargo", r".docker", r".gradle", r".m2", r".npm", r".nuget", r".rustup",
+                r"virtualbox vms", r"virtual machines", r"documents\virtual machines", r"appdata\local\docker",
+                r"saved games", r"documents\my games", r"appdata\roaming\.minecraft", r"appdata\local\roblox",
+                r"appdata\local\epicgameslauncher", r"appdata\local\steam",
+            ],
+            Self::Full => &[
+                r"appdata\local\temp", r"appdata\local\crashdumps", r"appdata\local\microsoft\windows\wer",
+                r"appdata\local\microsoft\windows\inetcache", r"appdata\local\microsoft\windows\temporary internet files",
+            ],
+        }
+    }
+
+    /// Types de fichiers laissés de côté : les disques des machines virtuelles.
+    pub fn types(self) -> &'static [&'static str] {
+        if self == Self::Office { &[".vdi", ".vmdk", ".vhd", ".vhdx", ".qcow2", ".ova"] } else { &[] }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct HistoryEntry {
     pub when: u64,
@@ -48,6 +103,12 @@ pub struct Settings {
     /// Types exclus, comme `.mp3`.
     pub exclude_types: Vec<String>,
     pub skip_caches: bool,
+    pub preset: Preset,
+    /// Ajoute la liste des applications, faite par `winget`.
+    pub take_apps: bool,
+    pub take_wifi: bool,
+    /// Lecteurs réseau, imprimantes, polices et alimentation.
+    pub take_devices: bool,
     pub compression: Compression,
     pub split: bool,
     pub verify: bool,
@@ -68,6 +129,12 @@ impl Default for Settings {
             exclude_folders: vec![],
             exclude_types: vec![],
             skip_caches: true,
+            preset: Preset::Standard,
+            // Les essais automatiques n'attendent pas winget.
+            take_apps: !cfg!(test),
+            // Leurs mots de passe seraient lisibles dans une archive sans protection : à cocher soi-même.
+            take_wifi: false,
+            take_devices: true,
             compression: Compression::Normal,
             split: false,
             verify: true,

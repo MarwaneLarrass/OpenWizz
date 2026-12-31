@@ -25,11 +25,37 @@ pub struct Backup {
     pub excluded: Vec<String>,
     pub dest: PathBuf,
     pub password: Option<String>,
+    /// Met à jour l'archive `dest` au lieu d'en créer une.
+    pub update: bool,
+}
+
+/// Archive à mettre à jour, si elle vient bien de ce profil et de cette application.
+fn updatable(b: &Backup) -> Res<Archive> {
+    let refuse = |text: &str| Err(trf!("{text} Fais plutôt une sauvegarde complète.", "{text} Make a full backup instead."));
+    if crate::volumes::base_path(&b.dest) != b.dest {
+        return refuse(tr!("Une archive découpée en morceaux ne peut pas être mise à jour.", "An archive split into parts can't be updated."));
+    }
+    let old = match Archive::open(&b.dest, b.password.as_deref()) {
+        Ok(a) => a,
+        Err(archive::OpenError::NeedPassword) => return Err(tr!("Cette archive est protégée : coche « Protéger par un mot de passe » et écris son mot de passe actuel.", "This archive is protected: tick “Protect with a password” and enter its current password.").into()),
+        Err(archive::OpenError::WrongPassword) => return Err(tr!("Ce n'est pas le mot de passe de cette archive.", "This isn't the archive's password.").into()),
+        Err(archive::OpenError::Other(e)) => return Err(e),
+    };
+    let m = &old.manifest;
+    let same_account = b.profile.sid.as_ref().is_some_and(|s| *s == m.sid);
+    let same_folder = m.computer == win::computer_name() && scan::same_path(Path::new(&m.profile_path), &b.profile.path);
+    match () {
+        _ if m.legacy => refuse(tr!("Cette archive vient de l'ancienne application.", "This archive comes from the previous app.")),
+        _ if !same_account && !same_folder => refuse(tr!("Cette archive vient d'un autre profil.", "This archive comes from another profile.")),
+        _ if !old.encrypted && b.password.is_some() => refuse(tr!("Cette archive n'est pas protégée par un mot de passe, et une mise à jour ne peut pas la protéger.", "This archive isn't password-protected, and an update can't protect it.")),
+        _ => Ok(old),
+    }
 }
 
 pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
     let source = &b.profile.path;
     job.step(tr!("Préparation", "Preparing"), 0);
+    let old = if b.update { Some(updatable(b)?) } else { None };
     let folders: Vec<PathBuf> = std::iter::once(source.clone()).chain(b.settings.include.iter().map(|i| parse_include(i).0)).collect();
     let mut shadows = vec![];
     let mut hives = SavedHives::default();
@@ -66,8 +92,10 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
         job.warn(trf!("{} en ligne seulement (OneDrive) : non copiés, ils restent dans le nuage.", "{} online only (OneDrive): not copied, still in the cloud.", format::count(inv.online_only, tr!("fichier", "file"))));
     }
     let total = inv.bytes();
+    // Une mise à jour n'écrit que les changements : sa taille n'est pas encore connue.
     if let Some(free) = win::free_space(&b.dest)
         && free < total
+        && !b.update
     {
         let text = trf!("{} libres sur la destination pour {} à copier.", "{} free on the destination, {} to copy.", format::size(free), format::size(total));
         if b.settings.compression == Compression::None {
@@ -80,6 +108,20 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
     if split && !b.settings.split {
         job.info(tr!("Ce disque (FAT32) refuse les fichiers de plus de 4 Go : l'archive est découpée en morceaux.", "This drive (FAT32) can't hold files over 4 GB, so the archive is split into parts."));
     }
+
+    let apps = if b.settings.take_apps && crate::software::available() {
+        job.step(tr!("Liste des applications", "Listing apps"), 0);
+        let list = crate::software::export(job).unwrap_or_else(|e| {
+            // Une liste manquante ne vaut pas une sauvegarde perdue.
+            job.info(trf!("Liste des applications non faite : {e}", "Apps not listed: {e}"));
+            vec![]
+        });
+        job.check()?;
+        list
+    } else {
+        vec![]
+    };
+    let machine = crate::system::collect(b.profile.sid.as_deref(), b.settings.take_wifi, b.settings.take_devices, job);
 
     job.step(tr!("Création de l'archive", "Creating the archive"), total);
     let system = std::env::var("SystemRoot").unwrap_or_default().to_lowercase();
@@ -96,16 +138,37 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
         computer: win::computer_name(),
         profile_path: source.to_string_lossy().into(),
         extras: b.settings.include.clone(),
+        apps,
+        machine,
         ..Default::default()
     };
+    let (apps, wifi) = (manifest.apps.len() as u64, manifest.machine.wifi.len() as u64);
     let options = PackOptions {
         dest: b.dest.clone(),
         password: b.password.clone(),
         compression: b.settings.compression,
-        volume: split.then_some(VOLUME_SIZE),
+        volume: (split && !b.update).then_some(VOLUME_SIZE),
         one_at_a_time,
         hives,
     };
+    if let Some(old) = old {
+        let filtered = inv.filtered;
+        let caches = inv.caches_skipped;
+        let done = archive::update(&old, inv, manifest, wallpaper.as_deref(), &options, b.settings.verify, job)?;
+        let m = &done.manifest;
+        let mut facts = vec![
+            (tr!("Fichiers ajoutés ou modifiés", "Files added or changed").to_string(), format::number(done.written)),
+            (tr!("Fichiers inchangés", "Files unchanged").into(), format::number(done.kept)),
+            (tr!("Fichiers retirés", "Files removed").into(), format::number(done.removed)),
+            (tr!("Taille de l'archive", "Archive size").into(), format::size(done.archive_bytes)),
+            (tr!("Dont anciennes versions", "Including old versions").into(), format::size(m.stale)),
+        ];
+        facts.extend(left_out(caches, filtered, m, apps, wifi, job));
+        if m.stale > done.archive_bytes / 2 {
+            job.info(tr!("Plus de la moitié de l'archive est occupée par d'anciennes versions : une sauvegarde complète la réduirait.", "More than half of the archive is taken up by old versions: a full backup would shrink it."));
+        }
+        return Ok(Report { title: tr!("Sauvegarde mise à jour", "Backup updated").into(), facts, path: Some(b.dest.clone()), warnings: job.warnings(), restart: false });
+    }
     let packed = archive::pack(&inv, manifest, wallpaper.as_deref(), &options, job)?;
     drop(shadows);
 
@@ -123,7 +186,6 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
     }
     drop(result);
     let files = packed.writer.commit().map_err(|e| trf!("Mise en place de l'archive : {e}", "Saving the archive: {e}"))?;
-    let skipped = packed.manifest.skipped.len() as u64;
     let mut facts = vec![
         (tr!("Fichiers copiés", "Files copied").to_string(), format::number(packed.manifest.files)),
         (tr!("Données", "Data").into(), format::size(packed.manifest.bytes)),
@@ -133,16 +195,26 @@ pub fn backup(b: &Backup, job: &Job) -> Res<Report> {
     if files.len() > 1 {
         facts.push((tr!("Morceaux", "Parts").into(), files.len().to_string()));
     }
-    if inv.caches_skipped > 0 {
-        facts.push((tr!("Caches laissés de côté", "Caches left out").into(), format::size(inv.caches_skipped)));
-    }
-    if skipped > 0 {
-        facts.push((tr!("Fichiers verrouillés laissés de côté", "Locked files left out").into(), format::number(skipped)));
-        for name in &packed.manifest.skipped {
-            job.info(trf!("Laissé de côté : {name}", "Left out: {name}"));
-        }
-    }
+    facts.extend(left_out(inv.caches_skipped, inv.filtered, &packed.manifest, apps, wifi, job));
     Ok(Report { title: tr!("Profil sauvegardé", "Profile backed up").into(), facts, path: files.first().cloned(), warnings: job.warnings(), restart: false })
+}
+
+/// Fin commune des deux comptes rendus : ce qui est resté de côté, et ce qui s'ajoute au profil.
+fn left_out(caches: u64, filtered: u64, m: &Manifest, apps: u64, wifi: u64, job: &Job) -> Vec<(String, String)> {
+    for name in &m.skipped {
+        job.info(trf!("Laissé de côté : {name}", "Left out: {name}"));
+    }
+    [
+        (caches, tr!("Caches laissés de côté", "Caches left out"), format::size(caches)),
+        (filtered, tr!("Types de fichiers laissés de côté", "File types left out"), format::size(filtered)),
+        (m.skipped.len() as u64, tr!("Fichiers verrouillés laissés de côté", "Locked files left out"), format::number(m.skipped.len() as u64)),
+        (apps, tr!("Applications listées", "Apps listed"), format::number(apps)),
+        (wifi, tr!("Réseaux Wi-Fi", "Wi-Fi networks"), format::number(wifi)),
+    ]
+    .into_iter()
+    .filter(|f| f.0 > 0)
+    .map(|f| (f.1.into(), f.2))
+    .collect()
 }
 
 // ---------------------------------------------------------------- suppression
@@ -470,7 +542,7 @@ mod tests {
         let mut settings = Settings { exclude_types: vec![".mp3".into()], ..Default::default() };
         change(&mut settings);
         let dest = t.0.join("lea.trans.zip");
-        let b = Backup { profile: fake_profile(t), settings, excluded: vec![], dest: dest.clone(), password: password.map(Into::into) };
+        let b = Backup { profile: fake_profile(t), settings, excluded: vec![], dest: dest.clone(), password: password.map(Into::into), update: false };
         let job = Job::new();
         let r = backup(&b, &job).unwrap();
         assert_eq!(r.warnings, 0, "{}", job.log_text());
@@ -526,6 +598,122 @@ mod tests {
         assert!(!aside.join("b.txt").exists());
     }
 
+    /// Un profil sauvegardé puis modifié : un fichier changé, un nouveau, un retiré, un verrouillé.
+    fn updated(password: Option<&str>, name: &str) -> (Temp, Backup, PathBuf) {
+        let t = Temp::new(name);
+        let dest = save(&t, password, |_| ());
+        let profile = Profile { domain: "PC".into(), user: "Léa".into(), sid: None, path: t.0.join("Léa"), assigned: false, loaded: false, last_used: None };
+        t.put(r"Léa\Documents\Lot\1.txt", b"nouvelle version");
+        t.put(r"Léa\Documents\nouveau.txt", b"nouveau");
+        t.put(r"Léa\Documents\gros.sql", &b"une ligne qui se repete\n".repeat(3_000_000));
+        fs::remove_file(t.0.join(r"Léa\Documents\Lot\2.txt")).unwrap();
+        let settings = Settings { exclude_types: vec![".mp3".into()], ..Default::default() };
+        let b = Backup { profile, settings, excluded: vec![], dest: dest.clone(), password: password.map(Into::into), update: true };
+        (t, b, dest)
+    }
+
+    #[test]
+    fn an_update_only_writes_what_changed() {
+        for password in [None, Some("clé")] {
+            let (t, b, dest) = updated(password, "maj");
+            let before = fs::read(&dest).unwrap();
+            let r = backup(&b, &Job::new()).unwrap();
+            // Le registre est toujours repris : 1.txt, nouveau.txt, gros.sql et NTUSER.DAT.
+            assert_eq!(r.facts[..3].iter().map(|f| f.1.as_str()).collect::<Vec<_>>(), ["4", "1\u{a0}501", "1"]);
+            let after = fs::read(&dest).unwrap();
+            assert_eq!(before[..before.len() / 2], after[..before.len() / 2], "le début de l'archive n'est pas réécrit");
+            let archive = open(&dest, password);
+            assert!(archive.verify(&Job::new()).unwrap().is_empty() && archive.manifest.files == archive.files - 1);
+            let out = t.0.join("sortie");
+            restore(archive, Mode::Extract(out.clone()), false, false);
+            fs::remove_file(t.0.join(r"Léa\Music\chanson.mp3")).unwrap();
+            fs::remove_dir_all(t.0.join(r"Léa\AppData\Local\Temp")).unwrap();
+            same_files(&t.0.join("Léa"), &out);
+            assert!(!out.join(r"Documents\Lot\2.txt").exists());
+            // Une deuxième mise à jour, sans aucun changement, ne reprend que le registre.
+            assert_eq!(backup(&b, &Job::new()).unwrap().facts[0].1, "1");
+        }
+    }
+
+    #[test]
+    fn an_update_keeps_the_old_version_of_a_locked_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (t, b, dest) = updated(None, "maj-verrou");
+        if win::is_admin() {
+            return; // le cliché du disque lit ce fichier malgré son verrou
+        }
+        let _lock = fs::File::options().read(true).share_mode(0).open(t.0.join(r"Léa\Documents\Lot\1.txt")).unwrap();
+        backup(&b, &Job::new()).unwrap();
+        let out = t.0.join("sortie");
+        restore(open(&dest, None), Mode::Extract(out.clone()), false, false);
+        assert_eq!(fs::read(out.join(r"Documents\Lot\1.txt")).unwrap(), b"fichier 1");
+    }
+
+    #[test]
+    fn a_stopped_update_leaves_the_archive_as_it_was() {
+        let (_t, b, dest) = updated(Some("clé"), "maj-arret");
+        let before = fs::read(&dest).unwrap();
+        let job = std::sync::Arc::new(Job::new());
+        let other = job.clone();
+        let person = std::thread::spawn(move || {
+            while !other.state().step.starts_with("Vérification") {
+                std::thread::yield_now();
+            }
+            other.cancel();
+        });
+        assert!(backup(&b, &job).is_err());
+        person.join().unwrap();
+        assert!(fs::read(&dest).unwrap() == before);
+        assert_eq!(fs::read_dir(dest.parent().unwrap()).unwrap().count(), 2, "aucun journal ne reste");
+    }
+
+    #[test]
+    fn an_update_cut_by_a_power_failure_is_undone_at_the_next_opening() {
+        let (t, b, dest) = updated(None, "maj-coupure");
+        let before = fs::read(&dest).unwrap();
+        // Le journal est repris pendant la mise à jour, puis remis comme si l'ordinateur s'était éteint juste après.
+        let journal = PathBuf::from(format!("{}.annulation", dest.display()));
+        let copy = t.0.join("copie");
+        let (from, to) = (journal.clone(), copy.clone());
+        let watch = std::thread::spawn(move || while fs::copy(&from, &to).is_err() {});
+        backup(&b, &Job::new()).unwrap();
+        watch.join().unwrap();
+        for cut in [0, 1000] {
+            let mut half = fs::read(&dest).unwrap();
+            half.truncate(half.len() - cut);
+            fs::write(&dest, half).unwrap();
+            fs::copy(&copy, &journal).unwrap();
+            assert_eq!(open(&dest, None).files, 1505);
+            assert!(fs::read(&dest).unwrap() == before && !journal.exists());
+            backup(&b, &Job::new()).unwrap();
+        }
+        // Une autre archive a pris la place : ce vieux journal ne doit pas l'abîmer.
+        let other = zip_bytes(&t);
+        fs::write(&dest, &other).unwrap();
+        fs::copy(&copy, &journal).unwrap();
+        open(&dest, None);
+        assert!(fs::read(&dest).unwrap() == other && !journal.exists());
+    }
+
+    fn zip_bytes(t: &Temp) -> Vec<u8> {
+        let path = t.0.join("autre.zip");
+        zip_of(&path, &[("openwizz.json", br#"{"version":1,"user":"joe"}"#), ("a.txt", &[7; 20_000])]);
+        fs::read(path).unwrap()
+    }
+
+    #[test]
+    fn only_an_archive_of_the_same_profile_is_updated() {
+        let (t, mut b, dest) = updated(None, "maj-refus");
+        let before = fs::read(&dest).unwrap();
+        b.password = Some("clé".into());
+        assert!(backup(&b, &Job::new()).is_err(), "une archive ouverte à tous ne devient pas protégée à moitié");
+        b.password = None;
+        t.put(r"Tom\NTUSER.DAT", b"x");
+        b.profile.path = t.0.join("Tom");
+        assert!(backup(&b, &Job::new()).is_err());
+        assert!(fs::read(&dest).unwrap() == before);
+    }
+
     #[test]
     fn password_protects_the_archive() {
         let t = Temp::new("secret");
@@ -577,7 +765,7 @@ mod tests {
         let _a = fs::File::options().read(true).share_mode(0).open(&small).unwrap();
         let _b = fs::File::options().read(true).share_mode(0).open(profile.path.join(r"Pictures\gros.bin")).unwrap();
         let dest = t.0.join("v.trans.zip");
-        let b = Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: None };
+        let b = Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: None, update: false };
         if win::is_admin() {
             // Le cliché du disque lit ces fichiers malgré leur verrou.
             assert_eq!(backup(&b, &Job::new()).unwrap().warnings, 0);
@@ -629,7 +817,7 @@ mod tests {
     #[test]
     fn cancelling_leaves_nothing() {
         let t = Temp::new("annule");
-        let b = Backup { profile: fake_profile(&t), settings: Settings::default(), excluded: vec![], dest: t.0.join("c.trans.zip"), password: None };
+        let b = Backup { profile: fake_profile(&t), settings: Settings::default(), excluded: vec![], dest: t.0.join("c.trans.zip"), password: None, update: false };
         let job = Job::new();
         job.cancel();
         assert!(backup(&b, &job).is_err());
@@ -695,7 +883,7 @@ mod tests {
         t.put(r"P\texte.sql", &b"une ligne qui se repete\n".repeat(3_000_000));
         let profile = Profile { domain: "".into(), user: "P".into(), sid: None, path: t.0.join("P"), assigned: false, loaded: false, last_used: None };
         let dest = t.0.join("p.trans.zip");
-        let b = Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: Some("clé".into()) };
+        let b = Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: Some("clé".into()), update: false };
         backup(&b, &Job::new()).unwrap();
         let archive = open(&dest, Some("clé"));
         assert!(archive.archive_bytes < noise.len() as u64 + (4 << 20), "le texte est compressé");
@@ -800,7 +988,7 @@ mod tests {
         let t = Temp::new("precedente");
         let dest = t.put("p.trans.zip", b"archive precedente");
         // Le mot de passe ralentit la relecture : l'arrêt arrive toujours pendant celle-ci.
-        let b = Backup { profile: fake_profile(&t), settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: Some("clé".into()) };
+        let b = Backup { profile: fake_profile(&t), settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: Some("clé".into()), update: false };
         let job = std::sync::Arc::new(Job::new());
         let other = job.clone();
         let person = std::thread::spawn(move || {
@@ -852,7 +1040,7 @@ mod tests {
         let profile = fake_profile(&t);
         t.put(&format!(r"Léa\{name}"), b"x");
         let dest = t.0.join("l.trans.zip");
-        backup(&Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: None }, &Job::new()).unwrap();
+        backup(&Backup { profile, settings: Settings::default(), excluded: vec![], dest: dest.clone(), password: None, update: false }, &Job::new()).unwrap();
         restore(open(&dest, None), Mode::Extract(t.0.join("s")), false, false);
         assert_eq!(fs::read(t.0.join("s").join(name)).unwrap(), b"x");
     }

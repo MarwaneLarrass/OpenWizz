@@ -2,9 +2,12 @@
 
 mod backup;
 mod explorer;
+mod extras;
 mod pages;
 mod restore;
 mod theme;
+
+pub use backup::with_extension;
 
 use crate::archive::{Archive, OpenError};
 use crate::format;
@@ -13,6 +16,7 @@ use crate::lang::{self, Lang};
 use crate::scan::{self, Profile};
 use crate::settings::{HistoryEntry, Settings};
 use crate::tasks::{Mode, Restore};
+use crate::updater;
 use crate::win;
 use eframe::egui::*;
 use std::os::windows::process::CommandExt;
@@ -29,33 +33,46 @@ pub enum Page {
     Backup,
     Restore,
     Explorer,
+    Extras,
     History,
     Settings,
 }
 
 /// Écran, icône, nom affiché, et nom pour `--page`.
-fn pages() -> [(Page, char, &'static str, &'static str); 6] {
+fn pages() -> [(Page, char, &'static str, &'static str); 7] {
     [
         (Page::Home, '\u{E80F}', tr!("Accueil", "Home"), "accueil"),
         (Page::Backup, '\u{E74E}', tr!("Sauvegarder", "Back up"), "sauvegarder"),
         (Page::Restore, '\u{E777}', tr!("Restaurer", "Restore"), "restaurer"),
         (Page::Explorer, '\u{E8B7}', tr!("Explorer une archive", "Browse an archive"), "explorer"),
+        (Page::Extras, '\u{E71D}', tr!("Applications et réseau", "Apps and network"), "applications"),
         (Page::History, '\u{E81C}', tr!("Historique", "History"), "historique"),
         (Page::Settings, '\u{E713}', tr!("Réglages", "Settings"), "reglages"),
     ]
 }
 
-#[derive(Default)]
+/// Arguments de la fenêtre. L'application se les donne à elle-même, en redémarrant avec d'autres droits.
+#[derive(Default, clap::Args)]
 pub struct Args {
+    #[arg(long, hide = true)]
     pub page: Option<String>,
+    #[arg(long, hide = true)]
     pub profile: Option<PathBuf>,
+    #[arg(long, hide = true)]
     pub open: Option<PathBuf>,
+    #[arg(long, hide = true)]
     pub screenshot: Option<PathBuf>,
+    #[arg(long, hide = true)]
     pub demo: Option<String>,
+    /// Une archive glissée sur l'icône de l'application s'ouvre directement.
+    #[arg(hide = true)]
+    pub dropped: Option<PathBuf>,
 }
 
 enum Dialog {
     Message(String),
+    /// Refus de Windows que la relance en administrateur peut lever.
+    Elevate(String),
     Cancel,
     Unassigned,
     Replace(PathBuf),
@@ -70,6 +87,8 @@ struct Running {
     recorded: bool,
     /// Suppression d'un profil : Windows ne sait pas l'interrompre.
     deletes: bool,
+    /// L'archive restaurée apporte aussi des applications ou des réglages.
+    offers_extras: bool,
 }
 
 /// Archive ouverte, partagée entre « Restaurer » et « Explorer ».
@@ -95,6 +114,8 @@ pub struct App {
     opened: Opened,
     restore: restore::State,
     explorer: explorer::State,
+    extras: extras::State,
+    winget: bool,
     types_text: String,
     running: Option<Running>,
     dialog: Option<Dialog>,
@@ -104,6 +125,8 @@ pub struct App {
     /// Écran affiché et moment où il est apparu, pour le fondu.
     view: (Page, bool, f64),
     window_title: String,
+    update: Option<updater::Status>,
+    update_pending: Option<Receiver<updater::Status>>,
 }
 
 /// Lance un calcul dans un fil séparé et rend de quoi lire son résultat.
@@ -111,6 +134,19 @@ fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> R
     let (tx, rx) = channel();
     std::thread::spawn(move || tx.send(work()));
     rx
+}
+
+/// Avertissement commun à la sauvegarde, à la restauration et à la ligne de commande.
+pub fn browser_warning(names: &[&str]) -> String {
+    trf!(
+        "{} : Windows chiffre les mots de passe et les cookies enregistrés pour ce seul ordinateur (DPAPI). Ils ne s'ouvriront pas sur un autre. Avant de changer d'ordinateur, active la synchronisation du navigateur ou exporte les mots de passe en CSV.",
+        "{}: Windows encrypts saved passwords and cookies for this computer only (DPAPI). They won't open on another one. Before you change computers, turn on browser sync or export the passwords to CSV.",
+        names.join(", ")
+    )
+}
+
+fn needs_admin() -> &'static str {
+    tr!("Nécessite les droits administrateur.", "Requires administrator rights.")
 }
 
 fn show_in_explorer(path: &Path) {
@@ -121,6 +157,11 @@ fn show_in_explorer(path: &Path) {
         command.raw_arg(format!("/select,\"{}\"", path.display()));
     }
     let _ = command.spawn();
+}
+
+/// Ouvre une page de l'application (`https:`, `ms-settings:`) par l'Explorateur, donc sans lui passer les droits administrateur.
+fn open_page(address: &'static str) {
+    let _ = win::windows_program("explorer.exe").arg(address).spawn();
 }
 
 impl App {
@@ -141,6 +182,8 @@ impl App {
             opened: Default::default(),
             restore: Default::default(),
             explorer: Default::default(),
+            extras: Default::default(),
+            winget: crate::software::available(),
             types_text: settings.exclude_types.join(" "),
             running: None,
             dialog: None,
@@ -149,6 +192,8 @@ impl App {
             logo: cc.egui_ctx.load_texture("logo", logo, TextureOptions::LINEAR),
             view: (Page::Home, false, 0.0),
             window_title: String::new(),
+            update: None,
+            update_pending: None,
             settings,
         };
         app.refresh_profiles();
@@ -158,7 +203,10 @@ impl App {
         if let Some(path) = args.profile {
             app.add_profile(&path);
         }
-        if let Some(path) = args.open {
+        if args.dropped.is_some() {
+            app.page = Page::Restore;
+        }
+        if let Some(path) = args.open.or(args.dropped) {
             app.open_archive(path);
         }
         #[cfg(debug_assertions)]
@@ -201,7 +249,7 @@ impl App {
     }
 
     fn begin(&mut self, action: &str, detail: String, work: impl FnOnce(&Job) -> Result<Report, String> + Send + 'static) {
-        self.running = Some(Running { job: Job::spawn(work), action: action.into(), detail, recorded: false, deletes: false });
+        self.running = Some(Running { job: Job::spawn(work), action: action.into(), detail, recorded: false, deletes: false, offers_extras: false });
     }
 
     fn open_archive(&mut self, path: PathBuf) {
@@ -227,7 +275,13 @@ impl App {
         if let (Some(result), Some(run)) = (finished, &mut self.running) {
             run.recorded = true;
             let (ok, path, detail) = match result {
-                Ok(r) => (true, r.path, run.detail.clone()),
+                Ok(r) => {
+                    // Une archive mise à jour ou remplacée doit être relue avant de resservir.
+                    if r.path.is_some() && r.path == self.opened.path {
+                        self.opened = Opened::default();
+                    }
+                    (true, r.path, run.detail.clone())
+                }
                 Err(e) => (false, None, format!("{} — {e}", run.detail)),
             };
             self.settings.remember(HistoryEntry {
@@ -248,8 +302,9 @@ impl App {
                 Ok(archive) => {
                     self.opened.asks_password = false;
                     self.restore.prepare(&archive, self.admin);
-                    self.restore.suggest(&self.profiles);
+                    self.restore.suggest(&self.profiles, self.admin);
                     self.explorer = explorer::State::new(&archive);
+                    self.extras = extras::State::new(&archive.manifest);
                     self.opened.archive = Some(archive);
                 }
                 Err(OpenError::NeedPassword) => self.opened.asks_password = true,
@@ -260,8 +315,11 @@ impl App {
                 Err(OpenError::Other(e)) => self.opened.error = Some(e),
             }
         }
+        if let Some(status) = self.update_pending.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            (self.update, self.update_pending) = (Some(status), None);
+        }
         let waiting = self.backup.poll() | self.restore.poll();
-        waiting || self.loading.is_some() || self.opened.pending.is_some() || self.running.as_ref().is_some_and(|r| r.job.state().result.is_none())
+        waiting || self.update_pending.is_some() || self.loading.is_some() || self.opened.pending.is_some() || self.running.as_ref().is_some_and(|r| r.job.state().result.is_none())
     }
 
     fn save_settings(&mut self) {
@@ -284,7 +342,42 @@ impl App {
         }
         if win::relaunch_as_admin(&args) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
+        } else {
+            let text = tr!("L'application n'a pas redémarré : la demande de droits a été refusée, ou Windows l'a bloquée. Rien n'a changé.", "The app didn't restart: the request for rights was declined, or Windows blocked it. Nothing has changed.");
+            self.dialog = Some(Dialog::Message(text.into()));
         }
+    }
+
+    /// Un dossier refusé faute de droits propose la relance ; une autre erreur s'affiche telle quelle.
+    fn folder_refused(&mut self, path: &Path, error: String) {
+        let rights = !self.admin && std::fs::read_dir(path).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+        self.dialog = Some(if rights { Dialog::Elevate(error) } else { Dialog::Message(error) });
+    }
+
+    /// Bandeau affiché sur tous les écrans tant que les droits administrateur manquent.
+    fn admin_banner(&mut self, ui: &mut Ui) {
+        let p = palette(ui);
+        let busy = self.busy();
+        let frame = Frame::new().fill(p.warn).inner_margin(Margin::symmetric(28, 10));
+        Panel::top("droits").frame(frame).show_separator_line(false).show(ui, |ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let button = Button::new(strong(restart_text()).color(p.warn)).fill(p.warn_soft).stroke(Stroke::NONE);
+                let r = ui.add_enabled(!busy, button).on_disabled_hover_text(tr!("Attends la fin de l'opération en cours.", "Wait for the current operation to finish."));
+                if r.clicked() {
+                    self.elevate(ui.ctx());
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(icon(LOCK, 20.0).color(p.warn_soft));
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.label(strong(tr!("Mode limité : sans droits administrateur", "Limited mode: no administrator rights")).size(15.0).color(p.warn_soft));
+                        let text = tr!("Impossible de copier les fichiers ouverts (cliché du disque), de créer ou de supprimer un profil Windows, et d'accéder aux autres comptes.", "Can't copy open files (drive snapshot), create or delete a Windows profile, or access other accounts.");
+                        ui.add(Label::new(RichText::new(text).small().color(p.warn_soft)).wrap());
+                    });
+                });
+            });
+        });
     }
 
     // ------------------------------------------------------------ navigation
@@ -314,20 +407,12 @@ impl App {
                     self.settings.dark = !self.settings.dark;
                     self.save_settings();
                 }
-                let shield = '\u{EA18}';
                 if self.admin {
                     ui.horizontal(|ui| {
                         ui.add_space(16.0);
-                        ui.label(icon(shield, 14.0).color(NAV_SOFT));
+                        ui.label(icon('\u{EA18}', 14.0).color(NAV_SOFT));
                         ui.label(RichText::new(tr!("Mode administrateur actif", "Administrator mode is on")).small().color(NAV_SOFT));
                     });
-                } else {
-                    if nav(ui, shield, tr!("Mode administrateur", "Administrator mode"), false, !busy).clicked() {
-                        self.elevate(ui.ctx());
-                    }
-                    let text = tr!("Droits limités : les autres comptes et les fichiers ouverts sont hors de portée.", "Limited rights: other accounts and open files can't be accessed.");
-                    let margin = Margin { left: 16, right: 0, top: 0, bottom: 4 };
-                    Frame::new().inner_margin(margin).show(ui, |ui| ui.add(Label::new(RichText::new(text).small().color(NAV_SOFT)).wrap()));
                 }
             });
         });
@@ -380,11 +465,16 @@ impl App {
                 ui.add_space(8.0);
                 // Les premières secondes ne disent rien de fiable sur la vitesse.
                 let seconds = begun.elapsed().as_secs_f64();
-                let speed = if seconds > 2.0 { done as f64 / seconds } else { 0.0 };
+                let items = job.state().items;
+                let speed = if items {
+                    0.0
+                } else if seconds > 2.0 { done as f64 / seconds } else { 0.0 };
                 let left = if speed > 0.0 && total > 0 { format::duration((total.saturating_sub(done) as f64 / speed) as u64) } else { "—".into() };
                 ui.columns(4, |c| {
                     for (ui, (name, value)) in c.iter_mut().zip([
-                        (tr!("Données", "Data"), if total > 0 { trf!("{} sur {}", "{} of {}", format::size(done), format::size(total)) } else { format::size(done) }),
+                        (tr!("Données", "Data"), if items {
+                            trf!("{done} sur {total}", "{done} of {total}")
+                        } else if total > 0 { trf!("{} sur {}", "{} of {}", format::size(done), format::size(total)) } else { format::size(done) }),
                         (tr!("Fichiers", "Files"), format::number(files)),
                         (tr!("Vitesse", "Speed"), if speed > 0.0 { format!("{}/s", format::size(speed as u64)) } else { "—".into() }),
                         (tr!("Temps restant", "Time left"), left),
@@ -406,7 +496,8 @@ impl App {
     }
 
     fn result_page(&mut self, ui: &mut Ui, job: &Job, result: Result<Report, String>) {
-        let mut close = false;
+        let (mut close, mut extras) = (false, false);
+        let more = self.running.as_ref().is_some_and(|r| r.offers_extras);
         let deleted = self.running.as_ref().filter(|r| r.deletes).map(|r| r.detail.clone());
         footer(ui, |ui| {
             if ui.button(tr!("Enregistrer le journal…", "Save log…")).clicked() {
@@ -415,6 +506,7 @@ impl App {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 close = primary(ui, true, tr!("Terminer", "Done")).clicked();
                 if let Ok(r) = &result {
+                    extras = more && ui.button(tr!("Applications et réseau…", "Apps and network…")).clicked();
                     if r.restart && ui.button(tr!("Redémarrer maintenant", "Restart now")).clicked() {
                         win::restart();
                     }
@@ -454,7 +546,10 @@ impl App {
             section(ui, tr!("Journal", "Log"));
             log(ui, job);
         });
-        if close {
+        if extras {
+            self.page = Page::Extras;
+        }
+        if close || extras {
             self.running = None;
         }
     }
@@ -495,9 +590,10 @@ impl App {
         let Some(dialog) = self.dialog.take() else { return };
         let (heading, text, yes, no) = match &dialog {
             Dialog::Message(text) => (tr!("À savoir", "Notice"), text.clone(), tr!("Compris", "OK"), None),
+            Dialog::Elevate(text) => (tr!("Droits administrateur", "Administrator rights"), text.clone(), restart_text(), Some(tr!("Annuler", "Cancel"))),
             Dialog::Cancel => (
                 tr!("Arrêter l'opération ?", "Stop the operation?"),
-                tr!("Une sauvegarde inachevée est effacée. Pendant une restauration, les fichiers déjà copiés dans un dossier existant y restent.", "An unfinished backup is deleted. If you stop a restore, files already copied to an existing folder stay there.").into(),
+                tr!("Une sauvegarde inachevée est effacée. Une archive en cours de mise à jour redevient comme avant. Pendant une restauration, les fichiers déjà copiés dans un dossier existant y restent. L'installation d'une application déjà commencée va jusqu'au bout.", "An unfinished backup is deleted. An archive being updated goes back to its previous state. If you stop a restore, files already copied to an existing folder stay there. An app that is already being installed will finish.").into(),
                 tr!("Arrêter", "Stop"),
                 Some(tr!("Continuer", "Keep going")),
             ),
@@ -551,6 +647,7 @@ impl App {
         match (answer, dialog) {
             (None, dialog) if !closed => self.dialog = Some(dialog),
             (Some(true), Dialog::Cancel) => self.running.iter().for_each(|r| r.job.cancel()),
+            (Some(true), Dialog::Elevate(_)) => self.elevate(ui.ctx()),
             (Some(true), Dialog::Unassigned) => self.backup.show_unassigned = true,
             (Some(true), Dialog::Replace(path)) => self.start_backup(path),
             (Some(true), Dialog::Merge(r)) => self.start_restore(*r),
@@ -630,7 +727,7 @@ impl eframe::App for App {
                 self.page = Page::Backup;
                 self.add_profile(&path);
             } else {
-                if self.page != Page::Explorer {
+                if ![Page::Explorer, Page::Extras].contains(&self.page) {
                     self.page = Page::Restore;
                 }
                 self.open_archive(path);
@@ -675,6 +772,9 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.sidebar(ui);
+        if !self.admin {
+            self.admin_banner(ui);
+        }
         let now = ui.input(|i| i.time);
         if (self.view.0, self.view.1) != (self.page, self.running.is_some()) {
             self.view = (self.page, self.running.is_some(), now);
@@ -692,6 +792,7 @@ impl eframe::App for App {
                 Page::Backup => self.backup_page(ui, frame),
                 Page::Restore => self.restore_page(ui, frame),
                 Page::Explorer => self.explorer_page(ui, frame),
+                Page::Extras => self.extras_page(ui, frame),
                 Page::History => self.history_page(ui),
                 Page::Settings => self.settings_page(ui, frame),
             }
@@ -732,6 +833,46 @@ mod tests {
     }
 
     #[test]
+    fn locked_actions_say_why_and_do_nothing() {
+        let dir = win::TempFolder::new("essai-verrous").unwrap();
+        let source = dir.0.join("Zoé");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("NTUSER.DAT"), "registre").unwrap();
+        let args = Args { page: Some("sauvegarder".into()), profile: Some(source.clone()), ..Default::default() };
+        let mut h = Harness::builder().with_size(vec2(1160.0, 1100.0)).build_eframe(|cc| App::new(cc, args));
+        wait_for(&mut h, "Contenu");
+        while h.state().loading.is_some() {
+            h.step();
+        }
+        let zoe = h.state().profiles.iter().find(|p| p.user == "Zoé").unwrap().clone();
+        let archive = dir.0.join("zoe.trans.zip");
+        let b = crate::tasks::Backup { profile: zoe.clone(), settings: Settings::default(), excluded: vec![], dest: archive.clone(), password: None, update: false };
+        crate::tasks::backup(&b, &Job::new()).unwrap();
+
+        // Le profil d'un autre compte, d'abord sans puis avec les droits administrateur.
+        h.state_mut().profiles = vec![Profile { sid: Some("S-1-5-21-0-0-0-0".into()), assigned: true, ..zoe }];
+        for admin in [false, true] {
+            h.state_mut().admin = admin;
+            click(&mut h, "Sauvegarder");
+            let shown = |h: &Harness<App>, text: &str| h.query_all_by_label(text).next().is_some();
+            assert_eq!(shown(&h, "Mode limité : sans droits administrateur"), !admin);
+            assert_eq!(shown(&h, "Nécessite les droits administrateur."), !admin);
+            assert_eq!(shown(&h, "Contenu"), admin, "un profil illisible n'est pas présenté comme vide");
+            click(&mut h, "Supprimer ce profil…");
+            assert_eq!(shown(&h, "Supprimer ce profil ?"), admin);
+            h.state_mut().dialog = None;
+
+            h.state_mut().open_archive(archive.clone());
+            click(&mut h, "Restaurer");
+            wait_for(&mut h, "Créer le profil Windows");
+            click(&mut h, "Créer le profil Windows");
+            assert_eq!(shown(&h, "Créer un profil Windows nécessite les droits administrateur."), !admin);
+            assert_eq!(shown(&h, "Compte de destination"), admin);
+            assert!(h.state().running.is_none() && h.state().dialog.is_none());
+        }
+    }
+
+    #[test]
     fn backup_then_browse_and_extract_by_clicking() {
         let dir = std::env::temp_dir().join(format!("ow-clics-{}", std::process::id()));
         let source = dir.join("Zoé");
@@ -743,7 +884,7 @@ mod tests {
         std::fs::write(source.join(r"Music\air.mp3"), "la la la").unwrap();
 
         let args = Args { page: Some("sauvegarder".into()), profile: Some(source.clone()), ..Default::default() };
-        let mut h = Harness::builder().with_size(vec2(1120.0, 740.0)).build_eframe(|cc| App::new(cc, args));
+        let mut h = Harness::builder().with_size(vec2(1120.0, 1100.0)).build_eframe(|cc| App::new(cc, args));
         wait_for(&mut h, "Contenu");
         h.get_by_role_and_label(Role::CheckBox, "Musique").click();
         h.step();
@@ -804,7 +945,7 @@ mod tests {
         }
         // Les réglages sont affichés en dernier ; le choix y change tous les écrans.
         click(&mut h, "English");
-        assert_eq!(pages().map(|p| p.2), ["Home", "Back up", "Restore", "Browse an archive", "History", "Settings"]);
+        assert_eq!(pages().map(|p| p.2), ["Home", "Back up", "Restore", "Browse an archive", "Apps and network", "History", "Settings"]);
         for (page, _, name, _) in pages() {
             click(&mut h, name);
             assert!(h.state().page == page);

@@ -4,6 +4,8 @@
 use crate::job::{Answer, Job};
 use crate::scan::{Entry, Inventory, already_compressed, extension};
 use crate::settings::{Compression, xml_value};
+use crate::software::Software;
+use crate::system::Machine;
 use crate::volumes::{VolumeReader, VolumeWriter};
 use crate::win::{self, SavedHives};
 use serde::{Deserialize, Serialize};
@@ -60,9 +62,23 @@ pub struct Manifest {
     pub utc_offset: i64,
     pub extras: Vec<String>,
     pub skipped: Vec<String>,
+    /// Octets de l'archive occupés par d'anciennes versions, après des mises à jour.
+    pub stale: u64,
+    /// Applications installées et réglages de l'ordinateur. Une ancienne version d'OpenWizz ignore ces champs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub apps: Vec<Software>,
+    #[serde(skip_serializing_if = "Machine::is_empty")]
+    pub machine: Machine,
     /// Vrai pour une archive de l'application d'origine.
     #[serde(skip)]
     pub legacy: bool,
+}
+
+impl Manifest {
+    /// Domaine à proposer au retour : un compte propre à l'ancien ordinateur devient propre à celui-ci.
+    pub fn new_domain(&self) -> String {
+        if self.domain.eq_ignore_ascii_case(&self.computer) { String::new() } else { self.domain.clone() }
+    }
 }
 
 // ---------------------------------------------------------------- dates
@@ -144,7 +160,7 @@ impl Packer<'_> {
     }
 
     fn name(&self, e: &Entry) -> String {
-        format!("{}{}", self.inv.roots[e.root as usize].prefix, e.rel.replace('\\', "/"))
+        entry_name(self.inv, e)
     }
 
     fn level(&self, e: &Entry) -> Option<i64> {
@@ -181,6 +197,10 @@ impl Packer<'_> {
         }
         result
     }
+}
+
+fn entry_name(inv: &Inventory, e: &Entry) -> String {
+    format!("{}{}", inv.roots[e.root as usize].prefix, e.rel.replace('\\', "/"))
 }
 
 fn file_options<'a>(level: Option<i64>, password: Option<&'a str>) -> zip::write::FileOptions<'a, 'a, ()> {
@@ -292,13 +312,25 @@ impl Drop for End<'_> {
     }
 }
 
-/// Crée l'archive. Les fichiers petits et moyens sont compressés sur tous les cœurs ;
-/// ce fil assemble les lots et traite les gros fichiers entre deux.
+fn fail(e: impl std::fmt::Display) -> String {
+    trf!("Écriture de l'archive : {e}", "Writing the archive: {e}")
+}
+
+/// Crée l'archive.
 pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, opts: &PackOptions, job: &Job) -> Res<Packed> {
-    let fail = |e: &dyn std::fmt::Display| trf!("Écriture de l'archive : {e}", "Writing the archive: {e}");
-    let writer = VolumeWriter::create(&opts.dest, opts.volume).map_err(|e| fail(&e))?;
+    let writer = VolumeWriter::create(&opts.dest, opts.volume).map_err(fail)?;
     let mut zip = ZipWriter::new(BufWriter::with_capacity(1 << 20, writer));
-    let packer = Packer { inv, opts, offset: local_offset() };
+    manifest.utc_offset = local_offset();
+    let manifest = fill(&mut zip, inv, manifest, wallpaper, opts, job)?;
+    let writer = zip.finish().map_err(fail)?.into_inner().map_err(fail)?;
+    writer.sync().map_err(fail)?;
+    Ok(Packed { bytes: writer.len(), writer, manifest })
+}
+
+/// Ajoute à l'archive les fichiers de l'inventaire, puis son manifeste. Les fichiers petits et moyens sont
+/// compressés sur tous les cœurs ; ce fil assemble les lots et traite les gros fichiers entre deux.
+fn fill<W: Write + Seek>(zip: &mut ZipWriter<W>, inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, opts: &PackOptions, job: &Job) -> Res<Manifest> {
+    let packer = Packer { inv, opts, offset: manifest.utc_offset };
 
     // L'archive ne doit pas se contenir elle-même. Le nom seul écarte presque tout, sans composer le chemin.
     let dest = opts.dest.to_string_lossy().to_lowercase();
@@ -316,7 +348,7 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
     for e in inv.entries.iter().filter(|e| !own(e)) {
         if e.dir {
             let options = SimpleFileOptions::default().last_modified_time(to_dos(e.modified, packer.offset));
-            zip.add_directory(packer.name(e), options).map_err(|e| fail(&e))?;
+            zip.add_directory(packer.name(e), options).map_err(fail)?;
         } else if e.size > MEDIUM {
             big.push(e);
         } else if e.size > SMALL {
@@ -403,7 +435,7 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
                 Err(_) => match big.next() {
                     Some(e) => {
                         job.current(&e.rel);
-                        match packer.add(&mut zip, e, job) {
+                        match packer.add(zip, e, job) {
                             Ok(()) => written = (written.0 + 1, written.1 + e.size),
                             Err(error) => failures.push((e, error)),
                         }
@@ -414,9 +446,9 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
                 },
             };
             if let Some(batch) = message {
-                let batch = batch.map_err(|e| fail(&e))?;
-                let mini = ZipArchive::new(Cursor::new(batch.zip)).map_err(|e| fail(&e))?;
-                zip.merge_archive(mini).map_err(|e| fail(&e))?;
+                let batch = batch.map_err(fail)?;
+                let mini = ZipArchive::new(Cursor::new(batch.zip)).map_err(fail)?;
+                zip.merge_archive(mini).map_err(fail)?;
                 budget.give(batch.weight);
                 failures.extend(batch.failures);
                 written = (written.0 + batch.files, written.1 + batch.bytes);
@@ -442,7 +474,7 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
             }
             match if retry { Answer::Retry } else { job.ask(&shown, &error.to_string()) } {
                 Answer::Abort => return Err(crate::job::cancelled_text().into()),
-                Answer::Retry => match packer.add(&mut zip, e, job) {
+                Answer::Retry => match packer.add(zip, e, job) {
                     Ok(()) => {
                         written = (written.0 + 1, written.1 + e.size);
                         break;
@@ -463,18 +495,206 @@ pub fn pack(inv: &Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, o
         && let Ok(data) = std::fs::read(image)
     {
         let name = image.file_name().unwrap_or_default().to_string_lossy();
-        zip.start_file(format!("{WALLPAPER}{name}"), options).map_err(|e| fail(&e))?;
-        zip.write_all(&data).map_err(|e| fail(&e))?;
+        zip.start_file(format!("{WALLPAPER}{name}"), options).map_err(fail)?;
+        zip.write_all(&data).map_err(fail)?;
     }
-    (manifest.files, manifest.bytes) = written;
+    manifest.files += written.0;
+    manifest.bytes += written.1;
     manifest.version = 1;
-    manifest.utc_offset = packer.offset;
     manifest.created = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs();
-    zip.start_file(MANIFEST, options).map_err(|e| fail(&e))?;
-    zip.write_all(&serde_json::to_vec_pretty(&manifest).map_err(|e| fail(&e))?).map_err(|e| fail(&e))?;
-    let writer = zip.finish().map_err(|e| fail(&e))?.into_inner().map_err(|e| fail(&e))?;
-    writer.sync().map_err(|e| fail(&e))?;
-    Ok(Packed { bytes: writer.len(), writer, manifest })
+    zip.start_file(MANIFEST, options).map_err(fail)?;
+    zip.write_all(&serde_json::to_vec_pretty(&manifest).map_err(fail)?).map_err(fail)?;
+    Ok(manifest)
+}
+
+// ---------------------------------------------------------------- mise à jour
+
+/// Fichier de l'archive, lu puis écrit au même endroit.
+struct InPlace(BufWriter<File>);
+
+impl Read for InPlace {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.flush()?;
+        self.0.get_mut().read(buf)
+    }
+}
+
+impl Write for InPlace {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl Seek for InPlace {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+/// Octets gardés avant la table finale, pour reconnaître l'archive au moment d'annuler.
+const MARK: u64 = 4096;
+
+fn journal(archive: &Path) -> PathBuf {
+    let mut name = archive.as_os_str().to_owned();
+    name.push(".annulation");
+    name.into()
+}
+
+/// Met de côté la table finale de l'archive, qui commence à `start`. Une mise à jour n'écrit qu'à partir de là.
+fn save_table(archive: &Path, start: u64) -> std::io::Result<()> {
+    let mut file = File::open(archive)?;
+    file.seek(SeekFrom::Start(start.saturating_sub(MARK)))?;
+    let mut data = start.to_le_bytes().to_vec();
+    file.read_to_end(&mut data)?;
+    // Écrit à côté puis renommé : un journal incomplet n'est jamais pris pour un vrai.
+    let temp = journal(archive).with_extension("tmp");
+    let mut out = File::create(&temp)?;
+    out.write_all(&data)?;
+    out.sync_all()?;
+    drop(out);
+    std::fs::rename(temp, journal(archive))
+}
+
+/// Annule une mise à jour inachevée, après une erreur ou une coupure : l'archive redevient comme avant.
+fn undo_update(archive: &Path) -> std::io::Result<()> {
+    let data = match std::fs::read(journal(archive)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        data => data?,
+    };
+    let (start, data) = data.split_first_chunk::<8>().ok_or(std::io::ErrorKind::InvalidData)?;
+    let start = u64::from_le_bytes(*start);
+    let (mark, table) = data.split_at_checked(start.min(MARK) as usize).ok_or(std::io::ErrorKind::InvalidData)?;
+    // Personne d'autre : une mise à jour encore en cours, dans une autre fenêtre, ne doit pas être coupée.
+    let mut file = File::options().read(true).write(true).share_mode(1).open(archive)?;
+    file.seek(SeekFrom::Start(start - mark.len() as u64))?;
+    let mut found = vec![0; mark.len()];
+    // Une autre archive a pris cette place entre-temps : ce journal n'est pas le sien.
+    if file.read_exact(&mut found).is_ok() && found == mark {
+        file.set_len(start)?;
+        file.write_all(table)?;
+        file.sync_all()?;
+    }
+    drop(file);
+    std::fs::remove_file(journal(archive))
+}
+
+pub struct Updated {
+    pub manifest: Manifest,
+    pub archive_bytes: u64,
+    /// Fichiers ajoutés ou remplacés, inchangés, et retirés.
+    pub written: u64,
+    pub kept: u64,
+    pub removed: u64,
+}
+
+/// Met l'archive à jour sur place : seuls les fichiers nouveaux ou modifiés sont lus et écrits, à la suite des autres.
+/// En cas d'erreur, d'arrêt ou de coupure, l'archive redevient comme avant.
+pub fn update(old: &Archive, mut inv: Inventory, mut manifest: Manifest, wallpaper: Option<&Path>, opts: &PackOptions, verify: bool, job: &Job) -> Res<Updated> {
+    let names = old.zip.file_names().map(|n| Ok(n?.into_owned())).collect::<zip::result::ZipResult<Vec<String>>>().map_err(fail)?;
+    let mut before: HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
+    let mut hidden: Vec<usize> = vec![];
+    let (mut kept, mut kept_bytes) = (0, 0);
+    // Les dates du zip suivent l'heure locale de l'archive : le même décalage sert à tous ses fichiers.
+    manifest.utc_offset = old.manifest.utc_offset;
+    let mut entries = std::mem::take(&mut inv.entries);
+    entries.retain(|e| {
+        let name = entry_name(&inv, e);
+        let Some(i) = before.remove(if e.dir { format!("{name}/") } else { name.clone() }.as_str()) else { return true };
+        if e.dir {
+            return false;
+        }
+        let item = &old.items[i];
+        let gap = e.modified.duration_since(item.modified).unwrap_or_else(|e| e.duration());
+        // Windows ne redate pas toujours le registre d'une session ouverte : il est repris à chaque fois.
+        let hive = is_hive(name.rsplit('/').next().unwrap_or(&name));
+        let same = !hive && item.size == e.size && gap <= Duration::from_secs(2);
+        let saved = opts.hives.0.iter().any(|h| e.root == 0 && h.0.eq_ignore_ascii_case(&e.rel));
+        if same || (!saved && open_shared(&inv.roots[e.root as usize].path.join(&*e.rel)).is_err()) {
+            if !same {
+                // Illisible en ce moment : mieux vaut l'ancienne version que plus rien.
+                job.info(trf!("Ancienne version gardée : {}", "Previous version kept: {}", e.rel));
+            }
+            kept += 1;
+            kept_bytes += item.size;
+            return false;
+        }
+        hidden.push(i);
+        true
+    });
+    let rewritten = hidden.len() as u64;
+    inv.entries = entries;
+    // Ce qui n'est plus dans le profil quitte l'archive, sauf si un dossier n'a pas pu être lu : il a pu y rester.
+    let mut removed = 0;
+    for (name, i) in before {
+        let item = &old.items[i];
+        let service = match item.place {
+            Place::Internal => true,
+            Place::Wallpaper(_) => wallpaper.is_some(),
+            _ => false,
+        };
+        if service || (!matches!(item.place, Place::Wallpaper(_)) && inv.unreadable.is_empty()) {
+            hidden.push(i);
+            removed += (!service && !item.dir) as u64;
+        } else if !name.ends_with('/') && !service {
+            kept += 1;
+            kept_bytes += item.size;
+        }
+    }
+    if !inv.unreadable.is_empty() {
+        job.info(tr!("Des dossiers n'ont pas pu être lus : rien n'est retiré de l'archive.", "Some folders couldn't be read: nothing is removed from the archive."));
+    }
+    let reader = old.zip.clone();
+    let stale: u64 = hidden.iter().filter_map(|&i| reader.by_index_data(i).ok()).map(|f| f.compressed_size()).sum();
+    drop(reader);
+    manifest.stale = old.manifest.stale + stale;
+    (manifest.files, manifest.bytes) = (kept, kept_bytes);
+    job.step(tr!("Ajout à l'archive", "Adding to the archive"), inv.bytes());
+
+    let path = &opts.dest;
+    undo_update(path).map_err(fail)?;
+    let work = || -> Res<Updated> {
+        // Les autres programmes peuvent lire l'archive pendant ce temps, pas l'écrire.
+        let file = File::options().read(true).write(true).share_mode(1).open(path).map_err(fail)?;
+        let mut zip = ZipWriter::new_append(InPlace(BufWriter::with_capacity(1 << 20, file))).map_err(fail)?;
+        let start = zip.get_ref().and_then(|f| f.0.get_ref().stream_position().ok()).ok_or_else(|| fail("position"))?;
+        save_table(path, start).map_err(fail)?;
+        // Sans l'ancienne table, il ne peut rien en rester après la nouvelle si elle est plus courte.
+        zip.get_ref().map_or(Ok(()), |f| f.0.get_ref().set_len(start)).map_err(fail)?;
+        for i in &hidden {
+            zip.hide_file(&names[*i]).map_err(fail)?;
+        }
+        let first_new = names.len() - hidden.len();
+        let base = manifest.files;
+        let manifest = fill(&mut zip, &inv, manifest, wallpaper, opts, job)?;
+        let file = zip.finish().map_err(fail)?.0.into_inner().map_err(fail)?;
+        file.sync_all().map_err(fail)?;
+        drop(file);
+        let new = Archive::read(path, opts.password.as_deref()).map_err(|_| tr!("L'archive écrite ne se relit pas.", "The new archive can't be read back."))?;
+        if verify {
+            job.step(tr!("Vérification de l'archive", "Checking the archive"), new.items[first_new..].iter().map(|i| i.size).sum());
+            if let Some(bad) = new.verify_from(first_new, job)?.first() {
+                return Err(trf!("L'archive est abîmée ({bad}).", "The archive is damaged ({bad})."));
+            }
+        }
+        let written = manifest.files - base;
+        Ok(Updated { archive_bytes: new.archive_bytes, manifest, written, kept, removed })
+    };
+    match work() {
+        Ok(done) => {
+            // Sans journal, la mise à jour est définitive.
+            std::fs::remove_file(journal(path)).map_err(fail)?;
+            job.info(trf!("Fichiers modifiés remplacés : {}", "Changed files replaced: {}", crate::format::number(rewritten)));
+            Ok(done)
+        }
+        Err(e) => {
+            undo_update(path).map_err(|undo| trf!("{e} L'archive sera remise dans son état d'avant à sa prochaine ouverture ({undo}).", "{e} The archive will be put back to its previous state the next time it's opened ({undo})."))?;
+            Err(e)
+        }
+    }
 }
 
 // ---------------------------------------------------------------- lecture
@@ -572,6 +792,11 @@ fn place(name: &str, has_hive: &dyn Fn(&str) -> bool) -> Option<Place> {
 
 impl Archive {
     pub fn open(path: &Path, password: Option<&str>) -> Result<Self, OpenError> {
+        undo_update(path).map_err(|e| OpenError::Other(trf!("Une mise à jour de cette archive est en cours, ou n'a pas pu être annulée : {e}", "This archive is being updated, or an unfinished update couldn't be undone: {e}")))?;
+        Self::read(path, password)
+    }
+
+    fn read(path: &Path, password: Option<&str>) -> Result<Self, OpenError> {
         let other = |e: String| OpenError::Other(e);
         let reader = VolumeReader::open(path).map_err(|e| other(trf!("Ouverture de l'archive : {e}", "Opening the archive: {e}")))?;
         let archive_bytes = reader.len();
@@ -631,10 +856,19 @@ impl Archive {
         })
     }
 
+    /// Navigateurs de l'archive dont les mots de passe ne s'ouvriront pas ailleurs.
+    pub fn browsers(&self) -> Vec<&'static str> {
+        crate::scan::browsers(self.items.iter().filter_map(|i| if let Place::Profile(p) = &i.place { Some(p.as_str()) } else { None }))
+    }
+
     /// Lit chaque fichier en entier et contrôle sa somme. Rend les noms abîmés.
     pub fn verify(&self, job: &Job) -> Res<Vec<String>> {
+        self.verify_from(0, job)
+    }
+
+    fn verify_from(&self, first: usize, job: &Job) -> Res<Vec<String>> {
         let bad = Mutex::new(vec![]);
-        self.each(&(0..self.items.len()).collect::<Vec<_>>(), if self.spins { 1 } else { 8 }, job, &|zip, i| {
+        self.each(&(first..self.items.len()).collect::<Vec<_>>(), if self.spins { 1 } else { 8 }, job, &|zip, i| {
             let item = &self.items[i];
             if !item.dir && let Err(e) = self.read_into(zip, item.index, &mut std::io::sink(), job) {
                 bad.lock().unwrap().push(format!("{} ({e})", name_of(zip, item.index)));

@@ -15,13 +15,18 @@
 
 - **One archive for a whole profile**, with optional AES-256 password protection.
 - **Three ways to restore:** recreate the Windows account, add the files to an existing profile, or just extract them to a folder.
-- **Preview before restoring:** see which files would be added or replaced before anything is written.
+- **Preview before backing up or restoring:** see the size, what is left out, and which files would be added or replaced, before anything is written.
+- **Ready-made choices:** everything, office files only, or a developer's profile without `node_modules` and build folders.
+- **Updates an archive:** only new and changed files are added.
+- **Lists your apps** and reinstalls them on the new PC with [winget](https://learn.microsoft.com/windows/package-manager/).
+- **Takes along network drives, fonts, the power plan and, if you want, Wi-Fi networks**, and lists your printers.
 - **Browse an archive** and extract a single file without restoring everything.
 - **Copies profiles that are in use**, when run as administrator.
 - **Checks every file** in the archive before it replaces your previous backup.
 - **Adapts to your drives:** parallel reads on SSDs, one group of files at a time on hard drives, and 4 GB parts on FAT32 drives.
 - **Deletes old profiles** completely, along with their Windows account, and never one that is signed in.
-- **Works offline.** It's a single `.exe` with nothing to install.
+- **Works offline**, except to reinstall apps. It's a single `.exe` with nothing to install.
+- **Has a [command line](#command-line)** for scripts.
 - **Opens archives made with Transwiz.**
 
 ## Get started
@@ -35,8 +40,19 @@ The app starts in the language of Windows. You can switch between English and Fr
 
 1. On the old PC, open **Back up** and choose a profile.
 2. If the profile is in use, click **Restart as administrator**. Otherwise its Windows settings can't be copied, and neither can files locked by other programs.
-3. Untick the folders you don't want to take.
-4. Click **Back up…** and choose where to save the archive: an external drive, a USB stick or a network folder.
+3. Under **What do you want to take?**, pick a choice:
+
+   | Choice | What it takes |
+   |---|---|
+   | **Standard** | The whole profile, except caches. |
+   | **Office** | The same, without games and their saves, virtual machines, `node_modules`, build folders and developer tool caches. |
+   | **Developer** | Keeps settings such as `.gitconfig`, `.ssh`, the terminal and VS Code extensions; leaves out caches, `node_modules`, and the `target`, `bin` and `obj` folders of a project. |
+   | **Full** | Everything, except Windows temporary files. |
+
+4. Check the preview, and untick the folders you don't want to take.
+5. Click **Back up…** and choose where to save the archive: an external drive, a USB stick or a network folder.
+
+Next time, click **Update…** and choose the same archive to add only what changed. Files deleted from the profile leave the archive too. Replaced files still take up space in it, so make a new backup from time to time. An archive split into parts can't be updated.
 
 > [!IMPORTANT]
 > **Without a password, the archive isn't encrypted.** Anyone who gets the file can read everything in it, which can include private documents and browser sessions. Turn on **Protect with a password** and choose a long one. File and folder names stay visible even then.
@@ -60,6 +76,15 @@ If a folder in the existing profile is a link that leads outside it, OpenWizz do
 
 ![Restoring a profile](docs/restore.png)
 
+### Reinstall apps and bring back settings
+
+Open **Apps and network** and choose the archive.
+
+- **Apps:** tick the ones you want, and winget installs their latest versions one by one. Apps that winget doesn't know aren't listed.
+- **Network and devices:** Wi-Fi networks, network drives, fonts and the power plan are restored for the account that is signed in. A drive letter already in use is never replaced. Printers are only listed, because each one needs its own driver.
+
+Wi-Fi networks are only saved if you tick the option. Their passwords are included only when OpenWizz runs as administrator, and anyone who opens the archive can read them unless you protect it with a password.
+
 ### Delete a profile
 
 In **Back up**, choose the profile and click **Delete this profile…** (administrator rights required). This permanently deletes its folder and settings, without using the Recycle Bin. The Windows account is deleted too, so it disappears from the sign-in screen. Domain accounts and accounts built into Windows stay.
@@ -68,9 +93,32 @@ You can't delete a profile that is signed in, including your own.
 
 ## What isn't copied
 
-- **Installed programs.** Reinstall them on the new PC; the settings they keep in your profile are copied.
+- **Installed programs.** The archive only lists them, so that winget can reinstall them. The settings they keep in your profile are copied.
+- **Saved browser passwords and cookies** are copied, but Chrome, Edge, Brave and other Chromium browsers can't open them on another PC: Windows encrypts them for one computer only. Turn on browser sync, or export the passwords to CSV, before you leave the old PC.
 - **Online-only OneDrive files.** They stay in the cloud, and the app tells you how many there are.
 - **Caches and temporary files**, unless you turn that option off.
+
+## Command line
+
+Without arguments, `openwizz.exe` opens its window. With a command, it runs in the terminal:
+
+```powershell
+openwizz backup --profile "Joe" --out "E:\joe" --preset developer
+openwizz backup --profile "Joe" --out "E:\joe" --update
+openwizz info --archive "E:\joe.trans.zip"
+openwizz restore --archive "E:\joe.trans.zip" --mode extract --target "D:\Joe"
+```
+
+| Option | Values |
+|---|---|
+| `--preset` | `standard`, `office`, `developer` or `full`. Without it, the app's settings apply. |
+| `--exclude-cache` | Leaves out caches and temporary files. |
+| `--update`, `--force` | Update an existing archive, or replace it. Otherwise it is never touched. |
+| `--mode` | `create` (Windows profile of an account that already exists), `merge` (add to the profile folder given by `--target`) or `extract`. |
+
+The password of a protected archive goes in the `OPENWIZZ_PASSWORD` environment variable. The exit code is 0 on success, 1 on failure and 2 if the command is invalid.
+
+OpenWizz is a window program, so an interactive terminal doesn't wait for it to finish. To wait, use a `.bat` file, `start /wait openwizz …` in Command Prompt, or `openwizz … | Out-Host` in PowerShell. Run the terminal as administrator to copy a profile in use.
 
 ## How it copies a profile in use
 

@@ -150,12 +150,35 @@ impl App {
                         self.dialog = Some(Dialog::Message(done.map_or_else(|e| e, |_| tr!("Réglages importés.", "Settings imported.").into())));
                     }
                 });
-                muted(ui, format!("{} {}", crate::APP, env!("CARGO_PKG_VERSION")));
+                card(ui, |ui| self.updates(ui));
             });
         });
         if changed {
             self.save_settings();
             self.backup.analyse(&self.settings);
+        }
+    }
+}
+
+impl App {
+    fn updates(&mut self, ui: &mut Ui) {
+        section(ui, tr!("Mises à jour", "Updates"));
+        muted(ui, trf!("Version installée : {}", "Installed version: {}", updater::VERSION));
+        ui.horizontal(|ui| {
+            let free = self.update_pending.is_none();
+            if ui.add_enabled(free, Button::new(tr!("Vérifier les mises à jour", "Check for updates"))).clicked() {
+                self.update = None;
+                self.update_pending = Some(background(updater::check));
+            }
+            if ui.button(tr!("Voir les versions sur GitHub", "See releases on GitHub")).clicked() {
+                open_page(updater::RELEASES);
+            }
+        });
+        match &self.update {
+            Some(updater::Status::Planned) => _ = muted(ui, tr!("La vérification automatique arrivera dans une prochaine version. En attendant, compare ta version à la plus récente sur GitHub.", "Automatic checking is coming in a future version. Until then, compare your version with the latest one on GitHub.")),
+            Some(updater::Status::Current) => _ = muted(ui, tr!("Tu as la version la plus récente.", "You have the latest version.")),
+            Some(updater::Status::Newer(version)) => notice(ui, &trf!("La version {version} est disponible.", "Version {version} is available.")),
+            None => {}
         }
     }
 }

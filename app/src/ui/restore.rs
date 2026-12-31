@@ -36,6 +36,7 @@ pub struct State {
     join: bool,
     join_user: String,
     join_password: String,
+    browsers: Vec<&'static str>,
 }
 
 impl State {
@@ -50,20 +51,19 @@ impl State {
     /// Valeurs de départ tirées de l'archive.
     pub fn prepare(&mut self, archive: &Archive, admin: bool) {
         let m = &archive.manifest;
-        // Un compte propre à l'ancien ordinateur devient un compte propre à celui-ci.
-        let local = m.domain.is_empty() || m.domain.eq_ignore_ascii_case(&m.computer);
         *self = Self {
             kind: if admin && archive.has_registry { Kind::New } else { Kind::Merge },
-            account: Account { domain: if local { String::new() } else { m.domain.clone() }, user: m.user.clone(), ..Default::default() },
+            account: Account { domain: m.new_domain(), user: m.user.clone(), ..Default::default() },
             computer: m.computer.clone(),
+            browsers: archive.browsers(),
             ..Default::default()
         };
     }
 
     /// Propose le profil de la session ouverte tant que rien n'est choisi.
-    pub fn suggest(&mut self, profiles: &[Profile]) {
+    pub fn suggest(&mut self, profiles: &[Profile], admin: bool) {
         if self.merge_into.is_none() {
-            self.merge_into = profiles.iter().find(|p| p.loaded).map(|p| p.path.clone());
+            self.merge_into = profiles.iter().find(|p| p.loaded && (admin || !p.other_account())).map(|p| p.path.clone());
         }
     }
 
@@ -128,6 +128,9 @@ impl App {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 self.archive_card(ui, frame);
                 if self.opened.archive.is_some() {
+                    if !self.restore.browsers.is_empty() {
+                        muted(ui, browser_warning(&self.restore.browsers));
+                    }
                     self.destination(ui, frame);
                     self.preview(ui);
                 }
@@ -227,13 +230,18 @@ impl App {
         ui.add_space(4.0);
         section(ui, tr!("Que faire de ce profil ?", "What do you want to do with this profile?"));
         let height = if ui.available_width() < 800.0 { 122.0 } else { 104.0 };
+        let new_refused = match () {
+            _ if !registry => tr!("Cette archive ne contient pas les réglages Windows du profil : elle ne peut pas créer un profil complet.", "This archive doesn't contain the profile's Windows settings, so it can't create a full profile."),
+            _ if !self.admin => tr!("Créer un profil Windows nécessite les droits administrateur.", "Creating a Windows profile requires administrator rights."),
+            _ => "",
+        };
         ui.columns(3, |c| {
-            for (ui, (kind, code, name, text, on)) in c.iter_mut().zip([
-                (Kind::New, '\u{E8FA}', tr!("Créer le profil Windows", "Create Windows profile"), tr!("Le compte retrouve ses fichiers, son bureau et ses réglages.", "The account gets its files, desktop and settings back."), registry),
-                (Kind::Merge, '\u{E8C8}', tr!("Compléter un profil", "Add to a profile"), tr!("Ajoute les fichiers à un profil déjà utilisé, sans toucher à ses réglages.", "Adds the files to a profile already in use, without changing its settings."), true),
-                (Kind::Extract, '\u{E8DE}', tr!("Extraire dans un dossier", "Extract to a folder"), tr!("Copie simplement les fichiers où tu veux.", "Simply copies the files wherever you want."), true),
+            for (ui, (kind, code, name, text, refused)) in c.iter_mut().zip([
+                (Kind::New, '\u{E8FA}', tr!("Créer le profil Windows", "Create Windows profile"), tr!("Le compte retrouve ses fichiers, son bureau et ses réglages.", "The account gets its files, desktop and settings back."), new_refused),
+                (Kind::Merge, '\u{E8C8}', tr!("Compléter un profil", "Add to a profile"), tr!("Ajoute les fichiers à un profil déjà utilisé, sans toucher à ses réglages.", "Adds the files to a profile already in use, without changing its settings."), ""),
+                (Kind::Extract, '\u{E8DE}', tr!("Extraire dans un dossier", "Extract to a folder"), tr!("Copie simplement les fichiers où tu veux.", "Simply copies the files wherever you want."), ""),
             ]) {
-                if choice(ui, self.restore.kind == kind, on, code, name, text, height).clicked() {
+                if choice(ui, self.restore.kind == kind, refused, code, name, text, height).clicked() {
                     self.restore.kind = kind;
                 }
             }
@@ -242,7 +250,9 @@ impl App {
             self.restore.plan = None;
         }
         if !registry {
-            muted(ui, tr!("Cette archive ne contient pas les réglages Windows du profil : elle ne peut pas créer un profil complet.", "This archive doesn't contain the profile's Windows settings, so it can't create a full profile."));
+            muted(ui, new_refused);
+        } else if !new_refused.is_empty() && locked(ui, new_refused) {
+            self.elevate(ui.ctx());
         }
         card(ui, |ui| {
             match self.restore.kind {
@@ -295,7 +305,12 @@ impl App {
             let shown = before.as_ref().map_or(tr!("Choisir…", "Choose…").into(), |p| p.display().to_string());
             ComboBox::from_id_salt("fusion").width(300.0).selected_text(shown).show_ui(ui, |ui| {
                 for p in self.profiles.iter().filter(|p| p.assigned) {
-                    ui.selectable_value(&mut self.restore.merge_into, Some(p.path.clone()), format!("{}   {}", p.user, p.path.display()));
+                    let name = format!("{}   {}", p.user, p.path.display());
+                    if self.admin || !p.other_account() {
+                        ui.selectable_value(&mut self.restore.merge_into, Some(p.path.clone()), name);
+                    } else {
+                        lockable(ui, &name, needs_admin());
+                    }
                 }
             });
             if ui.button(tr!("Autre dossier…", "Other folder…")).clicked()
@@ -303,10 +318,16 @@ impl App {
             {
                 match Profile::from_folder(&path) {
                     Ok(p) => self.restore.merge_into = Some(p.path),
-                    Err(e) => self.dialog = Some(Dialog::Message(e)),
+                    Err(e) => self.folder_refused(&path, e),
                 }
             }
         });
+        if !self.admin
+            && self.profiles.iter().any(Profile::other_account)
+            && locked(ui, tr!("Compléter le profil d'un autre compte nécessite les droits administrateur.", "Adding files to another account's profile requires administrator rights."))
+        {
+            self.elevate(ui.ctx());
+        }
         if self.restore.merge_into != before {
             self.restore.plan = None;
         }
@@ -317,13 +338,6 @@ impl App {
     }
 
     fn account_form(&mut self, ui: &mut Ui) {
-        if !self.admin {
-            notice(ui, tr!("Créer un profil Windows demande les droits administrateur.", "Creating a Windows profile requires administrator rights."));
-            if ui.button(tr!("Relancer en administrateur", "Restart as administrator")).clicked() {
-                self.elevate(ui.ctx());
-            }
-            return;
-        }
         let s = &mut self.restore;
         section(ui, tr!("Compte de destination", "Destination account"));
         field(ui, tr!("Nom d'utilisateur", "User name"), &mut s.account.user, false);
@@ -410,9 +424,8 @@ impl App {
     }
 
     fn restore_footer(&mut self, ui: &mut Ui) {
-        let allowed = self.admin || self.restore.kind != Kind::New;
         footer(ui, |ui| {
-            let simulate = ui.add_enabled(allowed && self.restore.pending.is_none(), Button::new(tr!("Simuler", "Preview"))).on_hover_text(tr!("Montre ce qui changerait, sans rien écrire", "Shows what would change, without writing anything"));
+            let simulate = ui.add_enabled(self.restore.pending.is_none(), Button::new(tr!("Simuler", "Preview"))).on_hover_text(tr!("Montre ce qui changerait, sans rien écrire", "Shows what would change, without writing anything"));
             if simulate.clicked() {
                 match self.restore_job() {
                     Ok(r) => {
@@ -432,7 +445,7 @@ impl App {
                     Kind::Merge => tr!("Compléter le profil", "Add to profile"),
                     Kind::Extract => tr!("Extraire", "Extract"),
                 };
-                if primary(ui, allowed, name).clicked() {
+                if primary(ui, true, name).clicked() {
                     match self.restore_job() {
                         Ok(r) if matches!(r.mode, Mode::Merge(_)) => self.dialog = Some(Dialog::Merge(Box::new(r))),
                         Ok(r) => self.start_restore(r),
@@ -453,5 +466,7 @@ impl App {
         self.restore.checked = None;
         let action = if matches!(r.mode, Mode::Extract(_)) { "Extraction" } else { tr!("Restauration", "Restore") };
         self.begin(action, trf!("{name} vers {target}", "{name} to {target}"), move |job| r.run(job));
+        let more = self.opened.archive.as_ref().is_some_and(|a| !a.manifest.apps.is_empty() || !a.manifest.machine.is_empty());
+        self.running.as_mut().unwrap().offers_extras = more;
     }
 }

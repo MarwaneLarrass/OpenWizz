@@ -3,7 +3,7 @@
 use super::*;
 use crate::archive::EXTENSION;
 use crate::scan::{Analysis, folder_label};
-use crate::settings::Compression;
+use crate::settings::{Compression, Preset};
 use crate::tasks::{self, Backup};
 use crate::volumes;
 
@@ -63,8 +63,13 @@ impl App {
                     self.profiles.push(p);
                 }
             }
-            Err(e) => self.dialog = Some(Dialog::Message(e)),
+            Err(e) => self.folder_refused(path, e),
         }
+    }
+
+    /// Profil choisi, s'il appartient à un autre compte et que les droits manquent pour le lire.
+    fn chosen_locked(&self) -> bool {
+        !self.admin && self.profiles.iter().any(|p| p.other_account() && Some(&p.path) == self.backup.chosen.as_ref())
     }
 
     fn choose_profile(&mut self, path: PathBuf) {
@@ -88,7 +93,7 @@ impl App {
         if let Some(p) = by_hand.filter(|p| !self.profiles.iter().any(|k| scan::same_path(&k.path, &p.path))) {
             self.profiles.push(p);
         }
-        self.restore.suggest(&self.profiles);
+        self.restore.suggest(&self.profiles, self.admin);
     }
 
     pub fn backup_page(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
@@ -102,9 +107,17 @@ impl App {
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                        if self.chosen_locked() {
+                            if locked(ui, tr!("Ce profil appartient à un autre compte : le sauvegarder nécessite les droits administrateur.", "This profile belongs to another account. Backing it up requires administrator rights.")) {
+                                self.elevate(ui.ctx());
+                            }
+                            return;
+                        }
                         self.open_profile(ui);
+                        self.presets(ui);
                         self.folders(ui);
                         self.backup_options(ui);
+                        self.extras_options(ui);
                         self.biggest_files(ui);
                     });
                 });
@@ -115,7 +128,13 @@ impl App {
     fn profile_list(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
         section(ui, tr!("Profil", "Profile"));
         let mut pick = None;
-        let list = ScrollArea::vertical().max_height(ui.available_height() - 132.0).auto_shrink([false, true]);
+        // Place des boutons sous la liste : la suppression n'est proposée que pour un vrai profil.
+        let below = match self.profiles.iter().any(|p| p.assigned && Some(&p.path) == self.backup.chosen.as_ref()) {
+            false => 88.0,
+            true if self.admin => 132.0,
+            true => 188.0,
+        };
+        let list = ScrollArea::vertical().max_height(ui.available_height() - below).auto_shrink([false, true]);
         list.show(ui, |ui| {
             for p in self.profiles.iter().filter(|p| p.assigned || self.backup.show_unassigned) {
                 let selected = self.backup.chosen.as_ref() == Some(&p.path);
@@ -142,12 +161,17 @@ impl App {
         if let Some(p) = self.profiles.iter().find(|p| p.assigned && Some(&p.path) == self.backup.chosen.as_ref()) {
             let refused = match () {
                 _ if p.loaded => tr!("Ce profil est ouvert en ce moment : il ne peut pas être supprimé.", "This profile is in use, so it can't be deleted."),
-                _ if !self.admin => tr!("Passe en mode administrateur pour supprimer ce profil.", "Switch to administrator mode to delete this profile."),
+                _ if !self.admin => needs_admin(),
                 _ => "",
             };
-            let button = Button::new(tr!("Supprimer ce profil…", "Delete this profile…"));
-            if ui.add_enabled(refused.is_empty(), button).on_disabled_hover_text(refused).clicked() {
+            if lockable(ui, tr!("Supprimer ce profil…", "Delete this profile…"), refused).clicked() {
                 self.dialog = Some(Dialog::Delete(p.clone()));
+            }
+            if !refused.is_empty() {
+                ui.add(Label::new(RichText::new(refused).small().color(palette(ui).muted)).wrap());
+            }
+            if !p.loaded && !self.admin && ui.link(restart_text()).clicked() {
+                self.elevate(ui.ctx());
             }
         }
     }
@@ -163,11 +187,32 @@ impl App {
 
     /// Proposé avant tout réglage : la fenêtre relancée repart des choix par défaut.
     fn open_profile(&mut self, ui: &mut Ui) {
-        if !self.admin && self.profiles.iter().any(|p| p.loaded && Some(&p.path) == self.backup.chosen.as_ref()) {
-            notice(ui, tr!("Ce profil est ouvert en ce moment. Pour copier aussi ses réglages Windows et les fichiers utilisés par d'autres programmes, relance en administrateur.", "This profile is in use. To also copy its Windows settings and files used by other programs, restart as administrator."));
-            if ui.button(tr!("Relancer en administrateur", "Restart as administrator")).clicked() {
-                self.elevate(ui.ctx());
-            }
+        let open = !self.admin && self.profiles.iter().any(|p| p.loaded && Some(&p.path) == self.backup.chosen.as_ref());
+        let text = tr!("Ce profil est ouvert en ce moment. Copier aussi ses réglages Windows et les fichiers utilisés par d'autres programmes nécessite les droits administrateur : l'application passe alors par un cliché du disque.", "This profile is in use. Copying its Windows settings and files used by other programs too requires administrator rights: the app then reads from a snapshot of the drive.");
+        if open && locked(ui, text) {
+            self.elevate(ui.ctx());
+        }
+    }
+
+    /// Choix de départ, en un clic.
+    fn presets(&mut self, ui: &mut Ui) {
+        let mut chosen = None;
+        card(ui, |ui| {
+            section(ui, tr!("Que veux-tu emporter ?", "What do you want to take?"));
+            ui.horizontal_wrapped(|ui| {
+                for (value, name, text) in Preset::all() {
+                    if ui.selectable_label(self.settings.preset == value, name).on_hover_text(text).clicked() {
+                        chosen = Some(value);
+                    }
+                }
+            });
+            let text = Preset::all().into_iter().find(|p| p.0 == self.settings.preset).map_or("", |p| p.2);
+            ui.add(Label::new(RichText::new(text).color(palette(ui).muted)).wrap());
+        });
+        if let Some(preset) = chosen {
+            (self.settings.preset, self.settings.skip_caches) = (preset, preset.skips_caches());
+            self.save_settings();
+            self.backup.analyse(&self.settings);
         }
     }
 
@@ -195,11 +240,23 @@ impl App {
         };
         let excluded = &mut self.backup.excluded;
         let total = analysis.kept(excluded);
+        let estimate = total.estimate(self.settings.compression != Compression::None);
+        let unticked = analysis.kept(&[]).bytes - total.bytes;
         card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(strong(format::size(total.bytes)).size(28.0));
-                muted(ui, trf!("à emporter, en {}", "to take, in {}", format::count(total.files, tr!("fichier", "file"))));
+            section(ui, tr!("Aperçu : rien n'a encore été copié", "Preview: nothing has been copied yet"));
+            ui.columns(4, |c| {
+                for (ui, (name, value)) in c.iter_mut().zip([
+                    (tr!("À sauvegarder", "To back up"), format::size(total.bytes)),
+                    (tr!("Laissé de côté", "Left out"), format::size(analysis.filtered + analysis.caches + unticked)),
+                    (tr!("OneDrive en ligne", "OneDrive online"), trf!("{} ignorés", "{} skipped", format::number(analysis.online_only))),
+                    (tr!("Archive estimée", "Estimated archive"), format::size(estimate)),
+                ]) {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.add(Label::new(RichText::new(name).small().color(palette(ui).muted)).truncate()).on_hover_text(name);
+                    ui.add(Label::new(strong(value).size(18.0)).truncate());
+                }
             });
+            ui.add_space(4.0);
             let width = ui.available_width();
             kinds_bar(ui, &total.kinds, total.bytes, vec2(width, 14.0));
             ui.add_space(4.0);
@@ -264,6 +321,12 @@ impl App {
             }
         });
         let mut notes = vec![];
+        if !analysis.browsers.is_empty() && !excluded.iter().any(|e| e == "AppData") {
+            notes.push(browser_warning(&analysis.browsers));
+        }
+        if analysis.filtered > 0 {
+            notes.push(trf!("{} laissés de côté par ton choix et par les réglages.", "{} left out by your choice and the settings.", format::size(analysis.filtered)));
+        }
         if analysis.caches > 0 {
             notes.push(trf!("{} de caches et de fichiers temporaires laissés de côté.", "{} of caches and temporary files left out.", format::size(analysis.caches)));
         }
@@ -275,7 +338,7 @@ impl App {
             notes.push(trf!("Dossiers illisibles : {}. {advice}", "Unreadable folders: {}. {advice}", analysis.unreadable));
         }
         for note in notes {
-            muted(ui, note);
+            ui.add(Label::new(RichText::new(note).color(palette(ui).muted)).wrap());
         }
         if let Some(outside) = add_outside {
             self.settings.include.extend(outside);
@@ -333,8 +396,38 @@ impl App {
         });
     }
 
+    /// Applications et réglages de l'ordinateur, ajoutés à côté des fichiers.
+    fn extras_options(&mut self, ui: &mut Ui) {
+        let mut restart = false;
+        card(ui, |ui| {
+            section(ui, tr!("Applications, réseau et périphériques", "Apps, network and devices"));
+            let s = &mut self.settings;
+            let mut changed = false;
+            let missing = tr!("winget est absent de cet ordinateur.", "winget isn't on this computer.");
+            ui.add_enabled_ui(self.winget, |ui| {
+                changed |= ui.checkbox(&mut s.take_apps, tr!("Liste des applications installées, pour les réinstaller avec winget", "List of installed apps, to reinstall them with winget")).on_disabled_hover_text(missing).changed();
+            });
+            changed |= ui.checkbox(&mut s.take_devices, tr!("Lecteurs réseau, imprimantes, polices et plan d'alimentation", "Network drives, printers, fonts and power plan")).changed();
+            changed |= ui.checkbox(&mut s.take_wifi, tr!("Réseaux Wi-Fi", "Wi-Fi networks")).changed();
+            if s.take_wifi && self.admin && !self.backup.protect {
+                notice(ui, tr!("Les mots de passe Wi-Fi seront lisibles par toute personne qui ouvre l'archive. Protège-la par un mot de passe.", "Anyone who opens the archive will be able to read the Wi-Fi passwords. Protect it with a password."));
+            }
+            if !self.admin && (s.take_wifi || s.take_devices) {
+                let text = tr!("Les mots de passe Wi-Fi et les réglages détaillés du plan d'alimentation nécessitent les droits administrateur. Sans eux, seuls les noms sont gardés.", "Wi-Fi passwords and detailed power plan settings require administrator rights. Without them, only the names are kept.");
+                restart = locked(ui, text);
+            }
+            if changed {
+                self.save_settings();
+            }
+        });
+        if restart {
+            self.elevate(ui.ctx());
+        }
+    }
+
     fn backup_footer(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
-        let problem = self.backup.password_problem();
+        let refused = if self.chosen_locked() { needs_admin() } else { "" };
+        let problem = self.backup.password_problem().or(Some(refused).filter(|r| !r.is_empty()));
         let summary = self.backup.analysis.as_ref().and_then(|a| a.as_ref().ok()).map(|a| {
             let kept = a.kept(&self.backup.excluded);
             let estimate = kept.estimate(self.settings.compression != Compression::None);
@@ -352,6 +445,14 @@ impl App {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if primary(ui, problem.is_none() && self.backup.chosen.is_some(), tr!("Sauvegarder…", "Back up…")).clicked() {
                     self.choose_destination(frame);
+                }
+                let update = Button::new(tr!("Mettre à jour…", "Update…"));
+                let text = tr!("Ajoute à une archive existante les fichiers nouveaux ou modifiés, sans recopier le reste", "Adds new or changed files to an existing archive, without copying the rest again");
+                if ui.add_enabled(problem.is_none() && self.backup.chosen.is_some(), update).on_hover_text(text).clicked() {
+                    let dialog = rfd::FileDialog::new().set_parent(frame).add_filter(tr!("Archive de profil", "Profile archive"), &["zip"]);
+                    if let Some(archive) = dialog.pick_file() {
+                        self.launch_backup(archive, true);
+                    }
                 }
             });
         });
@@ -373,11 +474,16 @@ impl App {
     }
 
     pub fn start_backup(&mut self, dest: PathBuf) {
+        self.launch_backup(dest, false);
+    }
+
+    fn launch_backup(&mut self, dest: PathBuf, update: bool) {
         let Some(profile) = self.profiles.iter().find(|p| Some(&p.path) == self.backup.chosen.as_ref()).cloned() else { return };
         let b = Backup {
             settings: Settings { history: vec![], ..self.settings.clone() },
             excluded: self.backup.excluded.clone(),
             password: self.backup.protect.then(|| self.backup.password.clone()),
+            update,
             profile,
             dest,
         };
@@ -386,7 +492,7 @@ impl App {
     }
 }
 
-fn with_extension(path: &Path) -> PathBuf {
+pub fn with_extension(path: &Path) -> PathBuf {
     let text = path.to_string_lossy();
     if text.to_lowercase().ends_with(EXTENSION) {
         return path.to_path_buf();

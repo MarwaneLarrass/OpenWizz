@@ -93,3 +93,18 @@ Renommage par `SetComputerNameEx`, jonction au domaine facultative, redémarrage
   ou intégré à Windows reste. Refusée si sa session est ouverte, ou si un autre compte
   utilise le même dossier.
 - Fichier illisible : un second essai à la fin, avant de l'ignorer ou de poser une question.
+- Manifeste `openwizz.json` : `apps` (identifiants winget), `machine` (Wi-Fi, lecteurs, polices, imprimantes, alimentation) et
+  `stale` (octets d'anciennes versions). Les versions précédentes ignorent ces champs : le format ne change pas.
+- Mise à jour d'une archive : les nouveaux fichiers sont écrits à la fin, à la place de la table du zip, puis une nouvelle table
+  oublie les anciennes versions. L'ancienne table est d'abord gardée dans `<archive>.annulation` : une erreur, un arrêt ou une
+  coupure de courant remet l'archive comme avant, au plus tard à sa prochaine ouverture.
+  Un fichier est repris si sa taille ou sa date (à 2 s près) change ; le registre l'est toujours.
+  Si un dossier n'a pas pu être lu, rien n'est retiré de l'archive.
+- Choix « Bureautique » et « Développeur » : `target`, `bin` et `obj` ne sont laissés de côté qu'à côté d'un fichier de projet,
+  et jamais dans `AppData` ni dans un dossier qui commence par un point.
+- winget : lancé par son chemin protégé dans `WindowsApps`, jamais par le `PATH`. Une archive peut être piégée : seules les sources
+  `winget` et `msstore` et des identifiants sans caractère spécial sont acceptés, un argument à la fois.
+- Wi-Fi décoché par défaut : en administrateur, `netsh` exporte les mots de passe en clair. Sans ces droits, il les chiffre pour cet
+  ordinateur seul ; ils sont alors retirés.
+- Lecteurs réseau inscrits dans `HKCU\Network` sans s'y connecter : un serveur éteint ne fait rien attendre. Aucun mot de passe n'est copié.
+- Ligne de commande : le mot de passe passe par `OPENWIZZ_PASSWORD`, car un argument se lit dans la liste des programmes ouverts.

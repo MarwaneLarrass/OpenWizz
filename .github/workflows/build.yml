@@ -20,7 +20,13 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
       # One at a time: this machine runs as administrator, and Windows takes one drive snapshot at a time.
-      - run: cargo test --locked -- --test-threads=1
+      - run: |
+          cargo test --locked -- --test-threads=1 2>&1 | Tee-Object tests.txt
+          if ($LASTEXITCODE) {
+            # Unlike the log, annotations can be read without signing in.
+            Select-String tests.txt -Pattern 'panicked at' -Context 0,2 | ForEach-Object { "::error::" + $_.Line + " " + ($_.Context.PostContext -join " ") }
+            exit 1
+          }
       - run: cargo build --release --locked
       - if: startsWith(github.ref, 'refs/tags/')
         env:

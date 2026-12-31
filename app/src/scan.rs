@@ -32,6 +32,21 @@ const CACHES: [&str; 14] = [
 ];
 /// Noms de cache dans les profils de Chrome, Edge, Firefox et des applications Electron.
 const CACHE_NAMES: [&str; 6] = ["cache", "code cache", "gpucache", "cache2", "shadercache", "dawncache"];
+/// Navigateurs dont Windows chiffre les mots de passe et les cookies pour un seul compte d'un seul ordinateur (DPAPI).
+const BROWSERS: [(&str, &str); 6] = [
+    ("Chrome", r"AppData\Local\Google\Chrome\User Data"),
+    ("Edge", r"AppData\Local\Microsoft\Edge\User Data"),
+    ("Brave", r"AppData\Local\BraveSoftware\Brave-Browser\User Data"),
+    ("Vivaldi", r"AppData\Local\Vivaldi\User Data"),
+    ("Chromium", r"AppData\Local\Chromium\User Data"),
+    ("Opera", r"AppData\Roaming\Opera Software"),
+];
+
+/// Navigateurs présents parmi ces chemins, relatifs au profil.
+pub fn browsers<'a>(paths: impl Iterator<Item = &'a str> + Clone) -> Vec<&'static str> {
+    let inside = |dir: &str| paths.clone().any(|p| p.get(..dir.len()).is_some_and(|head| head.eq_ignore_ascii_case(dir)));
+    BROWSERS.iter().filter(|b| inside(b.1)).map(|b| b.0).collect()
+}
 
 // ---------------------------------------------------------------- profils
 
@@ -61,6 +76,11 @@ impl Profile {
             }
             Err(_) => Err(tr!("Ce dossier n'est pas un profil Windows : il ne contient pas de fichier NTUSER.DAT.", "This folder isn't a Windows profile: it has no NTUSER.DAT file.").into()),
         }
+    }
+
+    /// Profil d'un autre compte : sans les droits administrateur, Windows en refuse la lecture.
+    pub fn other_account(&self) -> bool {
+        self.assigned && std::env::var_os("USERPROFILE").is_none_or(|mine| !same_path(&self.path, Path::new(&mine)))
     }
 
     fn unassigned(path: PathBuf) -> Self {
@@ -128,6 +148,8 @@ pub struct Inventory {
     pub entries: Vec<Entry>,
     pub online_only: u64,
     pub caches_skipped: u64,
+    /// Octets laissés de côté par les filtres. Les dossiers ne sont mesurés que pour l'aperçu.
+    pub filtered: u64,
     pub unreadable: Vec<String>,
 }
 
@@ -141,6 +163,35 @@ struct Filter {
     folders: Vec<String>,
     types: Vec<String>,
     caches: bool,
+    builds: bool,
+    /// Parcourt aussi les dossiers écartés, pour connaître leur taille.
+    measure: bool,
+}
+
+/// Sort d'un dossier et de tout ce qu'il contient.
+#[derive(Clone, Copy, PartialEq)]
+enum Fate {
+    Kept,
+    Cache,
+    Filtered,
+}
+
+/// Dossier qu'une compilation recrée. `bin` ou `target` peuvent aussi être des dossiers ordinaires :
+/// seul un projet juste à côté le prouve.
+fn is_build(name: &str, siblings: &[String]) -> bool {
+    let beside = |ends: &[&str]| siblings.iter().any(|s| ends.iter().any(|e| s.ends_with(e)));
+    match name {
+        "node_modules" => true,
+        "target" => beside(&["cargo.toml", "pom.xml"]),
+        "bin" | "obj" => beside(&[".csproj", ".vbproj", ".fsproj"]),
+        _ => false,
+    }
+}
+
+/// Les applications installées dans `AppData` et les extensions de VS Code ont besoin de leur `node_modules`.
+fn holds_projects(rel: &str) -> bool {
+    let top = rel.split('\\').next().unwrap_or_default();
+    !top.starts_with('.') && !top.eq_ignore_ascii_case("AppData")
 }
 
 pub fn extension(name: &str) -> String {
@@ -161,6 +212,10 @@ fn is_cache(rel: &str) -> bool {
 
 /// Parcourt le profil et les dossiers en plus, sur plusieurs fils. `map` place la lecture dans le cliché du disque.
 pub fn inventory(profile: &Path, settings: &Settings, excluded: &[String], map: &(dyn Fn(&Path) -> PathBuf + Sync), job: &Job) -> Result<Inventory, String> {
+    walk(profile, settings, excluded, map, false, job)
+}
+
+fn walk(profile: &Path, settings: &Settings, excluded: &[String], map: &(dyn Fn(&Path) -> PathBuf + Sync), measure: bool, job: &Job) -> Result<Inventory, String> {
     let mut roots = vec![Root { path: map(profile), prefix: String::new(), types: vec![] }];
     let mut missing = vec![];
     for text in &settings.include {
@@ -171,15 +226,19 @@ pub fn inventory(profile: &Path, settings: &Settings, excluded: &[String], map: 
             missing.push(trf!("Dossier en plus introuvable : {}", "Extra folder not found: {}", path.display()));
         }
     }
+    let preset = settings.preset;
+    let own = settings.exclude_folders.iter().chain(excluded).map(|f| f.trim_matches('\\').to_lowercase());
     let filter = Filter {
-        folders: settings.exclude_folders.iter().chain(excluded).map(|f| f.trim_matches('\\').to_lowercase()).collect(),
-        types: settings.exclude_types.clone(),
+        folders: own.chain(preset.folders().iter().map(|f| f.to_string())).collect(),
+        types: settings.exclude_types.iter().cloned().chain(preset.types().iter().map(|t| t.to_string())).collect(),
         caches: settings.skip_caches,
+        builds: preset.skips_builds(),
+        measure,
     };
 
     // Pile de dossiers partagée ; `busy` compte les fils qui peuvent encore en ajouter.
-    type Queue = (Vec<(u16, String, bool)>, usize);
-    let queue: Mutex<Queue> = Mutex::new(((0..roots.len()).map(|i| (i as u16, String::new(), false)).collect(), 0));
+    type Queue = (Vec<(u16, String, Fate)>, usize);
+    let queue: Mutex<Queue> = Mutex::new(((0..roots.len()).map(|i| (i as u16, String::new(), Fate::Kept)).collect(), 0));
     let wake = Condvar::new();
     let found = Mutex::new(Inventory { unreadable: missing, ..Default::default() });
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8);
@@ -203,11 +262,11 @@ pub fn inventory(profile: &Path, settings: &Settings, excluded: &[String], map: 
                         q = wake.wait(q).unwrap();
                     };
                     drop(q);
-                    let Some((root, rel, in_cache)) = next else {
+                    let Some((root, rel, fate)) = next else {
                         wake.notify_all();
                         break;
                     };
-                    let subdirs = read_folder(&roots[root as usize], root, &rel, in_cache, &filter, &mut mine, job);
+                    let subdirs = read_folder(&roots[root as usize], root, &rel, fate, &filter, &mut mine, job);
                     let mut q = queue.lock().unwrap();
                     q.0.extend(subdirs);
                     q.1 -= 1;
@@ -219,6 +278,7 @@ pub fn inventory(profile: &Path, settings: &Settings, excluded: &[String], map: 
                 all.unreadable.append(&mut mine.unreadable);
                 all.online_only += mine.online_only;
                 all.caches_skipped += mine.caches_skipped;
+                all.filtered += mine.filtered;
             });
         }
     });
@@ -229,26 +289,30 @@ pub fn inventory(profile: &Path, settings: &Settings, excluded: &[String], map: 
     Ok(all)
 }
 
-/// Lit un dossier et rend ses sous-dossiers. Un dossier de cache est parcouru seulement pour compter sa taille.
-fn read_folder(root: &Root, index: u16, rel: &str, in_cache: bool, filter: &Filter, out: &mut Inventory, job: &Job) -> Vec<(u16, String, bool)> {
+/// Lit un dossier et rend ses sous-dossiers. Un dossier écarté est parcouru seulement pour compter sa taille.
+fn read_folder(root: &Root, index: u16, rel: &str, fate: Fate, filter: &Filter, out: &mut Inventory, job: &Job) -> Vec<(u16, String, Fate)> {
+    let kept_here = fate == Fate::Kept;
     let mut subdirs = vec![];
     let dir = if rel.is_empty() { root.path.clone() } else { root.path.join(rel) };
     let items = match std::fs::read_dir(&dir) {
         Ok(items) => items,
         Err(e) => {
-            if !in_cache {
+            if kept_here {
                 out.unreadable.push(trf!("Dossier illisible : {} ({e})", "Folder can't be read: {} ({e})", if rel.is_empty() { &root.prefix } else { rel }));
             }
             return subdirs;
         }
     };
+    let items: Vec<_> = items.collect();
+    let builds = filter.builds && kept_here;
+    let siblings: Vec<String> = if builds { items.iter().flatten().map(|i| i.file_name().to_string_lossy().to_lowercase()).collect() } else { vec![] };
     for item in items {
         // `DirEntry::metadata` réutilise les données de la liste : aucun accès disque de plus.
         let (item, meta) = match item.and_then(|i| i.metadata().map(|m| (i, m))) {
             Ok(both) => both,
             // Un disque abîmé rend la même erreur sans fin : la lecture de ce dossier s'arrête là.
             Err(e) => {
-                if !in_cache {
+                if kept_here {
                     out.unreadable.push(trf!("Dossier lu en partie seulement : {} ({e})", "Folder only partly read: {} ({e})", if rel.is_empty() { &root.prefix } else { rel }));
                 }
                 break;
@@ -272,20 +336,30 @@ fn read_folder(root: &Root, index: u16, rel: &str, in_cache: bool, filter: &Filt
         if meta.is_dir() {
             let lower = path.to_lowercase();
             let profile = index == 0;
-            if profile && filter.folders.contains(&lower) {
+            let name = lower.rsplit('\\').next().unwrap_or(&lower);
+            let filtered = (profile && filter.folders.contains(&lower)) || (builds && holds_projects(&path) && is_build(name, &siblings));
+            let fate = match () {
+                _ if !kept_here => fate,
+                _ if filtered => Fate::Filtered,
+                _ if profile && filter.caches && is_cache(&lower) => Fate::Cache,
+                _ => Fate::Kept,
+            };
+            if fate == Fate::Filtered && !filter.measure {
                 continue;
             }
-            let cache = in_cache || (profile && filter.caches && is_cache(&lower));
-            if !cache && root.types.is_empty() {
+            if fate == Fate::Kept && root.types.is_empty() {
                 out.entries.push(Entry { root: index, rel: path.as_str().into(), size: 0, modified, dir: true });
             }
-            subdirs.push((index, path, cache));
-        } else if in_cache {
+            subdirs.push((index, path, fate));
+        } else if fate == Fate::Cache {
             out.caches_skipped += meta.len();
+        } else if fate == Fate::Filtered {
+            out.filtered += meta.len();
         } else {
             let ext = extension(&path);
             let kept = if index == 0 { !filter.types.contains(&ext) } else { root.types.is_empty() || root.types.contains(&ext) };
             if !kept {
+                out.filtered += meta.len();
                 continue;
             }
             if attributes & ONLINE_ONLY != 0 {
@@ -331,8 +405,11 @@ pub struct Analysis {
     pub folders: Vec<Share>,
     pub biggest: Vec<(String, u64)>,
     pub caches: u64,
+    /// Octets laissés de côté par les filtres et le choix de départ.
+    pub filtered: u64,
     pub online_only: u64,
     pub unreadable: usize,
+    pub browsers: Vec<&'static str>,
     /// Dossiers comme « Documents » que la personne a déplacés sur un autre disque.
     pub outside: Vec<PathBuf>,
 }
@@ -375,7 +452,7 @@ fn kind(ext: &str) -> usize {
 }
 
 pub fn analyse(profile: &Path, settings: &Settings, job: &Job) -> Result<Analysis, String> {
-    let inv = inventory(profile, settings, &[], &|p: &Path| p.to_path_buf(), job)?;
+    let inv = walk(profile, settings, &[], &|p: &Path| p.to_path_buf(), true, job)?;
     let known = win::known_profiles().into_iter().find(|k| k.loaded && same_path(&k.path, profile));
     let mut folders: HashMap<&str, Share> = HashMap::new();
     let mut files: Vec<(&str, u64)> = vec![];
@@ -406,6 +483,8 @@ pub fn analyse(profile: &Path, settings: &Settings, job: &Job) -> Result<Analysi
         folders,
         biggest: files.iter().take(8).map(|f| (f.0.to_string(), f.1)).collect(),
         caches: inv.caches_skipped,
+        filtered: inv.filtered,
+        browsers: browsers(inv.entries.iter().filter(|e| e.root == 0).map(|e| &*e.rel)),
         online_only: inv.online_only,
         unreadable: inv.unreadable.len(),
         outside: known.map_or(vec![], |k| win::folders_outside(&k.sid, &k.path)),
@@ -439,6 +518,7 @@ pub fn folder_label(name: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Preset;
 
     #[test]
     fn caches_are_recognised() {
@@ -447,5 +527,47 @@ mod tests {
         assert!(!is_cache(r"appdata\local\packages\a\b\tempstate"));
         assert!(is_cache(r"appdata\local\google\chrome\user data\default\code cache"));
         assert!(!is_cache(r"documents\cache"));
+    }
+
+    #[test]
+    fn presets_drop_builds_but_never_ordinary_folders() {
+        let dir = win::TempFolder::new("essai-choix").unwrap();
+        let put = |rel: &str| {
+            let path = dir.0.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, [0; 100]).unwrap();
+        };
+        let always = [
+            "NTUSER.DAT", ".gitconfig", r".ssh\id", r"Documents\bin\notes.txt", r"Documents\target\plan.txt",
+            r".vscode\extensions\x\node_modules\a.js", r"AppData\Local\Programs\App\node_modules\b.js",
+        ];
+        let builds = [r"Projets\a\node_modules\c.js", r"Projets\r\target\debug\d.exe", r"Projets\n\bin\e.dll", r"Projets\n\obj\f.dll"];
+        let office = [r".cargo\bin\g.exe", r"Saved Games\h.sav", r"VirtualBox VMs\i.vbox", r"Documents\j.vhdx"];
+        let sources = [r"Projets\a\package.json", r"Projets\r\Cargo.toml", r"Projets\n\n.csproj"];
+        let cache = [r"AppData\Local\Google\Chrome\User Data\Default\Cache\k"];
+        let temp = [r"AppData\Local\Temp\l.tmp"];
+        for rel in always.iter().chain(&builds).chain(&office).chain(&sources).chain(&cache).chain(&temp) {
+            put(rel);
+        }
+        let kept = |preset: Preset| {
+            let settings = Settings { preset, skip_caches: preset.skips_caches(), ..Default::default() };
+            let inv = inventory(&dir.0, &settings, &[], &|p: &Path| p.to_path_buf(), &Job::new()).unwrap();
+            let mut files: Vec<String> = inv.entries.iter().filter(|e| !e.dir).map(|e| e.rel.to_string()).collect();
+            files.sort();
+            (files, analyse(&dir.0, &settings, &Job::new()).unwrap())
+        };
+        for (preset, groups, filtered, caches) in [
+            (Preset::Standard, vec![&always[..], &sources, &builds, &office], 0, 200),
+            (Preset::Office, vec![&always[..], &sources], 800, 200),
+            (Preset::Developer, vec![&always[..], &sources, &office], 400, 200),
+            (Preset::Full, vec![&always[..], &sources, &builds, &office, &cache], 100, 0),
+        ] {
+            let mut wanted = groups.concat();
+            wanted.sort();
+            let (files, analysis) = kept(preset);
+            assert_eq!(files, wanted, "{preset:?}");
+            assert_eq!((analysis.filtered, analysis.caches), (filtered, caches), "{preset:?}");
+            assert_eq!(analysis.browsers, ["Chrome"], "{preset:?}");
+        }
     }
 }

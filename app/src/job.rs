@@ -36,6 +36,8 @@ pub struct Report {
 pub struct State {
     pub step: String,
     pub step_started: Option<Instant>,
+    /// L'avancement compte des éléments, pas des octets.
+    pub items: bool,
     pub current: String,
     pub log: Vec<(Level, String)>,
     pub question: Option<(String, String)>,
@@ -90,9 +92,21 @@ impl Job {
         self.files.store(0, Relaxed);
         let mut s = self.state();
         s.step = text.into();
+        s.items = false;
         s.step_started = Some(Instant::now());
         s.current.clear();
         s.log.push((Level::Info, text.into()));
+    }
+
+    /// Étape dont l'avancement compte des éléments, comme des applications.
+    pub fn step_items(&self, text: &str, total: u64) {
+        self.step(text, total);
+        self.state().items = true;
+    }
+
+    /// Personne n'est là pour répondre : un fichier illisible est ignoré et noté.
+    pub fn unattended(&self) {
+        self.state().always_ignore = true;
     }
 
     pub fn info(&self, text: impl Into<String>) {

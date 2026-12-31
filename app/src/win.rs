@@ -5,12 +5,16 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Printing::{EnumPrintersW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_2W};
 use windows::Win32::NetworkManagement::NetManagement::*;
 use windows::Win32::Security::Authorization::*;
 use windows::Win32::Security::*;
 use windows::Win32::Storage::FileSystem::*;
+use windows::Win32::Storage::Packaging::Appx::{GetPackagePathByFullName, GetPackagesByPackageFamily};
+use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetConsoleCtrlHandler, SetStdHandle};
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::*;
 use windows::Win32::System::Registry::{REG_LATEST_FORMAT, RegGetKeySecurity, RegLoadKeyW, RegSaveKeyExW, RegSetKeySecurity, RegUnLoadKeyW};
@@ -77,6 +81,58 @@ pub fn windows_program(name: &str) -> Command {
     let mut dir = [0u16; 261];
     let n = unsafe { GetSystemWindowsDirectoryW(Some(&mut dir)) } as usize;
     Command::new(Path::new(&String::from_utf16_lossy(&dir[..n])).join(name))
+}
+
+/// Lance un programme sans fenêtre et rend son code. Il est arrêté si `stop` le demande ou après `limit`.
+pub fn run(command: &mut Command, limit: Option<Duration>, stop: &dyn Fn() -> bool) -> Res<i32> {
+    let name = command.get_program().to_string_lossy().rsplit('\\').next().unwrap_or_default().to_string();
+    let none = Stdio::null;
+    let mut child = command.stdin(none()).stdout(none()).stderr(none()).creation_flags(NO_WINDOW).spawn().map_err(|e| format!("{name} : {e}"))?;
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| format!("{name} : {e}"))? {
+            return Ok(status.code().unwrap_or(-1));
+        }
+        if stop() || limit.is_some_and(|l| started.elapsed() > l) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(trf!("{name} n'a pas répondu à temps", "{name} didn't respond in time"));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Dossier d'installation d'une application de Microsoft, dans `Program Files\WindowsApps`.
+pub fn package_folder(family: &str) -> Option<PathBuf> {
+    let family = HSTRING::from(family);
+    let (mut count, mut length) = (0, 0);
+    unsafe {
+        let _ = GetPackagesByPackageFamily(&family, &mut count, None, &mut length, None);
+        let (mut names, mut buffer) = (vec![PWSTR::null(); count as usize], vec![0u16; length as usize]);
+        if count == 0 || GetPackagesByPackageFamily(&family, &mut count, Some(names.as_mut_ptr()), &mut length, Some(PWSTR(buffer.as_mut_ptr()))) != ERROR_SUCCESS {
+            return None;
+        }
+        let (mut path, mut size) = (vec![0u16; 1 << 15], 1 << 15);
+        let found = GetPackagePathByFullName(PCWSTR(names.first()?.0), &mut size, Some(PWSTR(path.as_mut_ptr())));
+        (found == ERROR_SUCCESS).then(|| text_of(&path).into())
+    }
+}
+
+/// Dossier provisoire, effacé à la fin avec tout son contenu.
+pub struct TempFolder(pub PathBuf);
+
+impl TempFolder {
+    pub fn new(name: &str) -> std::io::Result<Self> {
+        let path = std::env::temp_dir().join(format!("openwizz-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir(&path).map(|_| Self(path))
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 // ---------------------------------------------------------------- identité
@@ -172,6 +228,31 @@ pub fn windows_version() -> String {
     let name = get("ProductName");
     let name = if build >= 22000 { name.replace("Windows 10", "Windows 11") } else { name };
     format!("{name} {} ({build})", get("DisplayVersion"))
+}
+
+// ---------------------------------------------------------------- terminal
+
+/// Écrit dans le terminal qui a lancé l'application. Lancée d'un double clic, elle n'en a pas.
+pub fn attach_console() {
+    unsafe {
+        // Se rattacher remplace aussi une sortie envoyée dans un fichier (`> liste.txt`) : elle est remise après.
+        let redirected = [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].map(|id| (id, GetStdHandle(id).ok().filter(|h| [FILE_TYPE_DISK, FILE_TYPE_PIPE].contains(&GetFileType(*h)))));
+        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        for (id, handle) in redirected {
+            let _ = handle.map(|h| SetStdHandle(id, h));
+        }
+    }
+}
+
+static INTERRUPT: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
+
+/// Appelle `action` à chaque Ctrl+C. Elle rend vrai si elle s'en est chargée ; sinon, le programme s'arrête.
+pub fn on_interrupt(action: fn() -> bool) {
+    unsafe extern "system" fn handler(_: u32) -> windows::core::BOOL {
+        INTERRUPT.get().is_some_and(|f| f()).into()
+    }
+    let _ = INTERRUPT.set(action);
+    let _ = unsafe { SetConsoleCtrlHandler(Some(handler), true) };
 }
 
 // ---------------------------------------------------------------- droits de l'application
@@ -475,6 +556,48 @@ pub fn spins(path: &Path) -> bool {
     asked.is_err() || answer.IncursSeekPenalty != 0
 }
 
+pub fn letter_used(letter: u8) -> bool {
+    let used = unsafe { GetLogicalDrives() };
+    used >> (letter.to_ascii_uppercase() - b'A') & 1 == 1
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct Printer {
+    pub name: String,
+    pub driver: String,
+    pub port: String,
+    /// Adresse sur le réseau, quand Windows la connaît.
+    pub address: String,
+}
+
+/// Imprimantes de cet ordinateur et du compte ouvert, sans les imprimantes virtuelles (PDF, fax…).
+pub fn printers() -> Vec<Printer> {
+    let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
+    let (mut size, mut count) = (0, 0);
+    unsafe {
+        let _ = EnumPrintersW(flags, PCWSTR::null(), 2, None, &mut size, &mut count);
+        // Mots de 8 octets : la liste commence par des structures, qui doivent être alignées.
+        let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+        let bytes = std::slice::from_raw_parts_mut(buffer.as_mut_ptr().cast::<u8>(), buffer.len() * 8);
+        // Aucune imprimante, ou service d'impression arrêté.
+        if size == 0 || EnumPrintersW(flags, PCWSTR::null(), 2, Some(bytes), &mut size, &mut count).is_err() {
+            return vec![];
+        }
+        let ports = hklm().open_subkey(r"SYSTEM\CurrentControlSet\Control\Print\Monitors\Standard TCP/IP Port\Ports");
+        let text = |t: PWSTR| if t.is_null() { String::new() } else { t.to_string().unwrap_or_default() };
+        std::slice::from_raw_parts(buffer.as_ptr().cast::<PRINTER_INFO_2W>(), count as usize)
+            .iter()
+            .map(|p| {
+                let port = text(p.pPortName);
+                let key = ports.as_ref().ok().and_then(|k| k.open_subkey(&port).ok());
+                let read = |name| key.as_ref().and_then(|k| k.get_value::<String, _>(name).ok()).filter(|v| !v.is_empty());
+                Printer { name: text(p.pPrinterName), driver: text(p.pDriverName), address: read("HostName").or_else(|| read("IPAddress")).unwrap_or_default(), port }
+            })
+            .filter(|p| !["PORTPROMPT:", "NUL:", "SHRFAX:", "FILE:"].contains(&p.port.to_uppercase().as_str()))
+            .collect()
+    }
+}
+
 /// Les disques réseau sont laissés de côté : un partage absent ferait attendre longtemps.
 pub fn drives() -> Vec<Drive> {
     const REMOVABLE: u32 = 2;
@@ -591,8 +714,9 @@ pub fn adapt_registry(change: &HiveChange) -> Res<usize> {
 
 fn move_shell_folders(root: &RegKey, old: &str, new: &Path) {
     // Windows lit surtout « User Shell Folders », où OneDrive écrit des chemins complets.
-    for folders in ["Shell Folders", "User Shell Folders"] {
-        let folders = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\{folders}");
+    // Les polices installées pour un seul compte sont notées de la même façon.
+    let explorer = r"Software\Microsoft\Windows\CurrentVersion\Explorer";
+    for folders in [format!(r"{explorer}\Shell Folders"), format!(r"{explorer}\User Shell Folders"), r"Software\Microsoft\Windows NT\CurrentVersion\Fonts".into()] {
         let Ok(key) = root.open_subkey_with_flags(folders, KEY_READ | KEY_WRITE) else { continue };
         let names: Vec<_> = key.enum_values().flatten().map(|(name, value)| (name, value.vtype)).collect();
         for (name, kind) in names {
@@ -875,7 +999,10 @@ mod tests {
                 value.vtype = REG_EXPAND_SZ;
                 user.set_raw_value(name, &value).unwrap();
             }
+            let (fonts, _) = root.create_subkey(r"Software\Microsoft\Windows NT\CurrentVersion\Fonts").unwrap();
+            fonts.set_value("Ma police", &r"C:\Users\old\AppData\Local\Microsoft\Windows\Fonts\a.ttf").unwrap();
             move_shell_folders(&root, r"C:\Users\old", Path::new(r"C:\Users\neuf"));
+            assert_eq!(fonts.get_value::<String, _>("Ma police").unwrap(), r"C:\Users\neuf\AppData\Local\Microsoft\Windows\Fonts\a.ttf");
             assert_eq!(user.get_value::<String, _>("Personal").unwrap(), r"C:\Users\neuf\OneDrive\Documents");
             assert_eq!(user.get_value::<String, _>("Desktop").unwrap(), r"%USERPROFILE%\Desktop");
             assert!(user.get_raw_value("Personal").unwrap().vtype == REG_EXPAND_SZ);

@@ -216,6 +216,37 @@ pub fn notice(ui: &mut Ui, text: &str) {
     });
 }
 
+pub const LOCK: char = '\u{E72E}';
+
+pub fn restart_text() -> &'static str {
+    tr!("Redémarrer en administrateur", "Restart as administrator")
+}
+
+/// Raison d'un verrouillage, et de quoi le lever. Vrai si la personne veut relancer en administrateur.
+pub fn locked(ui: &mut Ui, text: &str) -> bool {
+    let p = palette(ui);
+    let frame = Frame::new().fill(p.warn_soft).corner_radius(8).inner_margin(Margin::symmetric(12, 9));
+    let inside = frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_top(|ui| {
+            ui.label(icon(LOCK, 15.0).color(p.warn));
+            ui.add(Label::new(RichText::new(text).color(p.warn)).wrap());
+        });
+        ui.button(restart_text()).clicked()
+    });
+    inside.inner
+}
+
+/// Bouton grisé avec un cadenas ; `reason` s'affiche au survol. Vide, le bouton est ordinaire.
+pub fn lockable(ui: &mut Ui, name: &str, reason: &str) -> Response {
+    if reason.is_empty() {
+        return ui.button(name);
+    }
+    let r = ui.add_enabled(false, Button::new((icon(LOCK, 14.0), name)));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, false, name));
+    r.on_disabled_hover_text(reason)
+}
+
 pub fn badge(ui: &mut Ui, text: &str) {
     let p = palette(ui);
     Frame::new().fill(p.data.gamma_multiply(0.18)).corner_radius(5).inner_margin(Margin::symmetric(7, 2)).show(ui, |ui| {
@@ -329,9 +360,10 @@ pub fn nav(ui: &mut Ui, code: char, name: &str, selected: bool, enabled: bool) -
     if enabled { r.on_hover_cursor(CursorIcon::PointingHand) } else { r }
 }
 
-/// Grande option cliquable : icône, titre et explication.
-pub fn choice(ui: &mut Ui, selected: bool, enabled: bool, code: char, name: &str, text: &str, height: f32) -> Response {
+/// Grande option cliquable : icône, titre et explication. `refused` dit pourquoi elle est verrouillée, ou rien.
+pub fn choice(ui: &mut Ui, selected: bool, refused: &str, code: char, name: &str, text: &str, height: f32) -> Response {
     let p = palette(ui);
+    let enabled = refused.is_empty();
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), height), sense);
     r.widget_info(|| WidgetInfo::selected(Role::RadioButton, enabled, selected, name));
@@ -340,11 +372,11 @@ pub fn choice(ui: &mut Ui, selected: bool, enabled: bool, code: char, name: &str
     let mut inside = ui.new_child(UiBuilder::new().max_rect(inner).layout(Layout::top_down(Align::Min)));
     inside.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
-        ui.label(icon(code, 18.0).color(if enabled { p.data } else { p.muted }));
+        ui.label(icon(if enabled { code } else { LOCK }, 18.0).color(if enabled { p.data } else { p.muted }));
         ui.label(strong(name).size(14.5).color(if enabled { p.text } else { p.muted }));
     });
     inside.add(Label::new(RichText::new(text).color(p.muted)).wrap());
-    if enabled { r.on_hover_cursor(CursorIcon::PointingHand) } else { r }
+    if enabled { r.on_hover_cursor(CursorIcon::PointingHand) } else { r.on_hover_text(refused) }
 }
 
 /// Une ligne « nom : valeur ».
