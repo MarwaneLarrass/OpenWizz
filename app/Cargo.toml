@@ -1,6 +1,6 @@
 [package]
 name = "openwizz"
-version = "1.2.0"
+version = "1.2.1"
 description = "Emporter un profil Windows d'un ordinateur à l'autre"
 edition = "2024"
 

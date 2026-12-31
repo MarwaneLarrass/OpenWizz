@@ -446,9 +446,10 @@ impl Restore {
                 new_path: folder,
                 wallpaper: wallpaper.as_deref(),
             };
-            let locked = win::adapt_registry(&change)?;
-            if locked > 0 {
-                job.warn(trf!("{} du registre n'ont pas pu être adaptées.", "Couldn't adapt {} in the registry.", format::count(locked as u64, tr!("clé", "key"))));
+            let left = win::adapt_registry(&change)?;
+            if !left.is_empty() {
+                job.warn(trf!("{} du registre n'ont pas pu être adaptées.", "Couldn't adapt {} in the registry.", format::count(left.len() as u64, tr!("clé", "key"))));
+                left.iter().take(50).for_each(|key| job.info(key.clone()));
             }
             win::set_attributes(&folder.join("NTUSER.DAT"), HIDDEN | SYSTEM);
             win::set_attributes(&folder.join("AppData"), HIDDEN);

@@ -687,13 +687,13 @@ pub struct HiveChange<'a> {
     pub wallpaper: Option<&'a Path>,
 }
 
-/// Adapte `NTUSER.DAT` et `UsrClass.dat` au nouveau compte. Rend le nombre de clés restées inaccessibles.
-pub fn adapt_registry(change: &HiveChange) -> Res<usize> {
-    let mut failed;
+/// Adapte `NTUSER.DAT` et `UsrClass.dat` au nouveau compte. Rend les clés qui gardent l'ancien.
+pub fn adapt_registry(change: &HiveChange) -> Res<Vec<String>> {
+    let mut left;
     {
         let hive = Hive::load(&change.new_path.join("NTUSER.DAT"))?;
         let root = hive.open()?;
-        failed = give_to(&root, change)?;
+        left = give_to(&root, change)?;
         let _ = root.delete_subkey_all(r"Software\Microsoft\Internet Explorer\IntelliForms\Storage2");
         move_shell_folders(&root, change.old_path, change.new_path);
         if let Some(image) = change.wallpaper
@@ -706,10 +706,10 @@ pub fn adapt_registry(change: &HiveChange) -> Res<usize> {
     if classes.is_file() {
         let hive = Hive::load(&classes)?;
         let root = hive.open()?;
-        failed += give_to(&root, change)?;
+        left.extend(give_to(&root, change)?);
         let _ = root.delete_subkey_all(r"Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository");
     }
-    Ok(failed)
+    Ok(left)
 }
 
 fn move_shell_folders(root: &RegKey, old: &str, new: &Path) {
@@ -744,7 +744,7 @@ fn raw(key: &RegKey) -> windows::Win32::System::Registry::HKEY {
     windows::Win32::System::Registry::HKEY(key.raw_handle() as *mut c_void)
 }
 
-fn give_to(root: &RegKey, change: &HiveChange) -> Res<usize> {
+fn give_to(root: &RegKey, change: &HiveChange) -> Res<Vec<String>> {
     let new = Sid::parse(change.new_sid)?;
     // L'accès total à la racine d'abord : il se propage aux clés qui héritent.
     let sids = [Sid::parse(SYSTEM)?, Sid::parse(change.new_sid)?, Sid::parse(ADMINS)?];
@@ -765,35 +765,38 @@ fn give_to(root: &RegKey, change: &HiveChange) -> Res<usize> {
     }
     let old = change.old_sid.filter(|s| *s != change.new_sid).and_then(|s| Sid::parse(s).ok());
     // Deux SID d'utilisateur ont la même longueur, donc le remplacement se fait sur place.
-    Ok(match old.filter(|o| o.0.len() == new.0.len()) {
-        Some(old) => replace_sid(root, &old.0, &new.0),
-        None => 0,
-    })
+    let mut left = vec![];
+    if let Some(old) = old.filter(|o| o.0.len() == new.0.len()) {
+        replace_sid(root, "", &old.0, &new.0, &mut left);
+    }
+    Ok(left)
 }
 
-/// Remplace un SID par un autre dans les droits de la clé et de toutes ses sous-clés.
-fn replace_sid(key: &RegKey, old: &[u8], new: &[u8]) -> usize {
+/// Remplace un SID par un autre dans les droits de la clé et de toutes ses sous-clés. Celles où il reste vont dans `left`.
+fn replace_sid(key: &RegKey, path: &str, old: &[u8], new: &[u8], left: &mut Vec<String>) {
     let info = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
-    let mut failed = 0;
     unsafe {
         let mut size = 0;
         let _ = RegGetKeySecurity(raw(key), info, None, &mut size);
         let mut buffer = vec![0u8; size as usize];
         let descriptor = PSECURITY_DESCRIPTOR(buffer.as_mut_ptr() as *mut c_void);
-        if RegGetKeySecurity(raw(key), info, Some(descriptor), &mut size) != ERROR_SUCCESS {
-            failed += 1;
-        } else if patch(&mut buffer, old, new) && RegSetKeySecurity(raw(key), info, descriptor) != ERROR_SUCCESS {
-            failed += 1;
+        let read = RegGetKeySecurity(raw(key), info, Some(descriptor), &mut size) == ERROR_SUCCESS;
+        if !read || (patch(&mut buffer, old, new) && RegSetKeySecurity(raw(key), info, descriptor) != ERROR_SUCCESS) {
+            left.push(path.into());
         }
     }
     for name in key.enum_keys().flatten() {
+        let path = if path.is_empty() { name.clone() } else { format!("{path}\\{name}") };
         // Un lien de registre mènerait hors du profil : on l'ouvre lui-même, sans le suivre.
-        match key.open_subkey_with_options_flags(&name, REG_OPTION_OPEN_LINK, KEY_READ | WRITE_DAC_OWNER) {
-            Ok(child) => failed += replace_sid(&child, old, new),
-            Err(_) => failed += 1,
+        let open = |options, access| key.open_subkey_with_options_flags(&name, REG_OPTION_OPEN_LINK | options, access);
+        // Windows se réserve certaines clés, même face à un administrateur : son droit de restauration les ouvre.
+        // Sinon, les lire suffit pour savoir s'il y avait quelque chose à remplacer.
+        let child = open(0, KEY_READ | WRITE_DAC_OWNER).or_else(|_| open(REG_OPTION_BACKUP_RESTORE, KEY_READ | WRITE_DAC_OWNER)).or_else(|_| open(0, KEY_READ));
+        match child {
+            Ok(child) => replace_sid(&child, &path, old, new, left),
+            Err(_) => left.push(path),
         }
     }
-    failed
 }
 
 const WRITE_DAC_OWNER: u32 = 0x000C_0000;
@@ -1016,6 +1019,34 @@ mod tests {
         for ext in ["dat", "dat.LOG1", "dat.LOG2"] {
             let _ = std::fs::remove_file(file.with_extension(ext));
         }
+    }
+
+    #[test]
+    fn only_keys_that_keep_the_old_account_are_reported() {
+        // Windows ne laisse pas changer les droits d'une ruche privée : clé volatile, effacée à la fin ou au redémarrage.
+        let place = format!(r"Software\OpenWizz-essai-{}", std::process::id());
+        let user = RegKey::predef(HKEY_CURRENT_USER);
+        let (root, _) = user.create_subkey_with_options_flags(&place, REG_OPTION_VOLATILE, KEY_ALL_ACCESS).unwrap();
+        let protect = |name: &str, rights: &str| unsafe {
+            let (key, _) = root.create_subkey_with_options_flags(name, REG_OPTION_VOLATILE, WRITE_DAC_OWNER & !0x0008_0000).unwrap();
+            let mut descriptor = PSECURITY_DESCRIPTOR::default();
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(rights), SDDL_REVISION_1, &mut descriptor, None).unwrap();
+            assert!(RegSetKeySecurity(raw(&key), DACL_SECURITY_INFORMATION, descriptor) == ERROR_SUCCESS);
+            LocalFree(Some(HLOCAL(descriptor.0)));
+        };
+        let (old, new) = ("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002");
+        // Réservée à Windows sans mentionner le compte, puis lisible par l'ancien compte, puis fermée à tous.
+        protect("windows", "D:P(A;;KR;;;WD)");
+        protect("compte", &format!("D:P(A;;KR;;;WD)(A;;KR;;;{old})"));
+        protect("fermee", "D:P");
+        enable_privileges();
+        let mut left = vec![];
+        replace_sid(&root, "", &Sid::parse(old).unwrap().0, &Sid::parse(new).unwrap().0, &mut left);
+        left.sort();
+        ["windows", "compte", "fermee"].iter().for_each(|name| protect(name, "D:(A;;KA;;;WD)"));
+        user.delete_subkey_all(&place).unwrap();
+        let expected: &[&str] = if is_admin() { &[] } else { &["compte", "fermee"] };
+        assert_eq!(left, expected);
     }
 
     #[test]
