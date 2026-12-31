@@ -930,7 +930,11 @@ pub struct Shadow {
 }
 
 fn powershell(script: &str) -> Res<String> {
-    let out = windows_program(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    let mut command = windows_program(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    // Seulement les modules de Windows : ceux de PowerShell 7 ou d'un dossier personnel viendraient sinon du terminal.
+    let modules = Path::new(command.get_program()).with_file_name("Modules");
+    let out = command
+        .env("PSModulePath", modules)
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .creation_flags(NO_WINDOW)
         .output()
