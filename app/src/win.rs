@@ -55,6 +55,7 @@ fn net(code: u32, what: &str) -> Res<()> {
         0 => return Ok(()),
         2224 => tr!("ce compte existe déjà", "this account already exists").into(),
         2245 => tr!("le mot de passe ne respecte pas les règles de cet ordinateur", "the password doesn't meet this computer's requirements").into(),
+        2452 => tr!("c'est le dernier administrateur de cet ordinateur", "it's the last administrator on this computer").into(),
         2202 => tr!("ce nom d'utilisateur n'est pas valide", "this user name isn't valid").into(),
         2691 => tr!("l'ordinateur est déjà dans un domaine", "the computer is already in a domain").into(),
         1355 => tr!("domaine introuvable", "domain not found").into(),
@@ -264,12 +265,25 @@ pub fn is_loaded(sid: &str) -> bool {
         || hku().open_subkey(sid).is_err_and(|e| e.raw_os_error() == Some(5))
 }
 
-/// Efface le dossier d'un profil et son inscription dans Windows. Le compte, lui, reste.
+/// Efface le dossier d'un profil et son inscription dans Windows.
 /// À n'appeler que par `tasks::delete_profile`, qui écarte les sessions ouvertes.
 pub fn delete_profile(sid: &str) -> Res<()> {
     unsafe { DeleteProfileW(&HSTRING::from(sid), PCWSTR::null(), PCWSTR::null()) }.map_err(|e| {
         trf!("Windows n'a pas pu tout effacer : {} Une partie du dossier a peut-être déjà disparu.", "Windows couldn't delete everything: {} Part of the folder may already be gone.", e.message())
     })
+}
+
+/// Supprime un compte de cet ordinateur. `false` s'il reste : compte d'un domaine, ou intégré à Windows.
+/// À n'appeler que par `tasks::delete_profile`, qui écarte les sessions ouvertes.
+pub fn delete_account(domain: &str, user: &str, sid: &str) -> Res<bool> {
+    // Windows supprime par le nom : il doit bien désigner ce compte, et pas un autre du même nom.
+    if !is_local(domain) || sid_of(domain, user).as_deref() != Some(sid) {
+        return Ok(false);
+    }
+    match unsafe { NetUserDel(PCWSTR::null(), &HSTRING::from(user)) } {
+        1371 => Ok(false),
+        code => net(code, tr!("Suppression du compte", "Deleting the account")).map(|_| true),
+    }
 }
 
 /// Fond d'écran réglé pour ce compte, si sa session est ouverte.

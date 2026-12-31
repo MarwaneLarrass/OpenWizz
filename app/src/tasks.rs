@@ -170,11 +170,20 @@ pub fn delete_profile(sid: &str, job: &Job) -> Res<Report> {
     let known = win::known_profiles();
     let folder = deletable(sid, &known)?;
     win::enable_privileges();
+    let mut facts = vec![(tr!("Dossier", "Folder").into(), folder.display().to_string())];
+    // Le compte d'abord : si Windows refuse, aucun fichier n'est perdu, et personne ne peut plus s'y connecter.
+    if let Some((domain, user)) = win::account_of(sid) {
+        if win::delete_account(&domain, &user, sid)? {
+            job.info(trf!("Compte « {user} » supprimé.", "Account “{user}” deleted."));
+            facts.push((tr!("Compte supprimé", "Account deleted").into(), user));
+        } else {
+            job.warn(trf!("Le compte {domain}\\{user} reste : il appartient à un domaine ou à Windows.", "The account {domain}\\{user} stays: it belongs to a domain or to Windows."));
+        }
+    }
     win::delete_profile(sid)?;
     if folder.exists() {
         job.warn(trf!("Il reste des fichiers dans {}", "Some files are left in {}", folder.display()));
     }
-    let facts = vec![(tr!("Dossier", "Folder").into(), folder.display().to_string())];
     Ok(Report { title: tr!("Profil supprimé", "Profile deleted").into(), facts, path: None, warnings: job.warnings(), restart: false })
 }
 
@@ -881,6 +890,7 @@ mod tests {
             assert!(deletable(refused, &known).is_err(), "{refused}");
         }
         assert_eq!(deletable("autre", &known).unwrap(), Path::new(r"C:\Users\Joey"));
+        assert_eq!(win::delete_account("DOMAINE", "joe", "S-1-5-21-1-2-3-1001"), Ok(false), "un compte de domaine reste");
         // Sur cet ordinateur aussi : la personne qui lance l'essai est connectée.
         let real = win::known_profiles();
         let open: Vec<_> = real.iter().filter(|k| k.loaded).collect();
@@ -890,18 +900,19 @@ mod tests {
     #[test]
     fn a_real_profile_is_deleted() {
         // Crée un compte Windows : seulement sur les ordinateurs jetables de GitHub.
+        // Windows Server refuse un mot de passe qui contient le nom du compte.
         if std::env::var_os("GITHUB_ACTIONS").is_none() || !win::is_admin() {
             return;
         }
         let (user, mut buffer) = ("ow-essai", [0u16; 260]);
-        win::create_account(user, &NewAccount { password: "Ow-essai-2026!".into(), ..Default::default() }).unwrap();
+        win::create_account(user, &NewAccount { password: "Mot2Passe!Jetable".into(), ..Default::default() }).unwrap();
         let sid = win::sid_of(&win::computer_name(), user).unwrap();
         unsafe { windows::Win32::UI::Shell::CreateProfile(&windows::core::HSTRING::from(&sid), &windows::core::HSTRING::from(user), &mut buffer) }.unwrap();
         let folder = win::profile_path(&sid).unwrap();
         fs::write(folder.join("note.txt"), b"x").unwrap();
         assert_eq!(delete_profile(&sid, &Job::new()).unwrap().warnings, 0);
         assert!(!folder.exists() && win::profile_path(&sid).is_none());
-        assert!(win::sid_of(&win::computer_name(), user).is_some(), "le compte reste");
+        assert!(win::sid_of(&win::computer_name(), user).is_none(), "le compte est supprimé aussi");
     }
 
     #[test]

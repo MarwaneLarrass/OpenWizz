@@ -20,7 +20,7 @@
 - **Copies profiles that are in use**, when run as administrator.
 - **Checks every file** in the archive before it replaces your previous backup.
 - **Adapts to your drives:** parallel reads on SSDs, one group of files at a time on hard drives, and 4 GB parts on FAT32 drives.
-- **Deletes old profiles** cleanly, and never one that is signed in.
+- **Deletes old profiles** completely, along with their Windows account, and never one that is signed in.
 - **Works offline.** It's a single `.exe` with nothing to install.
 - **Opens archives made with Transwiz.**
 
@@ -62,7 +62,7 @@ If a folder in the existing profile is a link that leads outside it, OpenWizz do
 
 ### Delete a profile
 
-In **Back up**, choose the profile and click **Delete this profile…** (administrator rights required). This permanently deletes its folder and settings, without using the Recycle Bin. The Windows account stays, and gets a new, empty profile at its next sign-in.
+In **Back up**, choose the profile and click **Delete this profile…** (administrator rights required). This permanently deletes its folder and settings, without using the Recycle Bin. The Windows account is deleted too, so it disappears from the sign-in screen. Domain accounts and accounts built into Windows stay.
 
 You can't delete a profile that is signed in, including your own.
 

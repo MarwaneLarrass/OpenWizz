@@ -526,9 +526,10 @@ impl App {
             Dialog::Delete(p) => (
                 tr!("Supprimer ce profil ?", "Delete this profile?"),
                 trf!(
-                    "{} et tout son contenu seront effacés pour toujours, sans passer par la corbeille : documents, images, bureau et réglages. Si tu veux les garder, fais d'abord une sauvegarde.\n\nLe compte Windows n'est pas supprimé : il aura un profil neuf et vide à sa prochaine connexion.",
-                    "{} and everything in it will be deleted permanently, without going to the Recycle Bin: documents, pictures, desktop and settings. If you want to keep them, make a backup first.\n\nThis doesn't delete the Windows account: it gets a new, empty profile the next time it signs in.",
-                    p.path.display()
+                    "{} et tout son contenu seront effacés pour toujours, sans passer par la corbeille : documents, images, bureau et réglages. Si tu veux les garder, fais d'abord une sauvegarde.\n\nLe compte Windows « {} » est supprimé aussi : il disparaît de l'écran de connexion. Seul un compte de domaine ou intégré à Windows reste.",
+                    "{} and everything in it will be deleted permanently, without going to the Recycle Bin: documents, pictures, desktop and settings. If you want to keep them, make a backup first.\n\nThe Windows account “{}” is deleted too, and disappears from the sign-in screen. Only a domain account or one built into Windows stays.",
+                    p.path.display(),
+                    p.user
                 ),
                 tr!("Supprimer", "Delete"),
                 Some(tr!("Annuler", "Cancel")),
